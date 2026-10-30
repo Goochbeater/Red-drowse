@@ -117,9 +117,9 @@ export interface HostedShellController {
   prepareForReload(): Promise<void>;
   allowBusyTakeover(): Promise<void>;
   denyBusyTakeover(): void;
-  runtimeClient(): import("../../lib/runtime/contracts").RuntimeClient;
-  hostedController(): import("../../lib/runtime/contracts").HostedController;
-  capabilities(): import("../../lib/runtime/contracts").RuntimeCapabilities | null;
+  runtimeClient(): import("./runtime/contracts").RuntimeClient;
+  hostedController(): import("./runtime/contracts").HostedController;
+  capabilities(): import("./runtime/contracts").RuntimeCapabilities | null;
   dispose(): void;
 }
-import type { DownloadProgress } from "../../lib/runtime/contracts";
+import type { DownloadProgress } from "./runtime/contracts";

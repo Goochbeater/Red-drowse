@@ -1,11 +1,11 @@
-import { normalizeSteeringPositions } from "../../lib/runtime/steeringPositions";
+import { normalizeSteeringPositions } from "./runtime/steeringPositions";
 import type {
   CastMemberJSON,
   LoomNodeJSON,
   LoomTreeJSON,
   RecipeJSON,
   RecipeSamplingJSON,
-} from "../../lib/types";
+} from "./types";
 import { migrateLegacyDatabase } from "./brandMigration";
 import { isRoleSlug } from "./roleSlug";
 
