@@ -10,7 +10,7 @@ J-lens on the device through WebGPU, plus the landing and content pages and the
 query strings, so keep those lines.)
 
 It is built on [stdlogits/drowse](https://github.com/stdlogits/drowse), taken
-as the npm package `@stdlogits/drowse` the way Ledger is taken: `webui/package.json`
+as the npm package `@stdlogits/drowse` the way Logprob is taken: `webui/package.json`
 pins a codeload tarball of one drowse commit, and npm installs the whole repository
 at the root's `node_modules/@stdlogits/drowse`. There is no submodule. That
 repository owns the Python engine, the CLI and server, and the dashboard source

@@ -76,7 +76,7 @@ assert.ok(index.includes(`<meta name="theme-color" media="(prefers-color-scheme:
 assert.ok(index.includes(`<meta name="theme-color" media="(prefers-color-scheme: light)" content="${themeColors.light}" />`));
 assert.equal(metadata("og:image:type"), socialImageType);
 const { source: themeSource, cspSource } = await themeInitScript();
-assert.ok(index.includes(`<script data-ledger-theme-key="drowse.theme">${themeSource}</script>`), "the pre-paint theme script must be inlined with its key");
+assert.ok(index.includes(`<script data-logprob-theme-key="drowse.theme">${themeSource}</script>`), "the pre-paint theme script must be inlined with its key");
 assert.doesNotMatch(index, /<script src="\/theme-init\.js"/);
 assert.doesNotMatch(index, /icons\/tab-/, "no tab-identity icons");
 for (const icon of ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/icons/apple-touch-icon.png"']) assert.ok(index.includes(icon), `index links ${icon}`);

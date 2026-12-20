@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { Icon, MorphText, Token, glide, tips } from "@stdlogits/ledger";
+  import { Icon, MorphText, Token, glide, tips } from "@stdlogits/logprob";
   import CapabilityDemo from "./CapabilityDemo.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
@@ -312,7 +312,7 @@
 </div>
 
 <style>
-  /* The landing in Ledger: paper, the hero's copy beside one recorded reading, then the parts of
+  /* The landing in Logprob: paper, the hero's copy beside one recorded reading, then the parts of
      the page as captions over rows of wash. */
   .skip-link { position: fixed; z-index: 60; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }
   .skip-link:focus { translate: 0 0; }

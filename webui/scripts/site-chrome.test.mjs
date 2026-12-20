@@ -1,5 +1,5 @@
 // The hosted shell's chrome: the site header and footer, the help that replaces hover titles, and the
-// saved-chat row's order. The look is Ledger's (its DESIGN.md); this checks what the
+// saved-chat row's order. The look is Logprob's (its DESIGN.md); this checks what the
 // chrome does.
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -7,7 +7,7 @@ import { extname, join } from "node:path";
 import { parse } from "svelte/compiler";
 import { createServer } from "vite";
 
-// No native hover titles: help is Ledger's tip (data-tip) or an accessible description.
+// No native hover titles: help is Logprob's tip (data-tip) or an accessible description.
 async function svelteFiles(directory) {
   const files = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -30,7 +30,7 @@ for (const file of [...await svelteFiles("src/hosted"), ...await svelteFiles("sr
   };
   visit(parse(source, { modern: true }).fragment);
 }
-assert.deepEqual(titled, [], "native hover titles; use data-tip (Ledger's tip) or aria-description");
+assert.deepEqual(titled, [], "native hover titles; use data-tip (Logprob's tip) or aria-description");
 
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 try {
@@ -46,7 +46,7 @@ try {
   }
   assert.match(site, /href="\/credits" aria-current="page"/, "the current page is marked");
   assert.match(site, /class="open-action[^"]*" href="\/app">Open Drowse<\/a>/);
-  assert.match(site, /class="theme[^"]*"[^>]*aria-label="Use the [a-z]+ theme"|aria-label="Follow the system's theme"/, "the theme button is Ledger's");
+  assert.match(site, /class="theme[^"]*"[^>]*aria-label="Use the [a-z]+ theme"|aria-label="Follow the system's theme"/, "the theme button is Logprob's");
   const app = render(SiteHeader, { props: { current: "chats", variant: "app" } }).body;
   assert.match(app, /href="\/app" aria-current="page"[^>]*>Chats<\/a>/);
   assert.doesNotMatch(app, /Open Drowse|href="\/learn"/, "inside the app the header offers the app's own places");

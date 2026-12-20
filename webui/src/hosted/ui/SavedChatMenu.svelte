@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { Icon } from "@stdlogits/ledger";
+  import { Icon } from "@stdlogits/logprob";
   import { dropdownMotion } from "@stdlogits/drowse/webui/lib/dropdownMotion.svelte";
 
   let { name, disabled = false, duplicateDisabled = false, busy = false, onduplicate, ondelete }: {
@@ -136,7 +136,7 @@
 
 <style>
   /* A row's few more actions: a round icon button that opens a small wash2 menu (the dashboard's
-     header menu, in miniature). It rises in and fades out on Ledger's curve. */
+     header menu, in miniature). It rises in and fades out on Logprob's curve. */
   .chat-menu-trigger { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink3); cursor: pointer; touch-action: manipulation; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .chat-menu-trigger:active:not(:disabled) { scale: 0.94; }
   .chat-menu-trigger:disabled { opacity: 0.4; cursor: default; }

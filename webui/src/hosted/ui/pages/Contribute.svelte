@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon } from "@stdlogits/ledger";
+  import { Icon } from "@stdlogits/logprob";
   import SitePage from "./SitePage.svelte";
   import { contributeLinks } from "../../../../scripts/site-content.mjs";
 

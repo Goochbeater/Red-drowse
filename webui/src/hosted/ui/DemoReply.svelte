@@ -1,6 +1,6 @@
 <script lang="ts">
   import { flip } from "svelte/animate";
-  import { GLIDE, MorphText, reducedMotion } from "@stdlogits/ledger";
+  import { GLIDE, MorphText, reducedMotion } from "@stdlogits/logprob";
 
   let { text }: { text: string } = $props();
   const words = $derived(text.match(/\S+\s*/g) ?? []);

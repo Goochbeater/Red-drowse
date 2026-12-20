@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon, MorphText, tips } from "@stdlogits/ledger";
+  import { Icon, MorphText, tips } from "@stdlogits/logprob";
   import a9limPortrait from "../../assets/credits/a9lim.jpg";
   import treetownPortrait from "../../assets/credits/treetown.jpg";
   import katPortrait from "../../assets/credits/transkatgirl.jpg";
@@ -81,7 +81,7 @@
     { name: "YAML", by: "Eemeli Aro", href: "https://eemeli.org/yaml/", note: "Reads and writes transcripts.", license: { label: "ISC", href: thirdParty } },
     { name: "Torph", by: "Lochie Axon", href: "https://torph.lochie.me", note: "Text morphing.", license: { label: "MIT", href: "/LICENSE-Torph.txt" } },
     { name: "Wix Madefor", by: "The Wix Madefor Project Authors", href: "https://github.com/wix/wixmadefor", note: "Display and text font.", license: { label: "SIL Open Font License 1.1", href: "/LICENSE-Wix-Madefor.txt" } },
-    { name: "Ledger", by: "Standard Logits", href: "https://github.com/stdlogits/ledger", note: "The design language every Standard Logits surface is drawn in.", license: { label: "AGPL-3.0", href: thirdParty } },
+    { name: "Logprob", by: "Standard Logits", href: "https://github.com/stdlogits/logprob", note: "The design language every Standard Logits surface is drawn in.", license: { label: "AGPL-3.0", href: thirdParty } },
   ];
   const creditGroups = [
     { id: "research", title: "Research Drowse builds on", lede: "If you use Drowse in published research, cite these methods too.", items: research },

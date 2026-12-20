@@ -47,21 +47,21 @@ test("prerendered pages get their own canonical URL and WebPage data", () => {
   assert.deepEqual(page.isPartOf, { "@id": "https://drowse.example/#website" });
 });
 
-test("SEO and social metadata use the requested description and Ledger's colours", async () => {
+test("SEO and social metadata use the requested description and Logprob's colours", async () => {
   assert.equal(siteDescription, "Open-source, fully local LLM interpretability workbench in your browser. Inspect token predictions and steer a model's internal activity.");
   assert.ok(siteDescription.length <= 160, "search snippets truncate longer descriptions");
   assert.doesNotMatch(siteDescription, /an LLMs|fully[^.]*fully/);
   assert.ok((await readFile(drowsePath("webui/index.html"), "utf8")).includes(`name="description" content="${siteDescription}"`), "the Python dashboard's index.html must use the shared description");
   assert.ok((await readFile("hosted/index.html", "utf8")).includes('content="__DROWSE_HOSTED_DESCRIPTION__"'));
   // The brand colour is the depth accent where the mark's ramp starts; the browser chrome is paper.
-  const tokens = await readFile("../node_modules/@stdlogits/ledger/src/styles/tokens.css", "utf8");
+  const tokens = await readFile("../node_modules/@stdlogits/logprob/src/styles/tokens.css", "utf8");
   const light = tokens.slice(tokens.indexOf(":root {"), tokens.indexOf("}", tokens.indexOf(":root {")));
   const dark = tokens.slice(tokens.indexOf(':root[data-theme="dark"] {'), tokens.indexOf("}", tokens.indexOf(':root[data-theme="dark"] {')));
   const token = (body, name) => body.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6});`, "i"))?.[1].toLowerCase();
   assert.equal(siteAccent, token(light, "--deep"));
   assert.deepEqual(themeColors, { light: token(light, "--paper"), dark: token(dark, "--paper") });
   assert.ok((await readFile(drowsePath("webui/public/favicon.svg"), "utf8")).includes(`stop-color: ${siteAccent}`), "the mark's ramp starts at the brand colour");
-  // The link card is drowse's, byte for byte: painted and set in Ledger by drowse's scripts/social-card.mjs,
+  // The link card is drowse's, byte for byte: painted and set in Logprob by drowse's scripts/social-card.mjs,
   // whose HTML carries the alt text. The site serves that PNG; its query names the card, so a new card is a
   // new address to whatever cached the last.
   assert.equal(socialImagePath, "/social/drowse.png?v=harbour");

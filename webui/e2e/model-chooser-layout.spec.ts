@@ -62,7 +62,7 @@ test("new chat separates all model types without clipping and keeps downloads in
       })).toEqual({ clipped: [], overflow: false, headingAboveChoices: true });
     }
   }
-  // The base-model note is a Ledger tip: it shows on hover and on keyboard focus.
+  // The base-model note is a Logprob tip: it shows on hover and on keyboard focus.
   const help = chooser.getByRole("note").filter({ hasText: "What are base models?" });
   const tip = page.locator("#tip.shown");
   await help.hover();

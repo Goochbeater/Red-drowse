@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Expander, IconButton, MorphText } from "@stdlogits/ledger";
+  import { Expander, IconButton, MorphText } from "@stdlogits/logprob";
   import RollingNumber from "@stdlogits/drowse/webui/lib/ui/RollingNumber.svelte";
   import ResetSettings from "@stdlogits/drowse/webui/lib/ui/ResetSettings.svelte";
   import { onMount } from "svelte";

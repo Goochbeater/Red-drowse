@@ -61,10 +61,10 @@ const appDefine = {
   __DROWSE_WIRE_FORMAT__: JSON.stringify(runtimeWireFormat),
   __DROWSE_HOSTED_CHANNEL__: JSON.stringify(releaseBuild ? "release" : "preview"),
 };
-// Ledger's pre-paint theme step for the hosted pages (public-hosted/theme-init.js): served as a file
+// Logprob's pre-paint theme step for the hosted pages (public-hosted/theme-init.js): served as a file
 // in dev, inlined at build with its digest in the CSP. It names the key lib/theme.ts's createTheme uses.
 const themeScript = await themeInitScript();
-const themeScriptTag = '<script src="/theme-init.js" data-ledger-theme-key="drowse.theme"></script>';
+const themeScriptTag = '<script src="/theme-init.js" data-logprob-theme-key="drowse.theme"></script>';
 // Each prerendered route: output file, the `data-prerendered` key main.ts checks, and its metadata.
 const guideByPath = new Map(guidePages.map((page) => [page.path, page]));
 const pageMetadata = new Map([...guidePages, ...sitePages].map((page) => [page.path, page]));
@@ -155,7 +155,7 @@ const releaseMetadata: Plugin = {
     }
     if (isBuild) {
       // Inline the pre-paint theme script; its digest is added to the CSP script-src.
-      transformed = transformed.replace(themeScriptTag, `<script data-ledger-theme-key="drowse.theme">${themeScript.source}</script>`);
+      transformed = transformed.replace(themeScriptTag, `<script data-logprob-theme-key="drowse.theme">${themeScript.source}</script>`);
       if (!transformed.includes(themeScript.source)) throw new Error("Hosted index is missing the theme-init script tag");
     }
     if (landingBody) {
@@ -439,11 +439,11 @@ export default defineConfig({
     },
   },
   optimizeDeps: {
-    // melatonin locates its wasm from its own module URL, which prebundling would move. Ledger
+    // melatonin locates its wasm from its own module URL, which prebundling would move. Logprob
     // ships TypeScript and .svelte sources the optimizer can't strip, so it goes through the plugins,
     // and so does drowse's dashboard source, which the build compiles like this repository's own;
     // the seam aliased into it would otherwise be taken for a dependency of its own.
-    exclude: ["@stdlogits/melatonin", "@stdlogits/ledger", "@stdlogits/drowse", "@runtime-session-drawer"],
+    exclude: ["@stdlogits/melatonin", "@stdlogits/logprob", "@stdlogits/drowse", "@runtime-session-drawer"],
     include: [
       "@noble/hashes/blake2.js",
       "@noble/hashes/sha2.js",

@@ -58,7 +58,7 @@ try {
   assert.match(html, /<main id="main" tabindex="-1"[\s>]/);
   assert.doesNotMatch(landingSource, /scrollbar-width: none|::-webkit-scrollbar\) \{\s*display: none/);
 
-  // The hero is static Ledger: type and one real reading, no shader, video or loop.
+  // The hero is static Logprob: type and one real reading, no shader, video or loop.
   assert.doesNotMatch(landingSource, /HeroShader|<canvas|<video|requestAnimationFrame\(\s*(?:render|loop|tick)/);
   assert.doesNotMatch(landingSource, /animation:[^;]*infinite/, "nothing on the landing loops");
   // Every number in the hero's reading is the recording's: the run steered toward welcoming at 0.10,

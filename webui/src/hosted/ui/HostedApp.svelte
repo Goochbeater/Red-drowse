@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Expander, Icon, MorphText, fadeIn, fadeOut, rise, tips } from "@stdlogits/ledger";
+  import { Expander, Icon, MorphText, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import BaseModelTag from "@stdlogits/drowse/webui/lib/ui/BaseModelTag.svelte";
   import RollingNumber from "@stdlogits/drowse/webui/lib/ui/RollingNumber.svelte";
   import { onMount } from "svelte";
@@ -1108,7 +1108,7 @@
 </div>
 
 <style>
-  /* The models page in Ledger: paper, washes for each surface (wash2 for the chosen model), ink in
+  /* The models page in Logprob: paper, washes for each surface (wash2 for the chosen model), ink in
      three weights, no lines. The device check sits above the model list; the gates under the list
      are the one way forward. */
   .skip-link { position: fixed; z-index: 1000; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }

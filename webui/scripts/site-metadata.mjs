@@ -2,10 +2,10 @@ export const siteName = "Drowse";
 export const siteTitle = "Drowse | Local LLM interpretability and activation steering";
 export const sourceRepository = "https://github.com/stdlogits/drowse";
 export const siteDescription = "Open-source, fully local LLM interpretability workbench in your browser. Inspect token predictions and steer a model's internal activity.";
-// The brand colour is Ledger's depth accent where the mark's ramp starts (--deep, light theme).
+// The brand colour is Logprob's depth accent where the mark's ramp starts (--deep, light theme).
 export const siteAccent = "#6a4fe0";
-// Browser chrome follows the page surface, not the accent: Ledger's paper in each theme, as
-// theme-init.js and @stdlogits/ledger/tokens.css write it.
+// Browser chrome follows the page surface, not the accent: Logprob's paper in each theme, as
+// theme-init.js and @stdlogits/logprob/tokens.css write it.
 export const themeColors = { dark: "#0b0d12", light: "#ffffff" };
 export const socialImagePath = "/social/drowse.png?v=harbour";
 export const socialImageType = "image/png";

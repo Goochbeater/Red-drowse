@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tips } from "@stdlogits/ledger";
+  import { tips } from "@stdlogits/logprob";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
   import ContactForm from "@stdlogits/drowse/webui/lib/ui/ContactForm.svelte";

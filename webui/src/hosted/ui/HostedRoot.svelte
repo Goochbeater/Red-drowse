@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, type Component } from "svelte";
-  import { IN, OUT, fadeIn, fadeOut, rise } from "@stdlogits/ledger";
+  import { IN, OUT, fadeIn, fadeOut, rise } from "@stdlogits/logprob";
   import { createShellController } from "../../../hosted/shell-controller";
   import { mountHostedWebMcp } from "@stdlogits/drowse/webui/lib/webmcp";
   import { registerPageActions } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";

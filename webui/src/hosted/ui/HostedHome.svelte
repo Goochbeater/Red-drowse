@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onConversationLibraryChanged } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
   import { registerHomeController } from "@stdlogits/drowse/webui/lib/homeController";
-  import { Expander, GLIDE, Icon, MorphText, ease, expand, fadeOut, reducedMotion, rise, tips } from "@stdlogits/ledger";
+  import { Expander, GLIDE, Icon, MorphText, ease, expand, fadeOut, reducedMotion, rise, tips } from "@stdlogits/logprob";
   import BaseModelTag from "@stdlogits/drowse/webui/lib/ui/BaseModelTag.svelte";
   import { onDestroy, onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -1185,7 +1185,7 @@
 </div>
 
 <style>
-  /* Your chats, in Ledger: the saved chats as rows of wash on paper, notices as washes with one
+  /* Your chats, in Logprob: the saved chats as rows of wash on paper, notices as washes with one
      plain sentence and one way out, the filled button for the one way forward. */
   .skip-link { position: fixed; z-index: 1000; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }
   .skip-link:focus { translate: 0 0; }

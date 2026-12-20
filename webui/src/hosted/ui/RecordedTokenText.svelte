@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { flip } from "svelte/animate";
-  import { GLIDE, IN, MorphText, OUT, reducedMotion } from "@stdlogits/ledger";
+  import { GLIDE, IN, MorphText, OUT, reducedMotion } from "@stdlogits/logprob";
   import { tokenProbabilityRows, visibleTokenText } from "@stdlogits/drowse/webui/lib/tokenProbabilities";
   import { probabilityScore, scoreToRgb as highlightColor, surpriseScore } from "@stdlogits/drowse/webui/lib/tokens";
   import type { TokenScore } from "@stdlogits/drowse/webui/lib/types";
@@ -215,7 +215,7 @@
 
 <style>
   /* A recorded reply, each token a button tinted by how surprising it was (the dashboard's token
-     tint, from --tint); selecting one opens its alternatives in a frosted panel, Ledger's tip. */
+     tint, from --tint); selecting one opens its alternatives in a frosted panel, Logprob's tip. */
   .message-title { margin: 0; font: inherit; text-wrap: balance; }
   .recorded-tokens { display: flex; flex-direction: column; white-space: pre-wrap; }
   .message-prefix { display: block; margin-bottom: var(--s2); color: var(--ink); font: var(--type-title); letter-spacing: -0.04em; }

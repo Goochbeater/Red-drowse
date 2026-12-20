@@ -1,7 +1,7 @@
 <script lang="ts">
   import SitePage from "./SitePage.svelte";
   import GuideContent from "./GuideContent.svelte";
-  import { Icon } from "@stdlogits/ledger";
+  import { Icon } from "@stdlogits/logprob";
   import { htmlGuides } from "../../../../scripts/site-content.mjs";
 
   const page = htmlGuides.find(guide => guide.path === "/learn")!;

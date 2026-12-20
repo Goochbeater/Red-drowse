@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MorphText } from "@stdlogits/ledger";
+  import { MorphText } from "@stdlogits/logprob";
   import TipText from "./TipText.svelte";
   import { formatEtaRange } from "../../lib/runtime/eta";
   import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";

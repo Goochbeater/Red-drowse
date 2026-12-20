@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { ThemeButton } from "@stdlogits/ledger";
+  import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
 
   // The site's header, drawn as the dashboard's is: the name set in type is the mark, then the

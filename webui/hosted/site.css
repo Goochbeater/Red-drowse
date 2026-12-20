@@ -1,6 +1,6 @@
-/* drowse.ai's own globals, over Ledger (@stdlogits/ledger/ledger.css) and the dashboard's
+/* drowse.ai's own globals, over Logprob (@stdlogits/logprob/logprob.css) and the dashboard's
  * (lib/style/global.css). The site's pages are separate documents: moving between them fades the
- * new page in over the old (Ledger's view transition), as the theme does. */
+ * new page in over the old (Logprob's view transition), as the theme does. */
 
 @view-transition {
   navigation: auto;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Icon } from "@stdlogits/ledger";
+  import { Icon } from "@stdlogits/logprob";
   import { htmlGuidePaths, type GuidePage, type GuideLink } from "../../../../scripts/site-content.mjs";
 
   let { page }: { page: GuidePage } = $props();

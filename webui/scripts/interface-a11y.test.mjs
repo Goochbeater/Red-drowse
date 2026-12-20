@@ -5,7 +5,7 @@ import { extname, join } from "node:path";
 
 // The behaviour half of the old interface policy: what keeps the site's own surfaces usable with a
 // keyboard, a screen reader, zoom and an unreliable runtime. The look (borders, shadows, colour,
-// type, motion) is Ledger's (its DESIGN.md).
+// type, motion) is Logprob's (its DESIGN.md).
 const root = new URL("..", import.meta.url).pathname;
 const sourceRoots = ["src/hosted", "src/drawers", "src/lib", "hosted", "public-hosted"];
 const textExtensions = new Set([".css", ".html", ".js", ".svelte", ".ts"]);
@@ -35,7 +35,7 @@ export function violationsIn(file, source) {
       if (!node || typeof node !== "object") return;
       // A component's own `title` prop is not a hover tooltip; only real elements are checked.
       if (node.type === "RegularElement" && node.attributes?.some(attribute => attribute.name === "title")) {
-        found.push(`${file}: native hover title; use an accessible name, a description or a Ledger tip`);
+        found.push(`${file}: native hover title; use an accessible name, a description or a Logprob tip`);
       }
       if (node.type === "RegularElement" && node.name === "svg" && /<title[\s>]/.test(source.slice(node.start, node.end))) {
         found.push(`${file}: SVG hover title; use desc or aria-label`);

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { CONTACT_ADDRESS } from "@stdlogits/drowse/webui/lib/contact";
-  import { Icon } from "@stdlogits/ledger";
+  import { Icon } from "@stdlogits/logprob";
 
   type Current = "home" | "credits" | "contact" | "learn" | "privacy" | "about" | "contribute";
   let { current, hosted = true, compact = false }: { current?: Current; hosted?: boolean; compact?: boolean } = $props();

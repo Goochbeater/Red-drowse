@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MorphText, fadeOut, rise } from "@stdlogits/ledger";
+  import { MorphText, fadeOut, rise } from "@stdlogits/logprob";
   import { onDestroy, onMount } from "svelte";
   import { registerUpdateActions } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
   import { registerSW } from "virtual:pwa-register";

@@ -127,7 +127,7 @@ export async function inspectToken(page: Page, text: string): Promise<Locator> {
   return token;
 }
 
-/** Waits for running animations and transitions to finish (Ledger fades surfaces in even under
+/** Waits for running animations and transitions to finish (Logprob fades surfaces in even under
  *  reduced motion), so a contrast check reads the settled colours, not a mid-fade blend. */
 export async function settle(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -142,7 +142,7 @@ export async function settle(page: Page): Promise<void> {
   });
 }
 
-/** Sets an explicit light or dark theme through Ledger's ThemeButton, which steps auto, the
+/** Sets an explicit light or dark theme through Logprob's ThemeButton, which steps auto, the
  *  system's opposite, then its own look (theme-default.spec covers that order). Where no button
  *  is on screen (a phone's workbench keeps it in the header menu) the dev server's theme module
  *  sets it directly. */

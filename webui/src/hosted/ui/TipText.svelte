@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A sentence that is still needed, kept in Ledger's tip: a quiet label that shows it on hover and
+  // A sentence that is still needed, kept in Logprob's tip: a quiet label that shows it on hover and
   // on focus. The page root carries use:tips.
   let { label, text }: { label: string; text: string } = $props();
 </script>

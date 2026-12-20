@@ -12,8 +12,8 @@ import {
 import { startTheme } from "@stdlogits/drowse/webui/lib/theme";
 import { initializeInputModality } from "@stdlogits/drowse/webui/lib/inputModality";
 import { followThemeColor } from "../src/hosted/ui/themeColor.svelte";
-// Ledger first (its faces, tokens and base), then the dashboard's globals, then the site's own.
-import "@stdlogits/ledger/ledger.css";
+// Logprob first (its faces, tokens and base), then the dashboard's globals, then the site's own.
+import "@stdlogits/logprob/logprob.css";
 import "@stdlogits/drowse/webui/lib/style/global.css";
 import "./site.css";
 
