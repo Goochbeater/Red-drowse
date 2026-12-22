@@ -26,16 +26,6 @@
     { handle: "@voooooogel", profile: "https://x.com/voooooogel", portrait: vogelPortrait, verification: "blue" },
     { handle: "@motion_so", profile: "https://x.com/motion_so", portrait: motionPortrait, verification: "gold" },
   ] as const;
-  const providerNames = { claude: "Anthropic", openai: "OpenAI" } as const;
-  const models = [
-    { name: "Opus 4.6", provider: "claude" },
-    { name: "Opus 4.7", provider: "claude" },
-    { name: "Opus 4.8", provider: "claude" },
-    { name: "Opus 5", provider: "claude" },
-    { name: "Fable 5", provider: "claude" },
-    { name: "GPT-5.6 Sol", provider: "openai" },
-    { name: "GPT-6 Astra", provider: "openai" },
-  ] as const;
 
   type License = { label: string; href: string };
   type Credit = { name: string; by?: string; note: string; href?: string; license?: License };
@@ -207,18 +197,6 @@
       </ul>
     </section>
 
-    <section class="part" aria-labelledby="models-title">
-      <div class="caption">
-        <h2 id="models-title">Models of Technical Staff</h2>
-        <p>The models that worked hard to bring Drowse to life.</p>
-      </div>
-      <ul class="models-list">
-        {#each models as model (model.name)}
-          <li class="model-credit"><span class="model-name">{model.name}</span><span class="model-by">{providerNames[model.provider]}</span></li>
-        {/each}
-      </ul>
-    </section>
-
     {#each creditGroups as group (group.id)}
       <section class="part credit-section" aria-labelledby={`${group.id}-title`}>
         <div class="caption">
@@ -303,11 +281,6 @@
   .thanks-portrait { width: 40px; height: 40px; border-radius: var(--r-pill); object-fit: cover; }
   .thanks-name { display: inline-flex; align-items: center; gap: var(--s1); }
   .thanks-list a > :global(svg) { color: var(--ink3); }
-
-  .models-list { display: flex; flex-wrap: wrap; gap: var(--s2); }
-  .model-credit { display: inline-flex; align-items: baseline; gap: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--wash); }
-  .model-name { color: var(--ink); font: var(--type-control); }
-  .model-by { color: var(--ink3); font: var(--type-meta); }
 
   .credit-body { display: grid; gap: var(--s4); min-width: 0; }
   .credit-list { display: grid; gap: var(--s3); }
