@@ -96,20 +96,21 @@ export async function initAppMode(): Promise<void> {
     await syncLiveReadoutsForMode(stored);
     return;
   }
-  // No explicit preference yet: returning users with saved chats or completed onboarding stay in
-  // Technical with a quiet note pointing to Simple; newcomers open in Simple.
+  // No explicit preference yet: returning users with existing saved chats stay in Technical with a
+  // quiet note pointing to Simple; newcomers open in Simple and remember that choice across reloads
+  // so autosaving their first chat never flips them out of Simple.
   let hasSavedChats = false;
   try {
     hasSavedChats = await conversationLibrary.hasAny();
   } catch {
     hasSavedChats = false;
   }
-  const hasEntryMemory = safeLocalStorageGet("drowse.entry.v1") !== null;
   const isFixtureModel = (sessionState.info?.model_id ?? "").toLowerCase().includes("fixture");
-  const returningTechnical = hasSavedChats || hasEntryMemory || isFixtureModel;
+  const returningTechnical = hasSavedChats || isFixtureModel;
   const initial: AppMode = returningTechnical ? "technical" : "simple";
   viewMode.mode = initial;
-  viewMode.migratedNote = (hasSavedChats || hasEntryMemory) && !isFixtureModel && safeLocalStorageGet(NOTE_DISMISSED_KEY) !== "1";
+  viewMode.migratedNote = hasSavedChats && !isFixtureModel && safeLocalStorageGet(NOTE_DISMISSED_KEY) !== "1";
+  if (!isFixtureModel) safeLocalStorageSet(MODE_KEY, initial);
   viewMode.initialized = true;
   await syncLiveReadoutsForMode(initial);
 }
