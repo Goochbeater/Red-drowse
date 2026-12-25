@@ -136,8 +136,11 @@
 /* While they talk the tree is a bough across the top, down to there; the sheets hang under it, and beside them what is opened. */
 .daughter .corner { position: absolute; left: 0; top: 62px; width: 100%; height: calc(var(--eave) - 62px); pointer-events: none; visibility: hidden; }
 .daughter .look { position: absolute; z-index: 6; left: calc(50% + (var(--column) + var(--apart) - var(--other)) / 2); top: calc(var(--eave) + 18px); bottom: 24px; width: var(--other); container: look / inline-size; animation: daughter-soak .5s .3s var(--soak) backwards; }
+/* What takes the place of something else in it soaks in, as that pales. */
+.daughter .look { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.daughter .look > * { grid-area: 1 / 1; animation: daughter-soak .4s var(--soak); }
 /* (On a large screen it stands across from the verse that it is about.) */
-.daughter:not(.loomed) .look:has(.reading) { max-height: 720px; margin-block: auto; }
+.daughter:not(.loomed) .look:has(.reading:not([inert])) { max-height: 720px; margin-block: auto; }
 /* (From the first page the tree has to make room for it.) */
 .daughter:not(.talking) .look { animation-delay: .62s; }
 @keyframes daughter-soak { from { opacity: 0; filter: blur(6px); } }
@@ -213,6 +216,11 @@
 .daughter.landing .talk { opacity: 1; visibility: visible; transition: opacity .55s .5s, visibility 0s; }
 .daughter.landed .talk, .daughter.landed .talk :is(.zi, .word, .en > span) { transition: none; }
 
+/* Where a phone's browser has a strip of its own under the page or beside it, in the page's colour, what is drawn fades out before it. */
+.daughter.edged::before, .daughter::after { position: absolute; z-index: 5; pointer-events: none; }
+.daughter.edged::before { content: ""; inset: 0 0 0 auto; width: 22px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 40%, transparent) 40%, var(--paper)); }
+@media (hover: none) { .daughter::after { content: ""; inset: auto 0 0; height: 14px; background: linear-gradient(transparent, var(--paper)); } }
+
 /* In the immersive view what is round the lantern steps back when it has been left alone for a while. */
 .daughter.whole :is(.tools, .bar, .lens), .daughter.whole > header .mark, .daughter.whole > header::before { transition: opacity .35s var(--soak); }
 .daughter.idle :is(.tools, .bar, .lens), .daughter.idle > header .mark, .daughter.idle > header::before, .daughter.idle .composer { opacity: 0; pointer-events: none; transition: opacity 1.6s var(--soak); }
@@ -232,14 +240,25 @@
 .daughter .composer textarea::placeholder { color: var(--ink3); opacity: 1; }
 /* The line in its own characters, over the field at the foot of a conversation, and among the first words under it, where the
    openings stood. */
-.daughter .heard { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px + var(--more)); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; width: fit-content; max-width: 100%; max-height: calc(var(--y) - var(--more) - 78px); overflow: hidden auto; margin: 0; padding: 7px 16px 8px; border-radius: var(--brushed); background: color-mix(in srgb, var(--card) 95%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--ink2); font: 400 16px/26px var(--serif); animation: daughter-soak .4s var(--soak); }
+.daughter .heard { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px + var(--more)); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; width: fit-content; max-width: 100%; max-height: calc(var(--y) - var(--more) - 78px); overflow: hidden auto; margin: 0; padding: 7px 16px 8px; border-radius: var(--brushed); background: color-mix(in srgb, var(--card) 95%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--ink2); font: 400 16px/26px var(--serif); animation: daughter-soak .4s var(--soak); transition: background-color .3s; }
+/* (Until there is something to read, only the openings make room for it.) */
+.daughter .heard:not(:has(*)) { background-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .daughter:not(.talking) .heard { bottom: auto; top: calc(100% + 12px); max-height: calc(var(--tall) - var(--y) - 72px); padding-bottom: 16px; mask-image: linear-gradient(#000 calc(100% - 16px), transparent); background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .daughter .heard .line { color: var(--red); font: 400 23px/32px var(--chinese); transition: opacity .3s; }
 .daughter .heard.waits .line { opacity: .5; }
-.daughter .heard .reads { flex-basis: 100%; padding-bottom: 3px; font-style: italic; }
+.daughter :is(.heard, .went):has(.again) { flex-direction: column; align-items: var(--across, flex-start); }
+.daughter:not(.talking) .heard { --across: center; }
+.daughter :is(.heard, .went) .again { display: grid; padding-bottom: 3px; font-style: italic; opacity: .4; transition: opacity .3s; }
+.daughter :is(.heard, .went) .again.rests { opacity: 1; }
+.daughter :is(.heard, .went) .again > span { grid-area: 1 / 1; }
+.daughter .heard .again > span { animation: daughter-soak .45s var(--soak); }
 .daughter .heard .zi { display: inline-block; animation: daughter-soak .45s var(--soak); }
 /* (A mark doesn't begin a line.) */
-.daughter .heard .held { display: inline-block; white-space: nowrap; }
+.daughter :is(.heard, .went) .held { display: inline-block; white-space: nowrap; }
+.daughter .paled { position: absolute; color: var(--red); font: 400 23px/32px var(--chinese); white-space: nowrap; pointer-events: none; }
+.daughter .paled.again { color: var(--ink2); font: italic 400 16px/26px var(--serif); white-space: normal; }
+.daughter .went { position: absolute; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0; padding: 7px 16px 8px; border-radius: var(--brushed); color: var(--ink2); font: 400 16px/26px var(--serif); pointer-events: none; }
+.daughter .went .line { visibility: hidden; font: 400 23px/32px var(--chinese); }
 .daughter .heard button { height: 32px; margin: -3px -8px; padding: 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); cursor: pointer; }
 .daughter:not(.talking) .heard { text-align: center; justify-content: center; margin-inline: auto; }
 .daughter.tall .words .lead, .daughter:has(.heard) .words :is(.openings, .more) { opacity: 0; filter: blur(5px); visibility: hidden; transition: opacity .3s, filter .3s, visibility 0s .3s; }
@@ -286,7 +305,7 @@
   .daughter .openings button { display: flex; align-items: baseline; gap: 12px; min-height: 40px; padding: 6px 12px 6px 10px; text-align: left; }
   .daughter .more { justify-content: flex-start; margin-top: 12px; }
   .daughter .spot { max-width: none; }
-  .daughter:not(.talking) .heard { text-align: left; justify-content: flex-start; margin-inline: 0; }
+  .daughter:not(.talking) .heard { --across: flex-start; text-align: left; justify-content: flex-start; margin-inline: 0; }
   .daughter { --eave: clamp(108px, 17 * var(--svh), 150px); --panel: min(600px, 100% - 152px); --rest: 86px; }
   /* (One flower in hand needs less of it than all of them, and the tree has the rest.) */
   .daughter.held { --panel: min(526px, 100% - 152px); }
@@ -294,7 +313,6 @@
   .daughter:has(.share) { --panel: min(700px, 100% - 98px); }
   .daughter .foot .why { display: none; }
   .daughter.aside .corner { height: auto; bottom: calc(var(--panel) + 8px); }
-  .daughter.talking > header::before { opacity: 1; }
   .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 1px), #000 calc(var(--eave) + 13px), #000 calc(100% - 82px), transparent calc(100% - 68px)); }
   .daughter .roll { align-content: start; gap: 34px; padding: calc(var(--eave) + 14px) var(--side) calc(var(--rest) + var(--stack)); translate: none !important; }
   .daughter .roll:has(> :only-child) { align-content: start; }
@@ -385,7 +403,7 @@
   .daughter .openings { grid-template-columns: minmax(0, max-content); justify-content: start; row-gap: 0; margin-left: -10px; }
   .daughter .openings button { display: flex; align-items: baseline; gap: 12px; padding-inline: 10px 12px; }
   .daughter .more { justify-content: flex-start; margin-top: calc(var(--air) - 10px); }
-  .daughter:not(.talking) .heard { text-align: left; justify-content: flex-start; margin-inline: 0; }
+  .daughter:not(.talking) .heard { --across: flex-start; text-align: left; justify-content: flex-start; margin-inline: 0; }
   .daughter h1 .seal { width: 20px; height: 34px; margin-top: 0; font-size: 13px; }
   .daughter .lead { margin-top: 5px; font: 400 16px/22px var(--serif); }
   .daughter .openings button:is(:nth-child(2), :nth-child(3)) { display: none; }
@@ -431,6 +449,7 @@
 
 /* Night falling and day breaking: the new light spreads from the theme's button in a wet, uneven edge. */
 @property --tide { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --tone { syntax: "<color>"; inherits: true; initial-value: transparent; }
 :root[data-vt="tide"]::view-transition { pointer-events: none; }
 :root[data-vt="tide"]::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
 :root[data-vt="tide"]::view-transition-new(root) {

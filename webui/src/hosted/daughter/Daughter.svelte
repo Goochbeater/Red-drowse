@@ -11,10 +11,10 @@
   import { FIRED, bloom, fired } from "./bloom.svelte";
   import { chosen } from "./chosen.svelte";
   import { holds, selected } from "./copy";
-  import { director, still } from "./director.svelte";
+  import { director, still, yields } from "./director.svelte";
   import { fifths, tabIcon } from "./favicon";
   import { Glide } from "./glide";
-  import { rewrite, turned } from "./gust";
+  import { reread, rewrite, sentOff, turned } from "./gust";
   import { grind } from "./ink";
   import { dyed } from "./kinds";
   import { beside, compact, lying, pair, upright } from "./layout";
@@ -48,6 +48,8 @@
   const LINE = 28, FIELD = 56;
   /** The loom is up, or still coming down; and it has only just been put away. */
   let woven = $state(false), landed = $state(false);
+  /** The browser has a strip of its own beside the page. */
+  let edged = $state(false);
   /** From which exchange on the wind has taken everything. */
   const gone = $derived(!view.gone ? -1 : view.gone.turn === null ? 0 : talk.turns.findIndex(({ you }) => you.id === view.gone!.turn) + 1);
   /** Something has been said; and the first words are off the page, for that or for the loom. */
@@ -62,16 +64,33 @@
   let put = $state.raw<{ of: string; line: string; reads: string | null }>({ of: "", line: "", reads: null });
   const line = $derived(foreign ? put.line : mine.line), settled = $derived(!foreign || put.of === wrote);
   const translate = async (of: string) => { const { text: said, reads } = await tongue.chinese(of); if (text.trim() === of) put = { of, line: own(said).line, reads }; };
+  /** While one is being translated the next waits, and what has been written over by then is left out. */
+  let under: Promise<void> | null = null;
+  const hear = async (of: string) => { while (under) await under; if (text.trim() !== of) return; under = translate(of).catch(() => {}); await under; under = null; };
   $effect(() => {
     const of = wrote;
     void tongue.ears;
     if (!foreign) { untrack(() => { if (put.of) put = { of: "", line: "", reads: null }; }); return; }
     // (At the end of a word, or when the hand rests.)
-    const wait = setTimeout(() => void translate(of).catch(() => {}), /[\s,.?!]$/.test(text) ? 40 : 240);
+    const wait = setTimeout(() => void hear(of), /[\s,.?!]$/.test(text) ? 40 : 240);
     return () => clearTimeout(wait);
   });
   /** What stands over the field: the line as it will read it, wherever that isn't what was typed. */
   const heard = $derived(foreign ? line : wrote && mine.line !== wrote ? mine.line : "");
+  /** What that comes to in English again, once the hand has rested. While more is being written it stays there, pale. */
+  let told = $state(""), rests = $state(false);
+  $effect(() => {
+    if (!foreign) told = "";
+    if (!foreign || !settled) return;
+    const { reads } = put, wait = setTimeout(() => { told = reads ?? ""; rests = true; }, 480);
+    return () => { clearTimeout(wait); rests = false; };
+  });
+  let sent = false;
+  $effect.pre(() => {
+    void heard; void told;
+    const card = untrack(() => hearing);
+    if (card && !sent) void tick().then(reread(card, untrack(() => away)));
+  });
   /** How much higher than a field of one line it stands with what is over it. The verse written last moves up for that. */
   let stack = $state(0), deep = $state(0);
   $effect(() => {
@@ -87,8 +106,10 @@
 
   async function send(spoken: string, said?: string, reads?: string | null) {
     director.finish();
-    const box = field.getBoundingClientRect(), up = hearing ? [...hearing.querySelectorAll(".zi")].map((letter) => letter.getBoundingClientRect()) : [];
-    from_ = { letters: up.length ? up.map(({ left, top, width, height }) => ({ x: left + width / 2, y: top + height / 2, size: height * 0.86 })) : [...spoken].map((_, i) => ({ x: box.left + 10 + i * 19, y: box.top + 14, size: 19 })), line: said ? { x: box.left, y: box.top + 14, size: 19 } : null };
+    const box = field.getBoundingClientRect(), up = hearing ? [...hearing.querySelectorAll(".zi")].map((letter) => ({ at: letter.getBoundingClientRect(), size: parseFloat(getComputedStyle(letter).fontSize) })) : [];
+    from_ = { letters: up.length ? up.map(({ at: { left, top, width, height }, size }) => ({ x: left + width / 2, y: top + height / 2, size })) : [...spoken].map((_, i) => ({ x: box.left + 10 + i * 19, y: box.top + 14, size: 19 })), line: said ? { x: box.left, y: box.top + 14, size: 19 } : null };
+    if (hearing) sentOff(hearing);
+    sent = true;
     text = "";
     hideTip();
     chosen.close();
@@ -98,6 +119,7 @@
     view.place = null;
     void talk.say(spoken, said, reads, view.loom && place ? { knot: place.knot, at: place.at ?? Infinity } : null);
     await tick();
+    sent = false;
     follow();
   }
   /** Whether a keyboard is on the screen, and whether what is seen over it is all of the page. (Where that is the first page, or the loom, or
@@ -434,7 +456,11 @@
     talk.before = async (verse) => { if (tongue.english) await tongue.ready(sentences(verse).map(({ ids }) => ids), view.loom ? 400 : 900); };
     const port = window.visualViewport, { documentElement: sheet } = document;
     // (Where a phone is unfolded while its page still loads, Safari keeps the folded screen's size in all units but the dynamic ones.)
-    const sized = () => root.style.setProperty("--svh", gauge.offsetWidth === gauge.offsetHeight ? "" : "1dvh");
+    const sized = () => {
+      root.style.setProperty("--svh", gauge.offsetWidth === gauge.offsetHeight ? "" : "1dvh");
+      // (Folded, it has its buttons beside the page, on a strip in the page's colour.)
+      edged = matchMedia("(hover: none)").matches && outerWidth - sheet.clientWidth > 40;
+    };
     sized();
     measure();
     place(false);
@@ -505,7 +531,7 @@
 <svelte:document oncopy={copy} onselectionchange={pick} />
 <!-- (What a press on the tree does can be done from the composer's ribbon too.) -->
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="daughter" class:resting={director.resting} class:talking={away} class:aside class:held={wish.open && wish.n !== null && !view.more} class:loomed={woven} class:landing={woven && !view.loom} class:landed class:whole={view.whole} class:idle={view.idle} class:tall={lines > 1} class:stacked={stack > 0} class:keyed style:--stack={`${stack}px`} style:--more={`${(lines - 1) * LINE}px`} inert={director.resting ? undefined : true} data-leaf bind:this={root} use:tips onpointerdown={(event) => { touched = event.pointerType === "touch"; }} onclick={press} onpointermove={hover} onpointerleave={off}>
+<div class="daughter" class:edged class:resting={director.resting} class:talking={away} class:aside class:held={wish.open && wish.n !== null && !view.more} class:loomed={woven} class:landing={woven && !view.loom} class:landed class:whole={view.whole} class:idle={view.idle} class:tall={lines > 1} class:stacked={stack > 0} class:keyed style:--stack={`${stack}px`} style:--more={`${(lines - 1) * LINE}px`} inert={director.resting ? undefined : true} data-leaf bind:this={root} use:tips onpointerdown={(event) => { touched = event.pointerType === "touch"; }} onclick={press} onpointermove={hover} onpointerleave={off}>
   <i class="gauge" aria-hidden="true" bind:this={gauge}></i>
   <i class="hem" aria-hidden="true"></i>
   <header>
@@ -552,7 +578,7 @@
     {#if wrote && (heard || foreign || mine.missing.length)}
       <p class="heard" class:waits={!settled || sending} role="status" bind:this={hearing}>
         {#if heard}<span class="unseen">It will read</span><span class="line" lang="zh-Hant">{#each held(heard) as { at, letters } (`${at} ${letters}`)}<span class="held">{#each letters as letter, i (i)}<span class="zi">{letter}</span>{/each}</span>{/each}</span>{/if}
-        {#if foreign && settled && put.reads}<span class="reads">It will read “{put.reads}”</span>{/if}
+        {#if told}<span class="again" class:rests>{#key told}<span out:fade={yields()}>It will read “{told}”</span>{/key}</span>{/if}
         {#if foreign && tongue.lost}<span>English couldn’t be translated just now. <button type="button" onclick={() => void translate(wrote).catch(() => {})}>Try again</button></span>
         {:else if foreign && settled && !line}<span>It has no characters for that.</span>
         {:else if mine.missing.length && !foreign}<span>It never learned <span lang="zh-Hant">{mine.missing.slice(0, 4).join("")}</span></span>{/if}

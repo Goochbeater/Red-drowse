@@ -40,11 +40,11 @@ function room(turn: number, ratio: number, down: boolean, bend: number, lies: nu
 
 /** Pour parts that are so long, with so much between them, into lines this far apart, on the smallest petal that points some way and
  * holds them all: lines of words, or (`down`) columns of characters, from right to left. `size`: how large the lantern is that it is on;
- * `shape`: how it is painted. `rests`: those that a sentence ends with. */
-export function pour(parts: readonly number[], gap: number, apart: number, turn: number, down: boolean, size: number, shape: number, rests: ReadonlySet<number> = new Set()): Poured {
-  const flat = Math.abs(down ? Math.sin(turn) : Math.cos(turn)), ratio = 0.76 - 0.14 * flat, all = parts.reduce((sum, part) => sum + part + gap, -gap), reach = apart * (down ? 0.42 : 0.34), longest = Math.max(...parts);
+ * `shape`: how it is painted. `rests`: those that a sentence ends with; `floor`: how long it is to be at the least. */
+export function pour(parts: readonly number[], gap: number, apart: number, turn: number, down: boolean, size: number, shape: number, rests: ReadonlySet<number> = new Set(), floor = 0): Poured {
+  const flat = Math.abs(down ? Math.sin(turn) : Math.cos(turn)), ratio = 0.76 - 0.14 * flat, all = parts.reduce((sum, part) => sum + part + gap, -gap), reach = apart * (down ? 0.42 : 0.34), longest = Math.max(...parts), larger = rests.size > 1 && !down ? 1.25 : 1.13;
   let found: Poured | null = null, least = Infinity, first = Infinity;
-  for (let long = Math.max(74, Math.sqrt((all * apart) / 0.4)); long < first * 1.13; long *= 1.035) {
+  for (let long = Math.max(74, floor, Math.sqrt((all * apart) / 0.4)); long < first * larger; long *= 1.035) {
     const table = room(turn, ratio, down, Math.max(2, Math.min(7, Math.round(long / 40))) / 10, Math.round(Math.min(1.6, long / size) * 5) / 5, shape), edge = Math.max(EDGE, long * SHARE);
     /** From where to where there is room for a line, at some way over (in quarters of what is between lines). */
     const had: [number, number][] = [], free = (quarters: number) => (had[quarters + 400] ??= around(quarters * apart * 0.25)), around = (over: number): [number, number] => {
@@ -83,13 +83,15 @@ export function pour(parts: readonly number[], gap: number, apart: number, turn:
           }
           return null;
         };
-        let kept = rests.size > 1, rows = (kept && fill(1, true)) || ((kept = false), fill(1, false));
+        // (A petal that much larger is only for sentences on lines of their own.)
+        let kept = rests.size > 1, rows = (kept && fill(1, true)) || (long < first * 1.13 ? ((kept = false), fill(1, false)) : null);
         if (!rows || rows.length < many) continue;
         for (let share = 0.94; share > 0.4; share -= 0.06) { const tighter = fill(share, kept); if (!tighter || tighter.length < many) break; rows = tighter; }
         if (long < first) first = long;
-        // (Fewer lines are better, and lines that lie about the middle; and no word by itself at either end, though a petal may be a
-        // little larger for that.)
-        const alone = parts.length > 3 ? [rows[0], rows.at(-1)!].filter(({ from: one, to: next }) => next - one === 1).length : 0, off = down ? begins.reduce((sum, begin) => sum + begin - axis, 0) / apart / many : (Math.abs(axis) / long) * 2;
+        // (Fewer lines are better, and lines that lie about the middle; and no word by itself at either end, or anywhere if sentences are
+        // kept to lines of their own, unless it is one: a petal may be a little larger for that.)
+        const lone = ({ from: one, to: next }: Row) => next - one === 1 && (down || !(rests.has(one) && (!one || rests.has(one - 1))));
+        const alone = parts.length > 3 ? (kept && !down ? rows : [rows[0], rows.at(-1)!]).filter(lone).length : 0, off = down ? begins.reduce((sum, begin) => sum + begin - axis, 0) / apart / many : (Math.abs(axis) / long) * 2;
         const cost = many * 0.35 + Math.abs(shift) * 0.5 + off + alone * 0.8 - (kept ? 0.8 : 0) + (long / first - 1) * 9;
         if (cost < least) { least = cost; found = { long, wide: long * ratio, rows }; }
       }

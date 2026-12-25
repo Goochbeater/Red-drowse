@@ -187,13 +187,18 @@ class Talk {
   own(up: number) { return this.after(up).filter(({ who }) => who === "it"); }
   /** How many ways are wanted from the knots that it is busy with, and those that were taken away again, the last of them last. */
   private wanted = new Map<number, number>();
+  private busy = new Map<number, Promise<void>>();
   private spare = new Map<number, Knot[]>();
   /** Have it go on from a knot in just so many ways. More are written; of too many, the last that nothing came of are taken
-   * away, and are the first to come back. `time`: how long it may take over them, in ms, if they are to come quickly. */
-  async spread(up: number, count: number, time?: number) {
-    const busy = this.wanted.has(up);
+   * away, and are the first to come back. `time`: how long it may take over them, in ms, if they are to come quickly. (Asked again
+   * meanwhile it goes on until there are as many as were asked for last, and is done for both then.) */
+  spread(up: number, count: number, time?: number) {
     this.wanted.set(up, count);
-    if (busy) return;
+    let runs = this.busy.get(up);
+    if (!runs) this.busy.set(up, (runs = this.fill(up, time).finally(() => { this.busy.delete(up); })));
+    return runs;
+  }
+  private async fill(up: number, time?: number) {
     const spare = this.spare.get(up) ?? [];
     this.spare.set(up, spare);
     try {

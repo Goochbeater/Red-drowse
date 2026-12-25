@@ -78,9 +78,9 @@ interface Hanging {
   tall: number;
   ranks?: number;
   held?: Held | null;
-  /** What some characters say in English ("" while that isn't known), and how long a line of it is. */
+  /** What some characters say in English ("" while that isn't known), or a phrase that breaks off, and how long a line of it is. */
   say?: (ids: readonly number[]) => string;
-  word?: (id: number) => string;
+  part?: (ids: readonly number[]) => string;
   measure?: (text: string) => number;
 }
 
@@ -127,11 +127,11 @@ const loose = (id: number) => id === BREAK || "， ".includes(LETTERS[id]);
 /** The characters of a phrase that isn't finished yet. */
 function unfinished(ids: readonly number[]) { let from = ids.length; while (from > 0 && !ends(ids[from - 1]) && !loose(ids[from - 1])) from -= 1; return ids.slice(from); }
 
-export function woven({ knots, path, run, wide, tall, ranks = 1, held, say, word, measure = (text) => text.length * 8 }: Hanging): Piece[] {
+export function woven({ knots, path, run, wide, tall, ranks = 1, held, say, part, measure = (text) => text.length * 8 }: Hanging): Piece[] {
   const across = run === "across", kidsOf = new Map<number | null, Knot[]>(), pieces: Piece[] = [];
   for (const knot of knots.values()) { const list = kidsOf.get(knot.up); if (list) list.push(knot); else kidsOf.set(knot.up, [knot]); }
 
-  /** What a passage says. A phrase that began before it is said from its beginning; one that it leaves open, word by word. */
+  /** What a passage says. A phrase that began before it is said from its beginning; one that it leaves open, as far as it goes. */
   function told(all: readonly number[], open: boolean): string {
     if (!say) return "";
     const tail = open ? unfinished(all) : [], whole = all.slice(0, all.length - tail.length), out: string[] = [];
@@ -144,9 +144,9 @@ export function woven({ knots, path, run, wide, tall, ranks = 1, held, say, word
       const said = say(one);
       out.push(said && (/[.?!…]$/.test(said) ? said : `${said}.`));
     });
+    if (tail.length) out.push(part?.(tail) ?? "");
     if (out.includes("")) return "";
-    if (tail.length) { const words = tail.map((id) => word?.(id) ?? "").filter(Boolean).join(" "); out.push(`${words.charAt(0).toUpperCase()}${words.slice(1)}…`); }
-    return out.join(" ");
+    return out.join(" ") + (tail.length ? "…" : "");
   }
 
   /** Hang a passage's characters on its thread. Read in English, only those on the way that is shown are open: along the others

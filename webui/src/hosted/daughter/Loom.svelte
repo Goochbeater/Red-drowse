@@ -3,6 +3,8 @@
   // what the visitor's hand does to it. Any passage can be followed, any character held to see what else might have stood
   // there, and from any place it can be asked to go on in as many ways as are wanted.
   import { onMount, tick, untrack } from "svelte";
+  import { cubicInOut } from "svelte/easing";
+  import { Tween } from "svelte/motion";
   import { fade } from "svelte/transition";
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
   import { hideTip, showTip } from "@stdlogits/logprob";
@@ -41,7 +43,7 @@
   // --- what hangs there -----------------------------------------------------------------------------------------------
   let held = $state.raw<Held | null>(null), looking = $state(false);
   const word = (id: number) => { const of = gloss(LETTERS[id])?.[1] ?? ""; return isMark(id) ? "" : of; };
-  const pieces = $derived(loom ? woven({ knots: talk.knots, path: talk.path, run, wide: Math.max(230, Math.min(520, size.w - 96)), tall: size.h < 700 ? 7 : 9, ranks: small ? 1 : run === "across" ? Math.max(1, Math.min(4, Math.floor((size.w / 0.72 - 260) / 434))) : 3, held, say: run === "across" ? (ids) => tongue.say(ids) : undefined, word, measure: loom.measure }) : []);
+  const pieces = $derived(loom ? woven({ knots: talk.knots, path: talk.path, run, wide: Math.max(230, Math.min(520, size.w - 96)), tall: size.h < 700 ? 7 : 9, ranks: small ? 1 : run === "across" ? Math.max(1, Math.min(4, Math.floor((size.w / 0.72 - 260) / 434))) : 3, held, say: run === "across" ? (ids) => tongue.say(ids) : undefined, part: (ids) => tongue.part(ids), measure: loom.measure }) : []);
 
   /** The passage in hand. */
   const chosen = $derived(view.place ? talk.knots.get(view.place.knot) ?? null : null);
@@ -56,6 +58,10 @@
   let asked = $state<number | null>(null);
   $effect(() => { if (asked === count) asked = null; });
   const shows = $derived(asked ?? count), stop = $derived(STOPS.reduce((near, one, n) => (Math.abs(one - shows) < Math.abs(STOPS[near] - shows) ? n : near), 0));
+  /** Its knob goes to where it is sent, unless it is pulled there. */
+  const knob = new Tween(untrack(() => stop), { easing: cubicInOut });
+  let pulled = false;
+  $effect(() => { void knob.set(stop, { duration: pulled || still() ? 0 : 420 }); });
   /** Verses that nothing has been made to follow yet, of those that are being looked at. */
   const tips = $derived.by(() => {
     if (fork === null) return [];
@@ -116,8 +122,34 @@
   let flower = $state(untrack(() => view.whole)), spun = $state(false);
   /** What can be done with a lantern is told until something has been. */
   const tells = $derived(flower && !spun && !view.place);
+  /** What stands beside the slider changes with it, and takes more room or less. It stays where it is seen for as long as it is in
+   * the hand, and goes to its new place after that. */
+  let row = $state<HTMLElement>(), slider = $state<HTMLInputElement>(), stood: number | null = null, off = 0;
+  const beside_ = () => [shows, fork, held, looking, chosen, tips.length > 1, talk.off, told, spun, flower];
+  $effect.pre(() => { beside_(); untrack(() => { stood = slider ? slider.getBoundingClientRect().left : null; }); });
+  $effect(() => {
+    beside_();
+    untrack(() => {
+      if (stood === null || !slider || !row || still()) return;
+      const now = parseFloat(getComputedStyle(row).translate) || 0, by = stood - (slider.getBoundingClientRect().left - now);
+      stood = null;
+      if (Math.abs(by - now) < 0.5) return;
+      off = by;
+      settle();
+    });
+  });
+  function settle() {
+    if (!row || !pulled && !off) return;
+    for (const one of row.getAnimations()) one.cancel();
+    row.style.translate = pulled && off ? `${off}px` : "";
+    if (pulled) return;
+    row.animate([{ translate: `${off}px` }, { translate: "0px" }], { duration: 380, easing: "cubic-bezier(.45, 0, .15, 1)" });
+    off = 0;
+  }
   $effect(() => { const { whole: on } = view; untrack(() => { if (!loom || !view.loom || on === flower) return; if (on) gather(true); else open_(); }); });
-  $effect(() => { const { idle } = view; untrack(() => { if (!loom) return; if (!idle) { loom.revolve(false); return; } }); if (idle) { const soon = setTimeout(() => loom?.revolve(true), 9000); return () => clearTimeout(soon); } });
+  /** Left alone for longer it turns by itself, in the middle of the room there is for it. */
+  let turns = false;
+  $effect(() => { const { idle } = view; untrack(() => { if (idle) return; turns = false; loom?.revolve(false); }); if (idle) { const soon = setTimeout(() => { turns = !still(); loom?.revolve(true); if (flower && turns) whole(); }, 9000); return () => clearTimeout(soon); } });
   /** Where more than one line was put to it, the verse in hand is to the front as the lantern is made, or else the newest. */
   const newest = () => (talk.path.length > 2 ? loom?.pieces.find(({ knot, who, ghost }) => ghost < 0 && who === "it" && knot === view.place?.knot) ?? loom?.pieces.findLast(({ on, ghost }) => on && ghost < 0) ?? null : null);
   function gather(on: boolean) {
@@ -136,7 +168,7 @@
     if (!loom?.pieces.length) return;
     loom.room = clear();
     loom.refit();
-    const { room: { l, r, t, b } } = loom, last = loom.pieces.filter(({ on, ghost, knot }) => ghost < 0 && (view.place ? knot === view.place.knot : on)).at(-1) ?? null, { all, own, mid } = loom.lantern(last), fits = Math.min((r - l) / (all.r - all.l), (b - t) / (all.b - all.t)), k = Math.max(run === "across" ? (small ? 0.84 : 0.76) : small ? 0.74 : 0.66, Math.min(small ? 1.05 : 1.25, fits));
+    const { room: { l, r, t, b } } = loom, last = loom.pieces.filter(({ on, ghost, knot }) => ghost < 0 && (view.place ? knot === view.place.knot : on)).at(-1) ?? null, { all, own: its, axis, mid } = loom.lantern(last), own = turns ? null : its, fits = Math.min((r - l) / (all.r - all.l), (b - t) / (all.b - all.t)), k = Math.max(run === "across" ? (small ? 0.84 : 0.76) : small ? 0.74 : 0.66, Math.min(small ? 1.05 : 1.25, fits));
     // (Where there isn't room for it all, its middle is in the middle; but the petal that is to be read is in sight.)
     const along = (from: number, to: number, near: number, far: number, middle: number, own: readonly [number, number] | null) => {
       const [first, end] = [from - near * k, to - far * k], at = end < first ? Math.min(first, Math.max(end, (from + to) / 2 - middle * k)) : (first + end) / 2;
@@ -144,7 +176,7 @@
       const [low, high] = [from - own[0] * k, to - own[1] * k];
       return low > high ? (low + high) / 2 : Math.max(low, Math.min(high, at));
     };
-    loom.look(along(l, r, all.l, all.r, (all.l + all.r) / 2, own && [own.l, own.r]), along(t, b, all.t, all.b, mid, own && [own.t, own.b]), k, now);
+    loom.look(turns ? (l + r) / 2 - axis * k : along(l, r, all.l, all.r, (all.l + all.r) / 2, own && [own.l, own.r]), along(t, b, all.t, all.b, mid, own && [own.t, own.b]), k, now);
   }
   /** How it was last looked at, unless that was by hand: when the English comes in its lines grow, and it is looked at so again. */
   let again: (() => void) | null = null;
@@ -254,17 +286,20 @@
     again = () => { const now = loom?.pieces.find((piece) => piece.key === key); if (now?.kids.length) family(now, least, k); };
     again();
   }
+  /** A verse is being written on it. (Taken down meanwhile, it has that done with first.) */
+  let performs = false;
   function play(knot: number, lands: number[], strokes: NonNullable<typeof talk.fresh>["strokes"]) {
     const { k } = loom!.bound, random = seeded(lands.length * 7919 + strokes[0].id), piece = loom!.pieces.find((one) => one.knot === knot && one.ghost < 0)!, spots = flower ? loom!.petalOf(piece).spots : null, beads = new Map(piece.beads.map((bead, n) => [bead.i, { ...bead, spot: spots?.[n] }])), flights: Flight[] = [], fires = strokes.slice(-lands.length).map(({ act, neuron }, i) => {
       const bead = beads.get(i), takes = 1 + random() * 0.32, leaves = lands[i] - takes;
       if (bead) flights.push({ flower: neuron, token: LETTERS[bead.id], ...(bead.spot ? { x: bead.spot[0], y: bead.spot[1] } : { x: (piece.x + bead.x) * k, y: (piece.y + bead.y) * k }), leaves, lands: lands[i], size: Math.max(13, spots ? 15 : bead.size * k) });
       return { at: leaves - 0.04, act: Float32Array.from(act, (much, n) => much / neurons[n].max), lead: neuron };
     });
+    performs = true;
     director.perform({
       flights, fires, ends: lands.at(-1)! + 0.9,
       where: () => { if (spots) { const now = loom!.pieces.find(({ key }) => key === piece.key); if (now) return loom!.petalOf(now).at; } const { x, y } = loom!.view; return [x, y] as const; },
       draw(to) { pen = to; },
-      done() { pen = -1; },
+      done() { pen = -1; performs = false; },
     });
   }
 
@@ -498,7 +533,7 @@
     const watch = new ResizeObserver(() => { if (room.clientWidth === size.w && room.clientHeight === size.h) return; fit(); void tick().then(() => rest(true)); });
     watch.observe(room);
     room.addEventListener("wheel", wheel, { passive: false });
-    return () => { hideTip(); view.place = null; view.whole = false; watch.disconnect(); cancelAnimationFrame(frame); room.removeEventListener("wheel", wheel); made.free(); loom = null; };
+    return () => { if (performs) director.finish(); hideTip(); view.place = null; view.whole = false; watch.disconnect(); cancelAnimationFrame(frame); room.removeEventListener("wheel", wheel); made.free(); loom = null; };
   });
   // It comes down: each character that is on a sheet goes back to its place there.
   let going = true;
@@ -532,11 +567,11 @@
           {#each ofIt as { id, i } (i)}<button type="button" aria-pressed={held?.at === i} onclick={() => { if (held?.at === i) release(); else void hold(chosen!.id, i); }}><span lang="zh-Hant">{LETTERS[id]}</span><i>{word(id)}</i></button>{/each}
         </div>
       {/if}
-      <div class="row">
+      <div class="row" bind:this={row}>
         {#if talk.off}
           <p>Cut.</p><button type="button" onclick={() => talk.restore()}>Undo</button>
         {:else}
-          {#if fork !== null || held}<label class="ways"><input type="range" min="0" max={STOPS.length - 1} step="1" value={stop} aria-label="How many ways it goes on from here" aria-valuetext={`${shows} ${shows === 1 ? "way" : "ways"}`} style:--at={stop / (STOPS.length - 1)} oninput={(event) => spread(STOPS[Number(event.currentTarget.value)])} /><span class="count">{shows}</span><span class="many">{shows === 1 ? "way" : "ways"}</span></label>{/if}
+          {#if fork !== null || held}<label class="ways"><input bind:this={slider} type="range" min="0" max={STOPS.length - 1} step={knob.current === stop ? 1 : "any"} value={knob.current} aria-label="How many ways it goes on from here" aria-valuetext={`${shows} ${shows === 1 ? "way" : "ways"}`} style:--at={knob.current / (STOPS.length - 1)} oninput={(event) => { pulled = true; spread(STOPS[Math.round(Number(event.currentTarget.value))]); }} onchange={() => { pulled = false; settle(); }} /><span class="count">{knob.current === stop ? shows : STOPS[Math.round(knob.current)]}</span><span class="many">{shows === 1 ? "way" : "ways"}</span></label>{/if}
           {#if held}<p class="hint" role="status">{looking ? "Looking" : "Press one to go that way"}</p>
           {:else if chosen}
             {#if chosen.who === "it" && !talk.own(chosen.id).length}<button type="button" onclick={goOn}>Go on</button>{/if}
@@ -570,6 +605,7 @@
   .early .bar { animation-delay: 1.15s; }
   .row { display: flex; align-items: center; gap: 4px; min-height: 44px; color: var(--ink2); font: var(--type-meta); white-space: nowrap; }
   .row p { margin: 0 8px; }
+  .row > :is(button, p) { animation: soak .35s var(--soak); }
   .row button { flex: none; height: 40px; padding: 0 13px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); font: var(--type-control); cursor: pointer; transition: background-color .2s; }
   .ways { display: flex; align-items: center; gap: 6px; margin-right: 8px; font: var(--type-control); color: var(--ink2); }
   .ways .count { min-width: 2ch; margin-left: 6px; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums lining-nums; }

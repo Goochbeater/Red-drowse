@@ -1,9 +1,10 @@
 <script lang="ts">
   // How Daughter samples, when the tree's flowers open, who puts it into English, and what goes on a picture.
+  import { fade } from "svelte/transition";
   import { album } from "./album.svelte";
   import { bloom } from "./bloom.svelte";
   import { careful } from "./careful.svelte";
-  import { director } from "./director.svelte";
+  import { director, yields } from "./director.svelte";
   import { SAMPLER } from "./neurons";
   import { talk } from "./talk.svelte";
   import { tongue } from "./tongue.svelte";
@@ -35,7 +36,7 @@
   <label class="row pull twig"><span>{name}</span><output>{says}</output><input type="range" min={least} max={most} {step} {value} aria-valuetext={says} oninput={(event) => set(Number(event.currentTarget.value))} style:--at={(value - least) / (most - least)} /></label>
 {/snippet}
 
-<aside class="settings" aria-label="Settings">
+<aside class="settings" aria-label="Settings" out:fade={yields()}>
   <header>
     <h2>Settings</h2>
     <button type="button" class="close" aria-label="Close" onclick={() => { view.more = null; }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.200C10 10 13.500 13.700 17.600 17.700M17.700 6.300C14 9.800 10 13.900 6.300 17.800" /></svg></button>

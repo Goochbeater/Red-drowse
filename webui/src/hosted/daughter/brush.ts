@@ -87,7 +87,9 @@ void main() {
   color = vec4(tone * a, a);
 }`;
 
-interface Laid { stroke: Stroke; seed: number; line: Float32Array; from: Float32Array | null; since: number; moves: number; at: number; takes: number; lifted: number }
+type Tone = [red: number, green: number, blue: number];
+/** (`from`, `dye`: where it was and what colour, when the picture last changed.) */
+interface Laid { stroke: Stroke; seed: number; line: Float32Array; from: Float32Array | null; dye: Tone | null; since: number; moves: number; at: number; takes: number; lifted: number }
 
 /** A line through some points, at even steps along it: x, y and half its width for each. */
 function sampled(points: Stroke["line"]) {
@@ -152,14 +154,15 @@ export class Brush {
     this.run();
   }
 
-  /** Paint a picture, over whatever is there. `swift`: it is one of many, going by under a hand. */
-  paint(strokes: readonly Stroke[], now = false, swift = false) {
+  /** Paint a picture, over whatever is there. `swift`: it is one of many, going by under a hand. `fits`: it is the same one, and only the
+   * paper has another size: each stroke is at once where it belongs on that, painted as far as it was. */
+  paint(strokes: readonly Stroke[], now = false, swift = false, fits = false) {
     const had = new Map(this.strokes.filter(({ lifted }) => lifted < 0).map((one) => [one.stroke.key, one])), soon = this.strokes.length && !now ? 0.12 : 0;
     this.set += 1;
     const next = strokes.map((stroke, i): Laid => {
       const line = sampled(stroke.line), old = had.get(stroke.key);
-      if (old && !now) { had.delete(stroke.key); return { ...old, stroke, line, from: this.where(old), since: this.time, moves: swift ? SWIFT : MOVES }; }
-      return { stroke, seed: ((i * 0.618034 + this.set * 0.37) % 1) + 0.01, line, from: null, since: 0, moves: MOVES, at: now ? -99 : this.time + (swift ? 0 : soon + (stroke.at ?? 0)), takes: swift ? 0.16 : stroke.takes ?? 0.5, lifted: -1 };
+      if (old && !now) { had.delete(stroke.key); if (fits) return { ...old, stroke, line }; return { ...old, stroke, line, from: this.where(old), dye: this.dyed(old), since: this.time, moves: swift ? SWIFT : MOVES }; }
+      return { stroke, seed: ((i * 0.618034 + this.set * 0.37) % 1) + 0.01, line, from: null, dye: null, since: 0, moves: MOVES, at: now ? -99 : this.time + (swift ? 0 : soon + (stroke.at ?? 0)), takes: swift ? 0.16 : stroke.takes ?? 0.5, lifted: -1 };
     });
     const leaving = now ? [] : this.strokes.filter((one) => one.lifted >= 0 || had.get(one.stroke.key) === one).map((one) => (one.lifted < 0 ? { ...one, lifted: this.time } : one));
     this.strokes = [...leaving, ...next];
@@ -172,6 +175,11 @@ export class Brush {
     return line.map((v, i) => from[i] + (v - from[i]) * e);
   }
 
+  private dyed({ stroke, dye, since, moves }: Laid): Tone {
+    const to = [1, 3, 5].map((from) => parseInt(stroke.tone.slice(from, from + 2), 16) / 255) as Tone, t = Math.min(1, (this.time - since) / moves);
+    return dye ? (to.map((v, i) => dye[i] + (v - dye[i]) * t) as Tone) : to;
+  }
+
   private build() {
     const { gl } = this;
     this.strokes = this.strokes.filter(({ lifted }) => lifted < 0 || this.time - lifted < LIFTS);
@@ -180,8 +188,8 @@ export class Brush {
     const { numbers } = this;
     let o = 0, moving = false;
     for (const one of this.strokes) {
-      const { stroke, seed, at, takes, lifted } = one, line = this.where(one), [r, g, b] = [1, 3, 5].map((from) => parseInt(stroke.tone.slice(from, from + 2), 16) / 255);
-      if (one.from) { if (this.time - one.since >= MOVES) one.from = null; else moving = true; }
+      const { stroke, seed, at, takes, lifted } = one, line = this.where(one), [r, g, b] = this.dyed(one);
+      if (one.from) { if (this.time - one.since >= MOVES) one.from = one.dye = null; else moving = true; }
       if (lifted >= 0) moving = true;
       let long = 0;
       for (let k = 1; k < POINTS; k += 1) long += Math.hypot(line[k * 3] - line[k * 3 - 3], line[k * 3 + 1] - line[k * 3 - 2]);

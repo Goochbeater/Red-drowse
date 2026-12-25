@@ -3,7 +3,8 @@
   // Daughter writes.
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
   import { untrack } from "svelte";
-  import { director } from "./director.svelte";
+  import { fade } from "svelte/transition";
+  import { director, yields } from "./director.svelte";
   import Flower from "./Flower.svelte";
   import { dyed } from "./kinds";
   import { BLOSSOMS, curled, named, neuron, pageOf, short, word } from "./neurons";
@@ -38,14 +39,14 @@
   </button>
 {/snippet}
 
-<aside class="ribbons" aria-label="Steering">
+<aside class="ribbons" aria-label="Steering" out:fade={yields()}>
   <header>
     {#if one}<button type="button" class="back" onclick={() => { if (wish.back) wish.close(); else wish.n = null; }}><span aria-hidden="true">‹</span> {wish.back ? "Back" : "All neurons"}</button>{:else}<h2>Steering</h2>{/if}
     <button type="button" class="close" aria-label="Close" onclick={() => wish.close()}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.200C10 10 13.500 13.700 17.600 17.700M17.700 6.300C14 9.800 10 13.900 6.300 17.800" /></svg></button>
   </header>
   {#if one}
     {#key wish.n}
-      <div class="hand" style:--own={dyed(one.kind, theme.mode === "dark")}>
+      <div class="hand" style:--own={dyed(one.kind, theme.mode === "dark")} out:fade={yields()}>
         <Flower n={wish.n!} size={148} open={0.5 + want / 2} />
         <div class="about">
           <p class="fires">{curled(short(tongue.label(one.fires)))}</p>
@@ -56,16 +57,16 @@
           <input type="range" min="-1" max="1" step="0.02" value={want} aria-label="Its activation" aria-valuetext={said(want)} oninput={pull} style:--at={(want + 1) / 2} />
           <p class="ends" aria-hidden="true"><span>Ablated</span><span class="now">{want && want > -0.98 ? said(want) : ""}</span><span>Raised</span></p>
         </div>
-        <p class="says">{want > 0 ? `Its activation is raised at every character.${talk.bare ? "" : " Characters that activate it are favored too, and the best of up to 48 drafts is kept."}` : want < 0 ? `Its activation is ${want < -0.98 ? "ablated" : "lowered"}.${talk.bare ? "" : " Characters that activate it are disfavored too, and the best of up to 48 drafts is kept."}` : "Pull the ribbon toward either end. The next verse is written with its activation raised or lowered."}</p>
+        {#key Math.sign(want)}<p class="says">{want > 0 ? `Its activation is raised at every character.${talk.bare ? "" : " Characters that activate it are favored too, and the best of up to 48 drafts is kept."}` : want < 0 ? `Its activation is ${want < -0.98 ? "ablated" : "lowered"}.${talk.bare ? "" : " Characters that activate it are disfavored too, and the best of up to 48 drafts is kept."}` : "Pull the ribbon toward either end. The next verse is written with its activation raised or lowered."}</p>{/key}
         {#if want}<label class="bare"><input type="checkbox" checked={talk.bare} onchange={(event) => talk.set({ bare: event.currentTarget.checked })} />Only change the activation</label>{/if}
         <div class="then">
-          {#if last?.its.length && !same}<button type="button" class="seal-button" onclick={onagain}>Answer again</button>{/if}
+          {#if last?.its.length && (want || !same)}<button type="button" class="seal-button" disabled={same} onclick={onagain}>Answer again</button>{/if}
           {#if want}<button type="button" class="plain" onclick={() => talk.tie(wish.n!, 0)}>Untie it</button>{/if}
         </div>
       </div>
     {/key}
   {:else}
-    <div class="all">
+    <div class="all" out:fade={yields()}>
       <p class="says">Tie a ribbon to a neuron to raise or lower its activation while Daughter writes. Choose one here, or press a flower on the tree.</p>
       <input class="seek" type="search" bind:value={query} placeholder="Moon, home, snow" aria-label="Find a neuron" autocomplete="off" spellcheck="false" enterkeyhint="search" />
       <div class="list">
@@ -128,8 +129,11 @@
   .ends span:last-child { text-align: right; }
   .ends .now { color: var(--ink); }
   .then { display: flex; align-items: center; gap: 8px; min-height: 50px; margin-top: 4px; }
-  .seal-button, .plain { height: 44px; padding: 0 20px; border: 0; font: var(--type-control); cursor: pointer; transition: background-color .2s, color .2s; }
+  .seal-button, .plain { height: 44px; padding: 0 20px; border: 0; font: var(--type-control); cursor: pointer; transition: background-color .2s, color .2s, opacity .35s; }
+  :is(.all, .hand) { grid-area: 2 / 1; }
+  .back, h2, .all, .about, .pull, .hand .says, .bare, .then button { animation: soak .4s var(--soak); }
   .seal-button { border-radius: 7px 5px 8px 5px; background: var(--stamp); color: #fff9f0; box-shadow: inset 0 0 0 2px var(--stamp), inset 0 0 0 3px #fbebd5b0; }
+  .seal-button:disabled { opacity: .4; cursor: default; }
   .plain { border-radius: var(--brushed); background: none; color: var(--ink2); }
   .plain:first-child { margin-left: -20px; }
   @keyframes soak { from { opacity: 0; filter: blur(5px); } }
@@ -144,6 +148,6 @@
     .close:hover, .back:hover, .plain:hover { background: var(--wash); color: var(--ink); }
     .unit:hover { background: var(--wash); }
     .unit:hover > :global(.flower) { rotate: 12deg; }
-    .seal-button:hover { background: color-mix(in srgb, var(--stamp) 88%, #000); }
+    .seal-button:enabled:hover { background: color-mix(in srgb, var(--stamp) 88%, #000); }
   }
 </style>

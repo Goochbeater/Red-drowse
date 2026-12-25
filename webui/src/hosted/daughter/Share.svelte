@@ -2,10 +2,11 @@
   // A poem to be copied, as text or as a picture (picture.ts), kept, or sent. The picture is painted as soon as this is opened and again
   // with whatever changes in it, so that it is there when it is asked for: Safari lets a page copy only what a press asks for.
   import { untrack } from "svelte";
+  import { fade } from "svelte/transition";
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
   import { album } from "./album.svelte";
   import { clip, written } from "./copy";
-  import { director } from "./director.svelte";
+  import { director, yields } from "./director.svelte";
   import { daughter } from "./mind/client.svelte";
   import { lined, worded } from "./lines";
   import { neurons } from "./neurons";
@@ -70,7 +71,7 @@
   function send() { navigator.share({ files: [file!] }).catch((error: Error) => { if (error.name !== "AbortError") save(); }); }
 </script>
 
-<aside class="share" aria-label="Share this poem">
+<aside class="share" aria-label="Share this poem" out:fade={yields()}>
   <header>
     <h2>Share this poem</h2>
     <button type="button" class="close" aria-label="Close" onclick={() => { view.more = null; }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.200C10 10 13.500 13.700 17.600 17.700M17.700 6.300C14 9.800 10 13.900 6.300 17.800" /></svg></button>

@@ -222,11 +222,11 @@
   .its .zi:global([data-flies=""]) { opacity: 0; transition: none; }
   .its .zi:global([data-flies="there"]) { opacity: 1; color: var(--red); transition: none; }
   .its .zi:global([data-flies="dries"]) { opacity: 1; transition: color 1.2s; }
-  .its .zi::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: calc(var(--font) * 1.36); height: calc(var(--font) * 1.36); translate: -50% -50%; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; background: var(--red); opacity: 0; scale: .7; transition: opacity .25s, scale .4s var(--soak), background-color .25s, box-shadow .25s; }
+  .its .zi::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: calc(var(--font) * 1.36); height: calc(var(--font) * 1.36); translate: -50% -50%; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; background: var(--red); opacity: 0; scale: .7; transition: opacity .25s, scale .4s var(--soak), background-color 0s .25s, box-shadow 0s .25s; }
   .its .pointed::before { opacity: .1; scale: 1; }
   @media (hover: hover) { .its .zi:hover::before { opacity: .16; scale: 1; } }
   /* The one that is read is ringed in vermilion, as a reader marks a character. */
-  .its .chosen::before { opacity: 1; scale: 1.06; rotate: -14deg; background: color-mix(in srgb, var(--paper) 62%, transparent); box-shadow: inset 0 0 0 1.5px var(--wet), inset 2px -1px 0 1px var(--wet); }
+  .its .chosen::before { opacity: 1; scale: 1.06; rotate: -14deg; transition: opacity .25s, scale .4s var(--soak); background: color-mix(in srgb, var(--paper) 62%, transparent); box-shadow: inset 0 0 0 1.5px var(--wet), inset 2px -1px 0 1px var(--wet); }
   .zi:focus-visible { outline: 2px solid var(--red); outline-offset: -3px; border-radius: 10px; }
   .chop { position: absolute; bottom: 14px; width: 22px; height: 38px; margin-left: -11px; font-size: 14px; opacity: 0; scale: 1.7; rotate: -2deg; }
   .chop.stamped { opacity: 1; scale: 1; transition: opacity .12s, scale .34s cubic-bezier(.3, 0, .1, 1.25); }

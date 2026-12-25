@@ -7,8 +7,8 @@ import type { Glide } from "./glide";
 import { upright } from "./layout";
 import { view } from "./view.svelte";
 
-/** How long it takes to cross a sheet, and a word to come down, in s. */
-const CROSSES = 0.34, FALLS = 1.05;
+/** How long it takes to cross a sheet, a word to come down, and one to be out of the way of another, in s. */
+const CROSSES = 0.34, FALLS = 1.05, CLEARS = 0.84;
 
 /** The parts of these sheets that can be seen, copied as they are to a layer over them, which is taken away after a while. */
 function copied(sheets: readonly HTMLElement[], lasts: number) {
@@ -30,11 +30,57 @@ function copied(sheets: readonly HTMLElement[], lasts: number) {
   return out;
 }
 
+/** What stands under a sheet pales where it stood, whatever becomes of the sheet. */
+export function pales(foot: HTMLElement) {
+  if (still() || !foot.isConnected) return;
+  for (const { ghost } of copied([foot], 320)) ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" });
+}
+
+/** What stands over the field is about to be read otherwise, and what is returned has it go over once it is: of its characters those that
+ * stay go to their new places and the others pale where they stood, and its card, if it has one, takes its new size. */
+export function reread(card: HTMLElement, framed: boolean) {
+  if (still()) return () => {};
+  const home = card.parentElement!, line = card.querySelector(".line"), whole = line ? Number(getComputedStyle(line).opacity) : 1, was = card.getBoundingClientRect(), easing = "cubic-bezier(.3, 0, .15, 1)";
+  const were = [...card.querySelectorAll<HTMLElement>(".held, .again")].map((one) => { const says = one.matches(".again"), { opacity, filter } = getComputedStyle(says ? one : one.firstElementChild!); return { one, name: says ? "paled again" : "paled", at: one.getBoundingClientRect(), shows: says ? Number(opacity) : whole * Number(opacity), filter: filter === "none" ? "blur(0)" : filter }; });
+  return () => {
+    const { left, top } = home.getBoundingClientRect();
+    for (const { one, name, at, shows, filter } of were) {
+      if (one.isConnected) {
+        for (const goes of one.getAnimations()) goes.cancel();
+        const to = one.getBoundingClientRect(), dx = at.left - to.left, dy = at.top - to.top;
+        if (Math.abs(dx) + Math.abs(dy) > 0.5) one.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 380, easing });
+        continue;
+      }
+      const ghost = one.cloneNode(true) as HTMLElement;
+      ghost.className = name;
+      ghost.setAttribute("aria-hidden", "true");
+      Object.assign(ghost.style, { left: `${at.left - left}px`, top: `${at.top - top}px`, width: `${at.width}px` });
+      home.append(ghost);
+      void ghost.animate([{ opacity: shows, filter }, { opacity: 0, filter: "blur(5px)" }], { duration: 200, easing: "ease-out", fill: "forwards" }).finished.finally(() => ghost.remove());
+    }
+    if (!framed || !card.isConnected) return;
+    const is = card.getBoundingClientRect(), wider = is.width - was.width, higher = is.height - was.height, { borderRadius } = getComputedStyle(card);
+    if (wider < -1 || higher < -1) card.animate([{ padding: `${7 + Math.max(0, -higher)}px ${16 + Math.max(0, -wider)}px 8px 16px` }, { padding: "7px 16px 8px" }], { duration: 380, easing });
+    if (wider > 1 || higher > 1) card.animate([{ clipPath: `inset(${Math.max(0, higher)}px ${Math.max(0, wider)}px 0 0 round ${borderRadius})` }, { clipPath: `inset(0 0 0 0 round ${borderRadius})` }], { duration: 380, easing });
+  };
+}
+/** The line has been sent: its characters are on their way to the sheet, and what stood round them pales. */
+export function sentOff(card: HTMLElement) {
+  if (still()) return;
+  const home = card.parentElement!, ghost = card.cloneNode(true) as HTMLElement, at = home.getBoundingClientRect(), { left, top, width, height } = card.getBoundingClientRect(), { backgroundColor, textAlign, alignItems } = getComputedStyle(card);
+  ghost.className = "went";
+  ghost.removeAttribute("role");
+  ghost.setAttribute("aria-hidden", "true");
+  Object.assign(ghost.style, { left: `${left - at.left}px`, top: `${top - at.top}px`, width: `${width}px`, height: `${height}px`, backgroundColor, textAlign, alignItems });
+  home.append(ghost);
+  void ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "ease-out", fill: "forwards" }).finished.finally(() => ghost.remove());
+}
+
 /** What is written on a sheet lets go of it: it is lifted a little, and then comes down swaying, as a leaf does, and is gone before it
- * lands. `wait`: how long it holds on, in s. */
-function fall(piece: HTMLElement, wide: number, large: number, wait: number) {
-  const own = Math.random(), way = Math.random() < 0.5 ? -1 : 1, duration = (FALLS + 0.34 * own) * 1000, delay = wait * 1000, tilt = way * (15 + 15 * Math.random()) * Math.min(1, 80 / Math.max(wide, 20)), sway = way * (7 + 8 * Math.random()), off = 30 + 74 * Math.random(), down = 78 + 88 * own + large, slow = "cubic-bezier(.37, 0, .63, 1)";
-  piece.animate([{ translate: "0 0", opacity: 1, easing: "cubic-bezier(.3, 0, .6, 1)" }, { translate: `${-off * 0.05}px ${-3 - large * 0.08}px`, opacity: 1, offset: 0.16, easing: "cubic-bezier(.5, 0, .9, .8)" }, { opacity: 0.86, offset: 0.52 }, { translate: `${-off}px ${down}px`, opacity: 0 }], { duration, delay, fill: "forwards" });
+ * lands. `wait`: how long it holds on, in s. `soon`: it makes room for something that is on its way there. */
+function fall(piece: HTMLElement, wide: number, large: number, wait: number, soon = false) {
+  const own = Math.random(), way = Math.random() < 0.5 ? -1 : 1, duration = (soon ? CLEARS : FALLS + 0.34 * own) * 1000, delay = wait * 1000, tilt = way * (15 + 15 * Math.random()) * Math.min(1, 80 / Math.max(wide, 20)), sway = way * (7 + 8 * Math.random()), off = 30 + 74 * Math.random(), down = 78 + 88 * own + large, slow = "cubic-bezier(.37, 0, .63, 1)";
+  piece.animate([{ translate: "0 0", opacity: 1, easing: "cubic-bezier(.3, 0, .6, 1)" }, { translate: `${-off * 0.05}px ${-3 - large * 0.08}px`, opacity: 1, offset: 0.16, easing: soon ? "cubic-bezier(.4, .1, .8, .8)" : "cubic-bezier(.5, 0, .9, .8)" }, { opacity: soon ? 0.62 : 0.86, offset: 0.52 }, { translate: `${-off}px ${down}px`, opacity: 0 }], { duration, delay, fill: "forwards" });
   piece.animate([{ transform: "none", easing: slow }, { transform: `translateX(${sway}px) rotate(${tilt}deg)`, offset: 0.36, easing: slow }, { transform: `translateX(${-sway * 0.9}px) rotate(${-tilt * 0.8}deg)`, offset: 0.7, easing: slow }, { transform: `translateX(${sway * 0.5}px) rotate(${tilt * 0.5}deg)` }], { duration, delay, fill: "forwards" });
 }
 
@@ -49,14 +95,16 @@ export function release(turn: number, stays: (key: string) => boolean) {
 }
 
 /** A breeze takes what is written on these sheets: of each its verse from character `from` on, or, with `from` under 0, everything. Every
- * so often a petal of its colour goes with a word. `wait`: how long until it blows, in s. */
-export function breeze(sheets: readonly { sheet: HTMLElement; from: number; turn: number }[], wait = 0) {
+ * so often a petal of its colour goes with a word. `wait`: how long until it blows, in s. `lands`: something is on its way to the place of
+ * character `from`, and what stands there lets go before all the rest. */
+export function breeze(sheets: readonly { sheet: HTMLElement; from: number; turn: number }[], wait = 0, lands = false) {
   if (!sheets.length || still()) return;
   const petals: Swept[] = [], ghosts = copied(sheets.map(({ sheet }) => sheet), (wait + CROSSES + FALLS + 2.2) * 1000);
   for (const { ghost, box, of } of ghosts) {
     const { from, sheet, turn } = sheets[of], kept = (piece: HTMLElement) => from >= 0 && (piece.closest(".you") !== null || Number(piece.dataset.last ?? piece.dataset.i ?? Infinity) < from), tall = Math.max(box.height, 320);
     // (The dye that stays is the sheet's own already: what is seen here is only what goes.)
-    for (const piece of ghost.querySelectorAll(".chosen, .on, .pointed")) piece.classList.remove("chosen", "on", "pointed");
+    for (const piece of ghost.querySelectorAll(".on, .pointed")) piece.classList.remove("on", "pointed");
+    const taken = lands && from >= 0 ? [[...ghost.querySelectorAll<HTMLElement>(".word")].find(({ dataset }) => Number(dataset.last) >= from), ghost.querySelector<HTMLElement>(`.its .zi[data-i="${from}"]`)].flatMap((one) => { if (!one) return []; const { left, top, right, bottom, height } = one.getBoundingClientRect(); return [{ left, top, right: one.matches(".word") ? Math.max(right, left + height * 3) : right, bottom }]; }) : [];
     const canvas = ghost.querySelector("canvas"), own = sheet.querySelector("canvas"), part = canvas?.getContext("2d");
     if (canvas?.width && own && part && from > 0) requestAnimationFrame(() => { if (own.width !== canvas.width) return; part.globalCompositeOperation = "destination-out"; for (let k = 0; k < 6; k += 1) part.drawImage(own, 0, 0); });
     canvas?.animate([{ maskPosition: "0 0" }, { maskPosition: "100% 0" }], { duration: (CROSSES + 0.5) * 1000, delay: wait * 1000, easing: "cubic-bezier(.4, 0, .6, 1)", fill: "forwards" });
@@ -66,12 +114,14 @@ export function breeze(sheets: readonly { sheet: HTMLElement; from: number; turn
       const at = piece.getBoundingClientRect();
       if (!at.width || at.bottom < 0 || at.top > innerHeight) continue;
       // (It comes from the side the tree is on, and gets to some a little later than to others.)
-      const later = wait + (1 - (at.left + at.width / 2 - box.left) / box.width) * CROSSES + ((at.top - box.top) / tall) * 0.12 + Math.random() * 0.13, word = piece.matches(".word, .en > span"), large = parseFloat(getComputedStyle(piece).fontSize), go = (wait: number) => fall(piece, at.width, large, wait);
+      const soon = taken.some(({ left, top, right, bottom }) => at.left < right - 1 && at.right > left + 1 && at.top < bottom - 1 && at.bottom > top + 1), late = (1 - (at.left + at.width / 2 - box.left) / box.width) * CROSSES + ((at.top - box.top) / tall) * 0.12 + Math.random() * 0.13, later = wait + (soon ? 0 : late), word = piece.matches(".word, .en > span"), large = parseFloat(getComputedStyle(piece).fontSize), go = (wait: number) => fall(piece, at.width, large, wait, soon);
       if (from > 0 && Number(piece.dataset.upto ?? Infinity) < from) { holds.push({ turn, key: piece.dataset.key!, piece, go: () => go(0) }); continue; }
       go(later);
       if (!word && large < 20 || piece.matches(".seal, .reads")) continue;
       for (let k = Math.max(1, Math.round(at.width / 46)); k > 0; k -= 1) if (Math.random() < 0.42) petals.push({ x: at.left + at.width * Math.random(), y: at.top + at.height * (0.4 + 0.4 * Math.random()), size: Math.max(15, Math.min(26, large * 0.68)) * (0.7 + 0.6 * Math.random()), kind: Number(piece.dataset.kind ?? -1), wait: later + 0.16 + 0.3 * Math.random() });
     }
+    // (The ring round one that was read fades: it has to have been seen here first.)
+    for (const piece of ghost.querySelectorAll(".chosen")) { void getComputedStyle(piece, "::before").opacity; piece.classList.remove("chosen"); }
   }
   director.shed(petals);
 }
@@ -81,7 +131,7 @@ export function breeze(sheets: readonly { sheet: HTMLElement; from: number; turn
 export async function rewrite(turn: number | null, from: number, does: () => unknown, glide: Glide | null = null) {
   const own = [...document.querySelectorAll<HTMLElement>(".daughter .exchange")], at = turn === null ? -1 : own.findIndex((one) => one.dataset.turn === String(turn));
   // (On a phone the sheets come up again first, from under what was open.)
-  breeze(own.slice(Math.max(0, at)).flatMap((one, k) => { const sheet = one.querySelector<HTMLElement>(".sheet"); return sheet ? [{ sheet, from: turn !== null && !k ? from : -1, turn: Number(one.dataset.turn) }] : []; }), glide && upright() ? 0.22 : 0);
+  breeze(own.slice(Math.max(0, at)).flatMap((one, k) => { const sheet = one.querySelector<HTMLElement>(".sheet"); return sheet ? [{ sheet, from: turn !== null && !k ? from : -1, turn: Number(one.dataset.turn) }] : []; }), glide && upright() ? 0.22 : 0, glide !== null);
   const began = performance.now(), were = tops();
   view.gone = { turn, from };
   view.brings = turn !== null && glide ? { turn, at: from, glide } : null;

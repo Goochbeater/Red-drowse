@@ -116,6 +116,35 @@ try {
     pieces.forEach((one, i) => pieces.slice(i + 1).forEach((other) => { const [l, t, r, b] = one.box, [m, u, s, c] = other.box, x = Math.min(r, s) - Math.max(l, m), y = Math.min(b, c) - Math.max(t, u); assert.ok(x < 2 || y < 2, `${run}, in ${ranks}: ${one.key} and ${other.key} are ${x.toFixed(1)} by ${y.toFixed(1)} over one another`); }));
   }
 
+  // A passage that breaks off in the middle of a sentence says so, and what it breaks off with is asked for by itself.
+  const shared = new Map([[1, "你會做夢嗎？", null], [2, "春風。你的", 1], [3, "歌。", 2], [4, "夢。", 2]].map(([id, text, up], n) => { const ids = numbered(text); return [id, { id, up, who: n ? "it" : "you", ids, by: ids.map(() => 0), p: ids.map(() => 1) }]; })), said = [];
+  const stem = woven({ knots: shared, path: [1, 2, 3].map((id) => shared.get(id)), run: "across", wide: 300, tall: 8, say: (ids) => spelled(ids), part: (ids) => { said.push(spelled(ids)); return "your"; } }).find(({ knot }) => knot === 2);
+  assert.equal(stem.lines.join(" "), "春風。. your…");
+  assert.deepEqual([...new Set(said)], ["你的"]);
+
+  // On a petal a short sentence is not broken, nor is a word left to itself.
+  const { pour } = await load("pour.ts"), sentences = "Spring breeze, misty water. Like a dream.".split(" "), rests = new Set(sentences.flatMap((one, n) => (one.endsWith(".") ? [n] : [])));
+  for (const turn of [0, 0.7, 1.4, 2.6]) {
+    const { rows } = pour(sentences.map((one) => one.length * 7.6), 4, 22, turn, false, 300, 0, rests);
+    assert.deepEqual(rows.map(({ from, to }) => to - from).reduce((all, many) => all + many, 0), sentences.length);
+    assert.ok(rows.some(({ to }) => to === 4) && rows.every(({ from, to }) => to - from > 1), `turned ${turn}: ${rows.map(({ from, to }) => sentences.slice(from, to).join(" ")).join(" / ")}`);
+  }
+
+  // One that is larger than its words need, for the sake of those beside it, is used as it is.
+  for (const turn of [0, 1.4, -1.9]) { const { long, rows } = pour([22, 24], 5, 22, turn, false, 300, 0, new Set([1]), 130); assert.ok(rows.length === 1 && long >= 130, `turned ${turn}: ${rows.length} lines on ${long.toFixed(0)}`); }
+
+  // What is written on a petal steps aside from another that comes over it, as far as its own has room, and no farther than that.
+  const { hidden, isClear, kept, stepAside, within } = await load("clear.ts"), oval = (x, y, wide, high) => { const edge = Float64Array.from(Array.from({ length: 40 }, (_, n) => { const a = (Math.floor(n / 2) / 20) * 2 * Math.PI; return n % 2 ? y + (Math.sin(a) * high) / 2 : x + (Math.cos(a) * wide) / 2; })); return { edge, box: { l: x - wide / 2, r: x + wide / 2, t: y - high / 2, b: y + high / 2 } }; };
+  const leaf = oval(0, 0, 260, 180), written = [-24, 0, 24].flatMap((y) => [-40, -20, 0, 20, 40].map((x) => [x, y])), held_ = ([x, y, small]) => written.map(([px, py]) => [px * small + x, py * small + y]);
+  assert.ok(isClear([oval(150, 0, 120, 120)], written) && !isClear([oval(100, 0, 140, 120)], written));
+  for (const [x, y, wide, high] of [[80, 0, 100, 110], [-90, 30, 120, 100], [0, 55, 150, 80], [60, -50, 90, 90]]) {
+    const over = [oval(x, y, wide, high)], to = stepAside(leaf, over, 0, 0, written, 80);
+    assert.ok(hidden(over, written, 0, 0) && to, `from ${x}, ${y}: ${to}`);
+    assert.ok(!hidden(over, held_(to), 0, 0) && held_(to).every(([px, py]) => within(leaf.edge, leaf.box, px, py)), `from ${x}, ${y} to ${to}`);
+  }
+  assert.equal(stepAside(leaf, [oval(0, 0, 200, 150)], 0, 0, written, 80), null);
+  assert.deepEqual(kept(leaf, 0, 0, written), [0, 0, 1]);
+
   // On the lantern no two petals have one place, those that are there already stay about where they were, and all are somewhere.
   for (const shape of [0.8, 1.6, 2.8]) for (const many of [1, 6, 14, 40]) {
     const wants = Array.from({ length: many }, (_, n) => ({ key: `p${n}`, up: n < 6 ? -1 : n % 6, long: 210 + ((n * 37) % 160), wide: 130 + ((n * 23) % 60), order: n < 6 ? n : Math.floor(n / 6) - 1, on: n === 0 })), size = sized(wants, 90), places = arrange(wants, 90, size, shape, new Map());

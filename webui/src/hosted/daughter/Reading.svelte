@@ -1,10 +1,11 @@
 <script lang="ts">
   // How Daughter came to the character that is chosen, in four paintings (plants.ts).
   import { onMount, untrack } from "svelte";
+  import { fade } from "svelte/transition";
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
   import { Brush } from "./brush";
   import { chosen } from "./chosen.svelte";
-  import { director, still } from "./director.svelte";
+  import { director, still, yields } from "./director.svelte";
   import Strand from "./Strand.svelte";
   import { dyed } from "./kinds";
   import { LETTERS } from "./mind/letters";
@@ -25,10 +26,12 @@
   let last: { plant: Plant; light: string; size: unknown; english: boolean } | null = null;
   $effect(() => {
     if (!of || !found || !size[0]) return;
-    const { english } = tongue, next = painted(plant, of, found.ids, found.at, size[0], size[1], light, english), now = Boolean(last && (last.light !== light || last.size !== size) && last.plant === plant);
+    const { english } = tongue, next = painted(plant, of, found.ids, found.at, size[0], size[1] - (plant === "orchid" ? foot() : 0), light, english), same = last?.plant === plant, now = same && last!.light !== light, fits = same && last!.size !== size;
     last = { plant, light, size, english };
-    untrack(() => { painting = next; brush?.paint(next.strokes, now || still(), chosen.swift); });
+    untrack(() => { painting = next; brush?.paint(next.strokes, now || still(), chosen.swift, fits); });
   });
+  /** How much of the painting's foot is taken up by the key to the heads, where that stands on it. */
+  function foot() { const key = page!.querySelector<HTMLElement>(".heads"); return key && key.offsetLeft + key.offsetWidth > room!.offsetLeft ? Math.max(0, room!.offsetTop + room!.offsetHeight - key.offsetTop + 6) : 0; }
   onMount(() => {
     try { brush = new Brush(canvas!, still()); } catch { /* the notes stand by themselves */ }
     const fit = () => { const { clientWidth, clientHeight } = room!; if (clientWidth === size[0] && clientHeight === size[1]) return; brush?.resize(clientWidth, clientHeight); size = [clientWidth, clientHeight]; };
@@ -49,23 +52,23 @@
   const lost = (without: number) => 1 - without / (of?.p || 1);
 </script>
 
-<aside class="reading" class:goes aria-label="How it came to this character" bind:this={page} onscroll={see}>
+<aside class="reading" class:goes aria-label="How it came to this character" bind:this={page} onscroll={see} out:fade={yields()}>
   {#if of}
     <header>
       <Strand ids={chosen.verse} at={chosen.spot?.at ?? found!.i} {tone} onpick={(at) => { if (chosen.spot) void chosen.read(chosen.spot.turn, at); }} />
-      <p><span class="roman">{entry ? [entry[0], tongue.english ? "" : entry[1]].filter(Boolean).join(", ") : ""}</span><span class="odds">{share(of.p)} likely, ranked {nth(of.ranks[4])}</span></p>
+      {#key found}<p class:swift={chosen.swift}><span class="roman">{entry ? [entry[0], tongue.english ? "" : entry[1]].filter(Boolean).join(", ") : ""}</span><span class="odds">{share(of.p)} likely, ranked {nth(of.ranks[4])}</span></p>{/key}
       <button type="button" class="close" aria-label="Close" onclick={() => chosen.close()}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.200C10 10 13.500 13.700 17.600 17.700M17.700 6.300C14 9.800 10 13.900 6.300 17.800" /></svg></button>
     </header>
     <div class="plants" role="tablist" aria-label="Ways to read it">
       {#each PLANTS as { plant: one, letter, name } (one)}<button type="button" role="tab" aria-selected={plant === one} onclick={() => { chosen.plant = one; }}><span class="chop" lang="zh-Hant" aria-hidden="true">{letter}</span>{name}</button>{/each}
     </div>
-    <p class="says">{PLANTS.find((one) => one.plant === plant)!.says}</p>
+    <div class="says">{#key plant}<p out:fade={yields()}>{PLANTS.find((one) => one.plant === plant)!.says}</p>{/key}</div>
   {/if}
   <div class="room" role="tabpanel" bind:this={room}>
     <canvas bind:this={canvas} aria-hidden="true"></canvas>
     {#if of}
       {#key plant}
-        <div class="notes" class:plum={plant === "plum"} class:low={painting.low} class:swift={chosen.swift}>
+        <div class="notes" class:plum={plant === "plum"} class:low={painting.low} class:swift={chosen.swift} out:fade={yields()}>
           {#if plant === "plum"}
             {#each shown as { n, without }, i (n)}
               {@const one = neuron(n)!}
@@ -88,7 +91,7 @@
     {/if}
   </div>
   {#if plant === "orchid"}
-    <p class="heads">
+    <p class="heads" out:fade={yields()}>
       {#each [0, 1] as layer (layer)}<span class="layer">Layer {layer}</span>{#each [0, 1] as head (head)}<span><i style:background={headTone(layer * 2 + head, light)}></i>head {head}</span>{/each}{/each}
       {#if painting.copied}<span class="copied"><i style:background={headTone(4, light)}></i>copy head, {share(painting.copied)}</span>{/if}
     </p>
@@ -96,13 +99,13 @@
 </aside>
 
 <style>
-  .reading { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(226px, 1fr) auto; height: calc(100% + 8px); min-height: 0; margin: -8px -10px 0; padding: 8px 10px 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .reading { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(226px, 1fr); height: calc(100% + 8px); min-height: 0; margin: -8px -10px 0; padding: 8px 10px 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
   .reading::-webkit-scrollbar { display: none; }
   .reading.goes { mask-image: linear-gradient(#000 calc(100% - 46px), transparent); }
-  @media (min-height: 521px) { .reading:has(.heads) { grid-template-rows: auto auto auto minmax(168px, 1fr) auto; } }
   header { position: relative; }
-  header p { display: flex; align-items: baseline; justify-content: center; gap: 0 14px; margin: 2px 0 0; }
+  header p { animation: soak .35s var(--soak); display: flex; align-items: baseline; justify-content: center; gap: 0 14px; margin: 2px 0 0; }
   .roman { font: italic 400 19px/25px var(--serif); }
+  header p.swift { animation: none; }
   .swift .note, .swift .unit { animation-duration: .16s; animation-delay: 0s; }
   .swift .note { transition-duration: .22s; }
   .odds { color: var(--ink3); font: var(--type-meta); }
@@ -110,8 +113,9 @@
   .plants { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin: 12px 0 0; }
   .plants button { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color .3s, color .3s; }
   .plants [aria-selected="true"] { background: var(--wash2); color: var(--ink); }
-  .says { margin: 10px 8px 8px; text-align: center; color: var(--ink3); font: var(--type-meta); text-wrap: balance; }
-  .room { position: relative; min-height: 0; }
+  .says { display: grid; margin: 10px 8px 8px; text-align: center; color: var(--ink3); font: var(--type-meta); }
+  .says p { grid-area: 1 / 1; margin: 0; text-wrap: balance; animation: soak .4s var(--soak); }
+  .room { grid-area: 4 / 1; position: relative; min-height: 0; }
   .room > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .notes { position: absolute; inset: 0; }
   .note { position: absolute; translate: -50% -50%; display: grid; justify-items: center; color: var(--ink); font-family: var(--chinese); line-height: 1; white-space: nowrap; animation: soak .45s var(--at) var(--soak) both; transition: left .62s cubic-bezier(.45, 0, .2, 1), top .62s cubic-bezier(.45, 0, .2, 1); }
@@ -138,7 +142,7 @@
   .fires { align-self: end; overflow: hidden; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font: 400 17px/22px var(--serif); }
   .much i { display: inline-block; width: 12px; }
   .much { white-space: nowrap; color: var(--ink3); font: var(--type-meta); font-variant-numeric: lining-nums tabular-nums; }
-  .heads { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: 2px 18px; margin: 6px 0 0; color: var(--ink3); font: var(--type-meta); }
+  .heads { grid-area: 4 / 1; align-self: end; animation: soak .45s var(--soak); display: grid; grid-template-columns: repeat(4, auto); justify-content: center; gap: 2px 18px; margin: 6px 0 0; color: var(--ink3); font: var(--type-meta); }
   .heads span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
   .heads .layer { grid-column: 1; }
   .heads .copied { grid-area: 1 / 4 / 3; margin-left: 8px; animation: daughter-soak .5s .9s var(--soak) both; }
@@ -159,12 +163,11 @@
   }
   /* A low window beside the sheets: its ways in one row, and what is painted as low as it can be. */
   @media (min-width: 600px) and (min-height: 521px) and (max-height: 640px) {
-    .reading { --strand: 64px; grid-template-rows: auto auto auto minmax(184px, 1fr) auto; }
+    .reading { --strand: 64px; grid-template-rows: auto auto auto minmax(198px, 1fr); }
     .says { margin-block: 5px 4px; }
     .note.end { line-height: 16px; }
     .note.end small { line-height: 16px; }
-    .reading:has(.heads) { grid-template-rows: auto auto auto minmax(150px, 1fr) auto; }
-    .reading:has(.plum) { grid-template-rows: auto auto auto minmax(226px, 1fr) auto; }
+    .reading:has(.plum) { grid-template-rows: auto auto auto minmax(226px, 1fr); }
     @container look (min-width: 340px) and (max-width: 505px) {
       .plants { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 0; margin: 8px -8px 0; }
       .plants button { display: flex; align-items: center; gap: 5px; height: 42px; padding: 0 7px 0 6px; }

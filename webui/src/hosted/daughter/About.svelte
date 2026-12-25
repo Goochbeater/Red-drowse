@@ -1,6 +1,8 @@
 <script lang="ts">
   // What there is to know of Daughter, and where to learn more.
+  import { fade } from "svelte/transition";
   import { go } from "../ui/passage";
+  import { yields } from "./director.svelte";
   import { SAMPLER } from "./neurons";
   import { view } from "./view.svelte";
 
@@ -15,7 +17,7 @@
   const JLENS = "https://transformer-circuits.pub/2026/workspace/", RLENS = "https://www.lesswrong.com/posts/nv8oedrnLXKRzNEL9/r-lens-making-j-lens-more-faithful-on-early-layers", TAPESTRY = "https://github.com/transkatgirl/Tapestry-Loom";
 </script>
 
-<aside class="about" aria-label="About Daughter">
+<aside class="about" aria-label="About Daughter" out:fade={yields()}>
   <header>
     <h2>About Daughter</h2>
     <button type="button" class="close" aria-label="Close" onclick={() => { view.more = null; }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.200C10 10 13.500 13.700 17.600 17.700M17.700 6.300C14 9.800 10 13.900 6.300 17.800" /></svg></button>

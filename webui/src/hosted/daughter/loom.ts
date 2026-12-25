@@ -3,6 +3,7 @@
 // of the neuron that wrote it; and the English that runs along them. To be seen whole it is curled round, as a sheet of paper
 // is, until its edges meet, and swells into a paper lantern on its red thread: the line it began with is written on that, and its
 // verses are the petals round it (sphere.ts, silk.ts). It keeps no clock of its own.
+import { OVER, hidden, isClear, kept, shown, stepAside, within, type Box } from "./clear";
 import { columns } from "./columns";
 import { KINDS } from "./kinds";
 import { LETTERS, ends, isMark } from "./mind/letters";
@@ -57,6 +58,9 @@ interface Line {
   /** The plane its words are on, as the screen has it; how far that is turned to the reader; and how much of them is seen, for what may
    * lie over them. */
   plane: [number, number, number, number, number, number]; faces: number; whole: number;
+  /** How far its words have gone aside from what lies over them, and how much smaller they are for that; and whether there is room for
+   * them at all. */
+  clears: Soft; free: boolean;
   /** How far it is lifted off to be read. */
   lift: number;
   /** It was never on a thread: what it says comes up on its petal as that opens. */
@@ -119,7 +123,7 @@ const WORDS = 17.5, RISE = 10;
 /** How long a lantern takes to be let down from the bough, and to be drawn up to it again, s. */
 const LOWERS = 1.75, HOISTS = 1.12;
 
-export interface Box { l: number; t: number; r: number; b: number }
+export type { Box };
 /** What stands on the page's sheets, there on the screen: each character by its middle, for the bead that it is here; and for a passage,
  * each word of what it says by the left end and the middle of its line, with how wide it is and whether it is written upright, or null
  * where that is out of sight. */
@@ -129,51 +133,6 @@ type Plane = readonly [number, number, number, number, number, number];
 /** A word or a character that is on its way between a sheet and here: which of its passage's it is, where it stands there, as large as
  * that is to what it is here, and when it leaves. */
 interface Aloft { key: string; n: number; bead: Bead | null; text: string; from: Plane; wide: number; upright: boolean; wait: number; takes: number; red: boolean; tone: string | null; /** Where it left from, on its way back. */ left: Plane | null }
-/** Whether a place is within an edge that goes round. */
-function within_(edge: Float64Array, { l, t, r, b }: Box, x: number, y: number) {
-  if (x < l || x > r || y < t || y > b) return false;
-  let inside = false;
-  for (let i = 0, j = edge.length - 2; i < edge.length; j = i, i += 2) if (edge[i + 1] > y !== edge[j + 1] > y && x < ((edge[j] - edge[i]) * (y - edge[i + 1])) / (edge[j + 1] - edge[i + 1]) + edge[i]) inside = !inside;
-  return inside;
-}
-/** How words are kept on a petal that bends out from under them as it is turned: how far they go over and down, and how much smaller
- * they are drawn, for them to stay this far from its edge. */
-const KEEP = 5, LEAST = 0.7;
-function kept({ edge, box }: { edge: Float64Array; box: Box }, x: number, y: number, there: readonly (readonly [number, number])[]): [number, number, number] {
-  let l = 0, r = 0, t = 0, b = 0;
-  for (const [px, py] of there) {
-    let near = Infinity, nx = 0, ny = 0;
-    for (let i = 0, j = edge.length - 2; i < edge.length; j = i, i += 2) {
-      const ax = edge[j], ay = edge[j + 1], ex = edge[i] - ax, ey = edge[i + 1] - ay, u = Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / (ex * ex + ey * ey || 1))), dx = ax + u * ex - px, dy = ay + u * ey - py, off = dx * dx + dy * dy;
-      if (off < near) { near = off; nx = dx; ny = dy; }
-    }
-    const off = Math.sqrt(near), out = !within_(edge, box, px, py), by = out ? off + KEEP : KEEP - off;
-    if (by <= 0 || off < 1e-6) continue;
-    const mx = (nx / off) * (out ? by : -by), my = (ny / off) * (out ? by : -by);
-    r = Math.max(r, mx); l = Math.max(l, -mx); b = Math.max(b, my); t = Math.max(t, -my);
-  }
-  if (!l && !r && !t && !b) return [0, 0, 1];
-  const dx = r - l, dy = b - t, cx = x + dx, cy = y + dy;
-  let small = 1;
-  for (const [px, py] of there) {
-    // How far out along the way to it the edge is.
-    const vx = px - x, vy = py - y, long = Math.hypot(vx, vy) || 1;
-    for (let i = 0, j = edge.length - 2; i < edge.length; j = i, i += 2) {
-      const ax = edge[j] - cx, ay = edge[j + 1] - cy, ex = edge[i] - edge[j], ey = edge[i + 1] - edge[j + 1], det = vx * ey - vy * ex, at = (ax * ey - ay * ex) / det, on = (ax * vy - ay * vx) / det;
-      if (det && at > 0 && on >= 0 && on <= 1) small = Math.min(small, at - KEEP / long);
-    }
-  }
-  return [dx, dy, Math.max(LEAST, small)];
-}
-/** What is seen of a petal whose words go over the edge of the screen by no more than this: there is room for them on that. */
-const OVER = 46;
-function shown(own: { edge: Float64Array; box: Box }, there: readonly (readonly [number, number])[], { l, t, r, b }: Box, much: number) {
-  let past = 0;
-  for (const [x, y] of there) past = Math.max(past, l - x, x - r, t - y, y - b);
-  if (!past || past > much) return own;
-  const { edge, box } = own;
-  return { edge: edge.map((at, i) => (i % 2 ? Math.max(t, Math.min(b, at)) : Math.max(l, Math.min(r, at)))), box: { l: Math.max(l, box.l), t: Math.max(t, box.t), r: Math.min(r, box.r), b: Math.min(b, box.b) } };
-}
 
 export class Loom {
   private ctx: CanvasRenderingContext2D;
@@ -184,7 +143,7 @@ export class Loom {
   private lines = new Map<string, Line>();
   private beads = new Map<string, Now>();
   /** Those that are gone, on their way out: cut, and falling; or only put away. */
-  private gone: { piece: Piece; line: Line; beads: [Bead, Now][]; falls: boolean; left: number }[] = [];
+  private gone: { piece: Piece; line: Line; beads: [Bead, Now][]; falls: boolean; /** Only what it said goes. */ words?: boolean; left: number }[] = [];
   /** Where the loom's own middle is on the screen, and how large everything is. */
   private eye = new Soft(0, 0, 1);
   /** What of the screen it has to itself. */
@@ -232,6 +191,7 @@ export class Loom {
   private rows = new Float32Array(EACH * 256);
   /** The petals to the front, as they are drawn, the undermost first. */
   private shapes: { piece: Piece; line: Line; edge: Float64Array; box: Box; least: Float64Array | null }[] = [];
+  private frames = 0;
   /** What was there before it was turned, while that goes. */
   private past: { canvas: HTMLCanvasElement; left: number } | null = null;
   /** Where each stands on the sheets, for those that do. */
@@ -307,7 +267,7 @@ export class Loom {
   hang(pieces: Piece[], run: Run, lands: ReadonlyMap<string, number> = new Map()) {
     const turned = run !== this.run && this.pieces.length > 0, was = new Map(this.pieces.map((piece) => [piece.key, piece])), had = this.beads, before = this.lines, first = !this.pieces.length;
     // (A flower is not swung round: the one is laid over the other.)
-    if (turned && this.bent && !this.calm) { const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d")!; [canvas.width, canvas.height] = [this.canvas.width, this.canvas.height]; this.lanterns(0, this.view.k, INKS[this.night ? "night" : "day"]); if (this.silk) ctx.drawImage(this.silk.canvas, 0, 0, canvas.width, canvas.height); ctx.drawImage(this.canvas, 0, 0); this.past = { canvas, left: 1 }; }
+    if (turned && this.bent && this.up > 0 && !this.calm) { const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d")!; [canvas.width, canvas.height] = [this.canvas.width, this.canvas.height]; this.lanterns(0, this.view.k, INKS[this.night ? "night" : "day"]); if (this.silk) ctx.drawImage(this.silk.canvas, 0, 0, canvas.width, canvas.height); ctx.drawImage(this.canvas, 0, 0); this.past = { canvas, left: 1 }; }
     // (Places are counted from the poem that is being talked about. When that is another, nothing on the screen moves for it.)
     const root = pieces.find(({ up, on }) => !up && on), old = root && was.get(root.key);
     if (old && !turned && !this.bent) this.shift(root.x - old.x, root.y - old.y);
@@ -328,7 +288,7 @@ export class Loom {
         const near = up && this.lines.get(up.key), own = had.get(piece.beads[0]?.key), total = Math.abs(x - (up?.end[0] ?? x)) + Math.abs(y - (up?.end[1] ?? y)) + long;
         // (What hangs from something that is on its way itself starts out from where that is now.)
         const [ox, oy] = own ? [own.line.soft.at[0] + own.soft.at[0] - piece.beads[0].x, own.line.soft.at[1] + own.soft.at[1] - piece.beads[0].y] : near ? [near.soft.at[0] - up.x + x, near.soft.at[1] - up.y + y] : [x, y];
-        line = { soft: new Soft(ox, oy, ...to.slice(2)), grow: own || first ? 1 : 0, wait: own || first ? 0 : 0.05 + Math.abs(piece.order - ((up?.kids.length ?? 1) - 1) / 2) * 0.03, takes: 0.5 + total / 1500, led: lands.has(piece.beads[0]?.key) ? 0 : -1, red: own?.line.red ?? 0, read: 0, plain: 1, said, lines: piece.lines, lit: 0, pluck: 0, hum: 0, ring: "", heart: null, x: ox, y: oy, turn: 0, cos: 1, sin: 0, tones: [5, 5], open: 0, set: null, foot: [0, 0, 1], up: [0, 0, 1], way: [0, 1, 0], lies: 1, front: 1, plane: [1, 0, 0, 1, 0, 0], faces: 1, whole: 1, lift: 0, flat: false, words: null, letters: null };
+        line = { soft: new Soft(ox, oy, ...to.slice(2)), grow: own || first ? 1 : 0, wait: own || first ? 0 : 0.05 + Math.abs(piece.order - ((up?.kids.length ?? 1) - 1) / 2) * 0.03, takes: 0.5 + total / 1500, led: lands.has(piece.beads[0]?.key) ? 0 : -1, red: own?.line.red ?? 0, read: own ? -0.8 : 0, plain: 1, said, lines: piece.lines, lit: 0, pluck: 0, hum: 0, ring: "", heart: null, x: ox, y: oy, turn: 0, cos: 1, sin: 0, tones: [5, 5], open: 0, set: null, foot: [0, 0, 1], up: [0, 0, 1], way: [0, 1, 0], lies: 1, front: 1, plane: [1, 0, 0, 1, 0, 0], faces: 1, whole: 1, clears: new Soft(0, 0, 1), free: true, lift: 0, flat: false, words: null, letters: null };
         // (On a lantern the one that is talked about opens first, and the others after it, one by one.)
         if (this.curled) { line.grow = 1; line.flat = true; line.whole = up ? 0 : 1; line.wait = this.late + (piece.on ? 0.05 : 0.6 + piece.order * 0.17); line.soft.stay(); }
       }
@@ -341,7 +301,14 @@ export class Loom {
       line.heart = up ? null : [(box[0] + box[2]) / 2 - x, (box[1] + box[3]) / 2 - y];
       line.soft.head(...to);
       if (this.curled && line.open <= SHUT) { const { at, to: next } = line.soft; for (let n = 7; n < 12; n += 1) at[n] = next[n]; }
-      if (line.said !== said) { line.read = Math.min(line.read, line.said && said ? 0.25 : 0); line.said = said; line.lines = piece.lines; }
+      if (line.said !== said) {
+        // (What it said until now pales before the new words come.)
+        const pales = !this.bent && !this.calm && line.said !== "" && line.read > 0.3;
+        if (pales) this.gone.push({ piece: was.get(key) ?? piece, line: { ...line }, beads: [], falls: false, words: true, left: 1 });
+        line.read = pales ? -0.8 : Math.min(line.read, line.said && said ? 0.25 : 0);
+        line.said = said;
+        line.lines = piece.lines;
+      }
       this.lines.set(key, line);
       for (const [n, bead] of piece.beads.entries()) {
         const one = had.get(from[n]?.key ?? "") ?? had.get(bead.key), land = lands.get(bead.key) ?? -1;
@@ -362,7 +329,8 @@ export class Loom {
     for (const [key, piece] of was) {
       const line = before.get(key), left = piece.beads.flatMap((bead): [Bead, Now][] => { const now = had.get(bead.key); return now ? [[bead, now]] : []; });
       if (this.lines.has(key) || !line || first) continue;
-      this.gone.push({ piece, line, beads: left, falls: piece.ghost < 0, left: 1 });
+      // (If all its characters are somewhere else now, it only divides at another place: it pales, and doesn't fall.)
+      this.gone.push({ piece, line, beads: left, falls: piece.ghost < 0 && left.length > 0, left: 1 });
     }
     if (this.over) this.over = pieces.find(({ key }) => key === this.over!.key) ?? null;
     const looks = this.curled && this.looks ? pieces.find(({ key }) => key === this.looks) : undefined;
@@ -379,11 +347,11 @@ export class Loom {
   }
   /** Lay the lanterns out: how large a petal each passage is, where it has its place, and where they hang. */
   private gather(now: boolean) {
-    const across = this.run === "across", deep = ([x, y]: readonly [number, number]) => (across ? x : y), side = ({ x, y }: Piece) => (across ? y : -x), out = new Map<Piece, { ring: string; far: number; long: number; wide: number; aside: number; lean: number; set: Set | null }>(), own = new Map<Piece, Piece[]>(), root = new Map<Piece, Piece>();
+    const across = this.run === "across", deep = ([x, y]: readonly [number, number]) => (across ? x : y), side = ({ x, y }: Piece) => (across ? y : -x), out = new Map<Piece, { ring: string; far: number; long: number; wide: number; aside: number; lean: number; set: Set | null; least: number }>(), own = new Map<Piece, Piece[]>(), root = new Map<Piece, Piece>();
     for (const piece of this.pieces) {
       const of = piece.up ? root.get(piece.up)! : piece;
       root.set(piece, of);
-      out.set(piece, { ring: of.key, far: 0, long: 0, wide: 0, aside: 0, lean: 0, set: null });
+      out.set(piece, { ring: of.key, far: 0, long: 0, wide: 0, aside: 0, lean: 0, set: null, least: 0 });
       if (piece.up) { if (piece.ghost < 0) own.get(of)!.push(piece); } else own.set(piece, []);
     }
     if (!this.curled && !this.bent) { this.rings.clear(); return out; }
@@ -400,15 +368,19 @@ export class Loom {
       for (let pass = 0; pass < 2; pass += 1) {
         // Each is as large as its words need, and none much smaller than those beside it.
         for (const kid of kids) { const it = out.get(kid)!, place = places.get(kid.key), turn = place ? this.points(place, it.long || this.lines.get(kid.key)?.soft.to[8] || 120, size > 1 ? size : this.rings.get(heart.key)?.to[6] ?? 300) : way(kid) + Math.PI / 2; it.set = this.setting(kid, turn, size > 1 ? size : this.rings.get(heart.key)?.to[6] ?? 300); it.long = it.set.long; it.wide = it.set.wide; }
-        for (const up of [heart, ...kids]) { const most = Math.max(0, ...up.kids.map((kid) => out.get(kid)?.long ?? 0)); for (const kid of up.kids) { const it = out.get(kid)!; it.wide *= Math.max(1, (most * 0.6) / it.long); it.long = Math.max(it.long, most * 0.6); } }
+        for (const up of [heart, ...kids]) { const most = Math.max(0, ...up.kids.map((kid) => out.get(kid)?.long ?? 0)); for (const kid of up.kids) { const it = out.get(kid)!; it.least = most * 0.6 > it.long ? Math.ceil(most * 0.6) : 0; it.wide *= Math.max(1, it.least / it.long); it.long = Math.max(it.long, it.least); } }
         const wants: Wants[] = kids.map((kid) => { const { long, wide: broad } = out.get(kid)!; return { key: kid.key, up: index.get(kid.up!) ?? -1, long, wide: broad, order: kid.up!.kids.filter(({ ghost }) => ghost < 0).indexOf(kid), on: kid.on }; });
         size = sized(wants, wide);
         places = arrange(wants, wide, size, this.shape, places);
       }
-      for (const kid of kids) { const it = out.get(kid)!; it.set = this.setting(kid, this.points(places.get(kid.key)!, it.long, size), size); it.long = Math.max(it.long, it.set.long); it.wide = Math.max(it.wide, it.set.wide); }
+      // (Words have all the room of a petal that is larger than they need.)
+      for (const kid of kids) { const it = out.get(kid)!; it.set = this.setting(kid, this.points(places.get(kid.key)!, it.long, size), size, it.least); it.long = Math.max(it.long, it.set.long); it.wide = Math.max(it.wide, it.set.wide); }
       out.get(heart)!.set = panel;
       this.places.set(heart.key, places);
-      this.spins.set(heart.key, before.get(heart.key) ?? new Spin());
+      const spin = before.get(heart.key) ?? new Spin();
+      this.spins.set(heart.key, spin);
+      // (It may be turned over before it has been drawn once.)
+      if (!this.turns.has(heart.key)) this.turns.set(heart.key, spin.axes(0, 0));
       for (const kid of kids) { const it = out.get(kid)!, place = places.get(kid.key)!, off = place.way - way(kid); it.far = place.far - wide; it.aside = off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI; it.lean = place.lean; }
       return { heart, to: [mid, span, deep(heart.fork ?? heart.end), wide], size, box: this.extent(size, kids.map((kid) => ({ ...out.get(kid)!, place: places.get(kid.key)! }))), x: 0, y: 0 };
     });
@@ -431,20 +403,20 @@ export class Loom {
   refit() { if (!this.curled || !this.reshaped) return; this.hang(this.pieces, this.run); this.spins.get(this.main)?.rest(); }
   private sets = new Map<string, Set>();
   /** Set a passage for a petal that points some way, on a lantern of some size, in lines of English or in columns. */
-  private setting(piece: Piece, turn: number, large: number): Set {
-    const across = this.run === "across", step = Math.PI / 18, near = Math.round(turn / step), much = Math.round(Math.log(large) * 7), size = Math.exp(much / 7), text = piece.lines.join(" "), key = `${piece.key} ${piece.ids.length} ${near} ${much} ${across ? text : "|"}`, had = this.sets.get(key);
+  private setting(piece: Piece, turn: number, large: number, least = 0): Set {
+    const across = this.run === "across", step = Math.PI / 18, near = Math.round(turn / step), much = Math.round(Math.log(large) * 7), size = Math.exp(much / 7), text = piece.lines.join(" "), key = `${piece.key} ${piece.ids.length} ${near} ${much} ${least} ${across ? text : "|"}`, had = this.sets.get(key);
     if (had) return had;
     const at = new Map<string, readonly [number, number]>(), blocks: Box[] = [], take = (x: number, y: number, wide: number, high: number) => blocks.push({ l: x - wide / 2, t: y - high / 2, r: x + wide / 2, b: y + high / 2 });
     let set: Set;
     if (across) {
-      const words = text.split(" ").filter(Boolean), { long, wide, rows } = pour(words.length ? words.map(this.measure) : [40], this.measure(" "), LINE, near * step, false, size, shapeOf(piece)), lines = words.length ? rows.map(({ from, to, x, y }) => ({ text: words.slice(from, to).join(" "), x, y })) : [];
+      const words = text.split(" ").filter(Boolean), { long, wide, rows } = pour(words.length ? words.map(this.measure) : [40], this.measure(" "), LINE, near * step, false, size, shapeOf(piece), new globalThis.Set(words.flatMap((word, n) => (/[.?!…]$/.test(word) ? [n] : []))), least), lines = words.length ? rows.map(({ from, to, x, y }) => ({ text: words.slice(from, to).join(" "), x, y })) : [];
       for (const { text: line, x, y } of lines) take(x, y, this.measure(line) - 4, 12);
       set = { lines, at, marks: marks(blocks), long, wide };
     } else {
       // (A mark goes with the character before it.)
       const parts: Bead[][] = [];
       for (const bead of piece.beads) if (isMark(bead.id) && parts.length) parts.at(-1)!.push(bead); else parts.push([bead]);
-      const tall = (part: Bead[]) => NEXT + (part.length - 1) * MARK, { long, wide, rows } = pour(parts.length ? parts.map(tall) : [NEXT], 0, BESIDE, near * step, true, size, shapeOf(piece), new globalThis.Set(parts.flatMap((part, n) => (ends(part.at(-1)!.id) ? [n] : []))));
+      const tall = (part: Bead[]) => NEXT + (part.length - 1) * MARK, { long, wide, rows } = pour(parts.length ? parts.map(tall) : [NEXT], 0, BESIDE, near * step, true, size, shapeOf(piece), new globalThis.Set(parts.flatMap((part, n) => (ends(part.at(-1)!.id) ? [n] : []))), least);
       for (const { from, to, x, y } of rows) {
         const list = parts.slice(from, to), high = list.reduce((sum, part) => sum + tall(part), 0);
         let top = y - high / 2;
@@ -514,11 +486,11 @@ export class Loom {
   /** All that there is of it, as it is or is about to be; and the lantern that is being talked about as it will stand, with the petal of a
    * passage that is to be read. */
   get whole(): Box { return this.curled ? this.bed : this.cover(this.pieces)!; }
-  lantern(of: Piece | null): { all: Box; own: Box | null; /** How far down its middle is. */ mid: number } {
+  lantern(of: Piece | null): { all: Box; own: Box | null; /** Where its middle is. */ axis: number; mid: number } {
     const { main } = this, [, , , , x, y, size] = this.rings.get(main)!.to, [X, Y, Z] = this.spins.get(main)!.ends, places = this.places.get(main)!, own: Box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity }, there = ({ l, t, r, b }: Box): Box => ({ l: x + l, t: y + t, r: x + r, b: y + b });
     const petals = this.pieces.flatMap((piece) => { const place = places.get(piece.key), { to } = this.lines.get(piece.key)!.soft; return place ? [{ place, long: to[8], wide: to[9], own: piece === of ? own : undefined }] : []; });
     const all = this.extent(size, petals, (v) => [X[0] * v[0] + Y[0] * v[1] + Z[0] * v[2], X[1] * v[0] + Y[1] * v[1] + Z[1] * v[2], X[2] * v[0] + Y[2] * v[1] + Z[2] * v[2]]);
-    return { all: there(all), own: own.r > own.l ? there(own) : null, mid: y };
+    return { all: there(all), own: own.r > own.l ? there(own) : null, axis: x, mid: y };
   }
   /** How many there are. */
   get many() { return this.rings.size; }
@@ -528,7 +500,7 @@ export class Loom {
   on(sx: number, sy: number): string | null {
     const { x, y, k } = this.view, wx = (sx - x) / k, wy = (sy - y) / k;
     if (this.domed < 1) return null;
-    for (const { line, edge, box } of this.shapes) if (within_(edge, box, wx, wy)) return line.ring;
+    for (const { line, edge, box } of this.shapes) if (within(edge, box, wx, wy)) return line.ring;
     for (const [ring, { at }] of this.rings) if (Math.hypot(wx - at[4], wy - at[5]) < at[6] * LOOKS) return ring;
     return null;
   }
@@ -553,7 +525,8 @@ export class Loom {
     return { at: [plane[4] * k + x, plane[5] * k + y], spots: piece.beads.map((bead, n) => { const own = set?.at.get(bead.key) ?? words[Math.min(words.length - 1, Math.floor((n / piece.beads.length) * words.length))] ?? [0, 0]; return [own[0] * to, own[1] * to]; }) };
   }
   /** Let the lantern that is being talked about turn by itself, or bring it to rest. */
-  revolve(on: boolean) { if (on) this.looks = ""; for (const [ring, spin] of this.spins) spin.turns = on && !this.calm && ring === this.main ? 0.075 : 0; }
+  revolve(on: boolean) { this.alone = on; if (on) this.looks = ""; for (const [ring, spin] of this.spins) spin.turns = on && !this.calm && ring === this.main ? 0.075 : 0; }
+  private alone = false;
   /** Where on its lantern the words of a petal are. */
   private middle(ring: string, key: string): V3 { const place = this.places.get(ring)!.get(key)!, { at, to } = stands(place, this.rings.get(ring)!.to[6]), by = (MIDDLE * this.lines.get(key)!.soft.to[8]) / this.rings.get(ring)!.to[6]; return sum(at, Math.cos(by), to, Math.sin(by)); }
   /** Left for a while with no words to the front, it turns on until there are some. */
@@ -785,7 +758,7 @@ export class Loom {
   at(sx: number, sy: number, slack: number): { piece: Piece; bead: Bead | null } | null {
     if (this.up < 0.8) return null;
     if (this.curled) {
-      const wx = (sx - this.view.x) / this.view.k, wy = (sy - this.view.y) / this.view.k, petal = this.shapes.findLast(({ edge, box }) => within_(edge, box, wx, wy));
+      const wx = (sx - this.view.x) / this.view.k, wy = (sy - this.view.y) / this.view.k, petal = this.shapes.findLast(({ edge, box }) => within(edge, box, wx, wy));
       if (petal) return { piece: petal.piece, bead: null };
       for (const piece of this.pieces) if (!piece.up) { const line = this.lines.get(piece.key)!, { at } = this.rings.get(piece.key)!, [, , , , px, py] = line.plane; if (line.faces > 0.4 && Math.hypot((wx - px) / line.faces, wy - py) < at[3]) return { piece, bead: null }; }
       return null;
@@ -904,7 +877,7 @@ export class Loom {
       if (still && spin.still > 1.8 && round_ && this.domed === 1 && !this.held_) this.settle(ring, spin);
       this.turns.set(ring, spin.axes(swung + airs * (0.05 * Math.sin(this.time * 0.42) + this.tilt.x), airs * (0.028 * Math.sin(this.time * 0.31 + 1) + this.tilt.y)));
     }
-    let moving = this.eye.go(step, curling ? 0.55 : 0.34) || this.up !== this.rising || this.turn !== across || curling;
+    let moving = this.eye.go(step, curling ? 0.55 : this.alone ? 1.6 : 0.34) || this.up !== this.rising || this.turn !== across || curling;
     if (this.step(step, pen)) moving = true;
     for (const ring of this.rings.values()) if (ring.go(step, 0.4)) moving = true;
     this.swing(dt);
@@ -971,7 +944,7 @@ export class Loom {
         if (now.wait > 0) { now.wait -= dt; moving = true; if (now.shown === 1) continue; }
         if (now.soft.go(dt, down ? 0.26 : this.up < 1 ? 0.42 : this.settled ? 0.28 : 0.46)) moving = true;
         // It is there once the thread has come as far, or, in a verse that is being written, when its petal lands.
-        const there = down ? this.sheets.has(bead.key) : now.wait > 0 ? false : now.lands >= 0 && pen >= 0 ? pen >= now.lands : far.along >= bead.at * piece.long * 0.94;
+        const there = down ? this.sheets.has(bead.key) : now.wait > 0 ? false : now.lands >= 0 && pen >= 0 ? pen >= now.lands : far.link > 0.98 && far.along >= bead.at * piece.long * 0.94;
         if (now.shown !== (there ? 1 : 0)) { now.shown = ease(now.shown, there ? 1 : 0, dt, there ? 0.11 : 0.15); moving = true; }
       }
     }
@@ -1034,7 +1007,7 @@ export class Loom {
     this.shown_ = true;
     const list: { line: Line; piece: Piece; there: number }[] = [], add = (piece: Piece, line: Line, there: number) => { if (line.heart || line.open <= 0.01 || !this.rings.has(line.ring)) return; const seen = there * this.faint(line); if (seen > 0.01) list.push({ line, piece, there: seen }); };
     for (const piece of this.pieces) add(piece, this.lines.get(piece.key)!, 1);
-    for (const { piece, line, left } of this.gone) add(piece, line, left);
+    for (const { piece, line, words, left } of this.gone) if (!words) add(piece, line, left);
     if (this.rows.length < (list.length * 2 + this.rings.size) * EACH) this.rows = new Float32Array((list.length * 2 + this.rings.size + 64) * EACH);
     const { rows } = this, behind = ({ line }: (typeof list)[number]) => line.front < 0 && domed > 0.5;
     let n = 0;
@@ -1091,27 +1064,41 @@ export class Loom {
     return { edge, box, least };
   }
   /** Which words lie under another petal, are turned too far away to be read, or go off the screen: those are not shown at all. (While
-   * it is being turned they stay until a good part of them is gone.) Of those that only run in under the bough, or out at the foot,
-   * where all of it fades, a trace is left, so that the petal isn't taken for an empty one. */
+   * it is being turned, or they go aside, they stay until a good part of them is gone.) Of those that only run in under the bough, or
+   * out at the foot, where all of it fades, a trace is left, so that the petal isn't taken for an empty one. */
   private covered(dt: number, hearts: readonly Piece[], k: number) {
+    this.frames += 1;
     const { shapes, room, size: [width], eye: { at: [vx, vy] } } = this, sight: Box = { l: (5 - vx) / k, t: (room.t - 6 - vy) / k, r: (width - 5 - vx) / k, b: (room.b + 16 - vy) / k }, look = (line: Line, { marks }: Set, large: number, from: number, least = 0.5) => {
-      const at = () => { const [a, b, c, d, x, y] = line.plane.map((one, n) => (n < 4 ? one * large : one)); return marks.map(([mx, my]) => [x + a * mx + c * my, y + b * mx + d * my] as const); }, own = from ? shapes[from - 1] : null;
+      const spin = this.spins.get(line.ring)!, turned = spin.still < 0.4 && !spin.turns, at = () => { const [a, b, c, d, x, y] = line.plane.map((one, n) => (n < 4 ? one * large : one)); return marks.map(([mx, my]) => [x + a * mx + c * my, y + b * mx + d * my] as const); }, own = from ? shapes[from - 1] : null;
       let there = at();
       if (own && this.domed > 0.7 && line.faces > 0.4) {
-        const { plane } = line, much = smooth(0.7, 1, this.domed), [dx, dy, small] = kept(shown(own.least ? { edge: own.least, box: own.box } : own, there, sight, OVER / k), plane[4], plane[5], there);
+        const { plane, clears } = line, much = smooth(0.7, 1, this.domed), seen = shown(own.least ? { edge: own.least, box: own.box } : own, there, sight, OVER / k), [dx, dy, small] = kept(seen, plane[4], plane[5], there);
         if (dx || dy || small < 1) { for (let n = 0; n < 4; n += 1) plane[n] *= mix(1, small, much); plane[4] += dx * much; plane[5] += dy * much; there = at(); }
+        // From what lies over them they go aside if there is room for that, and come back once they would be clear of it there.
+        if (!turned && (this.frames + from) % (line.free ? 5 : 20) === 0) {
+          const lies = shapes.slice(from).filter(({ box, line: one }) => one !== line && box.l < own.box.r && box.r > own.box.l && box.t < own.box.b && box.b > own.box.t), [x, y, less] = clears.to, now = less < 1 ? there.map(([px, py]) => [plane[4] + (px - plane[4]) * less, plane[5] + (py - plane[5]) * less] as const) : there;
+          // (Those that have gone aside stay where they are for as long as that will do.)
+          if (!line.free || hidden(lies, now, x, y)) {
+            const to = !line.free && isClear(lies, there) ? ([0, 0, 1] as const) : stepAside(seen, lies, plane[4], plane[5], there, line.soft.at[8] * 0.3);
+            if (to) clears.head(...to);
+            line.free = !!to;
+          } else if ((x || y || less < 1) && isClear(lies, there)) clears.head(0, 0, 1);
+        }
+        if (this.calm || line.whole < 0.05) clears.stay(); else clears.go(dt, 0.5);
+        const [x, y, less] = clears.at;
+        if (x || y || less < 1) { for (let n = 0; n < 4; n += 1) plane[n] *= mix(1, less, much); plane[4] += x * much; plane[5] += y * much; there = at(); }
       }
-      const all: Box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity }, read = line.whole > 0.5, may = Math.floor(there.length * (!read ? 0.03 : this.spins.get(line.ring)!.still < 0.4 && !this.spins.get(line.ring)!.turns ? 0.22 : 0.05));
+      const all: Box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity }, read = line.whole > 0.5, may = Math.floor(there.length * (!read ? 0.012 : turned || !line.clears.still ? 0.22 : 0.02));
       for (const [px, py] of there) { all.l = Math.min(all.l, px); all.r = Math.max(all.r, px); all.t = Math.min(all.t, py); all.b = Math.max(all.b, py); }
       // (While it closes or opens out they are all on their way.)
       const there_ = this.domed === 1;
       const runs = there_ && (all.t < sight.t || all.b > sight.b);
-      let under = there_ && (line.faces < (read ? least : least + 0.05) || all.l < sight.l || all.r > sight.r);
+      let under = there_ && (!line.free && !turned || line.faces < (read ? least : least + 0.05) || all.l < sight.l || all.r > sight.r);
       if (there_ && !under) {
         // (Turned away, a petal bends out from under the words that are on it.)
         const over = shapes.slice(from).filter(({ box, line: one }) => one !== line && box.l < all.r && box.r > all.l && box.t < all.b && box.b > all.t);
         let gone = 0, off = 0;
-        for (const [px, py] of there) { if (over.some(({ edge, box }) => within_(edge, box, px, py))) gone += 1; if (own && !within_(own.edge, own.box, px, py)) off += 1; }
+        for (const [px, py] of there) { if (over.some(({ edge, box }) => within(edge, box, px, py))) gone += 1; if (own && !within(own.edge, own.box, px, py)) off += 1; }
         under = gone > may || off > may * 0.6;
       }
       line.whole = ease(line.whole, under ? 0 : runs ? TRACE : 1, this.calm ? 9 : dt, under || runs ? 0.09 : 0.16);
@@ -1185,7 +1172,7 @@ export class Loom {
     const mark = (id: number) => isMark(id) && LETTERS[id] !== "？" && LETTERS[id] !== "！" && !across, sharp = k * plane[0] * this.dpr > 1.3;
     if (come === 1 || line.flat || line.led >= 0) {
       // In its place: all of it, or word by word, as its characters come, as its petal opens, or as each comes in from the page.
-      const many = set.lines.reduce((all, { text }) => all + text.split(" ").length, 0), led = line.led >= 0 && !heart, part = led ? line.led : line.flat && !heart ? smooth(0.5, 1, come) : 1, seen = how * line.read * (led ? smooth(0.4, 0.85, come) : 1);
+      const many = set.lines.reduce((all, { text }) => all + text.split(" ").length, 0), led = line.led >= 0 && !heart, part = led ? line.led : line.flat && !heart ? smooth(0.5, 1, come) : 1, seen = how * Math.max(0, line.read) * (led ? smooth(0.4, 0.85, come) : 1);
       ctx.save();
       ctx.transform(...plane);
       ctx.scale(large, large);
@@ -1481,25 +1468,27 @@ export class Loom {
     const { along } = this.reach(piece, line), you = piece.who === "you", seen = this.clear(y - line.lines.length * LINE);
     if (along <= 0 || !seen) return;
     ctx.globalAlpha = line.read * line.plain * up * much * seen * clear * smooth(0.6, 1, turn) * (piece.ghost >= 0 ? 0.9 : mix(0.86, 1, line.red));
-    ctx.fillStyle = you ? inks.red : between(inks.soft, inks.ink, line.red);
+    const tone = you ? inks.red : between(inks.soft, inks.ink, line.red), count = line.lines.length;
+    ctx.fillStyle = tone;
     ctx.textAlign = "left";
-    const count = line.lines.length;
+    // (As it grows its last letters are still soaking in.)
+    const wet = line.grow < 1 || line.led >= 0 ? Math.min(44, line.soft.at[6] - along) : 0;
+    if (wet > 1) { const tip = ctx.createLinearGradient(along - wet, 0, along, 0); tip.addColorStop(0, tone); tip.addColorStop(1, `rgba(${rgb(tone).join()},0)`); ctx.fillStyle = tip; }
     this.within(line, () => {
-      if (line.grow < 1 || line.led >= 0) { ctx.beginPath(); ctx.rect(-6, -count * LINE - 12, along + 6, count * LINE + 20); ctx.clip(); }
       if (line.words) this.words_in(line).forEach(({ text, x, y }, n) => { if (!line.words!.has(n)) ctx.fillText(text, x, y); });
       else line.lines.forEach((text, n) => ctx.fillText(text, 1, -RISE - (count - 1 - n) * LINE + this.sag(line, 60) * 0.5));
     });
   }
 
   /** What has been cut falls, and its thread is drawn in; what was only shown is put away. */
-  private leave({ piece, line, beads, falls, left }: Loom["gone"][number], dt: number, inks: Inks) {
+  private leave({ piece, line, beads, falls, words, left }: Loom["gone"][number], dt: number, inks: Inks) {
     const { ctx, turn } = this, k = this.view.k, { at } = line.soft;
     ctx.strokeStyle = between(inks.silk, inks.red, line.red);
     ctx.lineWidth = Math.max(0.95, 0.62 / k);
     ctx.globalAlpha = left * this.up;
     this.within(line, () => {
-      if (turn > 0.5 && !this.bent) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(at[6] * (falls ? left * left : 1), 0); ctx.stroke(); }
-      if (line.lines.length && turn > 0.6 && !this.bent) { ctx.globalAlpha = left ** 2 * this.up * line.read * 0.8; ctx.fillStyle = piece.who === "you" ? inks.red : inks.soft; ctx.font = this.words; ctx.textAlign = "left"; line.lines.forEach((text, n) => ctx.fillText(text, 1, -RISE - (line.lines.length - 1 - n) * LINE)); }
+      if (turn > 0.5 && !this.bent && !words) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(at[6] * (falls ? left * left : 1), 0); ctx.stroke(); }
+      if (line.lines.length && turn > 0.6 && !this.bent) { ctx.globalAlpha = left ** 2 * this.up * Math.max(0, line.read) * line.plain * this.clear(line.y - line.lines.length * LINE) * (piece.ghost >= 0 ? 0.9 : mix(0.86, 1, line.red)); ctx.fillStyle = piece.who === "you" ? inks.red : between(inks.soft, inks.ink, line.red); ctx.font = this.words; ctx.textAlign = "left"; line.lines.forEach((text, n) => ctx.fillText(text, 1, -RISE - (line.lines.length - 1 - n) * LINE)); }
     });
     if (this.bent > 0.5) { line.open = Math.min(line.open, left); return; }
     for (const [bead, now] of beads) {

@@ -44,6 +44,8 @@ const DOZING = 0.52, ASLEEP = 0.1;
 const BUD = 0.5;
 
 export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** What gives its place up to something else pales where it is (`out:fade={yields()}`). */
+export const yields = () => ({ duration: still() ? 0 : 170 });
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const breath = () => pause(0);
 const nextFrame = () => new Promise((done) => requestAnimationFrame(done));

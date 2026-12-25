@@ -17,7 +17,7 @@ worker (`mind/`). It is the site's one page that runs a model without WebGPU: se
 | `data/interpreter.mind` | `interpreter.py` | Qwen3-8B's translations (below) |
 | `data/translator.mind` | `student.py` | Mozilla's Chinese to English (MPL 2.0), taught further by Hy-MT3 7B's translations (below) |
 | `data/listener.mind` | `translator.py`, with `stand-ins.json` | Mozilla's English to Chinese (MPL 2.0) |
-| `data/sayings.json` | by hand | the 1,657 sentences Daughter says most, as `translator.mind` has them, put right where that was wrong |
+| `data/sayings.json` | by hand | the 1,657 sentences Daughter says most and two rarer ones, as `translator.mind` has them, put right where that was wrong |
 | `data/song.woff2`, `data/song-characters.txt` | `song.py` | Noto Serif TC (OFL) |
 | `mind/kernel.ts` | `wat2wasm kernel.wat` | `kernel.wat` |
 

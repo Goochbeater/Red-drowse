@@ -7,7 +7,7 @@
   import { chosen } from "./chosen.svelte";
   import { daughter } from "./mind/client.svelte";
   import { director } from "./director.svelte";
-  import { regroup, rewrite, tops } from "./gust";
+  import { pales, regroup, rewrite, tops } from "./gust";
   import Lines from "./Lines.svelte";
   import Sheet from "./Sheet.svelte";
   import { sentences, talk, type Start, type Turn } from "./talk.svelte";
@@ -35,12 +35,15 @@
     void turn.its[0]?.id;
     untrack(() => {
       if (!section || !from) return;
-      const at = (one: HTMLElement, edge: number) => { const { left, top, width, height } = one.getBoundingClientRect(); return { x: left + width * edge, y: top + height / 2, size: parseFloat(getComputedStyle(one).fontSize) * (height / (one.offsetHeight || height)) }; }, line = section.querySelector<HTMLElement>(".you .en > span");
+      const at = (one: HTMLElement, edge: number) => { const { left, top, width, height } = one.getBoundingClientRect(); return { x: left + width * edge, y: top + height / 2, size: parseFloat(getComputedStyle(one).fontSize) * (one.offsetHeight ? height / one.offsetHeight : 1) }; }, line = section.querySelector<HTMLElement>(".you .en > span");
       sets = { letters: [...section.querySelectorAll<HTMLElement>(".you .zi")].map((one) => at(one, 0.5)), line: line && at(line, 0), goes: Math.max(460, 980 - (performance.now() - sent)) };
     });
   });
   const siblings = $derived(turn.its.length ? talk.after(turn.its[0].up) : []), at = $derived(siblings.findIndex(({ id }) => id === turn.its[0]?.id));
   const done = $derived(heard >= ids.length && ids.length > 0 && gone === null), shares = $derived(view.more === "share" && view.shared === turn.you.id);
+  let foot = $state<HTMLElement>();
+  const off = $derived(!done || director.playing && last);
+  $effect.pre(() => { if (off) untrack(() => { if (foot && !view.loom && !foot.classList.contains("off")) pales(foot); }); });
   $effect(() => { if (last) view.heard = ids.length ? heard / ids.length : 1; });
   function share() { if (shares) { view.more = null; return; } chosen.close(); wish.close(); view.shared = turn.you.id; view.more = "share"; }
   const read = $derived(chosen.spot?.turn === turn.you.id ? chosen.spot.at : null);
@@ -67,7 +70,7 @@
     {#if talk.failed}<p class="notice" role="status">{daughter.lost ? "Daughter couldn’t be loaded." : "It had no answer to that."} <button type="button" onclick={() => talk.answer(turn.you.id)}>{daughter.lost ? "Try again" : "Ask again"}</button></p>
     {:else if talk.thinking && !daughter.ready}<p class="notice" role="status">Daughter is still loading.</p>{/if}
   {/if}
-  <div class="foot" class:off={!done || director.playing && last}>
+  <div class="foot" class:off bind:this={foot}>
     {#if last}<p class="why" role="status">{#if why}{why.many} of 256 neurons fired{why.of === "word" ? " for this word" : ""}{/if}</p>{/if}
     {#if siblings.length > 1}
       <button type="button" class="by" aria-label="The answer before this one" disabled={at <= 0} onclick={() => instead(() => talk.look(siblings[at - 1].id))}>‹</button>

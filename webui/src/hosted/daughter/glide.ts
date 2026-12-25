@@ -89,14 +89,16 @@ export class Glide {
   at(t: number) { if (!this.over && this.to) this.lay(t); }
 
   private lay(t: number) {
-    const { word, letter, bed } = this.from, { parts, to, up } = this, home = this.layer.getBoundingClientRect(), sway = Math.sin((performance.now() - this.began) / 260);
+    const { word, letter, bed } = this.from, { parts, to, up } = this, home = this.layer.getBoundingClientRect(), sway = Math.sin((performance.now() - this.began) / 260), age = Math.max(0, (performance.now() - this.began) / 1000 - 0.25);
+    // (It rises slowly for as long as it has to wait for the English of its verse.)
+    const risen = (26 * age * age) / (age + 0.4);
     // (It sets out slowly, and settles.)
     const go = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : (1 - Math.cos(Math.PI * t ** 0.92)) / 2);
     const path = (from: Place, end: Place | null, t: number) => {
-      const a = { x: from.x - home.left + 5 * up, y: from.y - home.top - 13 * up }, lifted = 1 + 0.07 * up;
+      const a = { x: from.x - home.left + 5 * up, y: from.y - home.top - 13 * up - risen }, lifted = 1 + 0.07 * up;
       if (!end) return { x: a.x, y: a.y + sway * 1.6 * up, size: from.size * lifted };
       const e = go(t), b = { x: end.x - home.left, y: end.y - home.top }, dx = b.x - a.x, dy = b.y - a.y, lift = 34 + 0.12 * Math.abs(dx) + 0.1 * Math.abs(dy);
-      return { x: bend(a.x, a.x + dx * 0.12 + 14, b.x - dx * 0.26 + 10, b.x, e), y: bend(a.y, a.y - lift, b.y - lift * 0.9, b.y, e), size: mix(from.size * lifted, end.size, step(0.1, 0.95, e)) };
+      return { x: bend(a.x, a.x + dx * 0.12 + 14, b.x - dx * 0.26 + 10, b.x, e), y: bend(a.y, a.y - lift, b.y - lift * 0.9, b.y, e) + sway * 1.6 * up * (1 - step(0, 0.3, e)), size: mix(from.size * lifted, end.size, step(0.1, 0.95, e)) };
     };
     const e = go(t), turn = (Math.sin(e * Math.PI * 2.3) * 7.5 - 2) * Math.sin(Math.PI * Math.min(1, e * 1.02)) + sway * 1.1 * up * (1 - step(0, 0.3, e)), wording = word && parts ? path(word, to ? (to.word ? seen(to.word) : { ...seen(to.letter), y: seen(to.letter).y - 20, size: word.size }) : null, t) : null;
     if (parts) {
@@ -106,7 +108,7 @@ export class Glide {
       parts.letter.put(small.x, small.y, small.size, word ? turn * 0.6 : turn, 1);
       // Its petal comes away from the flower and lies under what it carries.
       const under = wording ?? small, reached = step(0, 0.34, t), wide = wording ? Math.max(under.size * 1.9, (this.layer.querySelector<HTMLElement>("span.word")?.offsetWidth ?? 60) * (under.size / this.sizeOf()) * 1.16) : under.size * 2.1;
-      const x = mix(bed.x - home.left, under.x, reached), y = mix(bed.y - home.top, under.y + under.size * 0.16, reached), long = mix(bed.long, wide, reached), high = mix(bed.wide, under.size * 0.86, reached), way = mix((bed.way * 180) / Math.PI, Math.cos(bed.way) < 0 ? 180 : 0, reached) + turn * 1.6;
+      const x = mix(bed.x - home.left, under.x, reached), y = mix(bed.y - home.top - risen, under.y + under.size * 0.16, reached), long = mix(bed.long, wide, reached), high = mix(bed.wide, under.size * 0.86, reached), way = mix((bed.way * 180) / Math.PI, Math.cos(bed.way) < 0 ? 180 : 0, reached) + turn * 1.6;
       this.bed.style.opacity = (step(0, 0.1, (performance.now() - this.began) / 1000) * (1 - step(0.72, 1, e))).toFixed(3);
       this.bed.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) translate(-50%, -50%) rotate(${way.toFixed(2)}deg) scale(${((long * (1 + 0.22 * step(0.7, 1, e))) / 100).toFixed(4)}, ${((high * (0.72 + 0.28 * Math.cos(e * 9))) / 24).toFixed(4)})`;
     }

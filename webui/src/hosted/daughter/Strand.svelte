@@ -10,9 +10,16 @@
 
   let { ids, at, tone, onpick }: { ids: readonly number[]; at: number; tone: string; onpick: (at: number) => void } = $props();
 
+  /** The verse as it is shown: when another is taken up, what differs in it pales first. */
+  let shown = $state.raw(untrack(() => ids)), pales = 0;
+  $effect(() => {
+    if (ids === untrack(() => shown) || pales) return;
+    if (still()) { shown = ids; return; }
+    pales = window.setTimeout(() => { pales = 0; shown = ids; }, 130);
+  });
   /** In English each character stands under its word, and has as much room as that takes. */
-  const words = $derived(tongue.english ? ids.map((id) => word(LETTERS[id])) : null);
-  const wide = $derived(words ? words.map((one) => Math.max(30, broad(one, 17)) + 20) : ids.map(() => 38));
+  const words = $derived(tongue.english ? shown.map((id) => word(LETTERS[id])) : null);
+  const wide = $derived(words ? words.map((one) => Math.max(30, broad(one, 17)) + 20) : shown.map(() => 38));
   /** Where the middle of each is, from that of the first; and how far the others stand back from it when it is the one in the middle. */
   const middles = $derived(wide.map(((x) => (one: number, i: number) => (x += i ? (one + wide[i - 1]) / 2 : 0))(0))), room = $derived(words ? wide.map((one) => (one - 20) * 0.26 + 7) : wide.map(() => 17));
   const LARGE = $derived(words ? 0.5 : 0.95);
@@ -50,7 +57,7 @@
   const within = (to: number) => Math.max(0, Math.min(ids.length - 1, Math.round(to)));
   function pick(to: number) { if (within(to) !== at) onpick(within(to)); }
   // (It runs to wherever the verse is taken up, unless it is a hand that took it there.)
-  $effect(() => { void [ids, words]; aim = at; if (!hold) run(); });
+  $effect(() => { void [shown, words]; aim = Math.min(at, shown.length - 1); if (!hold) run(); });
 
   function down(event: PointerEvent) {
     if (event.button) return;
@@ -63,7 +70,7 @@
     if (!hold.moved && Math.abs(gone) < 5) return;
     hold.moved = true;
     if (dt > 0) { hold.run = hold.run * 0.6 + 0.4 * ((event.clientX - hold.seen) / dt); hold.seen = event.clientX; hold.then = event.timeStamp; }
-    pos = Math.max(-0.45, Math.min(ids.length - 0.55, placeAt(hold.from - gone)));
+    pos = Math.max(-0.45, Math.min(shown.length - 0.55, placeAt(hold.from - gone)));
     run();
     pick(pos);
   }
@@ -75,7 +82,7 @@
     if (moved) aim = within(pos - (event.timeStamp - then < 80 ? speed * 130 : 0) / between(wide, pos));
     else {
       const box = strand.getBoundingClientRect(), x = event.clientX - box.left - box.width / 2;
-      aim = within(ids.reduce((best, _, i) => (Math.abs(along(i) - x) < Math.abs(along(best) - x) ? i : best), 0));
+      aim = within(shown.reduce((best, _, i) => (Math.abs(along(i) - x) < Math.abs(along(best) - x) ? i : best), 0));
     }
     pick(aim);
     run();
@@ -97,19 +104,22 @@
   onMount(() => {
     const watch = new ResizeObserver(() => { half = strand.clientWidth / 2; lay(); });
     watch.observe(strand);
-    return () => { watch.disconnect(); cancelAnimationFrame(running); };
+    return () => { watch.disconnect(); cancelAnimationFrame(running); clearTimeout(pales); };
   });
 </script>
 
 <div class="strand" role="slider" tabindex="0" aria-label="Character of the verse" aria-valuemin="1" aria-valuemax={ids.length} aria-valuenow={at + 1} aria-valuetext="{spelled([ids[at]])}, {gloss(LETTERS[ids[at]])?.[1] ?? ""}" lang="zh-Hant" style:--tone={tone} bind:this={strand} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => { hold = null; run(); }} onwheel={wheel} onkeydown={keys}>
-  {#each ids as id, i (i)}<span class="one" class:own={i === at} bind:this={letters[i]}>{#if words}<b lang="en">{words[i]}</b>{/if}<i>{words ? beside(id) : written(id)}</i></span>{/each}
+  {#each shown as id, i (i)}<span class="one" class:own={i === at} class:goes={ids[i] !== id} bind:this={letters[i]}>{#key id}<span class="said">{#if words}<b lang="en">{words[i]}</b>{/if}<i>{words ? beside(id) : written(id)}</i></span>{/key}</span>{/each}
 </div>
 
 <style>
-  .strand { position: relative; isolation: isolate; height: var(--strand, 74px); overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: var(--brushed); }
+  .strand { transition: --tone .4s; position: relative; isolation: isolate; height: var(--strand, 74px); overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: var(--brushed); }
   .strand:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
-  .strand::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: var(--wash, 68px); height: min(68px, var(--strand, 74px)); translate: -50% -50%; border-radius: 52% 48% 55% 45% / 47% 54% 46% 53%; background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 34%, transparent), color-mix(in srgb, var(--tone) 44%, transparent) 74%, color-mix(in srgb, var(--tone) 58%, transparent) 90%, transparent); transition: background .4s; }
+  .strand::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: var(--wash, 68px); height: min(68px, var(--strand, 74px)); translate: -50% -50%; border-radius: 52% 48% 55% 45% / 47% 54% 46% 53%; background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 34%, transparent), color-mix(in srgb, var(--tone) 44%, transparent) 74%, color-mix(in srgb, var(--tone) 58%, transparent) 90%, transparent); }
   .one { position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; color: var(--ink2); white-space: nowrap; will-change: transform; transition: color .25s; }
+  /* (Another verse is taken up: what is new in it soaks in.) */
+  .said { display: grid; justify-items: center; transition: opacity .12s; animation: daughter-soak .35s var(--soak); }
+  .goes .said { opacity: 0; }
   i { font: 400 21px/38px var(--chinese); }
   b { font: 400 17px/21px var(--serif); }
   b + i { color: var(--ink3); font-size: 14px; line-height: 18px; }

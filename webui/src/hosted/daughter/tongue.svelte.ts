@@ -23,6 +23,8 @@ const FEW = 6;
 const ASKS = /^(Do|Does|Did|Are|Is|Am|Was|Were|Has|Will|Would|Can|Could|Shall|Who|Whose|Why|Where|What) /;
 /** One that does, where the translator now and then has it do: "Do the moon have me?" */
 const DOES = /^Do (?=(?:she|he|it|spring|summer|autumn|winter|(?:the|my|your|her|his) (?:moon|wind|spring|summer|autumn|winter|night|snow|rain|heart|dream|song|flower|lamp|year|child|daughter|mother|voice|name|sky|light)) )/;
+/** "I forgot me": what it does to itself is said of myself. (Not "I let me", "am I still me", nor "I know you love me".) */
+const SOON = "also|still|just|only|truly|really|even|once|always|often|never|don’t|didn’t|can’t|won’t", SELF = new RegExp(`\\bI((?: (?:${SOON}|will|would|can|could|have|had|do|did))* (?!(?:${SOON}|let|for|to|of|at|with|am|was|and|or|but|say|said)\\b)[a-z]+(?: (?:of|to|for|about|at|with))?) me(?![\\w’])(?! (?:to|a|the|your|you|that|what|who|and)\\b)`, "g");
 const KEPT = "daughter.english", known = sayings as Record<string, string>;
 /** A sentence in English, and for each of its words the characters it was made from: their places in the sentence, and how much each
  * had to do with it (0 to 1), the first the most. */
@@ -101,10 +103,11 @@ class Tongue {
   /** The same with where each of its words comes from. Where the translator didn't say (a phrase from the list), it is told by what the
    * characters mean, or by how far along each word stands. */
   sense(ids: readonly number[]): Sense {
-    const line = this.say(ids), key = this.key(ids), had = this.said.get(key), lead = ids.findIndex((id) => !isMark(id));
-    const known_ = `${line} ${key} ${lead} ${had?.line === line}`, kept = this.senses.get(known_);
+    const line = this.say(ids), key = this.key(ids), had = this.said.get(key), lead = ids.findIndex((id) => !isMark(id)), words = line.split(" "), were = had?.line.split(" ") ?? [];
+    // (One put right by hand often differs in a word or two only, and those stand where the others stood.)
+    const alike = words.length === were.length && words.filter((word, k) => word === were[k]).length * 2 > words.length, known_ = `${line} ${key} ${lead} ${alike && had!.by}`, kept = this.senses.get(known_);
     if (kept) return kept;
-    const from = had?.line === line ? had.from : this.guess(line, key), made: Sense = { line, from: from.map((of) => of.map(([at, share]) => [at + lead, share] as const)) };
+    const from = alike ? had!.from : this.guess(line, key), made: Sense = { line, from: from.map((of) => of.map(([at, share]) => [at + lead, share] as const)) };
     this.senses.set(known_, made);
     return made;
   }
@@ -128,10 +131,22 @@ class Tongue {
     if ((!had || had.by < best) && (!listed || best === SENTENCES)) this.want(key, best);
     return listed ? this.set(listed) : had?.line ?? (this.lost ? this.set(this.words(key)) : "");
   }
+  /** What a phrase comes to that breaks off: as the list has it, or as the interpreter does, for the other makes a whole sentence of
+   * whatever it is given. (One that ends in 的 goes with what follows: "your", where the list has "yours".) */
+  part(ids: readonly number[]): string {
+    const key = this.key(ids), had = (key.endsWith("的") ? undefined : known[key]) ?? this.parts.get(key);
+    if (had === undefined && this.best > WORDS && !this.begun.has(key)) {
+      this.begun.add(key);
+      queueMicrotask(() => void this.ask<string[]>({ phrases: [Array.from(key, (letter) => LETTERS.indexOf(letter))] }).then(([one]) => one, () => "").then((one) => { this.parts.set(key, one); }));
+    }
+    return this.set(had || (had === "" || this.lost ? this.words(key) : "")).replace(/[.?!,]+$/, "");
+  }
+  private parts = new SvelteMap<string, string>();
+  private begun = new Set<string>();
   /** As a line of a page: a capital, one kind of apostrophe, no full stop, and a mark if it asks something (Daughter leaves that
    * out as often as not). */
   private set(line: string) {
-    const text = line.replaceAll("'", "’").replace(/\bi\b/g, "I").replace(/\s*[.。,]+$/, "").trim(), one = (text.charAt(0).toUpperCase() + text.slice(1)).replace(DOES, "Does ");
+    const text = line.replaceAll("'", "’").replace(/\bi\b/g, "I").replace(SELF, "I$1 myself").replace(/\s*[.。,]+$/, "").trim(), one = (text.charAt(0).toUpperCase() + text.slice(1)).replace(DOES, "Does ");
     return ASKS.test(one) && !/[?!…]$/.test(one) ? `${one}?` : one;
   }
   private want(key: string, by: number) {

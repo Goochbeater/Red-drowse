@@ -345,12 +345,14 @@
   .reads { margin-top: 2px; color: var(--ink2); font: italic 400 15px/21px var(--serif); }
   /* A word can be pressed, for how Daughter came to what it was made from. */
   .word { position: relative; display: inline-block; border-radius: 10px; cursor: inherit; -webkit-tap-highlight-color: transparent; }
-  .word::before { content: ""; position: absolute; z-index: -1; inset: .02em -.16em -.02em; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; background: var(--red); opacity: 0; scale: .9; transition: opacity .25s, scale .4s var(--soak); }
+  .word::before { content: ""; position: absolute; z-index: -1; inset: .02em -.16em -.02em; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; background: var(--red); opacity: 0; scale: .9; transition: opacity .25s, scale .4s var(--soak), background-color 0s .25s, box-shadow 0s .25s; }
   .word.on::before { opacity: .15; scale: 1; }
   .its .zi.on { color: var(--red); }
-  .word.chosen::before { opacity: 1; scale: 1; background: color-mix(in srgb, var(--paper) 58%, transparent); box-shadow: inset 0 0 0 1.5px var(--wet), inset 2px -1px 0 1px var(--wet); rotate: -1.5deg; }
+  /* (Its ring goes as a ring: it is filled for the pointer again only once it is out of sight.) */
+  .word.chosen::before { opacity: 1; scale: 1; transition: opacity .25s, scale .4s var(--soak); background: color-mix(in srgb, var(--paper) 58%, transparent); box-shadow: inset 0 0 0 1.5px var(--wet), inset 2px -1px 0 1px var(--wet); rotate: -1.5deg; }
   .its .zi.chosen { color: var(--red-deep); }
-  .its .zi.chosen::after { content: ""; position: absolute; inset: 0 -.18em; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; box-shadow: inset 0 0 0 1.2px var(--wet); }
+  .its .zi::after { content: ""; position: absolute; inset: 0 -.18em; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; box-shadow: inset 0 0 0 1.2px var(--wet); opacity: 0; transition: opacity .25s; }
+  .its .zi.chosen::after { opacity: 1; }
   .word:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
   .hushed :is(.word.late, .zi.late, .seal) { opacity: 0; transition: none; }
   /* As a word comes it is still the colour of what wrote it, and is written from its first letter to its last. */
