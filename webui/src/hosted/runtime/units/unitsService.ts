@@ -25,7 +25,17 @@ import { slensAtomDirections } from "./slens";
 import { centreDigest } from "./probeDigest";
 import { lensProbeReadings, slensReadings, UNIT_MEAN_FOOTPRINT_Z, type LensProbe } from "./replayProbes";
 import type { BrowserUnitProgramSource } from "./unitProgram";
-import { layerRequest, namesMlpNeuron, NO_CATALOG, parseUnit, unitCatalogStatus, UnitReader, UnitRequestError, type UnitLayerArtifacts } from "./unitReader";
+import {
+  layerRequest,
+  namesPushableUnit,
+  parseUnit,
+  unitCatalogStatus,
+  unitName,
+  UnitReader,
+  UnitRequestError,
+  type UnitLayerArtifacts,
+} from "./unitReader";
+import { fetchNeuronLensLabels } from "./neuronLensLabels";
 
 export const UNITS_SERVICE_METHODS = Object.freeze([
   "tokenAnatomy",
@@ -356,6 +366,7 @@ export class BrowserUnitsService {
     }
     const session = await this.open();
     const writes = new Map<string, Float32Array>();
+    const ovWrites = new Map<string, Float32Array>();
     const atoms = new Map<string, { tokenId: number; directions: ReadonlyMap<number, Float32Array> }>();
     let identity: { lens: string; mask: string; means: Float32Array } | null = null;
     const { statistics } = await session.packs.statistics();
@@ -380,6 +391,7 @@ export class BrowserUnitsService {
       statistics,
       scales: session.scales,
       neuronWrite: (layer, index) => writes.get(`${layer}:${index}`) ?? null,
+      ovWrite: (layer, index) => ovWrites.get(`${layer}:${index}`) ?? null,
       slensAtom: (word) => atoms.get(word) ?? null,
       slensIdentity: (layers) => identity === null
         ? null
@@ -388,10 +400,15 @@ export class BrowserUnitsService {
         for (const term of parsed.terms) {
           for (const atom of [term.selector.base, term.selector.onto]) {
             if (atom === null) continue;
-            if (namesMlpNeuron(atom) && !term.ablation) {
+            if (namesPushableUnit(atom) && !term.ablation) {
               const ref = parseUnit(`${atom.namespace}/${atom.concept}`, session.spec, session.context.nLayers);
               const key = `${ref.layer}:${ref.index}`;
-              if (!writes.has(key)) {
+              if (ref.kind === "ov") {
+                if (!ovWrites.has(key)) {
+                  const rows = await session.backend.unitWeightRows("ov_write", [{ kind: "ov", layer: ref.layer, index: ref.index }]);
+                  ovWrites.set(key, Float32Array.from(rows.data));
+                }
+              } else if (!writes.has(key)) {
                 const rows = await session.backend.unitWeightRows("neuron_write", [{ kind: "mlp", layer: ref.layer, index: ref.index }]);
                 writes.set(key, Float32Array.from(rows.data));
               }
@@ -457,19 +474,20 @@ export class BrowserUnitsService {
     return unitCatalogStatus(this.options.modelId);
   }
 
-  private labels(value: unknown): Record<string, unknown> {
+  private async labels(value: unknown): Promise<Record<string, unknown>> {
     if (!Array.isArray(value) || value.some((name) => typeof name !== "string")) {
       throw badRequest("units must be a list of unit names");
     }
     const names = value.map((name: string) => name.trim()).filter((name) => name !== "");
     if (names.length === 0) throw badRequest("units names at least one unit (L8/mlp344, L20/Q17, L3/ov165, L7/qk440, L24/MLP17)");
     if (names.length > MAX_LABEL_UNITS) throw badRequest(`units names at most ${MAX_LABEL_UNITS} units`);
-    // Each unit is parsed and checked against the model (native `_parse`); no catalog binds
-    // a hosted model, so there are no rows.
     const { spec } = this.requireUnits();
     const layers = this.options.blockSites().capabilities()!.layerCount;
-    for (const name of names) parseUnit(name, spec, layers);
-    return { catalog: { bound: false, slug: null, credit: null, reason: NO_CATALOG }, labels: [] };
+    const refs = names.map((name) => {
+      const ref = parseUnit(name, spec, layers);
+      return { unit: unitName(ref), ...ref };
+    });
+    return fetchNeuronLensLabels(this.options.modelId, refs);
   }
 
   private async find(value: unknown): Promise<Record<string, unknown>> {

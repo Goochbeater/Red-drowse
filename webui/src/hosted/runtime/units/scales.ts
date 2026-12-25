@@ -10,10 +10,12 @@ export interface UnitStatistics {
   readonly neuronMean: Float32Array;
   /** `[L, 2, dFF]`: row 0 the `+` pole's `act_top`, row 1 the `−` pole's. */
   readonly neuronScale: Float32Array;
-  /** `[L, H, hd]`. */
+  /** `[L, H, hd]` (or concatenated per-layer widths for hybrid stacks). */
   readonly headMean: Float32Array;
-  /** `[L, H]`. */
+  /** `[L, H]` (or concatenated per-layer head counts). */
   readonly headScale: Float32Array;
+  /** Optional `[L, 2, H·hd]` OV neuron scales on gated attention / DeltaNet layers. */
+  readonly attnScale?: Float32Array | null;
 }
 
 export const SCALE_FLOOR_SHARE = 0.25;
@@ -27,6 +29,8 @@ export interface UnitScales {
   readonly headTop: Float32Array;
   readonly neuron: Float32Array;
   readonly head: Float32Array;
+  readonly attnTop?: Float32Array | null;
+  readonly attn?: Float32Array | null;
   readonly typical: {
     readonly neuron: Float32Array;
     readonly head: Float32Array;

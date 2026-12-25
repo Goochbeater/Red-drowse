@@ -2036,8 +2036,10 @@ function pythonNumberRepr(value: number, forceFloat = false): string {
 // ---------------------------------------------------------------- core neutral statistics ---
 
 const NEUTRAL_STATISTICS_FORMAT = "drowse-neutral-statistics-v1";
+const NEUTRAL_STATISTICS_FORMAT_V2 = "drowse-neutral-statistics-v2";
 const NEUTRAL_STATISTICS_RECORD = "neutral-statistics.json";
 const NEUTRAL_STATISTICS_KEYS = ["head_mean", "head_scale", "mid_mean", "neuron_mean", "neuron_scale", "out_mean"];
+const NEUTRAL_STATISTICS_V2_FIXED_KEYS = ["mid_mean", "neuron_mean", "neuron_scale", "out_mean"];
 
 /** Whether a core pack file is part of its neutral statistics (not a manifold envelope). */
 export function isNeutralStatisticsPath(path: string): boolean {
@@ -2120,27 +2122,74 @@ export async function readNeutralStatistics(
   const layers = identity.layerMap.length;
   const shapes = isRecord(record.shapes) ? record.shapes : invalid("no shapes");
   const neutral = isRecord(record.neutral) ? record.neutral : invalid("no neutral pass");
+  const isV1 = record.format === NEUTRAL_STATISTICS_FORMAT;
+  const isV2 = record.format === NEUTRAL_STATISTICS_FORMAT_V2;
   if (
-    record.format !== NEUTRAL_STATISTICS_FORMAT ||
+    (!isV1 && !isV2) ||
     !boundToModel(record.runtime_identity_sha256, request) ||
     record.model_layer_count !== layers || !positiveInteger(record.n_documents) ||
     typeof neutral.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(neutral.sha256) ||
-    typeof record.tensor_file !== "string" || !safeBasename(record.tensor_file) ||
-    !sameStrings(Object.keys(shapes).sort(), NEUTRAL_STATISTICS_KEYS) ||
-    Object.values(shapes).some((shape) => !Array.isArray(shape) || shape[0] !== layers || !shape.every(positiveInteger)) ||
-    (shapes.mid_mean as number[])[1] !== identity.hiddenSize || (shapes.out_mean as number[])[1] !== identity.hiddenSize
+    typeof record.tensor_file !== "string" || !safeBasename(record.tensor_file)
   ) invalid("its record does not match this runtime");
+  if (isV1) {
+    if (
+      !sameStrings(Object.keys(shapes).sort(), NEUTRAL_STATISTICS_KEYS) ||
+      Object.values(shapes).some((shape) => !Array.isArray(shape) || shape[0] !== layers || !shape.every(positiveInteger)) ||
+      (shapes.mid_mean as number[])[1] !== identity.hiddenSize || (shapes.out_mean as number[])[1] !== identity.hiddenSize
+    ) invalid("its record does not match this runtime");
+  } else {
+    for (const fixed of NEUTRAL_STATISTICS_V2_FIXED_KEYS) {
+      const shape = shapes[fixed];
+      if (!Array.isArray(shape) || shape[0] !== layers || !shape.every(positiveInteger)) {
+        invalid(`v2 neutral statistics lack valid ${fixed}`);
+      }
+    }
+    if ((shapes.mid_mean as number[])[1] !== identity.hiddenSize || (shapes.out_mean as number[])[1] !== identity.hiddenSize) {
+      invalid("its record does not match this runtime");
+    }
+  }
   const tensorArtifact = artifactAt(artifacts, siblingPath(recordArtifact.manifest.path, record.tensor_file as string));
   if (tensorArtifact.manifest.sha256 !== record.tensor_sha256) invalid("the tensor digest");
   const reader = await tensorArtifactReader(tensorArtifact, request.signal);
-  if (!sameStrings(reader.keys, NEUTRAL_STATISTICS_KEYS)) invalid("unexpected tensors");
+  const expectedKeys = Object.keys(shapes).sort();
+  if (!sameStrings(reader.keys, expectedKeys)) invalid("unexpected tensors");
   const tensors = new Map<string, { shape: readonly number[]; data: Float32Array }>();
-  for (const name of NEUTRAL_STATISTICS_KEYS) {
+  for (const name of expectedKeys) {
     const shape = shapes[name] as number[];
     const stored = shape.length > 2
       ? [shape.slice(0, -1).reduce((total, size) => total * size, 1), shape[shape.length - 1]]
       : shape;
     tensors.set(name, { shape, data: reader.tensor(name, stored).data });
+  }
+  if (isV2 && !tensors.has("head_mean")) {
+    // Concatenate per-layer hybrid `layer_L.head_mean` and `layer_L.head_scale` into flat views.
+    const hmParts: Float32Array[] = [];
+    const hsParts: Float32Array[] = [];
+    const asParts: Float32Array[] = [];
+    for (let l = 0; l < layers; l += 1) {
+      const hm = tensors.get(`layer_${l}.head_mean`)?.data;
+      const hs = tensors.get(`layer_${l}.head_scale`)?.data;
+      if (!hm || !hs) invalid(`v2 neutral statistics lack layer_${l} head tensors`);
+      hmParts.push(hm!);
+      hsParts.push(hs!);
+      const attnScale = tensors.get(`layer_${l}.attn_scale`)?.data;
+      if (attnScale) asParts.push(attnScale);
+    }
+    const concat = (parts: Float32Array[]) => {
+      const total = parts.reduce((sum, p) => sum + p.length, 0);
+      const out = new Float32Array(total);
+      let at = 0;
+      for (const p of parts) { out.set(p, at); at += p.length; }
+      return out;
+    };
+    const hmFlat = concat(hmParts);
+    const hsFlat = concat(hsParts);
+    tensors.set("head_mean", { shape: [hmFlat.length], data: hmFlat });
+    tensors.set("head_scale", { shape: [hsFlat.length], data: hsFlat });
+    if (asParts.length === layers) {
+      const asFlat = concat(asParts);
+      tensors.set("attn_scale", { shape: [asFlat.length], data: asFlat });
+    }
   }
   return { nDocuments: record.n_documents as number, neutralSha256: neutral.sha256 as string, tensors };
 }

@@ -4,8 +4,15 @@
 // the neutral corpus comes from the offline artifacts (`population_artifacts`' keys).
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
 import { f32Tensor, i32Tensor, UNIT_VOCAB_ROWS, type BlockSitesLensLayer } from "../modelBackend";
-import type { BlockSpec } from "./blockSpec";
+import { layerSpec, type BlockSpec } from "./blockSpec";
 import { UNIT_NOUNS, type UnitKind } from "@stdlogits/drowse/webui/lib/unitTerms";
+import {
+  catalogEntryFor,
+  fetchNeuronLensLabels,
+  NEURON_LENS_CREDIT,
+  neuronLensUrl,
+  type BrowserUnitLabel,
+} from "./neuronLensLabels";
 import { isGrammarError, isUnitNamespace, parseUnitRef, resolveLayerSelector, type LayerSelector } from "../steeringExpression";
 import { copyScore, solve } from "./linalg";
 import {
@@ -29,14 +36,32 @@ const S_STD_FLOOR = 1e-6;
 const HEAD_STD_FLOOR = 1e-6;
 const HEAD_ROLES = ["query", "key", "value"] as const;
 
-/** The neuron-lens catalogs native knows; no hosted model has one (PLAN, scope facts). */
-export const CATALOGUED_MODELS = "Qwen/Qwen3-8B, google/gemma-4-12B";
+/** Legacy fallback metadata for models without a Neuron Lens catalog. */
+export const CATALOGUED_MODELS = "Qwen/Qwen3-1.7B, Qwen/Qwen3-4B, Qwen/Qwen3.5-2B-Base, Qwen/Qwen3-8B, google/gemma-4-12B";
 export const CATALOG_REPO = "stdlogits/neuron-lens";
 export const CATALOG_REVISION = "b5bf11a2b9e35c9100a0fa0995ff7a4e57f5b777";
 export const NO_CATALOG = `no neuron-lens catalog for this model (catalogued: ${CATALOGUED_MODELS})`;
 
-/** `units/catalog`: native `catalog_status` for an uncatalogued model (disk only). */
+/** `units/catalog`: catalog availability and binding status for `modelId`. */
 export function unitCatalogStatus(modelId: string): Record<string, unknown> {
+  const entry = catalogEntryFor(modelId);
+  if (entry !== null) {
+    return {
+      model_id: modelId,
+      available: true,
+      bound: true,
+      slug: entry.slug,
+      repo: entry.repo,
+      revision: entry.revision,
+      credit: NEURON_LENS_CREDIT,
+      reason: null,
+      binding: {
+        revision: entry.revision,
+        fetched_at: null,
+        files: entry.kinds.length,
+      },
+    };
+  }
   return {
     model_id: modelId,
     available: false,
@@ -95,44 +120,50 @@ export interface UnitsArtifacts {
   whitener(layer: number): Promise<SerializedMahalanobisWhitener | null>;
 }
 
-/** A unit the browser runtime serves: an MLP neuron or an attention layer's Q head, the kinds
- *  its block sites tap, ablate and push (`UnitKind`) and its reads read. Its block sites describe
- *  softmax attention only, so a served head is never a Gated DeltaNet's V head. */
+/** A unit the browser runtime serves: MLP neurons, attention Q/V heads, and OV attention
+ *  neurons on channel-gated layers (Qwen3.5, DeltaNet). */
 export interface UnitRef {
-  readonly kind: "mlp" | "head";
+  readonly kind: "mlp" | "head" | "ov";
   readonly layer: number;
   readonly index: number;
+  readonly deltanet?: boolean;
 }
 
-/** Each kind's id token in a unit's name (`L8/mlp344`, `L20/Q17`, `L24/MLP17`); a head's is
- *  `Q`, or `V` on a Gated DeltaNet layer. */
+/** Each kind's id token in a unit's name (`L8/mlp344`, `L20/Q17`, `L21/V19`, `L3/ov165`, `L24/MLP17`). */
 const UNIT_TOKENS: Readonly<Record<UnitKind, string>> = { mlp: "mlp", head: "Q", ov: "ov", qk: "qk", expert: "MLP" };
 
-/** Where drowse's unit kinds meet the browser's: any `UnitKind` (drowse also names OV and QK
- *  neurons and experts) narrowed to a served `UnitRef`. A kind the browser cannot read or steer
- *  yet is refused as an unavailable unit, as native refuses a unit its runtime does not tap
- *  (`UnitsUnavailableError`, 422). */
-export function servedUnit(ref: { readonly kind: UnitKind; readonly layer: number; readonly index: number }): UnitRef {
-  if (ref.kind === "mlp" || ref.kind === "head") return { kind: ref.kind, layer: ref.layer, index: ref.index };
+/** Narrow any parsed `UnitKind` to a browser-served `UnitRef` (`mlp`, `head`, `ov`). */
+export function servedUnit(ref: {
+  readonly kind: UnitKind;
+  readonly layer: number;
+  readonly index: number;
+  readonly deltanet?: boolean;
+}): UnitRef {
+  if (ref.kind === "mlp" || ref.kind === "ov") return { kind: ref.kind, layer: ref.layer, index: ref.index };
+  if (ref.kind === "head") {
+    return ref.deltanet ? { kind: "head", layer: ref.layer, index: ref.index, deltanet: true } : { kind: "head", layer: ref.layer, index: ref.index };
+  }
   throw Object.assign(
     new Error(
       `L${ref.layer}/${UNIT_TOKENS[ref.kind]}${ref.index}: the browser runtime reads and steers MLP ` +
-        `neurons and attention heads; ${UNIT_NOUNS[ref.kind]}s are not available in it yet`,
+        `neurons, OV attention neurons and attention heads; ${UNIT_NOUNS[ref.kind]}s are read-only or unavailable here`,
     ),
     { name: "UnitsUnavailableError", code: "UnitsUnavailableError", status: 422, recoverable: true },
   );
 }
 
-/** A served unit's name, as neuron-lens.com addresses it: `L8/mlp344`, `L20/Q17`. */
+/** A served unit's name, as neuron-lens.com addresses it: `L8/mlp344`, `L20/Q17`, `L21/V19`, `L3/ov165`. */
 export function unitName(ref: UnitRef): string {
-  return `L${ref.layer}/${UNIT_TOKENS[ref.kind]}${ref.index}`;
+  const token = ref.kind === "head" && ref.deltanet ? "V" : UNIT_TOKENS[ref.kind];
+  return `L${ref.layer}/${token}${ref.index}`;
 }
 
-/** Native `UnitReader._parse`: `parse_unit_ref` (the core's, every kind; its text refusals 400),
- *  then a served kind (`servedUnit`) inside the model (`runtime.check`, 400). Every layer the
- *  browser serves units on is an attention layer, so a V head is refused as native refuses one
- *  on an attention layer. */
-export function parseUnit(unit: string, spec: Pick<BlockSpec, "dFF" | "nHeads">, nLayers: number): UnitRef {
+/** Native `UnitReader._parse`: `parse_unit_ref` validated against each layer's mixer kind and gating. */
+export function parseUnit(
+  unit: string,
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "nKvHeads" | "layers" | "hasGatedMixer">>,
+  nLayers: number,
+): UnitRef {
   let parsed: { kind: UnitKind; layer: number; index: number; deltanet: boolean; name: string };
   try {
     parsed = parseUnitRef(unit);
@@ -141,29 +172,54 @@ export function parseUnit(unit: string, spec: Pick<BlockSpec, "dFF" | "nHeads">,
     throw error;
   }
   const ref = checkUnit(servedUnit(parsed), spec, nLayers);
-  if (parsed.deltanet) {
+  const ls = layerSpec(spec, ref.layer);
+  if (ref.kind === "head") {
+    if (parsed.deltanet && !ls.deltanet) {
+      throw new UnitRequestError(
+        "UnitIndexError",
+        `${parsed.name}: layer ${ref.layer} is an attention layer, whose heads are Q heads (${unitName({ kind: "head", layer: ref.layer, index: ref.index })})`,
+      );
+    }
+    if (!parsed.deltanet && ls.deltanet) {
+      throw new UnitRequestError(
+        "UnitIndexError",
+        `${parsed.name}: layer ${ref.layer} is a Gated DeltaNet layer, whose heads are V heads (${unitName({ kind: "head", layer: ref.layer, index: ref.index, deltanet: true })})`,
+      );
+    }
+  }
+  if (ref.kind === "ov" && !ls.mixerGated) {
     throw new UnitRequestError(
       "UnitIndexError",
-      `${parsed.name}: layer ${ref.layer} is an attention layer, whose heads are Q heads (${unitName(ref)})`,
+      `${parsed.name}: layer ${ref.layer}'s attention output is not gated channel by channel; steer heads instead`,
     );
   }
   return ref;
 }
 
-/** Whether a steering atom names an MLP neuron (`L8/mlp344`), whose push needs its write read
- *  off the device before the synchronous compile. */
+/** Whether a steering atom names a pushable unit (`L8/mlp344` or `L3/ov165`), whose push needs
+ *  its write column read off the device before the synchronous compile. */
+export function namesPushableUnit(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
+  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^(?:mlp|ov)[0-9]+$/u.test(atom.concept);
+}
+
+/** Alias retained for callers checking MLP or OV neuron push atoms. */
 export function namesMlpNeuron(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
-  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^mlp[0-9]+$/u.test(atom.concept);
+  return namesPushableUnit(atom);
 }
 
 /** Native `_NOUNS`: what `runtime.check` calls a served kind. */
-const CHECK_NOUNS: Readonly<Record<UnitRef["kind"], string>> = { mlp: "MLP neuron", head: "head" };
+const CHECK_NOUNS: Readonly<Record<UnitRef["kind"], string>> = { mlp: "MLP neuron", head: "head", ov: "OV neuron" };
 
-export function checkUnit(ref: UnitRef, spec: Pick<BlockSpec, "dFF" | "nHeads">, nLayers: number): UnitRef {
+export function checkUnit(
+  ref: UnitRef,
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "nKvHeads" | "layers" | "hasGatedMixer">>,
+  nLayers: number,
+): UnitRef {
   if (!(ref.layer >= 0 && ref.layer < nLayers)) {
     throw new UnitRequestError("UnitIndexError", `layer ${ref.layer} is outside the model (${nLayers} blocks, 0..${nLayers - 1})`);
   }
-  const count = ref.kind === "mlp" ? spec.dFF : spec.nHeads;
+  const ls = layerSpec(spec, ref.layer);
+  const count = ref.kind === "mlp" ? ls.dFF : ref.kind === "ov" ? ls.nHeads * ls.headDim : ls.nHeads;
   const noun = CHECK_NOUNS[ref.kind];
   if (!(ref.index >= 0 && ref.index < count)) {
     throw new UnitRequestError("UnitIndexError", `${noun} ${ref.index} is outside block ${ref.layer} (${count} ${noun}s, 0..${count - 1})`);
@@ -293,23 +349,59 @@ export class UnitReader {
     return outputTransport(this.context, lens, layer, site);
   }
 
-  private catalogBlock(): { bound: false; slug: null; url: null; credit: null; reason: string } {
+  private catalogBlock(ref?: UnitRef): { bound: boolean; slug: string | null; url: string | null; credit: string | null; reason: string | null } {
+    const entry = catalogEntryFor(this.context.modelId);
+    if (entry !== null) {
+      return {
+        bound: true,
+        slug: entry.slug,
+        url: ref ? neuronLensUrl(entry.slug, ref) : null,
+        credit: NEURON_LENS_CREDIT,
+        reason: null,
+      };
+    }
     return { bound: false, slug: null, url: null, credit: null, reason: NO_CATALOG };
   }
 
-  private catalogSummary(): { bound: false; slug: null; credit: null; reason: string } {
+  private catalogSummary(): { bound: boolean; slug: string | null; credit: string | null; reason: string | null } {
+    const entry = catalogEntryFor(this.context.modelId);
+    if (entry !== null) {
+      return { bound: true, slug: entry.slug, credit: NEURON_LENS_CREDIT, reason: null };
+    }
     return { bound: false, slug: null, credit: null, reason: NO_CATALOG };
   }
 
-  /** `units/catalog`: native `catalog_status` for an uncatalogued model. */
+  /** `units/catalog`: native `catalog_status` for the model. */
   catalogStatus(): Record<string, unknown> {
     return unitCatalogStatus(this.context.modelId);
   }
 
-  /** `units/labels`: no catalog, so no rows; each unit is still parsed and checked. */
-  labels(units: readonly string[]): Record<string, unknown> {
-    for (const unit of units) parseUnit(unit, this.spec, this.nLayers);
-    return { catalog: this.catalogSummary(), labels: [] };
+  /** `units/labels`: fetch Neuron Lens labels for each parsed and checked unit. */
+  async labels(units: readonly string[]): Promise<Record<string, unknown>> {
+    const parsed = units.map((unit) => {
+      const ref = parseUnit(unit, this.spec, this.nLayers);
+      return { unit: unitName(ref), ...ref };
+    });
+    return fetchNeuronLensLabels(this.context.modelId, parsed);
+  }
+
+  private async lookupUnitLabels(ref: UnitRef): Promise<{ plus: BrowserUnitLabel | null; minus: BrowserUnitLabel | null; head: BrowserUnitLabel | null }> {
+    const entry = catalogEntryFor(this.context.modelId);
+    if (!entry) return { plus: null, minus: null, head: null };
+    try {
+      const result = await fetchNeuronLensLabels(this.context.modelId, [{ unit: unitName(ref), ...ref }]);
+      let plus: BrowserUnitLabel | null = null;
+      let minus: BrowserUnitLabel | null = null;
+      let head: BrowserUnitLabel | null = null;
+      for (const row of result.labels) {
+        if (row.pole === "+") plus = row.label;
+        else if (row.pole === "-") minus = row.label;
+        else head = row.label;
+      }
+      return { plus, minus, head };
+    } catch {
+      return { plus: null, minus: null, head: null };
+    }
   }
 
   private async layerArtifacts(layer: number, part: "reads" | "contrast" = "reads"): Promise<UnitLayerArtifacts> {
@@ -412,6 +504,7 @@ export class UnitReader {
     const kurt = moments.data[1];
     const firing = this.neuronFiring(ref);
     const stats = this.artifacts.statistics;
+    const labels = await this.lookupUnitLabels(ref);
     return {
       unit: unitName(ref),
       kind: "mlp",
@@ -431,9 +524,84 @@ export class UnitReader {
         vocab_skew: round6(pole === "+" ? skew : -skew),
         vocab_kurt: round6(kurt),
         firing: firing[i],
-        label: null,
+        label: pole === "+" ? labels.plus : labels.minus,
       })),
-      catalog: this.catalogBlock(),
+      catalog: this.catalogBlock(ref),
+    };
+  }
+
+  /** Read one OV attention neuron (`L3/ov165`) on a gated layer: its output write and gated value/gate reads. */
+  async ov(ref: UnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
+    k = this.checkK(k);
+    checkUnit(ref, this.spec, this.nLayers);
+    const ls = layerSpec(this.spec, ref.layer);
+    if (!ls.mixerGated) {
+      throw new UnitRequestError(
+        "UnitIndexError",
+        `${unitName(ref)}: layer ${ref.layer}'s attention output is not gated channel by channel`,
+      );
+    }
+    const d = this.d;
+    const units = [{ kind: "ov" as const, layer: ref.layer, index: ref.index }];
+    const w = (await this.context.backend.unitWeightRows("ov_write", units)).data;
+    const vg = (await this.context.backend.unitWeightRows("ov_read", units)).data;
+    const plus = Float32Array.from({ length: d }, (_, i) => vg[i] + vg[d + i]);
+    const minus = Float32Array.from({ length: d }, (_, i) => vg[i] - vg[d + i]);
+    let normPlus = 0;
+    let normMinus = 0;
+    for (let i = 0; i < d; i += 1) {
+      normPlus += plus[i] ** 2;
+      normMinus += minus[i] ** 2;
+    }
+    const cosAb = (normPlus - normMinus) / 4;
+    const writesRows = new Float32Array(2 * d);
+    writesRows.set(w, 0);
+    writesRows.set(w.map((x) => -x), d);
+    const firesRows = new Float32Array(2 * d);
+    firesRows.set(plus, 0);
+    firesRows.set(minus, d);
+    const [writesReads, firesReads] = await readVectors(this.context, [
+      { rows: writesRows, layer: ref.layer, site: "mid", of: "direction" },
+      { rows: firesRows, layer: Math.max(0, ref.layer - 1), site: "out", of: "direction" },
+    ], k);
+    const writes = writesReads.map(place);
+    const fires = firesReads.map(place);
+    let wNorm = 0;
+    for (let i = 0; i < d; i += 1) wNorm += w[i] ** 2;
+    const nullShare = (await this.artifacts.nullProjection(w).catch(() => 0)) / Math.max(wNorm, 1e-30);
+    const embeddings = await this.context.embeddings().catch(() => null);
+    const moments = embeddings
+      ? await this.context.backend.vocabLogitMoments(f32Tensor(w, [1, d]), embeddings.resident)
+      : await this.context.backend.vocabLogitMoments(f32Tensor(w, [1, d]));
+    const skew = moments.data[0];
+    const kurt = moments.data[1];
+    const labels = await this.lookupUnitLabels(ref);
+    void hideHubs;
+    return {
+      unit: unitName(ref),
+      kind: "ov",
+      layer: ref.layer,
+      index: ref.index,
+      head: Math.floor(ref.index / Math.max(1, ls.headDim)),
+      channel: ref.index % Math.max(1, ls.headDim),
+      mixer: ls.mixerKind,
+      depth: round6(layerDepth(ref.layer, this.nLayers)),
+      scalars: {
+        w_norm: round6(Math.sqrt(wNorm)),
+        cos_ab: round6(cosAb),
+        null_share: round6(nullShare),
+        mean_act: null,
+      },
+      poles: (["+", "-"] as const).map((pole, i) => ({
+        pole,
+        writes: writes[i],
+        fires_on: fires[i],
+        vocab_skew: round6(pole === "+" ? skew : -skew),
+        vocab_kurt: round6(kurt),
+        firing: firing(null, this.artifacts.statisticsAbsent, null),
+        label: pole === "+" ? labels.plus : labels.minus,
+      })),
+      catalog: this.catalogBlock(ref),
     };
   }
 
@@ -703,6 +871,7 @@ export class UnitReader {
       copies.set(family, { family, weight: round6(weight), unit, lens: label, tokens: up, absent: null });
       suppresses.set(family, { family, weight: round6(weight), unit, lens: label, tokens: down.map((t) => ({ ...t, value: round6(-t.value) })), absent: null });
     }
+    const labels = await this.lookupUnitLabels(ref);
     return {
       unit: unitName(ref),
       kind: "head",
@@ -715,8 +884,8 @@ export class UnitReader {
       inputs: await this.headInputs(ref, table, k, ids),
       copy_score: { R: num(scores.R), S: num(scores.S) },
       firing: this.headFiring(ref),
-      label: null,
-      catalog: this.catalogBlock(),
+      label: labels.head,
+      catalog: this.catalogBlock(ref),
     };
   }
 
@@ -836,7 +1005,9 @@ export class UnitReader {
   // -------------------------------------------------------------------- read
   async read(unit: string, k = 8, hideHubs = false): Promise<Record<string, unknown>> {
     const ref = parseUnit(unit, this.spec, this.nLayers);
-    return ref.kind === "mlp" ? this.neuron(ref, k, hideHubs) : this.head(ref, k, hideHubs);
+    if (ref.kind === "mlp") return this.neuron(ref, k, hideHubs);
+    if (ref.kind === "ov") return this.ov(ref, k, hideHubs);
+    return this.head(ref, k, hideHubs);
   }
 
   // --------------------------------------------------------------------- top

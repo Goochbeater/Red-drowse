@@ -2,7 +2,7 @@
 // compiler resolves them against the loaded model's block sites, and the neutral mean an
 // `α !unit` ablation blends toward.
 import { UnsupportedBlockError } from "../modelBackend";
-import type { BlockSpec } from "./blockSpec";
+import { layerSpec, type BlockSpec } from "./blockSpec";
 import type { UnitScales, UnitStatistics } from "./scales";
 import type { SteeringExpression } from "../steeringExpression";
 import { checkUnit, parseUnit, type UnitRef } from "./unitReader";
@@ -12,7 +12,8 @@ import { checkUnit, parseUnit, type UnitRef } from "./unitReader";
  *  the neutral statistics and their reading scales, and the device-resolved directions the
  *  async preparation step filled (a neuron's write, an `slens/` footprint profile). */
 /** The block dimensions unit atoms resolve and read against. */
-export type UnitDims = Pick<BlockSpec, "dFF" | "nHeads" | "headDim">;
+export type UnitDims = Pick<BlockSpec, "dFF" | "nHeads" | "headDim"> &
+  Partial<Pick<BlockSpec, "nKvHeads" | "layers" | "hasGatedMixer">>;
 
 export interface BrowserUnitProgramSource {
   /** The unit dimensions a compile reads (a block-sites backend's full `BlockSpec`, or what an
@@ -22,8 +23,10 @@ export interface BrowserUnitProgramSource {
   readonly layerCount: number;
   readonly statistics: UnitStatistics | null;
   readonly scales: UnitScales | null;
-  /** `s·γ_mo ⊙ W_down[:, n]` of a prepared neuron, else null. */
+  /** `s·γ_mo ⊙ W_down[:, n]` of a prepared MLP neuron, else null. */
   neuronWrite(layer: number, index: number): Float32Array | null;
+  /** `γ_ao ⊙ W_O[:, n]` of a prepared OV attention neuron, else null. */
+  ovWrite?(layer: number, index: number): Float32Array | null;
   /** `{L: K^{out}_L ẽ_v}` of a prepared `slens/<word>`, else null. */
   slensAtom(word: string): { readonly tokenId: number; readonly directions: ReadonlyMap<number, Float32Array> } | null;
   /** What an attached `slens/` probe's digest binds besides its word (native
@@ -46,7 +49,7 @@ export function resolveUnitAtom(source: BrowserUnitProgramSource, namespace: str
   return parseUnit(`${namespace}/${concept}`, source.spec, source.layerCount);
 }
 
-/** The neutral mean `α !unit` blends toward: `neuron_mean[n]` or `head_mean[h]` `[hd]`. */
+/** The neutral mean `α !unit` blends toward: `neuron_mean[n]`, `head_mean[h]` `[hd]`, or `head_mean[c]` for OV. */
 export function unitMean(source: BrowserUnitProgramSource, ref: UnitRef): number | Float32Array {
   const stats = source.statistics;
   const spec = source.spec!;
@@ -57,8 +60,21 @@ export function unitMean(source: BrowserUnitProgramSource, ref: UnitRef): number
   }
   checkUnit(ref, spec, source.layerCount);
   if (ref.kind === "mlp") return stats.neuronMean[ref.layer * spec.dFF + ref.index];
-  const at = (ref.layer * spec.nHeads + ref.index) * spec.headDim;
-  return stats.headMean.slice(at, at + spec.headDim);
+  const ls = layerSpec(spec, ref.layer);
+  const layerOffset = headMeanLayerOffset(spec, ref.layer);
+  if (ref.kind === "ov") return stats.headMean[layerOffset + ref.index];
+  const at = layerOffset + ref.index * ls.headDim;
+  return stats.headMean.slice(at, at + ls.headDim);
+}
+
+function headMeanLayerOffset(spec: UnitDims, layer: number): number {
+  if (!spec.layers) return layer * spec.nHeads * spec.headDim;
+  let offset = 0;
+  for (let l = 0; l < layer; l += 1) {
+    const ls = spec.layers[l];
+    offset += ls.nHeads * ls.headDim;
+  }
+  return offset;
 }
 
 /** The soft, floored reading scale a unit's gate or tap divides by (native `stats.reading_scales`):
@@ -70,8 +86,12 @@ export interface UnitTapScale {
   readonly value: [number, number] | number;
 }
 
-/** The soft, floored scale a tap of `ref` divides by (`[+, −]` for a neuron). */
-export function unitTapScale(scales: UnitScales, spec: Pick<BlockSpec, "dFF" | "nHeads">, ref: UnitRef): UnitTapScale {
+/** The soft, floored scale a tap of `ref` divides by (`[+, −]` for MLP/OV neurons). */
+export function unitTapScale(
+  scales: UnitScales,
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "layers">>,
+  ref: UnitRef,
+): UnitTapScale {
   const round = (x: number) => Math.round(x * 1e6) / 1e6;
   if (ref.kind === "mlp") {
     const plus = (ref.layer * 2) * spec.dFF + ref.index;
@@ -82,6 +102,28 @@ export function unitTapScale(scales: UnitScales, spec: Pick<BlockSpec, "dFF" | "
       top: [round(scales.neuronTop[plus]), round(scales.neuronTop[minus])],
       value: [Math.max(scales.neuron[plus], 1e-6), Math.max(scales.neuron[minus], 1e-6)],
     };
+  }
+  if (ref.kind === "ov") {
+    const ls = layerSpec(spec, ref.layer);
+    const width = ls.nHeads * ls.headDim;
+    if (scales.attn && scales.attnTop && width > 0) {
+      let base = 0;
+      for (let l = 0; l < ref.layer; l += 1) {
+        const prev = layerSpec(spec, l);
+        base += 2 * prev.nHeads * prev.headDim;
+      }
+      const plus = base + ref.index;
+      const minus = base + width + ref.index;
+      if (minus < scales.attn.length) {
+        return {
+          source: "neutral",
+          detail: scales.detail,
+          top: [round(scales.attnTop[plus]), round(scales.attnTop[minus])],
+          value: [Math.max(scales.attn[plus], 1e-6), Math.max(scales.attn[minus], 1e-6)],
+        };
+      }
+    }
+    return { source: "neutral", detail: scales.detail, top: [1, 1], value: [1, 1] };
   }
   const at = ref.layer * spec.nHeads + ref.index;
   return { source: "neutral", detail: scales.detail, top: round(scales.headTop[at]), value: Math.max(scales.head[at], 1e-6) };

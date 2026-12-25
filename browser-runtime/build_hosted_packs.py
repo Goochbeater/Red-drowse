@@ -517,14 +517,27 @@ def build_core_statistics(model: NativeModel, runtime: Mapping[str, Any], root: 
     def stack(get: Any) -> torch.Tensor:
         return torch.stack([get(layer).to("cpu", torch.float32) for layer in layers])
 
-    tensors = {
+    head_shapes = {tuple(stats.layer(layer).head_mean.shape) for layer in layers}
+    hybrid = len(head_shapes) > 1 or any(getattr(stats.layer(layer), "attn_scale", None) is not None for layer in layers)
+    tensors: dict[str, torch.Tensor] = {
         "neuron_mean": stack(lambda layer: stats.layer(layer).neuron_mean),
         "neuron_scale": stack(lambda layer: stats.layer(layer).neuron_scale),
-        "head_mean": stack(lambda layer: stats.layer(layer).head_mean),
-        "head_scale": stack(lambda layer: stats.layer(layer).head_scale),
         "mid_mean": stack(lambda layer: mid_means[layer]),
         "out_mean": stack(lambda layer: out_means[layer]),
     }
+    if hybrid:
+        for layer in layers:
+            ls = stats.layer(layer)
+            tensors[f"layer_{layer}.head_mean"] = ls.head_mean.to("cpu", torch.float32)
+            tensors[f"layer_{layer}.head_scale"] = ls.head_scale.to("cpu", torch.float32)
+            attn_scale = getattr(ls, "attn_scale", None)
+            if attn_scale is not None:
+                tensors[f"layer_{layer}.attn_scale"] = attn_scale.to("cpu", torch.float32)
+        stats_format = "drowse-neutral-statistics-v2"
+    else:
+        tensors["head_mean"] = stack(lambda layer: stats.layer(layer).head_mean)
+        tensors["head_scale"] = stack(lambda layer: stats.layer(layer).head_scale)
+        stats_format = "drowse-neutral-statistics-v1"
     core = root / "core"
     core.mkdir(parents=True)
     tensor = core / f"{CORE_STATISTICS}.safetensors"
@@ -535,7 +548,7 @@ def build_core_statistics(model: NativeModel, runtime: Mapping[str, Any], root: 
     # whitener is fitted from these rows (build-hosted-whitener.mjs), so both share one metric.
     neutral_identity = {**model.neutral_identity(), "rows_sha256": rows_digest}
     record = {
-        "format": "drowse-neutral-statistics-v1",
+        "format": stats_format,
         "runtime_identity_sha256": runtime["runtimeIdentitySha256"],
         "model_layer_count": model.n_layers,
         "n_documents": int(stats.n_documents),

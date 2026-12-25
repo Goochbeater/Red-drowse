@@ -25,7 +25,7 @@ import { requireSLens, SlensReader, slensSource } from "./slensReads";
 
 /** The slice of a loaded melatonin model the unit source reads. */
 export type UnitWeightsPort = Pick<MelatoninModel, "info" | "neuronWeights" | "normSites" | "normWeights"> &
-  Partial<Pick<MelatoninModel, "embedRows">>;
+  Partial<Pick<MelatoninModel, "embedRows" | "ovWeights">>;
 
 const LAYER_NORM_FAMILIES = new Set(["gpt2", "gpt_neox"]);
 
@@ -49,6 +49,7 @@ export async function melatoninUnitSource(
     ? absent ?? "the core pack carries no neutral unit statistics"
     : dims === null ? "the core pack's neutral unit statistics do not fit this model's layers" : null;
   const writes = new Map<string, Float32Array>();
+  const ovWrites = new Map<string, Float32Array>();
   const sites = new Set(model.normSites());
   const centred = LAYER_NORM_FAMILIES.has(model.info.model_type);
   const write = async (layer: number, index: number): Promise<Float32Array> => {
@@ -59,6 +60,23 @@ export async function melatoninUnitSource(
       for (let d = 0; d < column.length; d += 1) column[d] -= mean;
     }
     const site = `blocks.${layer}.mlp.post_norm`;
+    if (sites.has(site)) {
+      const gain = (await model.normWeights(site)).weight;
+      for (let d = 0; d < column.length; d += 1) column[d] *= gain[d];
+    }
+    return column;
+  };
+  const writeOv = async (layer: number, index: number): Promise<Float32Array> => {
+    if (!model.ovWeights) {
+      throw new UnsupportedBlockError("OV neuron writes require a melatonin build with ovWeights");
+    }
+    const weights = await model.ovWeights(layer, [index]);
+    const column = Float32Array.from(weights.o.subarray(0, weights.dModel));
+    if (centred) {
+      const mean = column.reduce((sum, value) => sum + value, 0) / column.length;
+      for (let d = 0; d < column.length; d += 1) column[d] -= mean;
+    }
+    const site = `blocks.${layer}.attn.post_norm`;
     if (sites.has(site)) {
       const gain = (await model.normWeights(site)).weight;
       for (let d = 0; d < column.length; d += 1) column[d] *= gain[d];
@@ -103,6 +121,7 @@ export async function melatoninUnitSource(
     statistics: refusal === null ? statistics : null,
     scales: refusal === null && statistics !== null && dims !== null ? readingScales(statistics, dims, layerCount) : null,
     neuronWrite: (layer, index) => writes.get(`${layer}:${index}`) ?? null,
+    ovWrite: (layer, index) => ovWrites.get(`${layer}:${index}`) ?? null,
     slensAtom: (word) => atoms.get(word) ?? null,
     slensIdentity: (layers) => identity === null
       ? null
@@ -118,7 +137,11 @@ export async function melatoninUnitSource(
           if (!namesMlpNeuron(atom) || term.ablation || dims === null || refusal !== null) continue;
           const ref = parseUnit(`${atom.namespace}/${atom.concept}`, dims, layerCount);
           const key = `${ref.layer}:${ref.index}`;
-          if (!writes.has(key)) writes.set(key, await write(ref.layer, ref.index));
+          if (ref.kind === "ov") {
+            if (!ovWrites.has(key)) ovWrites.set(key, await writeOv(ref.layer, ref.index));
+          } else {
+            if (!writes.has(key)) writes.set(key, await write(ref.layer, ref.index));
+          }
         }
       }
     },

@@ -58,7 +58,7 @@ import {
   type LensSite,
   type UnitWeightRowsKind,
 } from "../modelBackend";
-import { isLocalAttentionLayer, type BlockSpec } from "../units/blockSpec";
+import { isLocalAttentionLayer, layerSpec, type BlockSpec, type LayerSpec } from "../units/blockSpec";
 import type { ReplayProgram } from "../units/replayProgram";
 import type { CompiledMelatoninSteering } from "./melatoninGeneration";
 import { melatoninFailure } from "./errors";
@@ -77,7 +77,7 @@ export type BlockSitesModelPort = Pick<
   | "info" | "sites" | "normSites" | "normWeights" | "neuronWeights" | "neuronWriteDots" | "headWeights" | "headWriteDots"
   | "embedRows" | "unembedRows" | "forward" | "newSession" | "prepareHooksFromWire" | "lensRead" | "createLensMatrix"
   | "lensTransport" | "sLensFootprint"
->;
+> & Partial<Pick<MelatoninModel, "ovWeights" | "ovWriteDots">>;
 
 /** A replay's program as the melatonin loom compiled it: the controls a replay segments on,
  *  and the compiled steering the replay prepares on the model. */
@@ -99,57 +99,118 @@ export function melatoninReplayProgram(compiled: CompiledMelatoninSteering | nul
 
 // ------------------------------------------------------------------ block spec ---
 
-/** The families whose layers units read: softmax attention and a dense MLP, under RMSNorms
- *  (gemma3_text, qwen3) or LayerNorms (gpt2, gpt_neox, whose blocks run in parallel). */
-const UNIT_FAMILIES: ReadonlySet<string> = new Set(["gemma3_text", "gemma3", "qwen3", "gpt2", "gpt_neox"]);
+/** The families whose layers units read: softmax attention or Gated DeltaNet and a dense MLP,
+ *  under RMSNorms (gemma3_text, qwen3, qwen3_5) or LayerNorms (gpt2, gpt_neox). */
+const UNIT_FAMILIES: ReadonlySet<string> = new Set([
+  "gemma3_text",
+  "gemma3",
+  "qwen3",
+  "qwen3_5",
+  "qwen3_5_text",
+  "gpt2",
+  "gpt_neox",
+]);
 
-/** The block spec units read on `model` (native `model/anatomy.py`: softmax attention and a
- *  dense MLP, RMSNorm or LayerNorm, sequential or parallel), or the refusal native gives a model
- *  without unit sites. */
+/** The block spec units read on `model` (describing each layer individually for hybrid stacks
+ *  like Qwen3.5 where linear-attention Gated DeltaNet and gated softmax attention alternate),
+ *  or the refusal native gives a model without unit sites. */
 export async function melatoninBlockSpec(
   model: Pick<MelatoninModel, "info" | "sites" | "normSites" | "normWeights">,
   config: Record<string, unknown>,
 ): Promise<{ spec: BlockSpec | null; refusal: string | null }> {
   const family = model.info.model_type;
   if (!UNIT_FAMILIES.has(family)) {
-    return { spec: null, refusal: UNIT_REFUSALS[family] ?? `${family} blocks are not described: units read softmax-attention blocks with a dense MLP` };
+    return { spec: null, refusal: UNIT_REFUSALS[family] ?? `${family} blocks are not described: units read attention or Gated DeltaNet blocks with a dense MLP` };
   }
   const c = flatConfig(config);
   const sites = new Map(model.sites().map((site) => [site.name, site]));
-  const z = sites.get("blocks.0.attn.z");
-  const act = sites.get("blocks.0.mlp.act");
-  const kRot = sites.get("blocks.0.attn.k_rot") ?? sites.get("blocks.0.attn.k");
-  const headDim = z?.unit_width ?? 0;
   const width = (shape: readonly number[] | undefined) => (shape ?? []).reduce((a, b) => a * b, 1);
-  if (!z || !act || !kRot || headDim < 1) {
-    return { spec: null, refusal: `melatonin describes no head and neuron sites on this ${family} model` };
+  const nLayers = model.info.num_layers;
+  const layerTypes = Array.isArray(c.layer_types) ? c.layer_types as string[] : null;
+  const perLayer: LayerSpec[] = [];
+  for (let l = 0; l < nLayers; l += 1) {
+    const z = sites.get(`blocks.${l}.attn.z`);
+    const act = sites.get(`blocks.${l}.mlp.act`);
+    if (!z || !act) {
+      return { spec: null, refusal: `melatonin describes no head and neuron sites at layer ${l} on this ${family} model` };
+    }
+    const isDeltaNet =
+      sites.has(`blocks.${l}.attn.conv_out`) ||
+      sites.has(`blocks.${l}.attn.query_key`) ||
+      layerTypes?.[l] === "linear_attention";
+    const zWidth = width(z.shape);
+    const zPre = sites.get(`blocks.${l}.attn.z_pre_gate`);
+    const vSite = sites.get(`blocks.${l}.attn.v`);
+    const oSite = sites.get(`blocks.${l}.attn.o`);
+    const kSite = sites.get(`blocks.${l}.attn.k_rot`) ?? sites.get(`blocks.${l}.attn.k`);
+    let headDim =
+      (zPre?.unit_width ?? 0) > 1 ? zPre!.unit_width!
+      : (vSite?.unit_width ?? 0) > 1 ? vSite!.unit_width!
+      : (oSite?.unit_width ?? 0) > 1 ? oSite!.unit_width!
+      : (z.unit_width ?? 0);
+    if (headDim <= 1) {
+      headDim = isDeltaNet
+        ? numberOr(c.linear_value_head_dim ?? c.head_dim, 128)!
+        : numberOr(c.head_dim, 128)!;
+    }
+    if (headDim < 1 || zWidth % headDim !== 0) {
+      return { spec: null, refusal: `melatonin's head sites at layer ${l} on this ${family} model do not describe whole heads` };
+    }
+    const nHeads = zWidth / headDim;
+    const keyDim = isDeltaNet ? numberOr(c.linear_key_head_dim, headDim)! : headDim;
+    const nKvHeads = isDeltaNet
+      ? numberOr(c.linear_num_key_heads, kSite ? width(kSite.shape) / keyDim : nHeads)!
+      : kSite && width(kSite.shape) % headDim === 0
+        ? width(kSite.shape) / headDim
+        : nHeads;
+    if (!Number.isSafeInteger(nHeads) || !Number.isSafeInteger(nKvHeads) || nKvHeads < 1) {
+      return { spec: null, refusal: `melatonin's head sites at layer ${l} on this ${family} model do not describe whole heads` };
+    }
+    const mixerGated = isDeltaNet || sites.has(`blocks.${l}.attn.gate`);
+    perLayer.push({
+      mixerKind: isDeltaNet ? "deltanet" : "attention",
+      deltanet: isDeltaNet,
+      mixerGated,
+      dFF: width(act.shape),
+      nHeads,
+      nKvHeads,
+      headDim,
+      keyDim,
+    });
   }
+  const first = perLayer[0];
+  const hasGatedMixer = perLayer.some((layer) => layer.mixerGated);
+  const isHeterogeneous = hasGatedMixer || perLayer.some((layer) =>
+    layer.deltanet !== first.deltanet || layer.nHeads !== first.nHeads || layer.nKvHeads !== first.nKvHeads ||
+    layer.headDim !== first.headDim || layer.dFF !== first.dFF
+  );
   const norms = new Set(model.normSites());
   const gemma = family === "gemma3_text" || family === "gemma3";
+  const qwen35 = family === "qwen3_5" || family === "qwen3_5_text";
   const d = model.info.hidden_size;
   const blockNorm = await model.normWeights("blocks.0.ln2");
   const eps = blockNorm.eps;
   const windowSize = numberOr(c.sliding_window ?? c.sliding_window_size, null);
-  const layerTypes = Array.isArray(c.layer_types) ? c.layer_types as string[] : null;
   const pattern = layerTypes !== null
     ? (layerTypes.indexOf("full_attention") + 1 || null)
     : numberOr(c.sliding_window_pattern, null);
   const spec: BlockSpec = {
-    dFF: width(act.shape),
-    nHeads: width(z.shape) / headDim,
-    nKvHeads: width(kRot.shape) / headDim,
-    headDim,
+    dFF: first.dFF,
+    nHeads: first.nHeads,
+    nKvHeads: first.nKvHeads,
+    headDim: first.headDim,
+    ...(isHeterogeneous ? { layers: perLayer, hasGatedMixer } : {}),
     sandwich: norms.has("blocks.0.attn.post_norm") && norms.has("blocks.0.mlp.post_norm"),
     centred: blockNorm.kind === "layer_norm",
     // melatonin taps no `resid_mid` where both sublayers read the block's input.
     parallel: !sites.has("blocks.0.resid_mid"),
     gated: sites.has("blocks.0.mlp.gate"),
-    normOffset: gemma ? 1 : 0,
-    activation: gemma ? "gelu_tanh" : family === "qwen3" ? "silu" : geluKind(family, c),
+    normOffset: gemma || qwen35 ? 1 : 0,
+    activation: gemma ? "gelu_tanh" : (family === "qwen3" || qwen35) ? "silu" : geluKind(family, c),
     embedScale: gemma ? Math.sqrt(d) : 1,
     rmsEps: eps,
-    qkNorm: norms.has("blocks.0.attn.q_norm"),
-    attnScaling: gemma ? numberOr(c.query_pre_attn_scalar, headDim)! ** -0.5 : headDim ** -0.5,
+    qkNorm: norms.has("blocks.0.attn.q_norm") || perLayer.some((_, l) => norms.has(`blocks.${l}.attn.q_norm`)),
+    attnScaling: gemma ? numberOr(c.query_pre_attn_scalar, first.headDim)! ** -0.5 : first.headDim ** -0.5,
     attnLogitSoftcap: numberOr(c.attn_logit_softcapping, null),
     finalLogitSoftcap: numberOr(c.final_logit_softcapping, null),
     ropeTheta: numberOr(c.rope_theta ?? c.position_embedding_base ?? c.rotary_emb_base, 10000)!,
@@ -159,18 +220,11 @@ export async function melatoninBlockSpec(
     slidingWindow: gemma && windowSize !== null && windowSize > 0 ? windowSize : null,
     slidingPattern: gemma && windowSize !== null && windowSize > 0 ? pattern : null,
   };
-  if (!Number.isSafeInteger(spec.nHeads) || !Number.isSafeInteger(spec.nKvHeads) || spec.nHeads % spec.nKvHeads !== 0) {
-    return { spec: null, refusal: `melatonin's head sites on this ${family} model do not describe whole heads` };
-  }
   return { spec, refusal: null };
 }
 
-/** Native `model_spec`'s refusal of each family without unit sites (the runtime lock's text on
- *  main). */
-const UNIT_REFUSALS: Readonly<Record<string, string>> = {
-  qwen3_5: "layer 0: linear-attention layer ('linear_attn') in a hybrid stack; only softmax self-attention blocks are described",
-  qwen3_5_text: "layer 0: linear-attention layer ('linear_attn') in a hybrid stack; only softmax self-attention blocks are described",
-};
+/** Families without unit sites (none currently refused once Qwen3.5 hybrid stacks are supported). */
+const UNIT_REFUSALS: Readonly<Record<string, string>> = {};
 
 /** Native `model_spec`'s refusal of the unit families its dense RoPE `BlockSpec` does not
  *  describe: a head's OV and input reads, which model a whole attention block, still raise it
@@ -277,10 +331,12 @@ interface StoredStatistics {
 
 interface StoredPatterns {
   readonly layers: readonly number[];
-  /** Per layer `[p + 1, KV, hd]`. */
-  readonly keys: Float32Array[];
-  /** Per layer `[H, hd]` at the anatomy position. */
-  readonly queries: Float32Array[];
+  /** Direct post-softmax `[H, p + 1]` rows per layer when captured from `attn.pattern`. */
+  readonly direct: (Float32Array | null)[];
+  /** Fallback `[p + 1, KV, hd]` keys when `attn.pattern` is absent. */
+  readonly keys: (Float32Array | null)[];
+  /** Fallback `[H, hd]` queries at the anatomy position when `attn.pattern` is absent. */
+  readonly queries: (Float32Array | null)[];
   readonly position: number;
 }
 
@@ -389,7 +445,8 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
   /** `vectors [m, d] · W_O` over every head's columns at `layer` → `[m, H·hd]`, on the GPU. */
   const headDots = async (layer: number, vectors: Float32Array): Promise<Float32Array> => {
     try {
-      return await model.headWriteDots(layer, vectors, allIds(requireUnits().nHeads));
+      const ls = layerSpec(requireUnits(), layer);
+      return await model.headWriteDots(layer, vectors, allIds(ls.nHeads));
     } catch (error) {
       throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
     }
@@ -415,15 +472,16 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       entry = (async () => {
         const s = requireUnits();
         checkLayer(layer);
-        const hd = s.headDim;
-        const size = s.nHeads * hd * hd;
-        const o = (await model.headWeights(layer, allIds(s.nHeads))).o;
+        const ls = layerSpec(s, layer);
+        const hd = ls.headDim;
+        const size = ls.nHeads * hd * hd;
+        const o = (await model.headWeights(layer, allIds(ls.nHeads))).o;
         const gamma = s.sandwich ? (await attnOutGain(layer))?.weight ?? null : null;
-        const kernel = options.core.packHeadGram(s.nHeads, hd, d, { gamma, centred: s.centred });
+        const kernel = options.core.packHeadGram(ls.nHeads, hd, d, { gamma, centred: s.centred });
         try {
           const [x, y, z] = kernel.workgroups;
           const result = await options.context.runCustomWgsl(kernel.source, o, {
-            shape: [s.nHeads * hd, d],
+            shape: [ls.nHeads * hd, d],
             entryPoint: kernel.entryPoint,
             params: kernel.params,
             uniforms: kernel.uniforms,
@@ -585,11 +643,19 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     }
     const patternLayers = request.patternLayers ?? [];
     const rotated = (layer: number, name: "q" | "k") => siteNames.has(site(layer, `attn.${name}_rot`)) ? site(layer, `attn.${name}_rot`) : site(layer, `attn.${name}`);
+    const directPatternLayers = new Set<number>();
     for (const layer of patternLayers) {
-      actions.push(
-        { op: "read", site: rotated(layer, "k"), tag: `pattern.${layer}.k`, positions: all },
-        { op: "read", site: rotated(layer, "q"), tag: `pattern.${layer}.q`, positions: at(p!) },
-      );
+      const ls = layerSpec(s, layer);
+      if (ls.deltanet) continue;
+      if (siteNames.has(site(layer, "attn.pattern"))) {
+        directPatternLayers.add(layer);
+        actions.push({ op: "read", site: site(layer, "attn.pattern"), tag: `pattern.${layer}.direct`, positions: at(p!) });
+      } else {
+        actions.push(
+          { op: "read", site: rotated(layer, "k"), tag: `pattern.${layer}.k`, positions: all },
+          { op: "read", site: rotated(layer, "q"), tag: `pattern.${layer}.q`, positions: at(p!) },
+        );
+      }
     }
     let plan: ActivityPlan | null = null;
     /** The unsteered replay's activity wire (a steered replay's belongs to its steering). */
@@ -658,7 +724,15 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
     }
     const anatomy = p === null ? null : new Float32Array(L * layout.stride);
-    const keys = new Map<number, Float32Array>(patternLayers.map((layer) => [layer, new Float32Array((p! + 1) * KV * hd)]));
+    const directPatterns = new Map<number, Float32Array>();
+    const keys = new Map<number, Float32Array>(
+      patternLayers
+        .filter((layer) => !directPatternLayers.has(layer) && !layerSpec(s, layer).deltanet)
+        .map((layer) => {
+          const ls = layerSpec(s, layer);
+          return [layer, new Float32Array((p! + 1) * ls.nKvHeads * ls.headDim)];
+        }),
+    );
     const queries = new Map<number, Float32Array>();
     let fed = 0;
     let open = true;
@@ -682,7 +756,8 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           put(layer, layout.out, `anatomy.${layer}.out`, d);
           put(layer, layout.act, `anatomy.${layer}.act`, s.dFF);
           put(layer, layout.mlpO, `anatomy.${layer}.mlp_o`, d);
-          put(layer, layout.z, `anatomy.${layer}.z`, H * hd);
+          const ls = layerSpec(s, layer);
+          put(layer, layout.z, `anatomy.${layer}.z`, ls.nHeads * ls.headDim);
           put(layer, layout.attnO, `anatomy.${layer}.attn_o`, d);
           if (s.parallel) {
             const base = layer * layout.stride;
@@ -690,17 +765,34 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           }
         }
         for (const layer of patternLayers) {
-          const q = take(reads, `pattern.${layer}.q`, H * hd);
-          if (q === null) throw new Error(`melatonin returned no pattern query at layer ${layer}`);
-          queries.set(layer, Float32Array.from(q));
+          const ls = layerSpec(s, layer);
+          if (ls.deltanet) continue;
+          if (directPatternLayers.has(layer)) {
+            const read = reads[`pattern.${layer}.direct`];
+            if (read !== undefined && read.shape.length === 4) {
+              const tK = read.shape[3];
+              const hCount = read.shape[1];
+              const trimmed = new Float32Array(hCount * (p! + 1));
+              for (let h = 0; h < hCount; h += 1) {
+                trimmed.set(read.data.subarray(h * tK, h * tK + p! + 1), h * (p! + 1));
+              }
+              directPatterns.set(layer, trimmed);
+            }
+          } else {
+            const q = take(reads, `pattern.${layer}.q`, ls.nHeads * ls.headDim);
+            if (q === null) throw new Error(`melatonin returned no pattern query at layer ${layer}`);
+            queries.set(layer, Float32Array.from(q));
+          }
         }
       }
       for (const layer of patternLayers) {
+        if (directPatternLayers.has(layer) || layerSpec(s, layer).deltanet) continue;
+        const ls = layerSpec(s, layer);
         const stop = Math.min(first + count, p! + 1);
         if (stop <= first) continue;
         const read = reads[`pattern.${layer}.k`];
-        if (read === undefined || read.data.length < count * KV * hd) throw new Error(`melatonin returned no pattern keys at layer ${layer}`);
-        keys.get(layer)!.set(read.data.subarray(0, (stop - first) * KV * hd), first * KV * hd);
+        if (read === undefined || read.data.length < count * ls.nKvHeads * ls.headDim) throw new Error(`melatonin returned no pattern keys at layer ${layer}`);
+        keys.get(layer)!.set(read.data.subarray(0, (stop - first) * ls.nKvHeads * ls.headDim), first * ls.nKvHeads * ls.headDim);
       }
     };
     const forward = async (segment: BlockSitesReplaySegment): Promise<BlockSitesForwardReadback> => {
@@ -749,8 +841,9 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           if (patternLayers.length > 0 && p !== null) {
             patterns = resident("pattern_capture", [patternLayers.length, KV, p + 1, hd], {
               layers: [...patternLayers],
-              keys: patternLayers.map((layer) => keys.get(layer)!),
-              queries: patternLayers.map((layer) => queries.get(layer)!),
+              direct: patternLayers.map((layer) => directPatterns.get(layer) ?? null),
+              keys: patternLayers.map((layer) => keys.get(layer) ?? null),
+              queries: patternLayers.map((layer) => queries.get(layer) ?? null),
               position: p,
             } satisfies StoredPatterns);
           }
@@ -830,6 +923,14 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
         kept: V - dropped.length,
       } satisfies StoredStatistics);
     },
+    dispose() {
+      for (const entry of residents.values()) {
+        if (entry.handle.kind === "lens_layer") (entry.data as StoredLens).matrix.free();
+        if (entry.handle.kind === "embedding_statistics") (entry.data as StoredStatistics).sigma.free();
+      }
+      residents.clear();
+      grams = null;
+    },
     async release(handle) {
       if (handle.kind === "head_grams") return;
       const entry = residents.get(handle.id);
@@ -843,19 +944,26 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       const s = requireUnits();
       const data = stored<StoredPatterns>(capture, "pattern_capture");
       const pos = data.position;
-      const H = s.nHeads;
-      const KV = s.nKvHeads;
-      const hd = s.headDim;
       const out = new Float32Array(heads.length * (pos + 1));
       heads.forEach(({ layer, head }, n) => {
         const index = data.layers.indexOf(layer);
         if (index < 0) throw new RangeError(`layer ${layer} was not captured`);
+        const ls = layerSpec(s, layer);
+        const H = ls.nHeads;
+        const KV = ls.nKvHeads;
+        const hd = ls.headDim;
         if (!(Number.isSafeInteger(head) && head >= 0 && head < H)) throw new RangeError(`head ${head} is outside the layer`);
+        const direct = data.direct[index];
+        if (direct !== null) {
+          out.set(direct.subarray(head * (pos + 1), (head + 1) * (pos + 1)), n * (pos + 1));
+          return;
+        }
+        const q = data.queries[index];
+        const k = data.keys[index];
+        if (q === null || k === null) return;
         const g = Math.floor(head / (H / KV));
         const local = isLocalAttentionLayer(s, layer) && s.slidingWindow !== null;
         const lo = local ? Math.max(0, pos - s.slidingWindow! + 1) : 0;
-        const q = data.queries[index];
-        const k = data.keys[index];
         const scores = new Float64Array(pos + 1).fill(-Infinity);
         let max = -Infinity;
         for (let j = lo; j <= pos; j += 1) {
@@ -876,13 +984,38 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     async unitWeightRows(kind: UnitWeightRowsKind, list: readonly BlockSitesUnitRef[]) {
       const s = requireUnits();
       const hd = s.headDim;
-      const width = kind === "neuron_write" ? d : kind === "neuron_read" ? 2 * d : kind === "head_write" ? d * hd : 3 * hd * d;
+      const width =
+        kind === "neuron_write" || kind === "ov_write" ? d
+        : kind === "neuron_read" || kind === "ov_read" ? 2 * d
+        : kind === "head_write" ? d * hd
+        : 3 * hd * d;
       const out = new Float32Array(list.length * width);
       for (const [n, unit] of list.entries()) {
         checkLayer(unit.layer);
+        const ls = layerSpec(s, unit.layer);
         const base = n * width;
+        if (kind === "ov_write" || kind === "ov_read") {
+          if (!model.ovWeights) {
+            throw new UnsupportedBlockError("OV neuron weight reads require a melatonin build with ovWeights");
+          }
+          const ovCount = ls.nHeads * ls.headDim;
+          if (!(Number.isSafeInteger(unit.index) && unit.index >= 0 && unit.index < ovCount)) {
+            throw new RangeError(`ov neuron ${unit.index} is outside the layer`);
+          }
+          const weights = await model.ovWeights(unit.layer, Uint32Array.of(unit.index));
+          if (kind === "ov_write") {
+            const g = s.sandwich ? (await attnOutGain(unit.layer))?.weight ?? null : null;
+            const mean = s.centred ? rowMean(weights.o, 0, d) : 0;
+            for (let i = 0; i < d; i += 1) out[base + i] = (weights.o[i] - mean) * (g === null ? 1 : g[i]);
+          } else {
+            const g = (await attnInGain(unit.layer))!.weight;
+            out.set(readRow(weights.value, 0, g, s.centred), base);
+            out.set(readRow(weights.gate, 0, g, s.centred), base + d);
+          }
+          continue;
+        }
         if (kind === "neuron_write" || kind === "neuron_read") {
-          if (!(Number.isSafeInteger(unit.index) && unit.index >= 0 && unit.index < s.dFF)) throw new RangeError(`neuron ${unit.index} is outside the layer`);
+          if (!(Number.isSafeInteger(unit.index) && unit.index >= 0 && unit.index < ls.dFF)) throw new RangeError(`neuron ${unit.index} is outside the layer`);
           const weights = await model.neuronWeights(unit.layer, Uint32Array.of(unit.index));
           if (kind === "neuron_write") {
             const g = s.sandwich ? (await mlpOutGain(unit.layer))?.weight ?? null : null;
@@ -896,25 +1029,30 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           }
           continue;
         }
-        if (!(Number.isSafeInteger(unit.index) && unit.index >= 0 && unit.index < s.nHeads)) throw new RangeError(`head ${unit.index} is outside the layer`);
+        if (!(Number.isSafeInteger(unit.index) && unit.index >= 0 && unit.index < ls.nHeads)) throw new RangeError(`head ${unit.index} is outside the layer`);
         if (kind === "head_read" && headReadRefusal !== null) throw new UnsupportedBlockError(headReadRefusal);
         const weights = await model.headWeights(unit.layer, Uint32Array.of(unit.index));
+        const lHd = weights.headDim;
         if (kind === "head_write") {
           const g = s.sandwich ? (await attnOutGain(unit.layer))?.weight ?? null : null;
-          for (let j = 0; j < hd; j += 1) {
+          for (let j = 0; j < lHd; j += 1) {
             const mean = s.centred ? rowMean(weights.o, j * d, d) : 0;
-            for (let i = 0; i < d; i += 1) out[base + i * hd + j] = (g === null ? 1 : g[i]) * (weights.o[j * d + i] - mean);
+            for (let i = 0; i < d; i += 1) out[base + i * lHd + j] = (g === null ? 1 : g[i]) * (weights.o[j * d + i] - mean);
           }
         } else {
           const g = (await attnInGain(unit.layer))!.weight;
           [weights.q, weights.k, weights.v].forEach((rows, role) => {
-            for (let r = 0; r < hd; r += 1) {
-              for (let i = 0; i < d; i += 1) out[base + (role * hd + r) * d + i] = g[i] * rows[r * d + i];
+            for (let r = 0; r < lHd; r += 1) {
+              for (let i = 0; i < d; i += 1) out[base + (role * lHd + r) * d + i] = g[i] * rows[r * d + i];
             }
           });
         }
       }
-      const shape = kind === "neuron_write" ? [list.length, d] : kind === "neuron_read" ? [list.length, 2, d] : kind === "head_write" ? [list.length, d, hd] : [list.length, 3, hd, d];
+      const shape =
+        kind === "neuron_write" || kind === "ov_write" ? [list.length, d]
+        : kind === "neuron_read" || kind === "ov_read" ? [list.length, 2, d]
+        : kind === "head_write" ? [list.length, d, hd]
+        : [list.length, 3, hd, d];
       return f32Tensor(out, shape);
     },
     async headWriteGrams(heads) {
@@ -988,45 +1126,67 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     async headContributions(g, z, attnO, layers) {
       const s = requireUnits();
       const c = layers.length;
-      const H = s.nHeads;
-      const hd = s.headDim;
-      const out = new Float32Array(c * H);
+      const maxH = s.layers ? Math.max(...s.layers.map((ls) => ls.nHeads)) : s.nHeads;
+      const zStride = z.shape[1];
+      const out = new Float32Array(c * maxH);
       for (let l = 0; l < c; l += 1) {
         checkLayer(layers[l]);
+        const ls = layerSpec(s, layers[l]);
         const ga = s.sandwich ? (await attnOutGain(layers[l]))?.weight ?? null : null;
         const r = s.sandwich ? normScale(attnO.data, l * d, d, s.rmsEps, s.centred) : 1;
         // ((g ⊙ γ_ao)ᵀ W_O)[h·hd + j] for every head's columns.
         const factor = writeCotangent(g.data, l * d, d, ga, s.centred);
         const dots = await headDots(layers[l], factor);
-        for (let h = 0; h < H; h += 1) {
+        for (let h = 0; h < ls.nHeads; h += 1) {
           let total = 0;
-          for (let j = 0; j < hd; j += 1) total += dots[h * hd + j] * z.data[l * H * hd + h * hd + j];
-          out[l * H + h] = r * total;
+          for (let j = 0; j < ls.headDim; j += 1) total += dots[h * ls.headDim + j] * z.data[l * zStride + h * ls.headDim + j];
+          out[l * maxH + h] = r * total;
         }
       }
-      return f32Tensor(out, [c, H]);
+      return f32Tensor(out, [c, maxH]);
+    },
+    async ovContributions(g, z, attnO, layers) {
+      const s = requireUnits();
+      const c = layers.length;
+      const zStride = z.shape[1];
+      const out = new Float32Array(c * zStride);
+      for (let l = 0; l < c; l += 1) {
+        checkLayer(layers[l]);
+        const ls = layerSpec(s, layers[l]);
+        const ovWidth = ls.nHeads * ls.headDim;
+        const ga = s.sandwich ? (await attnOutGain(layers[l]))?.weight ?? null : null;
+        const r = s.sandwich ? normScale(attnO.data, l * d, d, s.rmsEps, s.centred) : 1;
+        const factor = writeCotangent(g.data, l * d, d, ga, s.centred);
+        const dots = await headDots(layers[l], factor);
+        for (let i = 0; i < ovWidth; i += 1) {
+          out[l * zStride + i] = r * dots[i] * z.data[l * zStride + i];
+        }
+      }
+      return f32Tensor(out, [c, zStride]);
     },
     async headWriteNorms(z, attnO, layers) {
       const s = requireUnits();
       const c = layers.length;
-      const H = s.nHeads;
-      const hd = s.headDim;
-      const out = new Float32Array(c * H);
+      const maxH = s.layers ? Math.max(...s.layers.map((ls) => ls.nHeads)) : s.nHeads;
+      const zStride = z.shape[1];
+      const out = new Float32Array(c * maxH);
       for (let l = 0; l < c; l += 1) {
         checkLayer(layers[l]);
+        const ls = layerSpec(s, layers[l]);
+        const hd = ls.headDim;
         const G = await layerGrams(layers[l]);
         const r = s.sandwich ? normScale(attnO.data, l * d, d, s.rmsEps, s.centred) : 1;
-        for (let h = 0; h < H; h += 1) {
+        for (let h = 0; h < ls.nHeads; h += 1) {
           let q = 0;
           for (let a = 0; a < hd; a += 1) {
             let row = 0;
-            for (let b = 0; b < hd; b += 1) row += G[(h * hd + a) * hd + b] * z.data[l * H * hd + h * hd + b];
-            q += z.data[l * H * hd + h * hd + a] * row;
+            for (let b = 0; b < hd; b += 1) row += G[(h * hd + a) * hd + b] * z.data[l * zStride + h * hd + b];
+            q += z.data[l * zStride + h * hd + a] * row;
           }
-          out[l * H + h] = Math.sqrt(Math.max(0, q)) * r;
+          out[l * maxH + h] = Math.sqrt(Math.max(0, q)) * r;
         }
       }
-      return f32Tensor(out, [c, H]);
+      return f32Tensor(out, [c, maxH]);
     },
     async vocabRowsTimes(request) {
       const n = request.ids.length;

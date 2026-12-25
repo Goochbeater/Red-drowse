@@ -10,7 +10,7 @@ import {
   type BlockSitesLensLayer,
   type BrowserBlockSitesBackend,
 } from "../modelBackend";
-import type { BlockSpec } from "./blockSpec";
+import { layerSpec, type BlockSpec } from "./blockSpec";
 import { readVectors, round6, type UnitsReadContext, type VectorReadRequest } from "./lensReads";
 import { driveReplay, type NodeReplayForward } from "./nodeReplay";
 import type { ReplayProgram } from "./replayProgram";
@@ -44,9 +44,17 @@ function topAbs(values: ArrayLike<number>, n: number): number[] {
   return order.slice(0, Math.min(n, values.length));
 }
 
-function unitRow(kind: "mlp" | "head", layer: number, index: number, contribution: number, activation: number | null, over: number | null) {
+function unitRow(
+  kind: "mlp" | "head" | "ov",
+  layer: number,
+  index: number,
+  contribution: number,
+  activation: number | null,
+  over: number | null,
+  deltanet?: boolean,
+) {
   return {
-    unit: unitName({ kind, layer, index }),
+    unit: unitName({ kind, layer, index, ...(deltanet ? { deltanet: true } : {}) }),
     kind,
     layer,
     index,
@@ -73,8 +81,12 @@ export async function tokenAnatomy(
   const n = context.nLayers;
   const d = context.hiddenSize;
   const F = spec.dFF;
-  const H = spec.nHeads;
-  const hd = spec.headDim;
+  const maxZWidth = spec.layers && spec.layers.length > 0
+    ? Math.max(...spec.layers.map((ls) => ls.nHeads * ls.headDim))
+    : spec.nHeads * spec.headDim;
+  const maxH = spec.layers && spec.layers.length > 0
+    ? Math.max(...spec.layers.map((ls) => ls.nHeads))
+    : spec.nHeads;
   const position = forward.ids.length - 1;
   const tokenId = forward.rawIds[forward.rawIndex];
   const replay = await driveReplay(backend, { program, anatomyPosition: position, activity: null, patternLayers: null }, forward, replayOptions);
@@ -107,6 +119,7 @@ export async function tokenAnatomy(
   let absent: string | null = null;
   const neuronC = new Map<number, Float32Array>();
   const headC = new Map<number, Float32Array>();
+  const ovC = new Map<number, Float32Array>();
   const lens = context.r;
   if (lens === null) {
     absent = context.lensPublished?.R === false
@@ -145,15 +158,42 @@ export async function tokenAnatomy(
     }
     if (midLayers.length) {
       const g = new Float32Array(midLayers.length * d);
-      const z = new Float32Array(midLayers.length * H * hd);
+      const z = new Float32Array(midLayers.length * maxZWidth);
       const attnO = new Float32Array(midLayers.length * d);
       midLayers.forEach((layer, i) => {
+        const ls = layerSpec(spec, layer);
         g.set(gMid.get(layer)!, i * d);
-        z.set(tap(layer, layout.z, H * hd), i * H * hd);
+        z.set(tap(layer, layout.z, ls.nHeads * ls.headDim), i * maxZWidth);
         attnO.set(tap(layer, layout.attnO, d), i * d);
       });
-      const c = await backend.headContributions(f32Tensor(g, [midLayers.length, d]), f32Tensor(z, [midLayers.length, H * hd]), f32Tensor(attnO, [midLayers.length, d]), Int32Array.from(midLayers));
-      midLayers.forEach((layer, i) => headC.set(layer, c.data.slice(i * H, (i + 1) * H)));
+      const c = await backend.headContributions(f32Tensor(g, [midLayers.length, d]), f32Tensor(z, [midLayers.length, maxZWidth]), f32Tensor(attnO, [midLayers.length, d]), Int32Array.from(midLayers));
+      midLayers.forEach((layer, i) => {
+        const ls = layerSpec(spec, layer);
+        headC.set(layer, c.data.slice(i * maxH, i * maxH + ls.nHeads));
+      });
+      if (spec.hasGatedMixer && backend.ovContributions) {
+        const gatedIdx = midLayers.map((layer, i) => ({ layer, i })).filter(({ layer }) => layerSpec(spec, layer).mixerGated);
+        if (gatedIdx.length) {
+          const gGated = new Float32Array(gatedIdx.length * d);
+          const zGated = new Float32Array(gatedIdx.length * maxZWidth);
+          const aGated = new Float32Array(gatedIdx.length * d);
+          gatedIdx.forEach(({ i }, k) => {
+            gGated.set(g.subarray(i * d, (i + 1) * d), k * d);
+            zGated.set(z.subarray(i * maxZWidth, (i + 1) * maxZWidth), k * maxZWidth);
+            aGated.set(attnO.subarray(i * d, (i + 1) * d), k * d);
+          });
+          const ov = await backend.ovContributions(
+            f32Tensor(gGated, [gatedIdx.length, d]),
+            f32Tensor(zGated, [gatedIdx.length, maxZWidth]),
+            f32Tensor(aGated, [gatedIdx.length, d]),
+            Int32Array.from(gatedIdx.map((entry) => entry.layer)),
+          );
+          gatedIdx.forEach(({ layer }, k) => {
+            const ls = layerSpec(spec, layer);
+            ovC.set(layer, ov.data.slice(k * maxZWidth, k * maxZWidth + ls.nHeads * ls.headDim));
+          });
+        }
+      }
     }
     if (neuronC.size === 0 && headC.size === 0) absent = "the R lens holds no layer at either site";
   }
@@ -161,6 +201,7 @@ export async function tokenAnatomy(
   // ---- per-layer units
   const neurons = new Map<number, ReturnType<typeof unitRow>[]>();
   const heads = new Map<number, ReturnType<typeof unitRow>[]>();
+  const ovUnits = new Map<number, ReturnType<typeof unitRow>[]>();
   for (const [layer, c] of neuronC) {
     const act = tap(layer, layout.act, F);
     neurons.set(layer, topAbs(c, options.units).map((i) => {
@@ -174,59 +215,99 @@ export async function tokenAnatomy(
   }
   if (headC.size) {
     const layers = [...headC.keys()];
-    const z = new Float32Array(layers.length * H * hd);
+    const z = new Float32Array(layers.length * maxZWidth);
     const attnO = new Float32Array(layers.length * d);
     layers.forEach((layer, i) => {
-      z.set(tap(layer, layout.z, H * hd), i * H * hd);
+      const ls = layerSpec(spec, layer);
+      z.set(tap(layer, layout.z, ls.nHeads * ls.headDim), i * maxZWidth);
       attnO.set(tap(layer, layout.attnO, d), i * d);
     });
-    const norms = (await backend.headWriteNorms(f32Tensor(z, [layers.length, H * hd]), f32Tensor(attnO, [layers.length, d]), Int32Array.from(layers))).data;
+    const norms = (await backend.headWriteNorms(f32Tensor(z, [layers.length, maxZWidth]), f32Tensor(attnO, [layers.length, d]), Int32Array.from(layers))).data;
     layers.forEach((layer, l) => {
+      const ls = layerSpec(spec, layer);
       const c = headC.get(layer)!;
       heads.set(layer, topAbs(c, options.units).map((i) => {
-        const norm = norms[l * H + i];
-        const over = scales ? norm / Math.max(scales.head[layer * H + i], SCALE_FLOOR) : null;
-        return unitRow("head", layer, i, c[i], norm, over);
+        const norm = norms[l * maxH + i];
+        const over = scales && !spec.layers ? norm / Math.max(scales.head[layer * spec.nHeads + i], SCALE_FLOOR) : null;
+        return unitRow("head", layer, i, c[i], norm, over, ls.deltanet);
       }));
     });
   }
+  for (const [layer, c] of ovC) {
+    const ls = layerSpec(spec, layer);
+    const width = ls.nHeads * ls.headDim;
+    const z = tap(layer, layout.z, width);
+    ovUnits.set(layer, topAbs(c, options.units).map((i) => unitRow("ov", layer, i, c[i], z[i], null)));
+  }
 
-  // ---- across layers: every neuron, then every head (sorted layers), by |c|
-  const flat: { kind: "mlp" | "head"; layer: number; index: number; value: number }[] = [];
+  // ---- across layers: every neuron, then every head (and OV neurons on gated models), by |c|
+  const flat: { kind: "mlp" | "head" | "ov"; layer: number; index: number; value: number; deltanet?: boolean }[] = [];
   for (const layer of [...neuronC.keys()].sort((a, b) => a - b)) neuronC.get(layer)!.forEach((value, index) => flat.push({ kind: "mlp", layer, index, value }));
   const headBase = flat.length;
-  for (const layer of [...headC.keys()].sort((a, b) => a - b)) headC.get(layer)!.forEach((value, index) => flat.push({ kind: "head", layer, index, value }));
-  const top = topAbs(flat.map((entry) => entry.value), options.units).map((i) => unitRow(flat[i].kind, flat[i].layer, flat[i].index, flat[i].value, null, null));
+  for (const layer of [...headC.keys()].sort((a, b) => a - b)) {
+    const ls = layerSpec(spec, layer);
+    headC.get(layer)!.forEach((value, index) => flat.push({ kind: "head", layer, index, value, deltanet: ls.deltanet }));
+  }
+  const headEnd = flat.length;
+  for (const layer of [...ovC.keys()].sort((a, b) => a - b)) ovC.get(layer)!.forEach((value, index) => flat.push({ kind: "ov", layer, index, value }));
+  const top = topAbs(flat.map((entry) => entry.value), options.units).map((i) =>
+    unitRow(flat[i].kind, flat[i].layer, flat[i].index, flat[i].value, null, null, flat[i].deltanet));
 
-  // ---- patterns: the top heads' attention from the token's producing position
+  // ---- patterns: the top attention heads' patterns (or evenly spaced attention layers if R:mid is absent)
   let patterns: Record<string, unknown>[] | null = null;
   let contextTokens: string[] | null = null;
   const readable = lens !== null && lens.sites.includes("mid") && lens.layers("mid").length > 0;
-  if (options.patterns > 0 && readable && headC.size > 0) {
-    const headValues = flat.slice(headBase).map((entry) => entry.value);
-    const chosen = topAbs(headValues, options.patterns).map((i) => flat[headBase + i]);
-    const rows = await patternRows(backend, program, forward, chosen.map((entry) => ({ layer: entry.layer, head: entry.index })), replayOptions);
-    patterns = chosen.map((entry, i) => ({
-      unit: unitName({ kind: "head", layer: entry.layer, index: entry.index }),
-      layer: entry.layer,
-      head: entry.index,
-      contribution: round6(entry.value),
-      weights: Array.from(rows[i], round6),
-    }));
-    contextTokens = await context.tokenTexts(Array.from(forward.ids));
+  if (options.patterns > 0) {
+    let chosen: { layer: number; index: number; value: number | null }[] = [];
+    if (readable && headC.size > 0) {
+      const attnHeads = flat.slice(headBase, headEnd).filter((entry) => !entry.deltanet);
+      const picked = topAbs(attnHeads.map((entry) => entry.value), options.patterns);
+      chosen = picked.map((i) => ({ layer: attnHeads[i].layer, index: attnHeads[i].index, value: attnHeads[i].value }));
+    } else if (backend.capabilities()?.limits.maxPatternLayers) {
+      const attnLayers = Array.from({ length: n }, (_, layer) => layer).filter((layer) => !layerSpec(spec, layer).deltanet);
+      if (attnLayers.length > 0) {
+        const cap = Math.min(options.patterns, backend.capabilities()!.limits.maxPatternLayers, attnLayers.length);
+        const pickedLayers = cap === attnLayers.length
+          ? attnLayers
+          : Array.from({ length: cap }, (_, i) => attnLayers[Math.round((i * (attnLayers.length - 1)) / Math.max(1, cap - 1))]);
+        const uniqueLayers = [...new Set(pickedLayers)];
+        for (const layer of uniqueLayers) {
+          const ls = layerSpec(spec, layer);
+          const perLayerHeads = Math.max(1, Math.min(ls.nHeads, Math.ceil(options.patterns / uniqueLayers.length)));
+          for (let h = 0; h < perLayerHeads && chosen.length < options.patterns; h += 1) {
+            chosen.push({ layer, index: h, value: null });
+          }
+        }
+      }
+    }
+    if (chosen.length > 0) {
+      const rows = await patternRows(backend, program, forward, chosen.map((entry) => ({ layer: entry.layer, head: entry.index })), replayOptions);
+      patterns = chosen.map((entry, i) => ({
+        unit: unitName({ kind: "head", layer: entry.layer, index: entry.index }),
+        layer: entry.layer,
+        head: entry.index,
+        contribution: entry.value === null ? null : round6(entry.value),
+        weights: Array.from(rows[i], round6),
+      }));
+      contextTokens = await context.tokenTexts(Array.from(forward.ids));
+    }
   }
 
   const layers = Array.from({ length: n }, (_, layer) => {
     const [readsAs, attention, mlp, steering] = [0, 1, 2, 3].map((i) => reads[4 * layer + i][0]);
+    const ls = layerSpec(spec, layer);
     return {
       layer,
       depth: readsAs.depth,
+      mixer: ls.mixerKind,
+      gated_mixer: ls.mixerGated,
       reads_as: readsAs,
       attention,
       mlp,
       steering: injected[layer] ? steering : null,
       neurons: neurons.get(layer) ?? [],
       heads: heads.get(layer) ?? [],
+      ...(ovUnits.has(layer) ? { ov: ovUnits.get(layer)! } : {}),
     };
   });
   const out = new Float32Array(n * d);

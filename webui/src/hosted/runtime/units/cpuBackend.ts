@@ -302,7 +302,9 @@ export function cpuBlockSitesBackend(
                 if (population && row === activity.populationRow) population[layer * (F + H) + F + h] = v;
               }
               activity.traces.forEach((unit, slot) => {
-                if (unit.layer === layer) traces![slot * activity.rowCount + row] = value(unit.kind, unit.index);
+                if (unit.layer === layer && (unit.kind === "mlp" || unit.kind === "head")) {
+                  traces![slot * activity.rowCount + row] = value(unit.kind, unit.index);
+                }
               });
             }
           }

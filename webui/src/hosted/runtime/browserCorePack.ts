@@ -56,6 +56,7 @@ import {
   type UnitTapScale,
 } from "./units/unitProgram";
 import { slensProbeDigest, unitProbeDigest } from "./units/probeDigest";
+import { layerSpec } from "./units/blockSpec";
 import { servedUnit, unitName, type UnitRef } from "./units/unitReader";
 import type {
   Control as CoreControl,
@@ -637,8 +638,47 @@ export class BrowserFeasibilityCorePackCompiler {
     if (source === null || scales === null || source.spec === null) return unitProbeDigest(this.modelId, probe.unit, "", []);
     const raw = servedUnit(probe).kind === "mlp"
       ? [scales.neuron[(probe.layer * 2) * source.spec.dFF + probe.index], scales.neuron[(probe.layer * 2 + 1) * source.spec.dFF + probe.index]]
-      : [scales.head[probe.layer * source.spec.nHeads + probe.index]];
+      : servedUnit(probe).kind === "ov"
+        ? (() => {
+            const v = unitTapScale(scales, source.spec, servedUnit(probe)).value;
+            return Array.isArray(v) ? v : [v, v];
+          })()
+        : [scales.head[probe.layer * source.spec.nHeads + probe.index]];
     return unitProbeDigest(this.modelId, probe.unit, scales.detail, raw);
+  }
+
+  /** Free every drowse-core WASM object owned by this compiler (call on model unload). */
+  dispose(): void {
+    try {
+      this.melatoninProgram?.steering.program?.free();
+    } catch {
+      // Already freed.
+    }
+    this.melatoninProgram = null;
+    for (const entry of this.coreGeometryProbes.values()) {
+      try {
+        entry.probe.free();
+      } catch {
+        // Already freed.
+      }
+    }
+    this.coreGeometryProbes.clear();
+    for (const object of this.coreManifoldObjects.values()) {
+      try {
+        object.free();
+      } catch {
+        // Already freed.
+      }
+    }
+    this.coreManifoldObjects.clear();
+    if (this.coreWhitenerValue !== null) {
+      try {
+        this.coreWhitenerValue.free();
+      } catch {
+        // Already freed.
+      }
+      this.coreWhitenerValue = null;
+    }
   }
 
   /** Native `LensInstrument.probe_hash` for an `slens/` probe (`slens-footprint-z-v3`): null when
@@ -1368,19 +1408,36 @@ export class BrowserFeasibilityCorePackCompiler {
     return profile;
   }
 
-  /** A unit's ablation site (native `UnitsRuntime.site`): one neuron of `mlp.act`, or one head's
-   *  `head_dim` coordinates of `attn.z`, blended toward its neutral mean. */
+  /** A unit's ablation site (native `UnitsRuntime.site`): one neuron of `mlp.act`, one OV neuron
+   *  of `attn.z` (width 1 on gated layers), or one head's `head_dim` coordinates of `attn.z`,
+   *  blended toward its neutral mean. */
   private melatoninUnitSpec(unit: UnitRef): CoreUnitSpec {
     const source = this.unitSource;
     if (source === null || source.spec === null) throw instrumentAtomUnavailable(unit.kind);
     const mean = unitMean(source, unit);
     const spec = source.spec;
-    return unit.kind === "mlp"
-      ? { layer: unit.layer, point: "mlp.act", start: unit.index, stop: unit.index + 1, width: spec.dFF, mean: [mean as number] }
-      : {
-          layer: unit.layer, point: "attn.z", start: unit.index * spec.headDim, stop: (unit.index + 1) * spec.headDim,
-          width: spec.nHeads * spec.headDim, mean: mean as Float32Array,
-        };
+    const ls = layerSpec(spec, unit.layer);
+    if (unit.kind === "mlp") {
+      return { layer: unit.layer, point: "mlp.act", start: unit.index, stop: unit.index + 1, width: ls.dFF, mean: [mean as number] };
+    }
+    if (unit.kind === "ov") {
+      return {
+        layer: unit.layer,
+        point: "attn.z",
+        start: unit.index,
+        stop: unit.index + 1,
+        width: ls.nHeads * ls.headDim,
+        mean: [mean as number],
+      };
+    }
+    return {
+      layer: unit.layer,
+      point: "attn.z",
+      start: unit.index * ls.headDim,
+      stop: (unit.index + 1) * ls.headDim,
+      width: ls.nHeads * ls.headDim,
+      mean: mean as Float32Array,
+    };
   }
 
   private activeRole(terms: readonly ResolvedCoreTerm[]): string | null {
@@ -1931,7 +1988,11 @@ export class BrowserFeasibilityCorePackCompiler {
         throw coreError("CORE_PACK_VARIANT_UNAVAILABLE", "Unit atoms do not take manifold variants");
       }
       const unit = resolveUnitAtom(source, atom.namespace, atom.concept);
-      const write = unit.kind === "mlp" ? source.neuronWrite(unit.layer, unit.index) : null;
+      const write = unit.kind === "mlp"
+        ? source.neuronWrite(unit.layer, unit.index)
+        : unit.kind === "ov"
+          ? source.ovWrite?.(unit.layer, unit.index) ?? null
+          : null;
       return {
         kind: "instrument",
         key: unitName(unit),

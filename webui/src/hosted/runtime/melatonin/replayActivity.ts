@@ -11,7 +11,7 @@
 import type { ActivityPlan } from "@stdlogits/drowse/core";
 import type { DrowseCore } from "../drowseCore";
 import { activityStateLayout, unitScalesLayout, type BlockSitesActivityRequest } from "../modelBackend";
-import type { BlockSpec } from "../units/blockSpec";
+import { layerSpec, type BlockSpec } from "../units/blockSpec";
 
 /** The drowse-core kernels the block-sites surface runs: head write grams and unsteered
  *  activity wires (a steered one comes from the program, `toActivityWire`). */
@@ -40,22 +40,24 @@ export function activityPlan(input: ActivityPlanInput): ActivityPlan {
   return {
     layers: Array.from({ length: input.layerCount }, (_, layer) => {
       const base = layer * scales.stride;
+      const ls = layerSpec(spec, layer);
       return {
-        dFf: F,
-        nHeads: H,
-        headDim: hd,
+        dFf: ls.dFF,
+        nHeads: ls.nHeads,
+        headDim: ls.headDim,
         attnOutNormEps: input.attnOutNormEps[layer] ?? null,
         neuronScalePlus: input.scales.subarray(base + scales.positive, base + scales.positive + F),
         neuronScaleMinus: input.scales.subarray(base + scales.negative, base + scales.negative + F),
         headScale: input.scales.subarray(base + scales.head, base + scales.head + H),
         headGrams: input.grams.subarray(layer * gramStride, (layer + 1) * gramStride),
-        // The browser's block sites describe softmax attention only: no layer is a Gated DeltaNet's.
-        deltanet: false,
+        deltanet: ls.deltanet,
       };
     }),
     rowCount: request.rowCount,
     spans: request.spans.map((span) => ({ firstRow: span.firstRow, rows: span.rows, firstPosition: span.firstPosition })),
-    traces: request.traces.map((unit) => ({ kind: unit.kind, layer: unit.layer, index: unit.index })),
+    traces: request.traces
+      .filter((unit): unit is { readonly kind: "mlp" | "head"; readonly layer: number; readonly index: number } => unit.kind === "mlp" || unit.kind === "head")
+      .map((unit) => ({ kind: unit.kind, layer: unit.layer, index: unit.index })),
     populationRow: request.populationRow,
   };
 }

@@ -4,15 +4,32 @@
 
 export type BlockActivation = "silu" | "gelu_tanh" | "gelu";
 
+export type MixerKind = "attention" | "deltanet";
+
+/** Per-layer mixer and MLP geometry for uniform or hybrid stacks (e.g. Qwen3.5 3:1 DeltaNet + gated attention). */
+export interface LayerSpec {
+  readonly mixerKind: MixerKind;
+  readonly deltanet: boolean;
+  readonly mixerGated: boolean;
+  readonly dFF: number;
+  readonly nHeads: number;
+  readonly nKvHeads: number;
+  readonly headDim: number;
+  readonly keyDim: number;
+}
+
 /** One model's blocks as the unit reads, anatomy and activity read them (native
- *  `model/anatomy.py`'s `LayerAnatomy`: softmax attention and a dense MLP, under RMSNorms or
- *  LayerNorms, sequential or parallel). `null` means "none". The RoPE fields describe rotary
- *  models; GPT-2's learned positions are the engine's own and leave them at their defaults. */
+ *  `model/anatomy.py`'s `LayerAnatomy`: softmax attention or Gated DeltaNet and a dense MLP,
+ *  under RMSNorms or LayerNorms, sequential or parallel). `null` means "none". */
 export interface BlockSpec {
   readonly dFF: number;
   readonly nHeads: number;
   readonly nKvHeads: number;
   readonly headDim: number;
+  /** Per-layer mixer specs when layers differ or have gated output channels (OV neurons). */
+  readonly layers?: readonly LayerSpec[];
+  /** True when at least one layer has channel-wise output gating (OV attention neurons). */
+  readonly hasGatedMixer?: boolean;
   /** Gemma's sandwich norms around the attention and MLP writes (`N_ao`, `N_mo`). */
   readonly sandwich: boolean;
   /** The residual's norms are LayerNorms (GPT-2, GPT-NeoX), which subtract their input's mean:
@@ -55,6 +72,26 @@ export interface BlockSpec {
  *  (the sink at 0; unproduced rows below 0). B1 §2.3, §3.1. */
 export const UNIT_POSITIONS_FROM = 1;
 
+/** Resolve one layer's geometry from a flat or hybrid `BlockSpec`. */
+export function layerSpec(
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "nKvHeads" | "headDim" | "layers" | "hasGatedMixer">>,
+  layer: number,
+): LayerSpec {
+  const perLayer = spec.layers?.[layer];
+  if (perLayer !== undefined) return perLayer;
+  const headDim = spec.headDim ?? 0;
+  return {
+    mixerKind: "attention",
+    deltanet: false,
+    mixerGated: spec.hasGatedMixer === true,
+    dFF: spec.dFF,
+    nHeads: spec.nHeads,
+    nKvHeads: spec.nKvHeads ?? spec.nHeads,
+    headDim,
+    keyDim: headDim,
+  };
+}
+
 /** Whether model layer `layer` is a local (sliding-window) layer under `spec`. */
 export function isLocalAttentionLayer(spec: BlockSpec, layer: number): boolean {
   return spec.slidingPattern !== null && (layer + 1) % spec.slidingPattern !== 0;
@@ -72,11 +109,13 @@ export function checkedProduct(label: string, ...factors: number[]): number {
 }
 
 /** Floats per layer of the replay's anatomy taps: `block_in | mid | out_pre | out | attn_o |
- *  mlp_o | act | z` = `6·d + d_ff + H·hd` (B1 §2.3). */
+ *  mlp_o | act | z` = `6·d + d_ff + max(H·hd)` (B1 §2.3). */
 export function anatomyStride(hiddenSize: number, spec: BlockSpec): number {
   if (!Number.isSafeInteger(hiddenSize) || hiddenSize < 1) throw new RangeError("anatomy hidden size must be a positive integer");
-  const stride = checkedProduct("anatomy residual fields", 6, hiddenSize) + spec.dFF +
-    checkedProduct("anatomy head site", spec.nHeads, spec.headDim);
+  const zWidth = spec.layers && spec.layers.length > 0
+    ? Math.max(...spec.layers.map((ls) => checkedProduct("anatomy head site", ls.nHeads, ls.headDim)))
+    : checkedProduct("anatomy head site", spec.nHeads, spec.headDim);
+  const stride = checkedProduct("anatomy residual fields", 6, hiddenSize) + spec.dFF + zWidth;
   if (!Number.isSafeInteger(stride)) throw new RangeError("anatomy stride exceeds safe integer arithmetic");
   return stride;
 }

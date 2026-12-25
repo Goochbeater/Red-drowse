@@ -209,6 +209,8 @@ export class MelatoninBackend implements BrowserModelBackend {
       return { prefillTokensPerSecond: null, decodeTokensPerSecond: null };
     } catch (error) {
       try {
+        this.blockSitesBackend?.dispose?.();
+        this.compiler?.dispose?.();
         this.readouts?.free();
         runtime.free();
         this.clearLoadedState();
@@ -221,6 +223,8 @@ export class MelatoninBackend implements BrowserModelBackend {
 
   async unload(): Promise<void> {
     this.releaseDevice?.();
+    this.blockSitesBackend?.dispose?.();
+    this.compiler?.dispose?.();
     this.readouts?.free();
     this.runtime?.free();
     this.clearLoadedState();

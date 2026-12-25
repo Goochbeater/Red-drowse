@@ -29,8 +29,8 @@ assert.equal(workboxRuntimeName('define(["./workbox-651d168f"], function () { pr
 assert.throws(() => workboxRuntimeName('precache([{url:"assets/workbox-window.prod.es5-Bd17z0YL.js"}]);'));
 // The app connects to itself, Hugging Face (models, packs, manifold search), its artifact CDN and
 // Neuronpedia, in any order.
-assert.deepEqual(hostedConnectOrigins(), ["https://huggingface.co", "https://us.aws.cdn.hf.co", "https://www.neuronpedia.org"]);
-const connectSources = "connect-src 'self' https://www.neuronpedia.org https://huggingface.co https://us.aws.cdn.hf.co;";
+assert.deepEqual(hostedConnectOrigins(), ["https://data.neuron-lens.com", "https://huggingface.co", "https://us.aws.cdn.hf.co", "https://www.neuronpedia.org"]);
+const connectSources = "connect-src 'self' https://data.neuron-lens.com https://www.neuronpedia.org https://huggingface.co https://us.aws.cdn.hf.co;";
 assert.doesNotThrow(() => validateHostedConnectSources(connectSources));
 assert.throws(() => validateHostedConnectSources(connectSources.replace("https://www.neuronpedia.org ", "")));
 assert.throws(() => validateHostedConnectSources(connectSources.replace("https://www.neuronpedia.org", "https://unexpected.example.test")));

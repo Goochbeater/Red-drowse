@@ -545,15 +545,41 @@ export class HostedRuntimeWorker {
             request.payload.kind === "pack" &&
             (this.snapshot.lifecycle === "loading" || this.snapshot.lifecycle === "ready")
           ) {
-            throw runtimeFailure(
-              "PACK_IN_USE",
-              "Unload the active model before deleting an instrument pack",
-              true,
-              409,
+            const allPacks = this.catalog.models.flatMap((model) =>
+              model.variants.flatMap((variant) => variant.packs.map((pack) => ({ pack, variantId: variant.id })))
             );
+            const match = allPacks.find((entry) => entry.pack.id === request.payload.id);
+            const belongsToActive =
+              match === undefined ||
+              this.snapshot.modelVariantId === null ||
+              match.variantId === this.snapshot.modelVariantId;
+            if (belongsToActive) {
+              throw runtimeFailure(
+                "PACK_IN_USE",
+                "Unload the active model before deleting an instrument pack",
+                true,
+                409,
+              );
+            }
           }
           await this.ensureContentStore();
           await this.contentStore.removeInstall(request.payload.id, request.payload.kind);
+          // Removing a model must also purge its unshared installed packs (core, jlens, slens,
+          // units, sae) so OPFS storage is genuinely reclaimed rather than leaked permanently.
+          if (request.payload.kind === "model") {
+            const ownedPacks = this.catalog.models.flatMap((model) =>
+              model.variants
+                .filter((variant) => variant.id === request.payload.id)
+                .flatMap((variant) => variant.packs)
+            );
+            for (const pack of ownedPacks) {
+              try {
+                await this.contentStore.removeInstall(pack.id, "pack");
+              } catch {
+                // Pack may not be installed.
+              }
+            }
+          }
           await this.contentStore.collectGarbage();
           await this.patchPersistedState(request.requestId);
           this.success(request.requestId, undefined);

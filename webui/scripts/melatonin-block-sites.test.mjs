@@ -326,9 +326,34 @@ try {
     },
   );
   // Untied embeddings read (the footprint ranks the input embedding itself); Qwen3.5's hybrid
-  // stack still refuses with native's text.
+  // stack describes per-layer DeltaNet + gated softmax attention specs.
   assert.equal((await blockSites.melatoninBlockSpec(model, { tie_word_embeddings: false })).refusal, null);
-  assert.match((await blockSites.melatoninBlockSpec(new BlockModel({ modelType: "qwen3_5" }), {})).refusal, /linear-attention layer/u);
+  {
+    const qwen35Model = new BlockModel({ modelType: "qwen3_5" });
+    qwen35Model.sites = () => [
+      { name: "blocks.0.attn.z", layer: 0, kind: "attn.z", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.0.attn.conv_out", layer: 0, kind: "attn.conv_out", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.0.attn.v", layer: 0, kind: "attn.v", shape: [H, HD], unit_width: HD, description: "" },
+      { name: "blocks.0.mlp.act", layer: 0, kind: "mlp.act", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.0.mlp.gate", layer: 0, kind: "mlp.gate", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.0.resid_mid", layer: 0, kind: "resid_mid", shape: [D], unit_width: null, description: "" },
+      { name: "blocks.1.attn.z", layer: 1, kind: "attn.z", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.1.attn.gate", layer: 1, kind: "attn.gate", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.1.attn.z_pre_gate", layer: 1, kind: "attn.z_pre_gate", shape: [H, HD], unit_width: HD, description: "" },
+      { name: "blocks.1.attn.k_rot", layer: 1, kind: "attn.k_rot", shape: [KV, HD], unit_width: HD, description: "" },
+      { name: "blocks.1.mlp.act", layer: 1, kind: "mlp.act", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.1.mlp.gate", layer: 1, kind: "mlp.gate", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.1.resid_mid", layer: 1, kind: "resid_mid", shape: [D], unit_width: null, description: "" },
+    ];
+    const qwen35 = await blockSites.melatoninBlockSpec(qwen35Model, { layer_types: ["linear_attention", "full_attention"] });
+    assert.equal(qwen35.refusal, null);
+    assert.equal(qwen35.spec.hasGatedMixer, true);
+    assert.equal(qwen35.spec.layers.length, 2);
+    assert.equal(qwen35.spec.layers[0].deltanet, true);
+    assert.equal(qwen35.spec.layers[0].mixerGated, true);
+    assert.equal(qwen35.spec.layers[1].deltanet, false);
+    assert.equal(qwen35.spec.layers[1].mixerGated, true);
+  }
   // GPT-2 and GPT-NeoX: LayerNorms (centred), ungated MLPs, learned or partial rotary positions,
   // GPT-NeoX's blocks parallel (melatonin taps no `resid_mid`).
   const lnSpec = (family, overrides) => ({

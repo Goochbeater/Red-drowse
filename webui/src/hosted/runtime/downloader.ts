@@ -1362,6 +1362,7 @@ export class VerifiedArtifactDownloader {
     };
     const updateEta = (): void => {
       const now = this.monotonicNow();
+      if (now - lastEtaAt < ETA_TICK_MS * 0.75) return;
       const remainingBytes = remainingContentBytes(
         selection.files,
         (index) => files[index].bytesReceived,
@@ -1370,7 +1371,7 @@ export class VerifiedArtifactDownloader {
         downloadedBytes,
         downloadedBytes + remainingBytes,
         now,
-        activeNetworkRequests > 0 && this.isOnline(),
+        this.isOnline() && (activeNetworkRequests > 0 || remainingBytes > 0),
       );
       lastEtaAt = now;
       emit();

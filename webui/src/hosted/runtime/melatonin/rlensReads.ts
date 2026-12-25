@@ -178,10 +178,11 @@ export const rlensFamily: InstrumentFamilyFactory = ({ compiler, instruments, pl
   const probeIds = [...new Set(probes.map((probe) => probe.token_id))].sort((left, right) => left - right);
   const replay = plan.readoutFamily === "lens";
   const fitted = new Set(lens.layers);
+  const defaultLiveLayers = compiler.instrumentDescriptor().jlens?.layers ?? lens.layers;
   const live = replay
     ? [...(plan.readoutLayers ?? lens.layers)]
     : instruments?.lensLiveEnabled() === true
-      ? [...(instruments.lensLiveLayers() ?? lens.layers)]
+      ? [...(instruments.lensLiveLayers() ?? defaultLiveLayers)]
       : null;
   const readoutLayers = live === null ? null : live.filter((layer) => fitted.has(layer)).sort((a, b) => a - b);
   const width = readoutWidth(plan);

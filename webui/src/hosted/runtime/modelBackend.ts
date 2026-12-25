@@ -371,8 +371,8 @@ export interface BlockSitesActivitySpan {
   readonly firstPosition: number;
 }
 
-/** A unit the block sites read: an MLP neuron or an attention head. */
-export type UnitKind = "mlp" | "head";
+/** A unit the block sites read: an MLP neuron, an attention head, or a gated OV attention neuron. */
+export type UnitKind = "mlp" | "head" | "ov";
 
 export interface BlockSitesUnitRef {
   readonly kind: UnitKind;
@@ -439,13 +439,11 @@ export interface BrowserBlockSitesReplay {
 
 // --------------------------------------------------------------- static reads ---
 
-export type UnitWeightRowsKind = "neuron_write" | "neuron_read" | "head_write" | "head_read";
+export type UnitWeightRowsKind = "neuron_write" | "neuron_read" | "head_write" | "head_read" | "ov_write" | "ov_read";
 
-/** The device surface. Members whose formula touches a unit site or a block weight reject with
- *  `UnsupportedBlockError` (the model's refusal) on a model without unit sites; vocabulary,
- *  footprint, lens and utility members run on every model. Arguments are validated before any
- *  dispatch. */
 export interface BrowserBlockSitesBackend {
+  /** Release any GPU-resident handles held by this backend when the model unloads. */
+  dispose?(): void;
   /** The loaded model's surface, or null before a model is loaded. */
   capabilities(): BlockSitesCapabilities | null;
 
@@ -505,6 +503,13 @@ export interface BrowserBlockSitesBackend {
   /** §4.1 `drowse_head_contributions`: `c_h = r_ao · Σ_i ((g ⊙ γ_ao)ᵀ W_O)[h·hd+i] · z[h·hd+i]`;
    *  `g, attnO [c, d]`, `z [c, H·hd]` → `[c, H]`. */
   headContributions(
+    g: F32Tensor,
+    z: F32Tensor,
+    attnO: F32Tensor,
+    layers: Int32Array,
+  ): Promise<F32Tensor>;
+  /** Per-channel OV attention neuron contributions on gated layers: `r_ao · ((g ⊙ γ_ao)ᵀ W_O)[c] · z[c]`. */
+  ovContributions?(
     g: F32Tensor,
     z: F32Tensor,
     attnO: F32Tensor,
@@ -624,7 +629,7 @@ export const BLOCK_SITES_BACKEND_MEMBERS = Object.freeze([
   "chanMerge",
   "logSumExp",
   "topK",
-] as const satisfies readonly Exclude<keyof BrowserBlockSitesBackend, "capabilities">[]);
+] as const satisfies readonly Exclude<keyof BrowserBlockSitesBackend, "capabilities" | "dispose" | "ovContributions">[]);
 
 /** Members that need unit sites: on a model without them they reject with the refusal. */
 export const BLOCK_SITES_UNIT_MEMBERS = Object.freeze([

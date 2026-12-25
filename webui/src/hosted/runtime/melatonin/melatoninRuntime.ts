@@ -317,6 +317,18 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
       options.signal?.throwIfAborted();
       const maxSequence = Math.min(options.maxSequence, model.info.max_position_embeddings);
       const session = model.newSession(maxSequence);
+      // Warm up both tiled prefill (T > 4) and matvec decode (T = 1) WGSL pipelines during load
+      // so the first user prompt starts at steady-state speed instead of stalling on shader compile.
+      if (maxSequence >= 6 && model.info.vocab_size > 1) {
+        try {
+          const warmId = Math.min(1, model.info.vocab_size - 1);
+          await model.forward(Uint32Array.of(warmId, warmId, warmId, warmId, warmId), { session, logits: "none" });
+          await model.forward(Uint32Array.of(warmId), { session, logits: "last" });
+          session.reset();
+        } catch {
+          session.reset();
+        }
+      }
       return new MelatoninRuntime(
         model,
         tokenizer,
