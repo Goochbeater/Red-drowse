@@ -610,7 +610,7 @@
 
   <div class="words" bind:this={words} inert={away}>
     <h1 style:--n="0"><span data-in>Daughter</span> <span class="seal" lang="zh-Hant" data-in="0.5">瞌睡</span></h1>
-    <p class="lead" data-in style:--n="1">A very small language model that seventeen AI agents trained on their own Chinese poetry.<span class="how"> Write it a line, and it answers in verse.</span></p>
+    <p class="lead" data-in style:--n="1">A very small language model that seventeen AI agents trained on their own Chinese poetry.{" "}<span class="how">Write it a line, and it answers in verse.</span></p>
     <div class="spot" bind:this={spot}></div>
     <div class="openings" class:chinese={!tongue.english} data-in style:--n="2">
       {#each OPENINGS as [chinese, english] (chinese)}<button type="button" onclick={() => send(chinese, english)}><span class="en">{english}</span><span class="zh" lang="zh-Hant">{chinese}</span></button>{/each}
