@@ -1,15 +1,16 @@
 <script lang="ts">
   // An exchange in English, on the same letter paper turned on its side: the rules run across, the English is written large on them,
   // and what Daughter wrote stands small beneath, a line under a line. A verse that has just been written is played: each petal
-  // brings its character to the word it is a part of, it forms there at the size of the word, and when the last of them has come
-  // they go down to their own places and the word comes up out of the wet where they stood.
+  // brings its character to the word it is a part of, a brush writes it there at the size of the word, and when the last of them is
+  // written they go down to their own places and the ink where they stood runs into the word.
   import { onDestroy, tick, untrack } from "svelte";
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
   import { director, still } from "./director.svelte";
   import { GLIDES, type Glide } from "./glide";
   import { release } from "./gust";
-  import { BLEED, FORMS, Ink, type Drop } from "./ink";
-  import { KINDS } from "./kinds";
+  import { set } from "./hand";
+  import Redo from "./Redo.svelte";
+  import { BLEED, FORMS, Ink, WRITES, soaked, type Drop, type Soak } from "./ink";
   import { lined, size, worded, type Word } from "./lines";
   import { LETTERS, isMark, spelled } from "./mind/letters";
   import type { Stroke } from "./mind/writer";
@@ -21,7 +22,7 @@
   import { seeded } from "./tree";
   import { view } from "./view.svelte";
 
-  let { turn, you, asked, reads, its, by, adds, strokes, quick, gone, brings, room, small, chosen, from, onwrote, onheard, onchoose, onpoint }: {
+  let { turn, you, asked, reads, its, by, adds, strokes, quick, gone, brings, room, small, chosen, from, onwrote, onheard, onredo, onchoose, onpoint }: {
     /** Which exchange of the page's it is, by the line it begins with. */
     turn: number;
     /** The visitor's line in Daughter's characters; what they wrote, if that was English; and what the characters say, where that is
@@ -35,13 +36,14 @@
     gone: number | null;
     /** What was chosen to be written there first is on its way. */
     brings: Glide | null;
-    /** How wide the sheet is and how high it had best not be more than, px; and whether there is little room. */
-    room: readonly [wide: number, high: number]; small: boolean;
+    /** How wide the sheet is, how high it had best not be more than, and how much less there is over and under each line than there might be,
+     * px (`--tight`, in daughter.css); and whether there is little room. */
+    room: readonly [wide: number, high: number, tight: number]; small: boolean;
     /** The character that is being read. */
     chosen: number | null;
     /** Where on the screen the visitor's line comes from. */
     from: Start | null;
-    onwrote: () => void; onheard: (upTo: number) => void; onchoose: (at: number) => void; /** These characters are pointed at, or none. */ onpoint: (letters: readonly number[] | null) => void;
+    onwrote: () => void; onheard: (upTo: number) => void; /** The visitor would say it another way. */ onredo: () => void; onchoose: (at: number) => void; /** These characters are pointed at, or none. */ onpoint: (letters: readonly number[] | null) => void;
   } = $props();
 
   /** Words that say little by themselves. */
@@ -122,12 +124,12 @@
   function drops(at: (i: number) => number, due?: (word: number) => number): Drop[] {
     const { words, letters } = parts(), own = new Map(said.words.flatMap(({ own }, w) => own.map((i, k) => [i, { w, k, many: own.length }] as const))), high = big * 0.92;
     return its.flatMap((id, i): Drop[] => {
-      const letter = letters.get(i), of = own.get(i), stroke = strokes?.[i - since], seen = stroke && !quick ? stroke.thoughts.slice(0, 4).map((one) => LETTERS[one]).filter((one) => !isMark(LETTERS.indexOf(one))) : [];
+      const letter = letters.get(i), of = own.get(i);
       if (!letter) return [];
       const there = spot(letter), word = of && words[of.w] && spot(words[of.w]);
-      if (!word) return [{ x: there.x, y: there.y, kind: neurons[by[i]]?.kind ?? 5, at: at(i), through: [], plain: true, dry: true }];
+      if (!word) return [{ x: there.x, y: there.y, kind: neurons[by[i]]?.kind ?? 5, at: at(i), letter: "", plain: true, dry: true }];
       const { w, k, many } = of!, apart = Math.max(word.wide / many, high * 0.96), x = word.x + (k - (many - 1) / 2) * apart;
-      return [{ x, y: word.y + big * 0.03, kind: neurons[by[i]]?.kind ?? 5, at: at(i), through: [...seen, LETTERS[id]].filter((one, n, all) => one !== all[n - 1]), plain: false, over: [Math.max(word.wide / many, high) * 0.5 + big * 0.62, big * 0.98], ...(due && i >= since ? { sinks: { x: there.x, y: there.y, size: parseFloat(getComputedStyle(letter).fontSize), at: due(w) } } : {}) }];
+      return [{ x, y: word.y + big * 0.03, kind: neurons[by[i]]?.kind ?? 5, at: at(i), letter: LETTERS[id], plain: false, over: [Math.max(word.wide / many, high) * 0.5 + big * 0.62, big * 0.98], ...(due && i >= since ? { sinks: { x: there.x, y: there.y, size: parseFloat(getComputedStyle(letter).fontSize), at: due(w) } } : {}) }];
     });
   }
   function rest(calm = true) {
@@ -188,14 +190,12 @@
     // A word comes up when the last of its characters has formed. One that none turned into comes with the one it goes with, and one that
     // was said before the wind came is still there.
     const brought = glide ? bringing(start) : -1, stays = said.words.map((word, w) => word.last < start || word.of.length > 0 && word.of.every((i) => i < start) && were.has(names[w]));
-    const due = said.words.map(({ own, last }, w) => (stays[w] ? -9 : w === brought ? GLIDES : own.length ? own.every((i) => i < start) && glide ? GLIDES + 0.06 : Math.max(times[0] - 0.2, ...own.map((i) => lands[i])) + FORMS + (quick ? 0.02 : 0.16) : -1));
-    // (Those are seen to be there from the first.)
-    words.forEach((word, w) => { if (stays[w]) word.dataset.stays = ""; });
+    const due = said.words.map(({ own, last }, w) => (stays[w] ? -9 : w === brought ? GLIDES : own.length ? own.every((i) => i < start) && glide ? GLIDES + 0.06 : Math.max(times[0] - 0.2, ...own.map((i) => lands[i])) + WRITES + (quick ? 0.04 : 0.16) : -1));
     release(turn, (key) => names.some((name, w) => stays[w] && name === key));
     settle(false);
     said.words.forEach(({ own, of, line, last }, w) => { if (own.length || last < start || stays[w]) return; const with_ = home(of[0] ?? null), near = with_ >= 0 && due[with_] >= 0 ? due[with_] : due.find((at, k) => at >= 0 && said.words[k].line === line) ?? (lands.at(-1) ?? 0); due[w] = near - 0.08; });
     // (Where all of it may stand elsewhere now, the dye spreads anew.)
-    const ink = drops((i) => (i < start && moved ? 0.18 + 0.1 * random() : lands[i]), (w) => due[w]).map((drop, k): Drop => { const i = [...letters.keys()][k]; return i < start || brought >= 0 && said.words[brought].own.includes(i) || glide && i === start ? { ...drop, through: [], plain: true, sinks: undefined } : drop; }), forms = new Map(its.map((_, i) => i).filter((i) => letters.has(i)).map((i, k) => [i, ink[k]]));
+    const ink = drops((i) => (i < start && moved ? 0.18 + 0.1 * random() : lands[i]), (w) => due[w]).map((drop, k): Drop => { const i = [...letters.keys()][k]; return i < start || brought >= 0 && said.words[brought].own.includes(i) || glide && i === start ? { ...drop, plain: true, sinks: undefined } : drop; }), forms = new Map(its.map((_, i) => i).filter((i) => letters.has(i)).map((i, k) => [i, ink[k]]));
     fresh.forEach(({ id, neuron, near, p, act }, k) => {
       const i = start + k, drop = forms.get(i), takes = quick ? 0.66 + random() * 0.24 : 1.0 + random() * 0.32, leaves = lands[i] - takes;
       fires.push({ at: leaves - 0.04, act: Float32Array.from(act, (much, n) => much / neurons[n].max), lead: neuron });
@@ -214,16 +214,22 @@
       glide.lead(word ?? null, letter);
       events.push([GLIDES, () => { say("there"); glide.end(); }], [GLIDES + 0.4, () => say("dries")]);
     }
-    words.forEach((word, w) => { if (due[w] < 0 || w === brought) return; word.dataset.wet = ""; events.push([due[w] + 0.12, () => { delete word.dataset.wet; }]); });
+    // The ink runs into a word from its own characters or, where it has none, from the word it goes with.
+    const corner = sheet!.getBoundingClientRect(), soaks = words.flatMap((word, w): Soak[] => {
+      if (due[w] < 0 || w === brought) return [];
+      const { left, top } = word.getBoundingClientRect(), x = left - corner.left, { own, of } = said.words[w], with_ = own.length ? -1 : home(of[0] ?? null), size = set(word), from = own.length ? own.map((i) => forms.get(i)!.x - x) : [with_ >= 0 && with_ !== w ? spot(words[with_]).x - x : 0];
+      return [{ x, y: top - corner.top - sheet!.clientTop, set: size, kind: said.words[w].kind, from, at: due[w], takes: Math.max(0.42, Math.min(0.9, 0.3 + size.wide / (big * 5.2))) * (quick ? 0.7 : 1) }];
+    });
+    words.filter((_, w) => due[w] >= 0 && w !== brought).forEach((word, k) => { word.dataset.wet = ""; events.push([soaked(soaks[k]), () => { delete word.dataset.wet; }]); });
     for (const [i, letter] of letters) { if (i < start || glide && i === start) continue; letter.dataset.wet = ""; const { sinks, plain } = forms.get(i)!; events.push([plain ? lands[i] : sinks!.at + 0.56, () => { delete letter.dataset.wet; }]); }
     events.sort((a, b) => a[0] - b[0]);
-    const page = new Ink(canvas!, sheet!.offsetWidth, sheet!.offsetHeight, big * 0.92, ink), last = Math.max(lands.at(-1)! + FORMS, ...due.map((at) => at + 0.7));
+    const page = new Ink(canvas!, sheet!.offsetWidth, sheet!.offsetHeight, big * 0.92, ink, soaks), last = Math.max(lands.at(-1)! + WRITES + 0.1, ...soaks.map(({ at, takes }) => at + takes));
     playing = true;
     stamped = false;
     onheard(start);
     let next = 0, heard = start;
     director.perform({
-      flights, fires, dark: quick, ends: last + (quick ? 0.2 : 0.45),
+      flights, fires, dark: quick, ends: Math.max(last + 0.4, ...soaks.map(soaked)),
       where: () => { const box = sheet!.getBoundingClientRect(); return [box.left, box.top] as const; },
       draw(pen: number) {
         for (; next < events.length && pen >= events[next][0]; next += 1) events[next][1]();
@@ -237,7 +243,6 @@
       done() {
         for (; next < events.length; next += 1) events[next][1]();
         glide?.end();
-        for (const word of words) delete word.dataset.stays;
         playing = false;
         if (alive) rest();
         onwrote();
@@ -303,22 +308,23 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-<div class="sheet across" class:comes class:waits={!its.length} class:hushed class:plays={playing || hushed} class:below style:--big="{big}px" bind:this={sheet} onkeydown={keys} onpointerover={hover} onpointerleave={() => { over = null; onpoint(null); }} onclick={(event) => { const on = (event.target as Element).closest<HTMLElement>(".word, .its .zi"); if (on) press(on.dataset.w === undefined ? Number(on.dataset.i) : said.words[Number(on.dataset.w)].of[0]); }}>
+<div class="sheet across" class:comes class:waits={!its.length} class:hushed class:taken={gone !== null} class:plays={playing || hushed} class:below style:--big="{big}px" bind:this={sheet} onkeydown={keys} onpointerover={hover} onpointerleave={() => { over = null; onpoint(null); }} onclick={(event) => { const on = (event.target as Element).closest<HTMLElement>(".word, .its .zi"); if (on) press(on.dataset.w === undefined ? Number(on.dataset.i) : said.words[Number(on.dataset.w)].of[0]); }}>
   <canvas bind:this={canvas} aria-hidden="true" style:left="{-BLEED}px" style:top="{-BLEED}px"></canvas>
   {#if you.length}
     <div class="line you">
       <p class="en" class:wet={!line}><span data-key="you" bind:this={wrote}>{line}</span></p>
       {#if reads}<p class="reads">It read “{reads}”</p>{/if}
       <p class="zh" lang="zh-Hant" aria-label={spelled(you)}>{#each you as id, k (k)}<span class="zi" class:stop={isMark(id)} data-key="you {k}" aria-hidden="true">{LETTERS[id]}</span>{/each}</p>
+      <Redo onclick={onredo} />
     </div>
   {/if}
   {#each lines as line, l (line[0].from)}
     <div class="line its" class:late={line[0].at[0] >= since} data-first={line[0].at[0]} style:--l={l}>
-      <p class="en">{#each said.words.slice(said.starts[l], said.starts[l + 1]) as word, k (`${k} ${word.text}`)}{@const w = said.starts[l] + k}<span class="word" role="button" class:late={word.last >= since} class:on={over?.word === w} class:chosen={read === w} style:--own={KINDS[word.kind].ink[theme.mode === "dark" ? 1 : 0]} data-w={w} data-key={names[w]} data-kind={word.kind} data-last={word.last} data-upto={word.of.length ? Math.max(...word.of) : undefined} tabindex={(read < 0 ? 0 : read) === w ? 0 : -1} aria-label={label(word)} aria-pressed={read === w}>{word.text}</span>{" "}{/each}</p>
+      <p class="en">{#each said.words.slice(said.starts[l], said.starts[l + 1]) as word, k (`${k} ${word.text}`)}{@const w = said.starts[l] + k}<span class="word" role="button" class:late={word.last >= since} class:on={over?.word === w} class:chosen={read === w} data-w={w} data-key={names[w]} data-kind={word.kind} data-last={word.last} data-upto={word.of.length ? Math.max(...word.of) : undefined} tabindex={(read < 0 ? 0 : read) === w ? 0 : -1} aria-label={label(word)} aria-pressed={read === w}>{word.text}</span>{" "}{/each}</p>
       <p class="zh" lang="zh-Hant">{#each line as one (one.from)}{@render characters(one.ids, one.at)}{/each}</p>
     </div>
   {/each}
-  {#if its.length}<span class="seal chop" class:stamped lang="zh-Hant" aria-hidden="true">花兒</span>{/if}
+  {#if its.length}<span class="seal chop" class:stamped={stamped && !hushed} lang="zh-Hant" aria-hidden="true">花兒</span>{/if}
 </div>
 
 <style>
@@ -332,39 +338,36 @@
   .hushed .late::after { scale: 0 1; transition: none; }
   canvas { position: absolute; z-index: -1; pointer-events: none; }
   p { margin: 0; }
-  .line { position: relative; padding: calc(var(--big) * .24 + 2px) 2px calc(var(--big) * .16 + 6px); }
+  .line { position: relative; padding: calc(var(--big) * .24 + 2px - var(--tight, 0px)) 2px calc(var(--big) * .16 + 6px - var(--tight, 0px)); }
   .en { color: var(--ink); font: 400 var(--big)/1.2 var(--serif); letter-spacing: -.012em; text-wrap: pretty; }
   .zh { display: flex; flex-wrap: wrap; gap: 0 .16em; margin-top: calc(var(--big) * .1 + 1px); color: var(--ink3); font: 400 clamp(15px, var(--big) * .46, 18px)/1.45 var(--chinese); }
   .zi { position: relative; border-radius: 6px; transition: color .3s, opacity .3s; }
   .its .zi { cursor: inherit; }
   .stop { margin-inline: -.16em .1em; }
   .you .en { color: var(--red); font: italic 400 clamp(19px, var(--big) * .66, 26px)/1.25 var(--serif); letter-spacing: 0; transition: opacity .6s, filter .6s; }
+  .you .en { padding-right: 44px; }
   .you .en > span { display: inline-block; }
   .you .zh { color: color-mix(in srgb, var(--red) 86%, var(--paper)); font-size: clamp(14px, var(--big) * .42, 16px); }
   .you .wet { opacity: 0; filter: blur(6px); }
   .reads { margin-top: 2px; color: var(--ink2); font: italic 400 15px/21px var(--serif); }
   /* A word can be pressed, for how Daughter came to what it was made from. */
   .word { position: relative; display: inline-block; border-radius: 10px; cursor: inherit; -webkit-tap-highlight-color: transparent; }
-  .word::before { content: ""; position: absolute; z-index: -1; inset: .02em -.16em -.02em; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; background: var(--red); opacity: 0; scale: .9; transition: opacity .25s, scale .4s var(--soak), background-color 0s .25s, box-shadow 0s .25s; }
-  .word.on::before { opacity: .15; scale: 1; }
+  .word::before { content: ""; position: absolute; z-index: -1; inset: .02em -.16em -.02em; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; background: color-mix(in srgb, var(--red) 0%, transparent); box-shadow: inset 0 0 0 1.5px transparent, inset 2px -1px 0 1px transparent; scale: .9; rotate: -1.5deg; transition: background-color .25s, box-shadow .25s, scale .4s var(--soak); }
+  .word.on::before { background: color-mix(in srgb, var(--red) 15%, transparent); scale: 1; }
   .its .zi.on { color: var(--red); }
-  /* (Its ring goes as a ring: it is filled for the pointer again only once it is out of sight.) */
-  .word.chosen::before { opacity: 1; scale: 1; transition: opacity .25s, scale .4s var(--soak); background: color-mix(in srgb, var(--paper) 58%, transparent); box-shadow: inset 0 0 0 1.5px var(--wet), inset 2px -1px 0 1px var(--wet); rotate: -1.5deg; }
+  .word.chosen::before { background: color-mix(in srgb, var(--paper) 58%, transparent); box-shadow: inset 0 0 0 1.5px var(--wet), inset 2px -1px 0 1px var(--wet); scale: 1; }
   .its .zi.chosen { color: var(--red-deep); }
   .its .zi::after { content: ""; position: absolute; inset: 0 -.18em; border-radius: 50% 46% 52% 48% / 48% 52% 46% 54%; box-shadow: inset 0 0 0 1.2px var(--wet); opacity: 0; transition: opacity .25s; }
   .its .zi.chosen::after { opacity: 1; }
   .word:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
-  .hushed :is(.word.late, .zi.late, .seal) { opacity: 0; transition: none; }
-  /* As a word comes it is still the colour of what wrote it, and is written from its first letter to its last. */
-  .plays .word { mask: linear-gradient(100deg, #000 42%, transparent 60%) 0 0 / 270% 100% no-repeat; transition: opacity .3s, filter .75s var(--soak), translate .75s var(--soak), color 1.3s .25s, mask-position .9s cubic-bezier(.35, 0, .3, 1); }
-  .plays .word:global([data-wet]) { opacity: 0; filter: blur(5px); translate: 0 .16em; color: var(--own); mask-position: 100% 0; transition: none; }
-  .plays .zi:global([data-wet]) { opacity: 0; transition: none; }
-  .plays .word:global([data-stays]) { transition: none; }
+  .hushed :is(.word.late, .zi.late), .taken .seal { opacity: 0; transition: none; }
+  /* What is wet is drawn on the sheet, and is text from when it is dry. */
+  .plays :is(.word, .zi):global([data-wet]) { opacity: 0; transition: none; }
   /* One that was chosen is brought there in the red of whoever chose it, and dries. */
   .sheet :is(.word, .zi):global([data-flies]) { opacity: 0; transition: none; }
   .sheet :is(.word, .zi):global([data-flies="there"]) { opacity: 1; color: var(--red); }
   .sheet :is(.word, .zi):global([data-flies="dries"]) { opacity: 1; transition: color 1.2s; }
-  .chop { position: absolute; right: 2px; bottom: 9px; width: 22px; height: 38px; font-size: 14px; opacity: 0; scale: 1.7; rotate: -2deg; }
+  .chop { position: absolute; right: 2px; bottom: 9px; width: 22px; height: 38px; font-size: 14px; opacity: 0; scale: 1.7; rotate: -2deg; transition: opacity .3s, scale 0s .3s; }
   .below { margin-bottom: 46px; }
   .below .chop { bottom: -46px; }
   .chop.stamped { opacity: 1; scale: 1; transition: opacity .12s, scale .34s cubic-bezier(.3, 0, .1, 1.25); }

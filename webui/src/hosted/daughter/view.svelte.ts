@@ -21,6 +21,8 @@ class View {
   gone = $state.raw<{ turn: number | null; from: number } | null>(null);
   /** What has been chosen to stand in its place is on its way there: from character `at` of the verse on. */
   brings = $state.raw<{ turn: number; at: number; glide: Glide } | null>(null);
+  /** Which of the visitor's lines is being said another way. */
+  redo = $state<number | null>(null);
   /** On the loom, the passage in hand, and which of its characters if it is one of those: what is written next goes on from
    * there. */
   place = $state.raw<{ knot: number; at: number | null } | null>(null);

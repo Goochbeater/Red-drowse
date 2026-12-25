@@ -56,13 +56,14 @@
   {#if of}
     <header>
       <Strand ids={chosen.verse} at={chosen.spot?.at ?? found!.i} {tone} onpick={(at) => { if (chosen.spot) void chosen.read(chosen.spot.turn, at); }} />
-      {#key found}<p class:swift={chosen.swift}><span class="roman">{entry ? [entry[0], tongue.english ? "" : entry[1]].filter(Boolean).join(", ") : ""}</span><span class="odds">{share(of.p)} likely, ranked {nth(of.ranks[4])}</span></p>{/key}
+      <div class="gist">{#key found}<p class:swift={chosen.swift} out:fade={chosen.swift ? { duration: 0 } : yields()}><span class="roman">{entry ? [entry[0], tongue.english ? "" : entry[1]].filter(Boolean).join(", ") : ""}</span><span class="odds">{share(of.p)} likely, ranked {nth(of.ranks[4])}</span></p>{/key}</div>
       <button type="button" class="close" aria-label="Close" onclick={() => chosen.close()}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.200C10 10 13.500 13.700 17.600 17.700M17.700 6.300C14 9.800 10 13.900 6.300 17.800" /></svg></button>
     </header>
     <div class="plants" role="tablist" aria-label="Ways to read it">
       {#each PLANTS as { plant: one, letter, name } (one)}<button type="button" role="tab" aria-selected={plant === one} onclick={() => { chosen.plant = one; }}><span class="chop" lang="zh-Hant" aria-hidden="true">{letter}</span>{name}</button>{/each}
     </div>
-    <div class="says">{#key plant}<p out:fade={yields()}>{PLANTS.find((one) => one.plant === plant)!.says}</p>{/key}</div>
+    <!-- (As high as the longest of the four, so that nothing under it moves from one tab to another.) -->
+    <div class="says">{#each PLANTS as { says } (says)}<p class="kept" aria-hidden="true">{says}</p>{/each}{#key plant}<p out:fade={yields()}>{PLANTS.find((one) => one.plant === plant)!.says}</p>{/key}</div>
   {/if}
   <div class="room" role="tabpanel" bind:this={room}>
     <canvas bind:this={canvas} aria-hidden="true"></canvas>
@@ -103,22 +104,24 @@
   .reading::-webkit-scrollbar { display: none; }
   .reading.goes { mask-image: linear-gradient(#000 calc(100% - 46px), transparent); }
   header { position: relative; }
-  header p { animation: soak .35s var(--soak); display: flex; align-items: baseline; justify-content: center; gap: 0 14px; margin: 2px 0 0; }
+  .gist { display: grid; }
+  header p { grid-area: 1 / 1; animation: soak .35s var(--soak); display: flex; align-items: baseline; justify-content: center; gap: 0 14px; margin: 2px 0 0; }
   .roman { font: italic 400 19px/25px var(--serif); }
   header p.swift { animation: none; }
   .swift .note, .swift .unit { animation-duration: .16s; animation-delay: 0s; }
   .swift .note { transition-duration: .22s; }
   .odds { color: var(--ink3); font: var(--type-meta); }
-  .close { position: absolute; right: -6px; top: -8px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s; }
+  .close { position: absolute; right: -6px; top: -8px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
   .plants { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin: 12px 0 0; }
-  .plants button { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color .3s, color .3s; }
+  .plants button { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color .3s, color .3s, opacity .2s; }
   .plants [aria-selected="true"] { background: var(--wash2); color: var(--ink); }
   .says { display: grid; margin: 10px 8px 8px; text-align: center; color: var(--ink3); font: var(--type-meta); }
   .says p { grid-area: 1 / 1; margin: 0; text-wrap: balance; animation: soak .4s var(--soak); }
+  .says .kept { visibility: hidden; animation: none; }
   .room { grid-area: 4 / 1; position: relative; min-height: 0; }
   .room > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .notes { position: absolute; inset: 0; }
-  .note { position: absolute; translate: -50% -50%; display: grid; justify-items: center; color: var(--ink); font-family: var(--chinese); line-height: 1; white-space: nowrap; animation: soak .45s var(--at) var(--soak) both; transition: left .62s cubic-bezier(.45, 0, .2, 1), top .62s cubic-bezier(.45, 0, .2, 1); }
+  .note { position: absolute; translate: -50% -50%; display: grid; justify-items: center; color: var(--ink); font-family: var(--chinese); line-height: 1; white-space: nowrap; animation: soak .45s var(--at) var(--soak) both; transition: left .62s cubic-bezier(.45, 0, .2, 1), top .62s cubic-bezier(.45, 0, .2, 1), color .3s, opacity .2s; }
   .note.leaf { color: #fffaf0; }
   .note.faint { color: var(--ink2); }
   .note.letter.own { color: var(--red); }
@@ -137,7 +140,7 @@
   button.note:disabled { cursor: inherit; }
   .low button.note { display: flex; align-items: baseline; gap: 6px; padding: 2px 6px; }
   .low button.note::after { content: ""; position: absolute; inset: -8px 0; }
-  .unit { transition: top .3s var(--soak); position: absolute; left: 0; right: 0; height: 74px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 8px; color: var(--ink); border-radius: 16px; animation: soak .5s var(--at) var(--soak) both; }
+  .unit { transition: top .3s var(--soak), opacity .2s; position: absolute; left: 0; right: 0; height: 74px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; display: grid; grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 8px; color: var(--ink); border-radius: 16px; animation: soak .5s var(--at) var(--soak) both; }
   .bloom { grid-row: 1 / 3; align-self: center; justify-self: end; margin: -6px 0; scale: var(--much); transition: scale .4s var(--soak), rotate .6s var(--soak); }
   .fires { align-self: end; overflow: hidden; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; font: 400 17px/22px var(--serif); }
   .much i { display: inline-block; width: 12px; }

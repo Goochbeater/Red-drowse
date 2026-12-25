@@ -1,8 +1,7 @@
-// The page's part of a verse: under each character a drop of dye, in the colour of the kind of neuron that wrote it, and the
-// character itself, which forms out of the wet as ink does. While it forms it passes through what stood uppermost in
-// Daughter's mind at each depth, so that a character it had known from the first comes up at once, and one it came to late is
-// seen to change. Once dry, the character is the page's own text, and only the dye is left here.
-import { dyed } from "./kinds";
+// The page's part of a verse: under each character a drop of dye, in the colour of the kind of neuron that wrote it, and the character itself,
+// which a brush writes there (hand.ts). Once dry, what is written is the page's own text, and only the dye is left here.
+import { DRY, FACE, MARGIN, brushed, flow, hash, noise, sits, soaking, type Setting, type Shape } from "./hand";
+import { KINDS, dyed } from "./kinds";
 
 export interface Drop {
   /** The middle of its character's place on the sheet, px. */
@@ -10,9 +9,9 @@ export interface Drop {
   y: number;
   /** The kind of neuron it is the colour of. */
   kind: number;
-  /** When it lands, and the characters it passes through to the last. */
+  /** When it lands, and the character. */
   at: number;
-  through: string[];
+  letter: string;
   /** A mark isn't drawn: the page's own fades in. */
   plain: boolean;
   /** Half of how wide its dye spreads and half of how high, px, where that isn't as a drop does. */
@@ -22,9 +21,15 @@ export interface Drop {
   /** Where it goes once it has formed, how large it is there, and when. */
   sinks?: { x: number; y: number; size: number; at: number };
 }
+/** An English word that comes up where its characters stood: where its box is on the sheet, how it is set, the kind of neuron it is the colour
+ * of, from where along its line the ink comes, when it begins to, and how long all of it takes. */
+export interface Soak { x: number; y: number; set: Setting; kind: number; from: readonly number[]; at: number; takes: number }
 
-/** How long a character takes to form, a drop to spread, and a character to go to its place. */
-export const FORMS = 0.66, SPREADS = 0.95, SINKS = 0.62;
+/** How long a brush takes to write a character, and until that is dry; how long a drop takes to spread, and a character to go to its place. */
+export const WRITES = 0.56, FORMS = WRITES + DRY, SINKS = 0.62;
+const SPREADS = 0.95;
+/** Until when a word that comes up is the sheet's, and not yet the page's own text. */
+export const soaked = ({ at, takes }: Soak) => at + takes + DRY;
 /** Room round the sheet for dye that runs over its edge. */
 export const BLEED = 44;
 
@@ -35,11 +40,6 @@ const SIZE = 160, SHAPES = 6;
 const INKS = { day: "#322f29", night: "#ece4d4" };
 /** And what stands small under its English. */
 const FAINT = { day: "#726d63", night: "#a49c90" };
-function hash(x: number, y: number) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-function noise(x: number, y: number) {
-  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
-  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
-}
 function clouds(x: number, y: number) { let sum = 0, by = 0.5; for (let k = 0; k < 4; k += 1) { sum += noise(x, y) * by; [x, y] = [x * 1.63 + y * 1.21 + 7, y * 1.63 - x * 1.21 + 3]; by *= 0.5; } return sum / 0.9375; }
 const step = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** A drop of pigment on wet paper: ragged, uneven, a little darker where it dried. By night it is a light that has soaked in, and has
@@ -78,70 +78,13 @@ function dye(n: number, kind: number, light: Light) {
 /** Make the drops ahead, one to a turn of the page's clock, so that the first verse needn't. */
 export async function grind(light: Light) { for (let n = 0; n < SHAPES; n += 1) { shape(n, light); await new Promise((on) => setTimeout(on, 30)); } }
 
-// ---------- the characters
-
-/** The page's own face for them (`--chinese`, in daughter.css). */
-export const FACE = '"Songti TC", "STSong", "Noto Serif CJK TC", "Noto Serif TC", "Source Han Serif TC", "Daughter Song", PMingLiU, serif';
-let middle = 0;
-/** How far over its line the middle of a character is, of one that is 1 high: faces don't agree about that. */
-export function sits() {
-  if (middle) return middle;
-  plate.font = `400 100px ${FACE}`;
-  const all = [..."我夢風愛年"].map((one) => plate.measureText(one)), found = all.reduce((sum, { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down }) => sum + (up - down) / 2, 0) / all.length / 100;
-  if (document.fonts.status === "loaded") middle = found;
-  return found;
-}
-
-/** How far each point of a square is inside a character's strokes (outside, under 0), in its own px. */
-const fields = new Map<string, Float32Array>();
-const board = document.createElement("canvas"), plate = board.getContext("2d", { willReadFrequently: true })!;
-// (It is part of the page, unseen, for its letters to be smoothed as the page's are: they would be a fifth heavier otherwise.)
-board.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale";
-board.setAttribute("aria-hidden", "true");
-function field(letter: string, size: number, font: number) {
-  // (One that was drawn before the page's faces had come is drawn again in them.)
-  const key = `${document.fonts.status} ${size} ${font} ${letter}`, had = fields.get(key);
-  if (had) return had;
-  // (Asked before the plate is set for the letter: asking sets it too.)
-  const down = size / 2 + font * sits();
-  if (!board.isConnected) document.body.append(board);
-  if (board.width !== size) board.width = board.height = size;
-  plate.clearRect(0, 0, size, size);
-  plate.font = `400 ${font}px ${FACE}`;
-  plate.textAlign = "center";
-  plate.fillStyle = "#000";
-  plate.fillText(letter, size / 2, down);
-  const { data } = plate.getImageData(0, 0, size, size), out = new Float32Array(size * size), far = 1e6, inside = new Float32Array(size * size), beyond = new Float32Array(size * size);
-  for (let i = 0; i < out.length; i += 1) { const a = data[i * 4 + 3] / 255; beyond[i] = a >= 1 ? 0 : a <= 0 ? far : Math.max(0, 0.5 - a) ** 2; inside[i] = a <= 0 ? 0 : a >= 1 ? far : Math.max(0, a - 0.5) ** 2; }
-  spread(beyond, size);
-  spread(inside, size);
-  for (let i = 0; i < out.length; i += 1) out[i] = Math.sqrt(inside[i]) - Math.sqrt(beyond[i]);
-  if (fields.size > 700) fields.clear();
-  fields.set(key, out);
-  return out;
-}
-/** The squared distance to the nearest point that has none, by columns and then by rows (Felzenszwalb and Huttenlocher). */
-function spread(grid: Float32Array, size: number) {
-  const f = new Float32Array(size), d = new Float32Array(size), v = new Int16Array(size), z = new Float32Array(size + 1);
-  const line = (at: number, by: number) => {
-    for (let q = 0; q < size; q += 1) f[q] = grid[at + q * by];
-    let k = 0;
-    v[0] = 0; z[0] = -1e9; z[1] = 1e9;
-    for (let q = 1; q < size; q += 1) {
-      let s = 0;
-      do { const r = v[k]; s = (f[q] - f[r] + q * q - r * r) / (q - r) / 2; } while (s <= z[k] && --k > -1);
-      k += 1;
-      v[k] = q; z[k] = s; z[k + 1] = 1e9;
-    }
-    k = 0;
-    for (let q = 0; q < size; q += 1) { while (z[k + 1] < q) k += 1; const r = v[k]; d[q] = f[r] + (q - r) * (q - r); }
-    for (let q = 0; q < size; q += 1) grid[at + q * by] = d[q];
-  };
-  for (let x = 0; x < size; x += 1) line(x, size);
-  for (let y = 0; y < size; y += 1) line(y * size, 1);
-}
+// ---------- the ink
 
 const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** What is being written: its shape, and the picture it is drawn on. */
+interface Wet { shape: Shape; canvas: HTMLCanvasElement; image: ImageData }
 
 /** One sheet's ink. */
 export class Ink {
@@ -149,20 +92,22 @@ export class Ink {
   /** The dye that has dried. */
   private dried = document.createElement("canvas");
   private set = new Set<number>();
-  private size: number;
-  private stamp = document.createElement("canvas");
-  private image: ImageData;
+  /** What is wet: the characters by number, and after them the words. */
+  private wet = new Map<number, Wet>();
+  /** What will be written, the first of it first. (Of the shapes that takes, one is made at every step before it is needed.) */
+  private ahead: number[];
   private light: Light = "day";
+  /** Where the canvas is on the screen, in its own px. (A browser draws it from the nearest whole one of those. It draws any text from the
+   * nearest one down, but across from where it is: and that is where the ink has to be.) */
+  private at = [0, 0];
 
-  constructor(private canvas: HTMLCanvasElement, private wide: number, private high: number, private font: number, private drops: readonly Drop[], private sharp = Math.min(devicePixelRatio || 1, 3)) {
+  constructor(private canvas: HTMLCanvasElement, private wide: number, private high: number, private font: number, private drops: readonly Drop[], private words: readonly Soak[] = [], private sharp = Math.min(devicePixelRatio || 1, 3)) {
     for (const one of [canvas, this.dried]) { one.width = Math.round((wide + BLEED * 2) * this.sharp); one.height = Math.round((high + BLEED * 2) * this.sharp); }
     // (It is as large as what was drawn on it, until something else is.)
     canvas.style.width = `${wide + BLEED * 2}px`;
     canvas.style.height = `${high + BLEED * 2}px`;
     this.ctx = canvas.getContext("2d")!;
-    this.size = Math.ceil((font * 1.28 * this.sharp) / 2) * 2;
-    this.stamp.width = this.stamp.height = this.size;
-    this.image = new ImageData(this.size, this.size);
+    this.ahead = [...drops.map(({ at }) => at), ...words.map(({ at }) => at)].map((at, n) => ({ at, n })).filter(({ at, n }) => at > 0 && !drops[n]?.plain).sort((a, b) => a.at - b.at).map(({ n }) => n);
   }
 
   private dab(ctx: CanvasRenderingContext2D, i: number, grown: number, much: number) {
@@ -178,10 +123,34 @@ export class Ink {
     ctx.restore();
   }
 
-  /** The sheet `pen` seconds into its verse, by day or by night. A character that has formed is the page's from then on: that looks just
-   * like it, and takes its place from one frame to the next. */
+  private wetted(n: number) {
+    let one = this.wet.get(n);
+    if (!one) {
+      const { drops, sharp } = this, word = this.words[n - drops.length], over = this.across(word ?? drops[n]) % 1, shape = word ? soaking(word.set, word.from, sharp, over) : brushed(drops[n].letter, this.font * sharp, Math.round(over * 16) / 16), canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [shape.wide, shape.high];
+      this.wet.set(n, (one = { shape, canvas, image: new ImageData(shape.wide, shape.high) }));
+    }
+    return one;
+  }
+  private across({ x }: { x: number }) { return this.at[0] + (x + BLEED) * this.sharp - Math.round(this.at[0]); }
+  private down(y: number) { return Math.round(this.at[1] + (y + BLEED) * this.sharp) - Math.round(this.at[1]); }
+  /** What there is of a character or a word `s` seconds after its ink first touched the paper. */
+  private write(n: number, s: number, kind: number, much = 1) {
+    const { ctx, sharp, light, drops } = this, { shape, canvas, image } = this.wetted(n), word = this.words[n - drops.length], font = (word?.set.size ?? this.font) * sharp, margin = Math.ceil(font * MARGIN);
+    flow(shape, image.data, s, word?.takes ?? WRITES, word ? 0.13 : 0.045, font, sharp, channels(KINDS[kind].ink[light === "night" ? 1 : 0]), channels(INKS[light]));
+    canvas.getContext("2d")!.putImageData(image, 0, 0);
+    ctx.globalAlpha = much;
+    const left = Math.floor(this.across(word ?? drops[n])), top = word ? this.down(word.y + word.set.base) - Math.round(word.set.base * sharp) - margin : this.down(drops[n].y) - shape.high / 2;
+    ctx.drawImage(canvas, left - (word ? margin : shape.wide / 2), top);
+    ctx.globalAlpha = 1;
+  }
+
+  /** The sheet `pen` seconds into its verse, by day or by night. What is dry is the page's own from then on: that looks just like it, and takes its
+   * place from one frame to the next. */
   draw(pen: number, night: boolean) {
-    const { ctx, canvas, dried, drops, sharp, size } = this, light = night ? "night" : "day", colour = channels(INKS[light]);
+    const { ctx, canvas, dried, drops, words } = this, light = night ? "night" : "day";
+    const { left, top } = canvas.getBoundingClientRect();
+    this.at = [left * this.sharp, top * this.sharp];
     if (light !== this.light) { this.light = light; this.set.clear(); dried.getContext("2d")!.clearRect(0, 0, dried.width, dried.height); }
     drops.forEach(({ at, dry }, i) => { if (dry || pen < at + SPREADS || this.set.has(i)) return; this.set.add(i); this.dab(dried.getContext("2d")!, i, 1, 0.42); });
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -191,34 +160,29 @@ export class Ink {
       const t = (pen - at) / SPREADS;
       this.dab(ctx, i, 0.34 + 0.66 * (1 - (1 - t) ** 2.6), 0.42 * step(0, 0.35, t) * (1 + 0.5 * (1 - t)));
     });
-    for (const { at, x, y, through, plain, sinks } of drops) {
-      const u = (pen - at) / FORMS;
-      if (sinks && u >= 1 && !plain) this.sink(through.at(-1)!, x, y, sinks, (pen - sinks.at) / SINKS, night);
-      if (plain || u <= 0 || u >= 1) continue;
-      this.form(through, u, colour);
-      ctx.drawImage(this.stamp, Math.round((x + BLEED) * sharp - size / 2), Math.round((y + BLEED) * sharp - size / 2));
-    }
+    const soon = this.ahead.shift();
+    if (soon !== undefined && !this.wet.has(soon)) this.wetted(soon);
+    drops.forEach(({ at, plain, sinks, kind }, i) => {
+      const s = pen - at, gone = sinks ? step(0, 0.16, pen - sinks.at) : 0, wet = s < FORMS && gone < 1;
+      if (plain || s <= 0) return;
+      if (wet) this.write(i, s, kind, 1 - gone); else this.wet.delete(i);
+      if (sinks && (!wet || gone)) this.sink(i, (pen - sinks.at) / SINKS, wet ? gone : 1);
+    });
+    words.forEach((word, k) => {
+      const n = drops.length + k;
+      if (pen >= soaked(word)) this.wet.delete(n); else if (pen > word.at) this.write(n, pen - word.at, word.kind);
+    });
   }
 
-  /** A character that has formed, on its way to where it belongs: it grows small and fades to what is written small there, in a bow. */
-  private sink(letter: string, x: number, y: number, to: NonNullable<Drop["sinks"]>, t: number, night: boolean) {
+  /** A character that has been written, on its way to where it belongs: it grows small and fades to what is written small there, in a bow. */
+  private sink(i: number, t: number, much: number) {
     if (t >= 1) return;
-    const { ctx, sharp, font } = this, e = step(0, 1, Math.max(0, t)), size = font + (to.size - font) * e, [r, g, b] = channels(INKS[night ? "night" : "day"]).map((v, i) => Math.round(v + (channels(FAINT[night ? "night" : "day"])[i] - v) * e));
+    const { ctx, sharp, font, light } = this, { x, y, letter, sinks } = this.drops[i], to = sinks!, e = step(0, 1, Math.max(0, t)), size = font + (to.size - font) * e, faint = channels(FAINT[light]), [r, g, b] = channels(INKS[light]).map((v, k) => Math.round(mix(v, faint[k], e)));
+    ctx.globalAlpha = much;
     ctx.font = `400 ${size * sharp}px ${FACE}`;
     ctx.textAlign = "center";
     ctx.fillStyle = `rgb(${r} ${g} ${b})`;
     ctx.fillText(letter, (x + (to.x - x) * e + BLEED) * sharp, (y + (to.y - y) * e ** 1.4 + BLEED + size * sits()) * sharp);
-  }
-
-  /** A character part of the way to being itself. */
-  private form(through: string[], u: number, [r, g, b]: number[]) {
-    const { size, font, sharp, image: { data } } = this, last = through.length - 1, along = Math.min(1, u / 0.82) * last, k = Math.min(Math.max(0, last - 1), Math.floor(along)), f = step(0.12, 0.88, along - k);
-    const a = field(through[k], size, font * sharp), z = last ? field(through[k + 1], size, font * sharp) : a, soft = (0.5 + 5 * (1 - u) ** 1.7) * sharp * 0.5, much = 255 * step(0, 0.3, u) * (0.45 + 0.55 * u), thin = 1.4 * (1 - u) * sharp;
-    for (let i = 0; i < a.length; i += 1) {
-      const v = (a[i] + (z[i] - a[i]) * f - thin * 0.35) / (soft * 2) + 0.5, at = i * 4;
-      data[at] = r; data[at + 1] = g; data[at + 2] = b;
-      data[at + 3] = v <= 0 ? 0 : v >= 1 ? much : much * v * v * (3 - 2 * v);
-    }
-    this.stamp.getContext("2d")!.putImageData(this.image, 0, 0);
+    ctx.globalAlpha = 1;
   }
 }

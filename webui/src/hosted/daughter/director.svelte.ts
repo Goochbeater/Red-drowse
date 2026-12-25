@@ -725,9 +725,10 @@ class Director {
     this.sent = this.time;
     const { tree, stage } = this;
     if (tree && stage && !still()) {
-      const [scale, x, y] = this.camera, random = seeded(Math.round(this.time * 1000));
+      // (They come from the flowers that the line has woken, where it has.)
+      const [scale, x, y] = this.camera, random = seeded(Math.round(this.time * 1000)), { heard } = this, woken = heard && this.time - heard.at < 9 ? tree.seats.filter(({ f }) => heard.act[f] >= FIRED) : [], from = woken.length > 4 ? woken : tree.seats;
       for (let k = 0; k < 16; k += 1) {
-        const { f, x: px, y: py } = tree.seats[Math.floor(random() * tree.seats.length)];
+        const { f, x: px, y: py } = from[Math.floor(random() * from.length)];
         stage.loose(px * this.across * scale + x, py * scale + y, -90 - random() * 190, -30 + random() * 40, Math.max(12, tree.gap * scale * 0.34) * (0.8 + 0.4 * random()), neurons[f].kind, this.time + 0.18 + (1 - px / tree.width) * 0.7 + random() * 0.3);
       }
     }
@@ -790,6 +791,9 @@ class Director {
   private levels: Float32Array | null = null;
   /** The flowers open as a verse is written, and stay so: as far as each has fired by now. */
   private sprouts: Float32Array | null = null;
+  /** What is being written to it is taken in as it comes: each flower stirs as hard as its neuron fires for that. */
+  hear(act: Float32Array) { if (still() || this.verse) return; this.heard = { act, at: this.time }; this.run(); }
+  private heard: { act: Float32Array; at: number } | null = null;
   /** Lift the flowers that are pointed at. */
   raiseUp(which: Iterable<number>) { this.raised = new Set(which); this.run(); }
 
@@ -846,14 +850,16 @@ class Director {
     const { tree, verse } = this;
     if (!tree) return;
     const { talking, meant } = this, levels = verse && this.sprouts ? this.sprouts : this.levels, fire = verse && verse.led >= 0 ? verse.fires[verse.led] : null, since = fire ? verse!.pen - fire.at : 9;
+    const { heard } = this, stirs = heard && !verse ? smooth(0, 0.14, this.time - heard.at) * (1 - smooth(0.4, 1.5, this.time - heard.at)) : 0;
     let moved = now;
     for (const { f, reach } of tree.seats) {
+      const hears = stirs && stirs * smooth(FIRED * 0.6, 0.7, heard!.act[f]);
       // Asleep while they talk, but for those that fire and, less, those that have; and fainter toward the tips.
       const out = levels ? (levels[f] < FIRED ? 0 : 0.7 + 0.3 * smooth(FIRED, 0.7, levels[f])) : verse ? 0 : 1, grown = levels ? BUD + (1 - BUD) * out : 1, rests = (talking ? DOZING : 1) * (1 - MIST[1] * smooth(MIST[0], 1, reach));
       const base = verse ? ASLEEP + (rests - ASLEEP) * out * 0.7 : rests * (levels ? 0.5 + 0.5 * out : 1), much = fire && since < 0.5 && !verse!.dark ? Math.min(1, fire.act[f] * 1.5) : 0, own = meant?.get(f), held = this.tied.get(f) ?? 0;
       const wake = held > 0 ? 1 : meant ? (own === undefined ? ASLEEP : 1) : base + (1 - base) * much, lift = (this.raised.has(f) ? 1 : 0) || (own ? 0.25 + 0.75 * own : 0) || Math.max(0, held) * 0.7 || (fire && fire.lead === f && since < 0.24 && !verse!.dark ? 1 : 0), shown = meant && own === undefined && !held ? 0.55 : 1;
       const open = held < 0 ? 1 + held * 0.86 : !(daughter.ready || daughter.arrived >= this.order[f]) ? 0.26 : held > 0 || own !== undefined ? 1 : grown;
-      const next = [ease(this.wake[f], wake, dt, wake > this.wake[f] ? 0.2 : 1.1), ease(this.lift[f], lift, dt, 0.28), ease(this.shown[f], shown, dt, 0.45), ease(this.open[f], open, dt, open > this.open[f] ? (levels ? 0.55 : 1.4) : 0.8)];
+      const next = [ease(this.wake[f], Math.max(wake, hears), dt, Math.max(wake, hears) > this.wake[f] ? 0.2 : 1.1), ease(this.lift[f], Math.max(lift, hears * 0.8), dt, 0.28), ease(this.shown[f], shown, dt, 0.45), ease(this.open[f], Math.max(open, hears), dt, Math.max(open, hears) > this.open[f] ? (hears ? 0.3 : levels ? 0.55 : 1.4) : 0.8)];
       if (next[0] !== this.wake[f] || next[1] !== this.lift[f] || next[2] !== this.shown[f] || next[3] !== this.open[f]) moved = true;
       [this.wake[f], this.lift[f], this.shown[f], this.open[f]] = next;
     }
@@ -994,7 +1000,8 @@ class Director {
   }
 
   private wear(dt: number) {
-    if (!this.tied.size && (!this.bows || this.bows.bare)) return;
+    // (They hang in the tree: there is none on the site's own pages.)
+    if (this.waiting || (!this.tied.size && (!this.bows || this.bows.bare))) return;
     if (!this.bows) { const { canvas } = this.stage!; this.bows = new Bows(); canvas.after(this.bows.canvas); this.bows.resize(canvas.clientWidth, canvas.clientHeight); }
     this.bows.draw([...this.knots()], this.time, dt, still() ? 0 : this.wind, this.night);
   }

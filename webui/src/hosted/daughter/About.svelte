@@ -24,12 +24,12 @@
   </header>
   <div class="text">
     <p>Seventeen of OpenAI’s EIM-1 agents, a lead and sixteen it called on, wrote Chinese poetry and trained Daughter on it. It has 491,520 trained parameters and knows 382 characters, so its verses are short and don’t always make sense.</p>
-    <p>It runs on your device. What you write to it and what it answers stay in this browser. It samples the way <a href={SAMPLER} target="_blank" rel="noopener">OpenAI’s page for it</a> does, so the same text, seed and temperature give the same poem.</p>
-    <p>Each flower on the tree is one of its 256 MLP neurons, and opens wide when that neuron fires. Press a character of a verse to see its logits, a lens reading at each layer, the neurons that did most for it, and what its attention heads looked back at.</p>
+    <p>It runs on your device, and your conversation stays in this browser. For each line it drafts many verses, and the page shows the ones that fit your line best. If you set a seed, you get that seed’s verse instead, the one <a href={SAMPLER} target="_blank" rel="noopener">OpenAI’s own page</a> gives for the same text and temperature.</p>
+    <p>Each flower on the tree is one of its 256 MLP neurons, and opens wide when that neuron fires. Press a word of a verse to see its logits, a lens reading at each layer, the neurons that did most for it, and what its attention heads looked back at.</p>
     <p>The layers are read with the <a href={RLENS} target="_blank" rel="noopener" class="term">R-lens</a>, a refined <a href={JLENS} target="_blank" rel="noopener" class="term">J-lens</a>. The loom is modeled on transkatgirl’s <a href={TAPESTRY} target="_blank" rel="noopener">Tapestry Loom</a>.</p>
-    <p>The English is machine translation, and sometimes wrong. <button type="button" class="link" onclick={() => { view.more = "settings"; }}>How it is translated</button></p>
+    <p>The English is a machine translation and is sometimes wrong. <button type="button" class="link" onclick={() => { view.more = "settings"; }}>How it is translated</button></p>
     <ul>
-      <li><a href={LENS} target="_blank" rel="noopener">Every neuron, explained on Neuron Lens</a></li>
+      <li><a href={LENS} target="_blank" rel="noopener">Its neurons on Neuron Lens</a></li>
       <li><a href={REPORT} target="_blank" rel="noopener">OpenAI’s report on the agents</a></li>
       <li><a href={WEIGHTS} target="_blank" rel="noopener">Its weights</a></li>
       <li><a href="/" onclick={home}>Drowse, which runs larger models in your browser</a></li>
@@ -42,7 +42,7 @@
   .about { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
   h2 { margin: 0; font: var(--type-title); letter-spacing: -.01em; }
-  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s; }
+  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
   .text { overflow: hidden auto; padding: 10px 0 26px; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 30px), transparent); }
   .text::-webkit-scrollbar { display: none; }
   p a { display: inline; padding: 0; font: inherit; }

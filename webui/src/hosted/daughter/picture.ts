@@ -3,7 +3,8 @@
 import { columns } from "./columns";
 import type { Word } from "./lines";
 import { director } from "./director.svelte";
-import { BLEED, FACE, Ink, sits, type Drop } from "./ink";
+import { FACE, sits } from "./hand";
+import { BLEED, Ink, type Drop } from "./ink";
 import { LETTERS, ends, isMark } from "./mind/letters";
 import { neurons } from "./neurons";
 import type { Fallen } from "./stage";
@@ -101,7 +102,7 @@ function upright(ctx: Pen, { you, its, by }: Part, night: boolean, tones: Colour
     ctx.fillStyle = tones.rule;
     for (let i = 0; i <= count; i += 1) ctx.fillRect(x + i * w - 0.25, y, 0.75, high);
     const dye = document.createElement("canvas");
-    new Ink(dye, wide, high, font, verse.cells.map(({ i, col, row }) => { const [dx, dy] = place(line.count + col, row); return { x: dx, y: dy, kind: neurons[by[i]]?.kind ?? 5, at: -9, through: [], plain: isMark(its[i]) }; }), sharp).draw(0, night);
+    new Ink(dye, wide, high, font, verse.cells.map(({ i, col, row }) => { const [dx, dy] = place(line.count + col, row); return { x: dx, y: dy, kind: neurons[by[i]]?.kind ?? 5, at: -9, letter: "", plain: isMark(its[i]) }; }), [], sharp).draw(0, night);
     ctx.drawImage(dye, x - BLEED, y - BLEED, wide + BLEED * 2, high + BLEED * 2);
     ctx.font = `400 ${font}px ${FACE}`;
     ctx.textAlign = "center";
@@ -163,7 +164,7 @@ function across(ctx: Pen, { you, its, by, asked, lines }: Part, night: boolean, 
         let before = "";
         for (const word of text.split(" ")) {
           const left = 2 + ctx.measureText(before).width, across = ctx.measureText(word).width, { own: mine, kind } = words[w++], high = big * 0.92;
-          mine.forEach((at, k) => { const apart = Math.max(across / mine.length, high * 0.96); if (!isMark(its[at])) drops.push({ x: left + across / 2 + (k - (mine.length - 1) / 2) * apart, y: y - big * 0.29, kind: neurons[by[at]]?.kind ?? kind, at: -9, through: [], plain: false, over: [Math.max(across / mine.length, high) * 0.5 + big * 0.62, big * 0.98] }); });
+          mine.forEach((at, k) => { const apart = Math.max(across / mine.length, high * 0.96); if (!isMark(its[at])) drops.push({ x: left + across / 2 + (k - (mine.length - 1) / 2) * apart, y: y - big * 0.29, kind: neurons[by[at]]?.kind ?? kind, at: -9, letter: "", plain: false, over: [Math.max(across / mine.length, high) * 0.5 + big * 0.62, big * 0.98] }); });
           before += `${word} `;
         }
       }
@@ -182,7 +183,7 @@ function across(ctx: Pen, { you, its, by, asked, lines }: Part, night: boolean, 
     ctx.fillStyle = tones.rule;
     for (const at of rules) ctx.fillRect(x, y + at - 0.4, wide, 0.8);
     const dye = document.createElement("canvas");
-    new Ink(dye, wide, high, big * 0.92, drops, sharp).draw(0, night);
+    new Ink(dye, wide, high, big * 0.92, drops, [], sharp).draw(0, night);
     ctx.drawImage(dye, x - BLEED, y - BLEED, wide + BLEED * 2, high + BLEED * 2);
     ctx.textAlign = "left";
     says.forEach((row, k) => { ctx.font = k < heard ? runs(red, true) : runs(big); ctx.fillStyle = k < heard ? tones.red : tones.ink; ctx.fillText(row.text, x + row.x, y + row.y); });

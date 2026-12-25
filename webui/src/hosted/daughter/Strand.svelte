@@ -20,9 +20,20 @@
   /** In English each character stands under its word, and has as much room as that takes. */
   const words = $derived(tongue.english ? shown.map((id) => word(LETTERS[id])) : null);
   const wide = $derived(words ? words.map((one) => Math.max(30, broad(one, 17)) + 20) : shown.map(() => 38));
-  /** Where the middle of each is, from that of the first; and how far the others stand back from it when it is the one in the middle. */
-  const middles = $derived(wide.map(((x) => (one: number, i: number) => (x += i ? (one + wide[i - 1]) / 2 : 0))(0))), room = $derived(words ? wide.map((one) => (one - 20) * 0.26 + 7) : wide.map(() => 17));
-  const LARGE = $derived(words ? 0.5 : 0.95);
+  /** How far the others stand back from each when it is the one in the middle. */
+  const back = $derived(words ? wide.map((one) => (one - 20) * 0.26 + 7) : wide.map(() => 17));
+  /** What they are laid out by, as it last was: the strand may still be running while it is being taken away, when none of it is worked out any more. */
+  let laid = untrack(() => ({ words, wide, back }));
+  /** Both as they stand: the room of what is new opens or closes to its own. And where the middle of each is, from that of the first. */
+  let stands = untrack(() => wide), room = untrack(() => back), middles: number[] = [];
+  function settle(by: number) {
+    let opens = false;
+    const to = (all: readonly number[], had: readonly number[]) => all.map((one, i) => { const was = had[i] ?? one; if (Math.abs(one - was) < 0.2) return one; opens = by < 1; return was + (one - was) * by; });
+    stands = to(laid.wide, stands); room = to(laid.back, room);
+    let x = 0; middles = stands.map((one, i) => (x += i ? (one + stands[i - 1]) / 2 : 0));
+    return opens;
+  }
+  untrack(() => settle(1));
   let strand: HTMLElement, half = 200;
   const letters: HTMLElement[] = $state([]);
   let pos = untrack(() => at), aim = pos, last = 0, running = 0;
@@ -35,13 +46,14 @@
   /** Which place is so many px along from the first. */
   const placeAt = (x: number) => { let i = 0; while (i < middles.length - 1 && middles[i + 1] <= x) i += 1; const next = middles[i + 1] ?? middles[i] + 40; return x < 0 ? x / 40 : i + (x - middles[i]) / (next - middles[i]); };
   function lay() {
-    strand.style.setProperty("--wash", `${(words ? Math.max(76, between(wide, pos) * 1.5 + 14) : 68).toFixed(1)}px`);
+    const { words } = laid, large = words ? 0.5 : 0.95;
+    strand.style.setProperty("--wash", `${(words ? Math.max(76, between(stands, pos) * 1.5 + 14) : 68).toFixed(1)}px`);
     letters.forEach((letter, i) => {
       if (!letter || i >= middles.length) return;
-      const x = along(i), far = Math.max(0, Math.abs(x) + (words ? wide[i] / 2 - 20 : 0)) / half;
+      const x = along(i), far = Math.max(0, Math.abs(x) + (words ? stands[i] / 2 - 20 : 0)) / half;
       if (far > 1.15) { letter.style.visibility = "hidden"; return; }
       letter.style.visibility = "";
-      letter.style.transform = `translate(-50%, -50%) translateX(${x.toFixed(2)}px) scale(${(1 + LARGE * Math.exp(-(((i - pos) / 0.55) ** 2))).toFixed(3)})`;
+      letter.style.transform = `translate(-50%, -50%) translateX(${x.toFixed(2)}px) scale(${(1 + large * Math.exp(-(((i - pos) / 0.55) ** 2))).toFixed(3)})`;
       letter.style.opacity = String(Math.max(0, 1 - far ** 6).toFixed(3));
     });
   }
@@ -50,14 +62,15 @@
     running = 0;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (!hold) pos = still() || Math.abs(aim - pos) < 0.004 ? aim : pos + (aim - pos) * (1 - Math.exp(-dt / 0.075));
+    const by = still() ? 1 : 1 - Math.exp(-dt / 0.075), opens = settle(by);
+    if (!hold) pos = Math.abs(aim - pos) < 0.004 ? aim : pos + (aim - pos) * by;
     lay();
-    if (!hold && pos !== aim) run();
+    if (opens || (!hold && pos !== aim)) run();
   }
   const within = (to: number) => Math.max(0, Math.min(ids.length - 1, Math.round(to)));
   function pick(to: number) { if (within(to) !== at) onpick(within(to)); }
   // (It runs to wherever the verse is taken up, unless it is a hand that took it there.)
-  $effect(() => { void [shown, words]; aim = Math.min(at, shown.length - 1); if (!hold) run(); });
+  $effect(() => { laid = { words, wide, back }; aim = Math.min(at, shown.length - 1); if (!hold) run(); });
 
   function down(event: PointerEvent) {
     if (event.button) return;
@@ -79,7 +92,7 @@
     const { moved, run: speed, then } = hold;
     hold = null;
     // A flick carries it on a little; a press goes to what was pressed.
-    if (moved) aim = within(pos - (event.timeStamp - then < 80 ? speed * 130 : 0) / between(wide, pos));
+    if (moved) aim = within(pos - (event.timeStamp - then < 80 ? speed * 130 : 0) / between(laid.wide, pos));
     else {
       const box = strand.getBoundingClientRect(), x = event.clientX - box.left - box.width / 2;
       aim = within(shown.reduce((best, _, i) => (Math.abs(along(i) - x) < Math.abs(along(best) - x) ? i : best), 0));
@@ -91,7 +104,7 @@
   function wheel(event: WheelEvent) {
     if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
     event.preventDefault();
-    rolled += event.deltaX / between(wide, pos);
+    rolled += event.deltaX / between(laid.wide, pos);
     const by = Math.trunc(rolled);
     if (by) { rolled -= by; pick(at + by); }
   }
@@ -102,6 +115,7 @@
     pick(to);
   }
   onMount(() => {
+    settle(1);
     const watch = new ResizeObserver(() => { half = strand.clientWidth / 2; lay(); });
     watch.observe(strand);
     return () => { watch.disconnect(); cancelAnimationFrame(running); clearTimeout(pales); };

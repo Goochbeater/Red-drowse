@@ -14,7 +14,7 @@
   import { director, still, yields } from "./director.svelte";
   import { fifths, tabIcon } from "./favicon";
   import { Glide } from "./glide";
-  import { reread, rewrite, sentOff, turned } from "./gust";
+  import { blowing, breeze, regroup, reread, rewrite, sentOff, tops, turned } from "./gust";
   import { grind } from "./ink";
   import { dyed } from "./kinds";
   import { beside, compact, lying, pair, upright } from "./layout";
@@ -25,7 +25,8 @@
   import Share from "./Share.svelte";
   import { isChinese, own } from "./script";
   import { forget, spin } from "./silk";
-  import { sentences, talk, type Start } from "./talk.svelte";
+  import { numbered, spelled } from "./mind/letters";
+  import { sentences, talk, type Start, type Turn } from "./talk.svelte";
   import { tint } from "./tint";
   import { daughter } from "./mind/client.svelte";
   import { tongue } from "./tongue.svelte";
@@ -104,11 +105,36 @@
   /** Its characters, each with the marks that follow it. */
   const held = (line: string) => [...line.matchAll(/.[。，？！]*/gu)].map(({ 0: letters, index }) => ({ at: index, letters: [...letters] }));
 
-  async function send(spoken: string, said?: string, reads?: string | null) {
+  // As it is written the tree listens: the flowers stir that fire for what is new in it.
+  $effect(() => { const of = settled && director.resting && !view.loom ? line : ""; untrack(() => void bloom.hear(numbered(of)).then((act) => { if (act) director.hear(act); })); });
+
+  /** Where the line stands that is being said another way. */
+  const undone = $derived(view.redo === null ? -1 : turns.findIndex(({ you }) => you.id === view.redo));
+  function change({ you }: Turn) {
+    hideTip();
+    chosen.close();
+    wish.close();
+    view.more = null;
     director.finish();
-    const box = field.getBoundingClientRect(), up = hearing ? [...hearing.querySelectorAll(".zi")].map((letter) => ({ at: letter.getBoundingClientRect(), size: parseFloat(getComputedStyle(letter).fontSize) })) : [];
+    view.redo = you.id;
+    text = you.said ?? spelled(you.ids);
+    void tick().then(() => { field.focus(); field.setSelectionRange(text.length, text.length); });
+  }
+  const keep = () => { view.redo = null; text = ""; };
+  $effect(() => { if (view.redo !== null && (undone < 0 || view.loom)) untrack(keep); });
+
+  let high = $state(0);
+  /** (`by`: what was pressed for it, which it sets out from.) */
+  async function send(spoken: string, said?: string, reads?: string | null, by?: HTMLElement) {
+    director.finish();
+    const at = by?.getBoundingClientRect(), field_ = field.getBoundingClientRect(), box = at ? { left: at.left + 15, top: at.top + at.height / 2 - 14 } : field_, up = hearing ? [...hearing.querySelectorAll(".zi")].map((letter) => ({ at: letter.getBoundingClientRect(), size: parseFloat(getComputedStyle(letter).fontSize) })) : [];
     from_ = { letters: up.length ? up.map(({ at: { left, top, width, height }, size }) => ({ x: left + width / 2, y: top + height / 2, size })) : [...spoken].map((_, i) => ({ x: box.left + 10 + i * 19, y: box.top + 14, size: 19 })), line: said ? { x: box.left, y: box.top + 14, size: 19 } : null };
     if (hearing) sentOff(hearing);
+    const instead = view.redo, were = tops(), old = undone < 0 ? [] : ([...roll.children].slice(undone) as HTMLElement[]);
+    breeze(old.flatMap((one, n) => { const sheet = one.querySelector<HTMLElement>(".sheet"); return sheet ? [{ sheet, from: -1, turn: turns[undone + n].you.id }] : []; }), 0, true);
+    // (What comes in the place of one has its height until it is known how high it is itself.)
+    high = old.length && !upright() ? old[0].offsetHeight : 0;
+    view.redo = null;
     sent = true;
     text = "";
     hideTip();
@@ -117,9 +143,11 @@
     director.gust();
     const { place } = view;
     view.place = null;
-    void talk.say(spoken, said, reads, view.loom && place ? { knot: place.knot, at: place.at ?? Infinity } : null);
+    void talk.say(spoken, said, reads, instead !== null ? { instead } : view.loom && place ? { knot: place.knot, at: place.at ?? Infinity } : null);
     await tick();
     sent = false;
+    // (What is above makes room for it; or comes down, once the wind has passed.)
+    regroup(were, old.length ? 620 : 0);
     follow();
   }
   /** Whether a keyboard is on the screen, and whether what is seen over it is all of the page. (Where that is the first page, or the loom, or
@@ -135,11 +163,15 @@
     if (!settled || tongue.ears !== ears) try { await translate(said); } catch { return; }
     if (line && wrote === said) void send(line, foreign ? said : undefined, foreign ? put.reads : null);
   }
-  function typed(event: KeyboardEvent) { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) submit(event); }
+  function typed(event: KeyboardEvent) {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) submit(event);
+    // (As in a terminal, or a chat: up, to the line that was sent last.)
+    else if (event.key === "ArrowUp" && !text && talking && !view.loom) { event.preventDefault(); change(turns.at(-1)!); }
+  }
 
   /** Where the conversation is seen from: its foot, unless the newest answer begins above what can be seen from there. (It is read
    * before what stands under it.) The line it answers may go up out of sight for the answer to be seen whole; where it couldn't be,
-   * that line is seen too. Where only the end of the answer is new, from where that begins about halfway down. */
+   * that line is seen too. Where only the end of the answer is new, that end is what is seen whole. */
   function home_() {
     const { parentElement, lastElementChild: newest } = roll, seen = parentElement!, most = seen.scrollHeight - seen.clientHeight;
     if (!newest || keyed) return most;
@@ -148,7 +180,7 @@
     const its = turns.at(-1)?.its ?? [], { fresh: written } = talk, since = written && !written.quick && its.at(-1)?.id === written.knot ? its.slice(0, -1).reduce((sum, { ids }) => sum + ids.length, 0) : 0;
     const under = parseFloat(style.paddingTop), answer = newest.querySelector<HTMLElement>(".across > .its"), whole = (newest as HTMLElement).offsetTop - under, own = answer ? within(answer, seen) - under : whole, top = foot > own ? whole : own, one = since ? newest.querySelector<HTMLElement>(`.its [data-i="${since}"]`) : null;
     // (On a sheet in Chinese it is the columns that go on, and all of them are in view.)
-    const down = one?.closest(".across") ? within(one.closest<HTMLElement>(".line")!, seen) - seen.clientHeight * 0.42 : 0;
+    const down = one?.closest(".across") ? within(one.closest<HTMLElement>(".line")!, seen) - under : 0;
     const at = Math.min(foot, Math.max(top, down)), last = newest.querySelector<HTMLElement>(".foot"), ends = last ? within(last, seen) + last.offsetHeight : 0, floor = seen.clientHeight - FIELD - (compact() ? 12 : 28);
     // (Where all of it was in view, all of it stays in view over what is being written.)
     return stack && ends - at <= floor ? Math.max(at, Math.min(most, ends + 10 - (floor - stack))) : at;
@@ -158,8 +190,11 @@
   /** The newest sheet comes up into view. The page is drawn up as a scroll is: it begins gently and comes to rest, and may be sent
    * elsewhere on its way. */
   function follow() {
-    const seen = roll.parentElement!, to = home_();
+    const seen = roll.parentElement!, to = home_(), wind = still() ? 0 : blowing();
     atHome = true;
+    // (Not while the wind still holds up what is on it.)
+    clearTimeout(later);
+    if (wind) { goes = performance.now() + wind + 40; later = window.setTimeout(follow, wind); return; }
     if (still()) { halt(); seen.scrollTop = to; return; }
     ends = to;
     if (rolls) return;
@@ -177,7 +212,7 @@
     rolls = requestAnimationFrame(step);
   }
   /** Where it is on its way to; and it stops at a hand. */
-  let rolls = 0, ends = 0;
+  let rolls = 0, ends = 0, later = 0;
   function halt() { cancelAnimationFrame(rolls); rolls = 0; }
   /** It is seen from there, and stays so as more is written, until the visitor scrolls away. (`goes`: until when that is by itself.) */
   let atHome = true, goes = 0;
@@ -211,7 +246,7 @@
   // --- the sheets ---------------------------------------------------------------------------------------------------
   /** How wide a column is and how far down it each character stands, how many characters to one, how many columns there is room for,
    * and whether a sheet is only as long as what is written on it. */
-  let setting = $state.raw<{ cell: readonly [number, number]; rows: number; most: number; snug: boolean; room: readonly [wide: number, high: number]; small: boolean }>({ cell: [52, 43], rows: 8, most: 9, snug: false, room: [640, 520], small: false });
+  let setting = $state.raw<{ cell: readonly [number, number]; rows: number; most: number; snug: boolean; room: readonly [wide: number, high: number, tight: number]; small: boolean }>({ cell: [52, 43], rows: 8, most: 9, snug: false, room: [640, 520, 0], small: false });
   function measure() {
     if (!roll) return;
     const side = parseFloat(getComputedStyle(root.querySelector("header")!).paddingRight), { own, other, apart, over: by } = pair(root.clientWidth, side), full = lying() ? Math.min(640, root.clientWidth - 2 * Math.max(20, side)) : own;
@@ -219,8 +254,9 @@
     for (const [name, px] of Object.entries({ column: full, other, apart, over: by })) root.style.setProperty(`--${name}`, `${px}px`);
     const held = upright(), small = compact() && !(roll.clientWidth >= 600 && root.clientHeight >= 760), { w: wide } = room(), tall = root.clientHeight, { eave } = director;
     const cell: readonly [number, number] = small ? [34, !held || tall < 600 ? 28 : tall < 760 ? 30 : 33] : [52, 43], rows = Math.max(6, Math.min(held ? (tall < 760 ? 7 : 8) : 9, Math.floor((tall - (held ? 178 : small ? 210 : eave + 214)) / cell[1]))), most = Math.max(5, Math.min(11, Math.floor((held ? wide : wide - (small ? 160 : 190)) / cell[0])));
-    const high = tall - (held ? 238 : small ? 190 : eave + 190);
-    if (rows !== setting.rows || most !== setting.most || held !== setting.snug || small !== setting.small || wide !== setting.room[0] || high !== setting.room[1] || cell.some((one, i) => one !== setting.cell[i])) setting = { cell, rows, most, snug: held, room: [wide, high], small };
+    // (The question, the verse, what can be done with it and what one could say back are all to be seen at once, where the window is that high.)
+    const high = tall - (held ? 238 : tall < 521 ? 190 : eave + (tall <= 860 ? 210 : 265)), tight = parseFloat(getComputedStyle(root).getPropertyValue("--tight")) || 0;
+    if (rows !== setting.rows || most !== setting.most || held !== setting.snug || small !== setting.small || wide !== setting.room[0] || high !== setting.room[1] || tight !== setting.room[2] || cell.some((one, i) => one !== setting.cell[i])) setting = { cell, rows, most, snug: held, room: [wide, high, tight], small };
   }
 
   // --- the loom ------------------------------------------------------------------------------------------------------
@@ -347,9 +383,11 @@
     }
   }
   function keys(event: KeyboardEvent) {
-    if (event.key !== "Escape" || !aside && !view.loom) return;
+    // (Whatever is typed is meant for the field.)
+    if (event.key.length === 1 && event.key !== " " && !event.metaKey && !event.ctrlKey && !event.altKey && director.resting && !aside && !(view.loom && /[-+=0]/.test(event.key)) && !(event.target as Element).closest("input, textarea")) { field.focus(); return; }
+    if (event.key !== "Escape" || !aside && !view.loom && view.redo === null) return;
     event.preventDefault();
-    if (view.more) view.more = null; else if (wish.open) wish.close(); else if (view.loom) weave(false); else chosen.close();
+    if (view.redo !== null) keep(); else if (view.more) view.more = null; else if (wish.open) wish.close(); else if (view.loom) weave(false); else chosen.close();
   }
 
   // --- the tree under the pointer -----------------------------------------------------------------------------------
@@ -375,6 +413,8 @@
   /** A flower on the tree is taken in hand. (A finger is broader than the flowers are, once the tree has drawn back.) */
   let touched = false;
   function press(event: MouseEvent) {
+    // (What was said of a button isn't wanted once it is pressed: and it may have gone from under the mouse, which then never leaves it.)
+    if ((event.target as Element).closest("button")) hideTip();
     if ((event.target as Element).closest("button, a, input, textarea, form, .its, .look, .loom")) return;
     const seat = director.under(event.clientX, event.clientY, touched ? 2.4 : 0.9);
     if (seat) { off(); view.more = null; wish.look(seat.f); } else if (aside && upright()) { if (view.more) view.more = null; else if (wish.open) wish.close(); else chosen.close(); }
@@ -506,10 +546,10 @@
     return () => {
       // (Whoever comes back finds the conversation as it was, on its sheets.)
       view.loom = view.whole = view.through = view.idle = false;
-      view.more = view.place = view.gone = view.brings = null;
+      view.more = view.place = view.gone = view.brings = view.redo = null;
       wish.close();
       chosen.close();
-      talk.before = null; clearTimeout(lingers); clearTimeout(lapse); halt(); grows.disconnect(); fills.disconnect(); for (const one of hands) talk_.removeEventListener(one, halt); director.hold(null); removeEventListener("resize", refit); port?.removeEventListener("resize", refit); port?.removeEventListener("resize", squeezed); port?.removeEventListener("scroll", squeezed); hideTip(); tint(null); tabIcon(null); forget(); };
+      talk.before = null; clearTimeout(lingers); clearTimeout(lapse); clearTimeout(later); halt(); grows.disconnect(); fills.disconnect(); for (const one of hands) talk_.removeEventListener(one, halt); director.hold(null); removeEventListener("resize", refit); port?.removeEventListener("resize", refit); port?.removeEventListener("resize", squeezed); port?.removeEventListener("scroll", squeezed); hideTip(); tint(null); tabIcon(null); forget(); };
   });
 
   $effect(() => {
@@ -537,7 +577,7 @@
   <header>
     <a class="mark" href="/" translate="no" aria-label={talking ? "Back to the conversation. Press eight times for Drowse’s home page." : "Press eight times for Drowse’s home page."} bind:this={mark} onclick={home} onpointerup={home} onpointerdown={() => director.ready()} onpointerenter={() => { lingers = window.setTimeout(() => director.ready(), 140); }} onpointerleave={() => clearTimeout(lingers)} onfocus={() => director.ready()}>drowse</a>
     <div class="tools" data-in bind:this={tools}>
-      {#if talking}<button type="button" class="tool fresh" onclick={again}><span class="chop" lang="zh-Hant" aria-hidden="true">新</span><span class="name">New<span class="rest">{" poem"}</span></span></button>{/if}
+      {#if talking}<button type="button" class="tool fresh" onclick={again}><span class="chop" lang="zh-Hant" aria-hidden="true">新</span><span class="name">New<span class="rest">{" chat"}</span></span></button>{/if}
       {#if talk.knots.size}<button type="button" class="tool fresh" aria-pressed={view.loom && !view.whole} onclick={() => weave(!view.loom || view.whole)}><span class="chop" lang="zh-Hant" aria-hidden="true">織</span><span class="name">Loom</span></button>{/if}
       <button type="button" class="tool" aria-pressed={immersed} onclick={immerse}><span class="chop" lang="zh-Hant" aria-hidden="true">浸</span><span class="name">Immersive</span></button>
       <button type="button" class="tool" aria-pressed={tongue.english} aria-label="English" onclick={turnPage}><span class="chop" lang="zh-Hant" aria-hidden="true">譯</span><span class="name">English</span></button>
@@ -564,7 +604,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="talk" role="log" aria-label="Conversation" tabindex={talking ? 0 : -1} onscroll={scrolled}>
     <div class="roll" bind:this={roll}>
-      {#each turns as turn, n (turn.you.id)}<Exchange {turn} {setting} swept={gone >= 0 && n >= gone} from={n === turns.length - 1 ? from_ : null} last={n === turns.length - 1} why={n === turns.length - 1 ? why : null} onwrote={() => { from_ = null; }} onfollow={follow} />{/each}
+      {#each turns as turn, n (turn.you.id)}<Exchange {turn} {setting} swept={gone >= 0 && n >= gone} from={n === turns.length - 1 ? from_ : null} last={n === turns.length - 1} high={n === turns.length - 1 ? high : 0} why={n === turns.length - 1 ? why : null} writes={wrote !== "" || view.redo !== null} pales={undone >= 0 && n >= undone} onsay={(chinese, english, by) => void send(chinese, tongue.english ? english : undefined, null, by)} onredo={() => change(turn)} onwrote={() => { from_ = null; }} onfollow={follow} />{/each}
     </div>
   </div>
 
@@ -575,13 +615,14 @@
   <!-- (All of it that isn't a button is the field's.) -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
   <form class="composer" data-in bind:this={composer} onsubmit={submit} onclick={(event) => { if (!(event.target as Element).closest("button, textarea, .heard")) field.focus(); }}>
-    {#if wrote && (heard || foreign || mine.missing.length)}
+    {#if view.redo !== null || wrote && (heard || foreign || mine.missing.length)}
       <p class="heard" class:waits={!settled || sending} role="status" bind:this={hearing}>
+        {#if undone >= 0}{@const { you } = turns[undone]}<span class="redoes">Replaces “{you.said ?? spelled(you.ids)}” <button type="button" onclick={keep}>Cancel</button></span>{/if}
         {#if heard}<span class="unseen">It will read</span><span class="line" lang="zh-Hant">{#each held(heard) as { at, letters } (`${at} ${letters}`)}<span class="held">{#each letters as letter, i (i)}<span class="zi">{letter}</span>{/each}</span>{/each}</span>{/if}
         {#if told}<span class="again" class:rests>{#key told}<span out:fade={yields()}>It will read “{told}”</span>{/key}</span>{/if}
         {#if foreign && tongue.lost}<span>English couldn’t be translated just now. <button type="button" onclick={() => void translate(wrote).catch(() => {})}>Try again</button></span>
-        {:else if foreign && settled && !line}<span>It has no characters for that.</span>
-        {:else if mine.missing.length && !foreign}<span>It never learned <span lang="zh-Hant">{mine.missing.slice(0, 4).join("")}</span></span>{/if}
+        {:else if foreign && settled && !line}<span>Daughter has no characters for that.</span>
+        {:else if mine.missing.length && !foreign}<span>Daughter doesn’t know <span lang="zh-Hant">{mine.missing.slice(0, 4).join("")}</span></span>{/if}
       </p>
     {/if}
     <button type="button" class="ways" class:tied={talk.tied.length > 0} aria-label="Steering" aria-expanded={wish.open} data-tip={wish.open ? undefined : "Steering"} onclick={() => { view.more = null; if (wish.open) wish.close(); else { chosen.close(); wish.look(); } }}>
@@ -589,7 +630,7 @@
         {#each talk.tied.slice(0, 3) as { n } (n)}{@const one = neuron(n)!}<i lang="zh-Hant" style:--own={dyed(one.kind, theme.mode === "dark")}>{one.token === "\n" ? "⏎" : one.token}</i>{/each}
       {:else}<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.600C9.300 4.300 4.800 4.200 4.600 7.300C4.500 10 8.500 10.400 12 8.600C14.700 4.300 19.200 4.200 19.400 7.300C19.500 10 15.500 10.400 12 8.600ZM11.600 9.200C10.900 12.700 9.300 15.900 7.200 19.600M12.400 9.200C13 12.300 14.500 15.500 16.800 18.300" /></svg>{/if}
     </button>
-    <div class="writes"><textarea rows="1" bind:this={field} bind:value={text} onkeydown={typed} placeholder={view.place ? (brief ? "Go on from here" : "Write a line from here") : brief ? "English or Chinese" : "Write in English or Chinese"} aria-label="Write to Daughter" onfocus={() => void tongue.listen()} enterkeyhint="send" autocomplete="off" spellcheck="false"></textarea><div class="copied" aria-hidden="true" bind:this={copied}>{text}&#8203;</div></div>
+    <div class="writes"><textarea rows="1" bind:this={field} bind:value={text} onkeydown={typed} placeholder={view.place ? (brief ? "Go on from here" : "Write a line from here") : talking ? "Write back" : brief ? "English or Chinese" : "Write in English or Chinese"} aria-label="Write to Daughter" onfocus={() => void tongue.listen()} enterkeyhint="send" autocomplete="off" spellcheck="false"></textarea><div class="copied" aria-hidden="true" bind:this={copied}>{text}&#8203;</div></div>
     <button type="submit" class="send" disabled={wrote ? settled && !line : !director.playing} aria-label={!wrote && director.playing ? "Skip ahead" : "Send"}>
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.200 19.500C11.500 15 12.600 10 12 5M6.500 10.800C8.800 9.300 10.900 7.300 12 5C13.300 7.200 15.200 9 17.600 10.300" /></svg>
     </button>

@@ -51,7 +51,7 @@ const LONGEST = 80, SHORTEST = 2;
 /** What a ribbon does. A neuron tied open is given this share of what it can bear, at every character; the characters that
  * wake it are favoured by a strength that each draft tries anew, between these; and a draft is worth more the nearer the
  * neuron came to being awake this much of the time, by itself. */
-const PUSH = 0.35, LEAN = [1.5, 7.5], AWAKE = 0.15, OPENS = 2.4;
+const PUSH = 0.35, LEAN = [1.5, 7.5], AWAKE = 0.15, OPENS = 4.2;
 
 export function seeded(seed: number) {
   let a = seed >>> 0;
@@ -128,14 +128,13 @@ const real = (ids: readonly number[]) => ids.reduce((sum, id) => sum + (isMark(i
  * it. */
 function verse(mind: Mind, ids: number[], wind: number, seed: number, longest: number, ribbons: readonly Ribbon[], lean: Float32Array | null) {
   const out = [...ids], random = seeded(seed), strength = lean && LEAN[0] + (LEAN[1] - LEAN[0]) * random(), favour = lean?.map((by) => by * strength!) ?? null;
-  const ps: number[] = [], by: number[] = [];
+  const ps: number[] = [];
   let logp = 0, opened = 0, ended = false;
   while (out.length < ids.length + longest) {
     const p = recall(mind, out, out.length), id = draw(p, wind, random, favour);
     if (id === START) { ended = true; break; }
     logp += Math.log(p[id]);
     ps.push(p[id]);
-    by.push(doer(mind, id));
     out.push(id);
     if (favour && favour[id] > 0) favour[id] *= SAID;
     // (The first of these is what the line itself set off.)
@@ -145,7 +144,7 @@ function verse(mind: Mind, ids: number[], wind: number, seed: number, longest: n
   // (A poem that it hasn't ended by then is left after the last sentence that it has.)
   if (!ended && said.findLastIndex(ends) > 0) said = said.slice(0, said.findLastIndex(ends) + 1);
   while (said.length && (said.at(-1) === BREAK || LETTERS[said.at(-1)!] === " ")) said.pop();
-  return { said, logp, opened, p: ps, by, seed };
+  return { said, logp, opened, p: ps, seed };
 }
 
 /** The log of a verse's chance after some other run of characters. */
@@ -161,6 +160,9 @@ function stutter(said: number[]) {
   const pairs = said.slice(1).map((id, i) => said[i] * SIZE + id);
   return 1 - new Set(pairs).size / Math.max(1, pairs.length);
 }
+/** Characters that come up whatever is being talked about. */
+const EVERYDAY = new Set(Array.from("的了我你是在不有也這那一都還就要會想說來去到過時年日天人今上下中很太嗎呢吧啊呀麼什怎誰 ", (letter) => LETTERS.indexOf(letter)));
+const says = (ids: readonly number[]) => ids.filter((id) => !isMark(id) && !EVERYDAY.has(id)), LOVE = LETTERS.indexOf("愛");
 const sentences = (ids: number[]) => ids.map((id) => LETTERS[id]).join("").split(/[。？！，\s]+/).filter(Boolean);
 
 export interface Asked {
@@ -174,8 +176,8 @@ export interface Asked {
   seed: number;
   /** How many verses to give back. */
   count: number;
-  /** Of how many it may choose them, by how much they have to do with the line, rather than give the first that come; and how long
-   * it may take over that, in ms. */
+  /** Of how many drafts at the most it may choose them, by how much they have to do with the line, rather than give the first that come;
+   * and how long it may take over that, in ms. */
   among?: number;
   time?: number;
   /** How many characters a verse must have, marks aside, and how many it may. */
@@ -187,8 +189,9 @@ export interface Asked {
   /** Verses that are there already, and aren't wanted again: their characters, joined by commas. */
   not?: readonly string[];
 }
-/** How many drafts it chooses from under a ribbon, and how many at the least, whatever the time. */
-const DRAFTS = 48, FEWEST = 10;
+/** How many drafts it chooses from under a ribbon, and how many at the least, whatever the time. (Judging them takes about as long as
+ * writing them.) */
+const DRAFTS = 48, FEWEST = 10, SHARE = 0.55;
 /** What it counts against a verse that opens as one already chosen does, so that many of them are not all one. */
 const ALIKE = 0.9;
 /** Write verses that go on from there. The first is written out in full. */
@@ -196,14 +199,15 @@ export function reply(mind: Mind, { ids, begun, wind, seed, count, among = 0, ti
   type Draft = ReturnType<typeof verse>;
   const lean = bare ? null : leans(mind, ribbons), start = performance.now(), had = new Set(not), drafts: Draft[] = [], many = Math.max(among, lean ? DRAFTS : 0);
   mind.tie(tied(ribbons));
-  for (let n = 0; many ? n < Math.max(many, count * 3) && (n < Math.max(FEWEST, count + 2) || performance.now() - start < time * (lean ? 0.4 : 1)) : drafts.length < count && n < count * 8 + 40; n += 1) {
+  for (let n = 0; many ? n < Math.max(many, count * 3) && (n < Math.max(FEWEST, count + 2) || performance.now() - start < time * (lean ? 0.4 : SHARE)) : drafts.length < count && n < count * 8 + 40; n += 1) {
     const one = verse(mind, ids, wind, (seed + n) >>> 0, longest, ribbons, lean), key = one.said.join();
     if (!one.said.length || real(one.said) < least || had.has(key)) continue;
     had.add(key);
     drafts.push(one);
   }
   const chosen = many ? choose(mind, drafts, { ids, begun, count, ribbons, lean }) : drafts;
-  return chosen.map(({ said, p, by, seed }, n) => ({ seed, ...(n ? { ids: said, p: p.slice(0, said.length), by: by.slice(0, said.length) } : traced(mind, ids, said, ribbons)) }));
+  mind.tie(tied(ribbons));
+  return chosen.map(({ said, p, seed }, n) => ({ seed, ...(n ? { ids: said, p: p.slice(0, said.length), by: each(mind, ids, said) } : traced(mind, ids, said, ribbons)) }));
 }
 /** The drafts that the line had most to do with, and the ribbons, the first of them first. */
 function choose(mind: Mind, drafts: ReturnType<typeof verse>[], { ids, begun, count, ribbons, lean }: { ids: number[]; begun: number; count: number; ribbons: readonly Ribbon[]; lean: Float32Array | null }) {
@@ -213,12 +217,17 @@ function choose(mind: Mind, drafts: ReturnType<typeof verse>[], { ids, begun, co
   let own = ids.length - begun;
   while (own > 0 && ids[own - 1] !== START) own -= 1;
   const without = [...ids.slice(0, own), ...ids.slice(ids.length - begun)], before = new Set(sentences(ids.slice(own))), lately = new Set(sentences(ids.slice(0, own)));
+  const line = new Set(says(ids.slice(own + 1, ids.length - begun))), dear = [...before].some((one) => one.includes(LETTERS[LOVE]));
   const wanted = AWAKE * Math.max(...ribbons.map(({ want }) => Math.abs(want)), 0.1), found = drafts.map((draft) => {
     const { said, opened } = draft, logp = lean ? chance(mind, ids, said) : draft.logp;
     const parts = sentences(said), again = 1 - new Set(parts).size / Math.max(1, parts.length), echoes = parts.filter((part) => part.length > 1 && (lately.has(part) || before.has(part))).length / Math.max(1, parts.length);
-    // What the line did for it; how easily it came; against it, whatever it says over, now or since earlier; and how far the
-    // tied neurons woke, or slept, by themselves while it was written.
-    const worth = (logp - chance(mind, without, said)) / Math.sqrt(said.length) + (0.6 * logp) / said.length - 2.5 * again - 1.2 * echoes - 4 * Math.max(0, stutter(said) - 0.25) + (ends(said.at(-1)!) ? 0.3 : 0) + OPENS * Math.min(1, opened / said.length / wanted);
+    // What the line did for it; how easily it came; that it takes up a word of the line; against it, whatever it says over, now or since
+    // earlier, that it begins with a mark, that it is long, or next to nothing, or falls back on "I love you" when nobody spoke of love; and
+    // how far the tied neurons woke, or slept, by themselves while it was written.
+    const long = said.length, fond = dear ? 0 : parts.filter((part) => part.length < 5 && part.includes(LETTERS[LOVE])).length;
+    const worth = (logp - chance(mind, without, said)) / Math.sqrt(long) + (1.5 * logp) / long + (said.some((id) => line.has(id)) ? 0.9 : 0)
+      - 2.5 * again - 1.2 * echoes - 4 * Math.max(0, stutter(said) - 0.25) - (isMark(said[0]) ? 1.5 : 0) - 0.9 * Math.max(0, Math.log(long / 22)) - 0.5 * Math.max(0, Math.log(5 / long)) - (fond ? (fond === parts.length ? 0.95 : 0.45) : 0)
+      + (ends(said.at(-1)!) ? 0.3 : 0) + OPENS * Math.min(1, opened / long / wanted);
     return { draft, worth, opens: parts[0] };
   }).sort((a, b) => b.worth - a.worth);
   const chosen: typeof drafts = [], opened = new Map<string, number>();
@@ -241,6 +250,8 @@ function doer(mind: Mind, id: number) {
   for (let n = 1; n < BLOSSOMS; n += 1) if (credit[n] > credit[top]) top = n;
   return top;
 }
+/** The same for each character of a verse. */
+function each(mind: Mind, after: number[], said: number[]) { const all = [...after, ...said]; return said.map((id, i) => { recall(mind, all, after.length + i); return doer(mind, id); }); }
 /** The neurons that did most for a character, the first of them first: those that seem to have done most, each tried by
  * having the character written again without it. */
 function doers(mind: Mind, id: number, among: number, tried: number) {

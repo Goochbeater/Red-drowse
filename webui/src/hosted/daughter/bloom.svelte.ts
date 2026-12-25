@@ -1,6 +1,7 @@
 // Which of the tree's flowers are open. Each is one of Daughter's MLP neurons, and opens as far as that fired: for the verse that was
 // written last or, while a word of a verse is pointed at or read, for that word alone.
 import { daughter } from "./mind/client.svelte";
+import { BREAK, START } from "./mind/letters";
 import { BLOSSOMS, neurons } from "./neurons";
 import { ribbons, talk, type Turn } from "./talk.svelte";
 
@@ -33,6 +34,16 @@ class Bloom {
       // (Of the verses that were looked at, the last few are kept in mind.)
       this.seen = new Map([...[...this.seen].slice(-7), [key, all]]);
     } catch { /* they stay as they are */ } finally { this.asked.delete(key); }
+  }
+  private took: readonly number[] = [];
+  /** What is being written to it, as it would take that in after all that has been said: how hard each fires for what is new in it. */
+  async hear(line: readonly number[]) {
+    let same = 0;
+    while (same < line.length && this.took[same] === line[same]) same += 1;
+    this.took = line;
+    if (same === line.length || !daughter.ready) return null;
+    // (What is there as a character is written is what the one before it left.)
+    try { const { strokes } = await daughter.traced([...talk.way(talk.path.at(-1)?.id ?? null), START], [...line, BREAK]); return this.took === line ? this.most(strokes.slice(same + 1).map(({ act }) => Float32Array.from(act.subarray(0, BLOSSOMS), (much, n) => much / neurons[n].max))) : null; } catch { return null; }
   }
   /** How hard each fired at its hardest, for all of a verse or some of its characters. */
   most(acts: readonly Float32Array[], letters?: readonly number[]) {

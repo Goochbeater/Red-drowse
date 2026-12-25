@@ -70,7 +70,7 @@ try {
   const awake = (want) => {
     let sum = 0, count = 0;
     for (const [n, most, bears] of some) for (let seed = 1; seed <= 4; seed += 1) {
-      const [{ ids }] = reply(mind, { ...asked, seed, count: 1, time: 0, ribbons: want ? [{ n, want, most, bears: bears * most }] : [] });
+      const [{ ids }] = reply(mind, { ...asked, seed, count: 1, ribbons: want ? [{ n, want, most, bears: bears * most }] : [] });
       mind.tie([]);
       for (let i = 1; i <= ids.length; i += 1) { mind.hold([...line, ...ids.slice(0, i)]); sum += Math.max(0, mind.alone(n)) / most; count += 1; }
     }
@@ -78,6 +78,17 @@ try {
   };
   const [shut, still, open] = [awake(-1), awake(0), awake(1)];
   assert.ok(open > 0.06 && open > still * 2 && shut < still / 2, `tied shut, let be and tied open, a neuron is this far awake: ${[shut, still, open].map((share) => share.toFixed(3))}`);
+
+  // Chosen from many drafts, a verse takes up what the line was about more often than one that is taken as it comes.
+  const takesUp = (among) => {
+    let sum = 0;
+    for (const [text, word] of [["你會做夢嗎？", "夢"], ["月亮出來了。", "月"], ["外面下雨了。", "雨"], ["我想家。", "家"], ["春天來了。", "春"]]) for (const seed of [100, 300, 500]) {
+      const [{ ids }] = reply(mind, { ids: [START, ...numbered(text)], begun: 0, wind: 0.85, seed, count: 1, among, time: 1e4 });
+      sum += Number(spelled(ids).includes(word));
+    }
+    return sum;
+  }, [first, picked] = [takesUp(0), takesUp(60)];
+  assert.ok(picked >= first * 2, `of 15 verses ${first} take up the line's word as they come, and ${picked} when they are chosen`);
 
   // What else might stand somewhere: the likeliest first, and what does stand there among them.
   const might = ways(mind, { ids: line, wind: 0.85, seed: 3 }, 8, verses[0].ids[0]);
@@ -89,6 +100,25 @@ try {
   assert.deepEqual(own("你喜歡電話嗎？"), { line: "你喜歡話嗎？", missing: ["電"] }, "a character it never learned is named");
   assert.deepEqual(own(" ~。，花\n開。。"), { line: "花開。", missing: [] });
   assert.ok(isChinese("hello 你") && !isChinese("hello"));
+
+  // What people often write is known by heart, however it is written, and so is what the page offers to say. All of it is in characters she has.
+  const { default: heard } = await load("data/heard.json"), { listen } = await load("mind/listen.ts"), { every, replies } = await load("replies.ts"), hear = (line) => listen(line, { small: null, into: null, back: null }, new Map());
+  for (const [lines, to] of Object.entries(heard)) { const text = [to].flat()[0]; assert.deepEqual(own(text), { line: text, missing: [] }); for (const line of lines.split("|")) assert.equal(hear(line).text, text, line); }
+  for (const text of every) assert.deepEqual(own(text), { line: text, missing: [] });
+  assert.equal(hear("Hello!").text, hear("hello").text);
+  assert.equal(hear("Good night, Daughter.").text, "願你好夢，女兒。");
+  // There are three things to say back to any verse, and none that was said before.
+  const talked = [];
+  for (const { ids } of [...verses, ...verses, ...verses]) {
+    talked.push({ you: talked.length ? replies(talked)[0][0] : "你還記得我嗎？", its: spelled(ids) });
+    const offered = replies(talked).map(([chinese]) => chinese);
+    assert.equal(new Set(offered).size, 3);
+    assert.deepEqual(offered.filter((one) => talked.some(({ you }) => you === one)), [], "what was said is offered again");
+  }
+
+  // The brush knows the strokes of every character.
+  const { default: strokes } = await load("data/strokes.json");
+  assert.deepEqual(LETTERS.filter((letter, id) => !isMark(id) && !/^(?:[!-~]{2}){2,}(?: (?:[!-~]{2}){2,})*$/.test(strokes[letter] ?? "")), []);
 
   // Every character has a place, no two the same one, and no mark stands at the head of a column.
   for (const { ids } of verses) for (const rows of [6, 8, 9]) for (const most_ of [3, 5, 11]) {

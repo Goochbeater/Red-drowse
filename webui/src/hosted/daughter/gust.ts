@@ -96,7 +96,7 @@ export function release(turn: number, stays: (key: string) => boolean) {
 
 /** A breeze takes what is written on these sheets: of each its verse from character `from` on, or, with `from` under 0, everything. Every
  * so often a petal of its colour goes with a word. `wait`: how long until it blows, in s. `lands`: something is on its way to the place of
- * character `from`, and what stands there lets go before all the rest. */
+ * character `from`, or of the first line of all, and what stands there lets go before all the rest. */
 export function breeze(sheets: readonly { sheet: HTMLElement; from: number; turn: number }[], wait = 0, lands = false) {
   if (!sheets.length || still()) return;
   const petals: Swept[] = [], ghosts = copied(sheets.map(({ sheet }) => sheet), (wait + CROSSES + FALLS + 2.2) * 1000);
@@ -114,7 +114,7 @@ export function breeze(sheets: readonly { sheet: HTMLElement; from: number; turn
       const at = piece.getBoundingClientRect();
       if (!at.width || at.bottom < 0 || at.top > innerHeight) continue;
       // (It comes from the side the tree is on, and gets to some a little later than to others.)
-      const soon = taken.some(({ left, top, right, bottom }) => at.left < right - 1 && at.right > left + 1 && at.top < bottom - 1 && at.bottom > top + 1), late = (1 - (at.left + at.width / 2 - box.left) / box.width) * CROSSES + ((at.top - box.top) / tall) * 0.12 + Math.random() * 0.13, later = wait + (soon ? 0 : late), word = piece.matches(".word, .en > span"), large = parseFloat(getComputedStyle(piece).fontSize), go = (wait: number) => fall(piece, at.width, large, wait, soon);
+      const soon = lands && from < 0 ? !of && piece.closest(".you") !== null : taken.some(({ left, top, right, bottom }) => at.left < right - 1 && at.right > left + 1 && at.top < bottom - 1 && at.bottom > top + 1), late = (1 - (at.left + at.width / 2 - box.left) / box.width) * CROSSES + ((at.top - box.top) / tall) * 0.12 + Math.random() * 0.13, later = wait + (soon ? 0 : late), word = piece.matches(".word, .en > span"), large = parseFloat(getComputedStyle(piece).fontSize), go = (wait: number) => fall(piece, at.width, large, wait, soon);
       if (from > 0 && Number(piece.dataset.upto ?? Infinity) < from) { holds.push({ turn, key: piece.dataset.key!, piece, go: () => go(0) }); continue; }
       go(later);
       if (!word && large < 20 || piece.matches(".seal, .reads")) continue;
@@ -145,12 +145,23 @@ export async function rewrite(turn: number | null, from: number, does: () => unk
 
 /** Where each sheet stands on the screen. */
 export const tops = () => new Map([...document.querySelectorAll<HTMLElement>(".daughter .exchange")].map((one) => [one.dataset.turn!, one.querySelector(".sheet")!.getBoundingClientRect().top]));
-/** A sheet that has become longer or shorter stands elsewhere: it goes there. */
+const going = new Map<string, Animation>();
+/** Until when the wind blows where they are to go; and how much longer that is, in ms. */
+let blows = 0;
+export const blowing = () => Math.max(0, blows - performance.now());
+/** A sheet that has become longer or shorter, or has one under it that has, stands elsewhere: it goes there, from where it has got to if it
+ * was on its way already. */
 export function regroup(were: ReadonlyMap<string, number>, delay = 0) {
   if (still()) return;
+  const on = new Set([...were.keys()].filter((name) => going.has(name)));
+  for (const name of on) going.get(name)!.cancel();
+  blows = Math.max(blows, performance.now() + delay);
   for (const [name, top] of tops()) {
-    const by = (were.get(name) ?? top) - top;
-    if (Math.abs(by) > 0.5) document.querySelector(`.daughter .exchange[data-turn="${name}"] .sheet`)?.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 820, delay, easing: "cubic-bezier(.45, 0, .15, 1)", fill: "backwards" });
+    const by = (were.get(name) ?? top) - top, sheet = Math.abs(by) > 0.5 && document.querySelector(`.daughter .exchange[data-turn="${name}"] .sheet`);
+    if (!sheet) continue;
+    const run = sheet.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: 820, delay: blowing(), easing: on.has(name) ? "cubic-bezier(.25, .45, .2, 1)" : "cubic-bezier(.45, 0, .15, 1)", fill: "backwards" });
+    going.set(name, run);
+    run.finished.catch(() => {}).finally(() => { if (going.get(name) === run) going.delete(name); });
   }
 }
 

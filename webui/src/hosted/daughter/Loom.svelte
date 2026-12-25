@@ -569,16 +569,16 @@
       {/if}
       <div class="row" bind:this={row}>
         {#if talk.off}
-          <p>Cut.</p><button type="button" onclick={() => talk.restore()}>Undo</button>
+          <p>Removed.</p><button type="button" onclick={() => talk.restore()}>Undo</button>
         {:else}
-          {#if fork !== null || held}<label class="ways"><input bind:this={slider} type="range" min="0" max={STOPS.length - 1} step={knob.current === stop ? 1 : "any"} value={knob.current} aria-label="How many ways it goes on from here" aria-valuetext={`${shows} ${shows === 1 ? "way" : "ways"}`} style:--at={knob.current / (STOPS.length - 1)} oninput={(event) => { pulled = true; spread(STOPS[Math.round(Number(event.currentTarget.value))]); }} onchange={() => { pulled = false; settle(); }} /><span class="count">{knob.current === stop ? shows : STOPS[Math.round(knob.current)]}</span><span class="many">{shows === 1 ? "way" : "ways"}</span></label>{/if}
-          {#if held}<p class="hint" role="status">{looking ? "Looking" : "Press one to go that way"}</p>
+          {#if fork !== null || held}<label class="ways"><input bind:this={slider} type="range" min="0" max={STOPS.length - 1} step={knob.current === stop ? 1 : "any"} value={knob.current} aria-label="How many continuations to show" aria-valuetext={`${shows} ${shows === 1 ? "way" : "ways"}`} style:--at={knob.current / (STOPS.length - 1)} oninput={(event) => { pulled = true; spread(STOPS[Math.round(Number(event.currentTarget.value))]); }} onchange={() => { pulled = false; settle(); }} /><span class="count">{knob.current === stop ? shows : STOPS[Math.round(knob.current)]}</span><span class="many">{shows === 1 ? "way" : "ways"}</span></label>{/if}
+          {#if held}<p class="hint" role="status">{looking ? "One moment" : "Press one to go that way"}</p>
           {:else if chosen}
             {#if chosen.who === "it" && !talk.own(chosen.id).length}<button type="button" onclick={goOn}>Go on</button>{/if}
-            {#if chosen.who === "you"}<button type="button" onclick={another}>Another line here</button>{:else}<button type="button" aria-expanded={view.more === "share"} onclick={share}>Share</button>{/if}
-          {:else if tips.length > 1 && talk.knots.size < FULL}<button type="button" onclick={grow}>Grow them all</button>
-          {:else if (!told || fork === null) && !(flower && !spun)}<p class="hint">Press a verse to follow it</p>{/if}
-          {#if chosen}<button type="button" onclick={cut}>{held ? "Cut here" : "Cut"}</button>{/if}
+            {#if chosen.who === "you"}<button type="button" onclick={another}>Write another line</button>{:else}<button type="button" aria-expanded={view.more === "share"} onclick={share}>Share</button>{/if}
+          {:else if tips.length > 1 && talk.knots.size < FULL}<button type="button" onclick={grow}>Continue every branch</button>
+          {:else if (!told || fork === null) && !(flower && !spun)}<p class="hint">Press a verse to read it</p>{/if}
+          {#if chosen}<button type="button" onclick={cut}>{held ? "Remove from here" : "Remove"}</button>{/if}
         {/if}
       </div>
     </div>
@@ -586,7 +586,7 @@
     <div class="lens" bind:this={lens} onpointerdown={(event) => event.stopPropagation()} onpointermove={(event) => event.stopPropagation()}>
       <button type="button" aria-label="Zoom in" onclick={() => near(1.35)}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12.200 5.500C11.700 10 12.300 14 11.900 18.600M5.400 12.300C9.800 11.600 14.200 12.200 18.600 11.800" /></svg></button>
       <button type="button" aria-label="Zoom out" onclick={() => near(1 / 1.35)}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5.400 12.300C9.800 11.600 14.200 12.200 18.600 11.800" /></svg></button>
-      <button type="button" aria-label={flower ? "Open it out on the loom" : "Immersive"} data-tip={size.touch ? undefined : flower ? "Open it out on the loom" : "Immersive"} onclick={() => { if (flower) open_(); else { view.through = true; gather(true); } }}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">{#if flower}<path d="M4.500 12.100H8.600M8.600 12.100C12.500 12 11.200 5.900 19.500 5.800M8.600 12.100H19.500M8.600 12.100C12.500 12.200 11.200 18.200 19.500 18.300" />{:else}<path d="M12 9.700C9.300 7.700 9.600 3.900 12 3.600C14.500 3.900 14.700 7.700 12 9.700ZM14.200 11.300C15.300 8.100 19 7.200 20 9.400C20.500 11.800 17.400 13.300 14.200 11.300ZM13.400 13.900C16.700 13.800 18.700 17.100 16.900 18.800C14.800 20.100 12.400 17.100 13.400 13.900ZM10.600 13.900C11.700 17.100 9.200 20.100 7.200 18.800C5.300 17.200 7.200 13.900 10.600 13.900ZM9.800 11.300C6.600 13.400 3.500 11.800 4 9.400C5 7.200 8.700 8.100 9.800 11.300Z" />{/if}</svg></button>
+      <button type="button" aria-label={flower ? "Open it on the loom" : "Immersive"} data-tip={size.touch ? undefined : flower ? "Open it on the loom" : "Immersive"} onclick={() => { if (flower) open_(); else { view.through = true; gather(true); } }}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">{#if flower}<path d="M4.500 12.100H8.600M8.600 12.100C12.500 12 11.200 5.900 19.500 5.800M8.600 12.100H19.500M8.600 12.100C12.500 12.200 11.200 18.200 19.500 18.300" />{:else}<path d="M12 9.700C9.300 7.700 9.600 3.900 12 3.600C14.500 3.900 14.700 7.700 12 9.700ZM14.200 11.300C15.300 8.100 19 7.200 20 9.400C20.500 11.800 17.400 13.300 14.200 11.300ZM13.400 13.900C16.700 13.800 18.700 17.100 16.900 18.800C14.800 20.100 12.400 17.100 13.400 13.900ZM10.600 13.900C11.700 17.100 9.200 20.100 7.200 18.800C5.300 17.200 7.200 13.900 10.600 13.900ZM9.800 11.300C6.600 13.400 3.500 11.800 4 9.400C5 7.200 8.700 8.100 9.800 11.300Z" />{/if}</svg></button>
     </div>
     <p class="unseen" role="status">{chosen ? `${chosen.who === "you" ? "Your line" : "Its verse"}: ${tongue.english ? chosen.said ?? pieces.findLast(({ knot, ghost }) => knot === chosen.id && ghost < 0)?.lines.join(" ") ?? "" : chosen.ids.map((id) => LETTERS[id]).join("")}` : ""}</p>
   {/if}
@@ -606,7 +606,7 @@
   .row { display: flex; align-items: center; gap: 4px; min-height: 44px; color: var(--ink2); font: var(--type-meta); white-space: nowrap; }
   .row p { margin: 0 8px; }
   .row > :is(button, p) { animation: soak .35s var(--soak); }
-  .row button { flex: none; height: 40px; padding: 0 13px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); font: var(--type-control); cursor: pointer; transition: background-color .2s; }
+  .row button { flex: none; height: 40px; padding: 0 13px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); font: var(--type-control); cursor: pointer; transition: background-color .2s, opacity .2s; }
   .ways { display: flex; align-items: center; gap: 6px; margin-right: 8px; font: var(--type-control); color: var(--ink2); }
   .ways .count { min-width: 2ch; margin-left: 6px; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums lining-nums; }
   /* As many threads as the bead is drawn along. */
@@ -632,7 +632,7 @@
   /* (Where the field leaves it no room beside, it goes up over that.) */
   .tight .lens { bottom: calc(96px + var(--high)); translate: 0 calc(var(--more) * -1); transition: translate .2s, opacity .35s, visibility 0s; }
   :global(.daughter:has(.heard)) .tight .lens { opacity: 0; visibility: hidden; transition: translate .2s, opacity .2s, visibility 0s .2s; }
-  .lens button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink2); cursor: pointer; transition: background-color .2s, color .2s; }
+  .lens button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink2); cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
   /* (Verses may lie behind it.) */
   .lens::before { content: ""; position: absolute; z-index: -1; inset: -2px; border-radius: 16px 20px 15px 21px / 20px 16px 21px 15px; background: color-mix(in srgb, var(--paper) 72%, transparent); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
   .lens path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }

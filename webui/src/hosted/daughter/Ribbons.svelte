@@ -21,6 +21,10 @@
   const last = $derived(talk.turns.at(-1)), same = $derived(JSON.stringify(last?.its.at(-1)?.tied ?? []) === JSON.stringify(tied));
 
   const said = (want: number) => (want > 0 ? `Raised, ${Math.round(want * 100)}%` : want < -0.98 ? "Ablated" : want < 0 ? `Lowered, ${Math.round(-want * 100)}%` : "As it is");
+  const tells = (want: number, bare: boolean) =>
+    want > 0 ? `Its activation is raised at every character.${bare ? "" : " The page also favors characters that activate it, and keeps the best of up to 48 drafts."}`
+    : want < 0 ? `Its activation is ${want < -0.98 ? "ablated" : "lowered"} at every character.${bare ? "" : " The page also avoids characters that activate it, and keeps the best of up to 48 drafts."}`
+    : "Pull the ribbon toward either end to raise or lower its activation in the next verse.";
   function pull(event: Event) {
     let to = Number((event.target as HTMLInputElement).value);
     // (The middle is where it is let go, and is easily found.)
@@ -55,13 +59,14 @@
         </div>
         <div class="pull" style:--own={dyed(one.kind, theme.mode === "dark")}>
           <input type="range" min="-1" max="1" step="0.02" value={want} aria-label="Its activation" aria-valuetext={said(want)} oninput={pull} style:--at={(want + 1) / 2} />
-          <p class="ends" aria-hidden="true"><span>Ablated</span><span class="now">{want && want > -0.98 ? said(want) : ""}</span><span>Raised</span></p>
+          <p class="ends" aria-hidden="true"><span>Ablated</span><span class="now">{want > -0.98 ? said(want) : ""}</span><span>Raised</span></p>
         </div>
-        {#key Math.sign(want)}<p class="says">{want > 0 ? `Its activation is raised at every character.${talk.bare ? "" : " Characters that activate it are favored too, and the best of up to 48 drafts is kept."}` : want < 0 ? `Its activation is ${want < -0.98 ? "ablated" : "lowered"}.${talk.bare ? "" : " Characters that activate it are disfavored too, and the best of up to 48 drafts is kept."}` : "Pull the ribbon toward either end. The next verse is written with its activation raised or lowered."}</p>{/key}
-        {#if want}<label class="bare"><input type="checkbox" checked={talk.bare} onchange={(event) => talk.set({ bare: event.currentTarget.checked })} />Only change the activation</label>{/if}
+        <!-- (As high as its longest words, so that nothing under it moves as they change.) -->
+        <div class="says"><p class="kept" aria-hidden="true">{tells(-0.5, false)}</p>{#key tells(want, talk.bare)}<p out:fade={yields()}>{tells(want, talk.bare)}</p>{/key}</div>
+        <label class="bare" class:off={!want}><input type="checkbox" checked={talk.bare} onchange={(event) => talk.set({ bare: event.currentTarget.checked })} />Only change the activation</label>
         <div class="then">
-          {#if last?.its.length && (want || !same)}<button type="button" class="seal-button" disabled={same} onclick={onagain}>Answer again</button>{/if}
-          {#if want}<button type="button" class="plain" onclick={() => talk.tie(wish.n!, 0)}>Untie it</button>{/if}
+          {#if last?.its.length && (want || !same)}<button type="button" class="seal-button" disabled={same} onclick={onagain} out:fade={yields()}>Ask again</button>{/if}
+          {#if want}<button type="button" class="plain" onclick={() => talk.tie(wish.n!, 0)} out:fade={yields()}>Untie it</button>{/if}
         </div>
       </div>
     {/key}
@@ -71,7 +76,7 @@
       <input class="seek" type="search" bind:value={query} placeholder="Moon, home, snow" aria-label="Find a neuron" autocomplete="off" spellcheck="false" enterkeyhint="search" />
       <div class="list">
         {#if !query.trim()}{#each tied as { n, want } (n)}{@render row(n, want)}{/each}{/if}
-        {#each found as n (n)}{@render row(n, query.trim() ? tied.find((of) => of.n === n)?.want ?? 0 : 0)}{:else}{#if query.trim()}<p class="none">None of its neurons is about that.</p>{/if}{/each}
+        {#each found as n (n)}{@render row(n, query.trim() ? tied.find((of) => of.n === n)?.want ?? 0 : 0)}{:else}{#if query.trim()}<p class="none">No neuron matches that.</p>{/if}{/each}
       </div>
     </div>
   {/if}
@@ -82,9 +87,9 @@
   .all { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; margin: 0 -10px; padding: 0 10px; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
   h2 { margin: 0; font: var(--type-title); letter-spacing: -.01em; }
-  .back { display: inline-flex; align-items: baseline; gap: 8px; height: 40px; margin-left: -12px; padding: 0 14px 0 12px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); line-height: 40px; cursor: pointer; transition: background-color .2s, color .2s; }
+  .back { display: inline-flex; align-items: baseline; gap: 8px; height: 40px; margin-left: -12px; padding: 0 14px 0 12px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); line-height: 40px; cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
   .back span { font-size: 22px; line-height: 1; }
-  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s; }
+  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
   .says { margin: 4px 0 14px; color: var(--ink3); font: var(--type-meta); text-wrap: pretty; }
   .seek { width: 100%; height: 48px; padding: 0 18px; border: 0; border-radius: var(--brushed); outline: none; background: color-mix(in srgb, var(--card) 84%, transparent); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 400 18px/28px var(--serif); caret-color: var(--red); -webkit-appearance: none; appearance: none; transition: box-shadow .25s; }
   .seek:focus-visible { outline: none; }
@@ -95,7 +100,7 @@
   .seek::-webkit-search-cancel-button { display: none; }
   .list { overflow: hidden auto; margin: 2px -10px 0; padding: 8px 0 18px; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 12px, #000 calc(100% - 34px), transparent); }
   .list::-webkit-scrollbar { display: none; }
-  .unit { display: grid; grid-template-columns: 74px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 12px; width: 100%; min-height: 78px; padding: 2px 12px 2px 4px; border: 0; border-radius: 20px 24px 19px 25px / 24px 20px 25px 19px; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color .2s; animation: soak .5s var(--soak) backwards; }
+  .unit { display: grid; grid-template-columns: 74px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 12px; width: 100%; min-height: 78px; padding: 2px 12px 2px 4px; border: 0; border-radius: 20px 24px 19px 25px / 24px 20px 25px 19px; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color .2s, opacity .2s; animation: soak .5s var(--soak) backwards; }
   .unit > :global(.flower) { grid-row: 1 / 3; align-self: center; justify-self: center; transition: rotate .6s var(--soak); }
   .unit .fires { align-self: end; font: 400 17px/22px var(--serif); text-wrap: pretty; }
   .meta { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--ink3); font: var(--type-meta); }
@@ -123,15 +128,19 @@
   .leans span { color: var(--ink); font: 400 18px/24px var(--chinese); letter-spacing: .12em; white-space: nowrap; }
   .meta a { color: var(--red); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--red) 35%, transparent); text-underline-offset: 4px; }
   .pull, .hand .says, .then { grid-column: 1 / -1; }
-  .hand .says { margin: 6px 0 0; min-height: 42px; }
+  .hand .says { display: grid; margin: 6px 0 0; }
+  .hand .says p { grid-area: 1 / 1; margin: 0; }
+  .hand .says .kept { visibility: hidden; }
 
-  .ends { display: grid; grid-template-columns: 1fr auto 1fr; margin: 0; color: var(--ink3); font: var(--type-meta); }
+  .ends { display: grid; grid-template-columns: 1fr auto 1fr; margin: 3px 0 0; color: var(--ink3); font: var(--type-meta); }
   .ends span:last-child { text-align: right; }
   .ends .now { color: var(--ink); }
   .then { display: flex; align-items: center; gap: 8px; min-height: 50px; margin-top: 4px; }
   .seal-button, .plain { height: 44px; padding: 0 20px; border: 0; font: var(--type-control); cursor: pointer; transition: background-color .2s, color .2s, opacity .35s; }
   :is(.all, .hand) { grid-area: 2 / 1; }
-  .back, h2, .all, .about, .pull, .hand .says, .bare, .then button { animation: soak .4s var(--soak); }
+  .back, h2, .all, .about, .pull, .hand .says p, .then button { animation: soak .4s var(--soak); }
+  .bare { transition: opacity .4s var(--soak), filter .4s var(--soak); }
+  .bare.off { opacity: 0; filter: blur(5px); visibility: hidden; transition: opacity .17s, filter 0s .17s, visibility 0s .17s; }
   .seal-button { border-radius: 7px 5px 8px 5px; background: var(--stamp); color: #fff9f0; box-shadow: inset 0 0 0 2px var(--stamp), inset 0 0 0 3px #fbebd5b0; }
   .seal-button:disabled { opacity: .4; cursor: default; }
   .plain { border-radius: var(--brushed); background: none; color: var(--ink2); }

@@ -45,6 +45,8 @@ const KEPT = "daughter.talk", MOST = 600;
 /** How many ways it may be asked to go on from one place, and how many it writes at a time, so that the first are there at once. */
 export const WAYS = 48;
 const BATCH = 8;
+/** Of how many drafts at the most it chooses what to show, in as long as it may take. */
+const DRAFTS = 400;
 /** How many poems are kept, with the one that is being written. */
 const POEMS = 12;
 
@@ -64,6 +66,8 @@ class Talk {
   seed = $state<number | null>(null);
   /** A ribbon only raises or lowers its neuron. */
   bare = $state(false);
+  /** What is shown is chosen from many drafts, by how much each has to do with the line; or else it is whatever it drew first. */
+  heeds = $state(true);
   /** How many ways it goes on from a place, unless that one is given its own number. */
   ways = $state(6);
   /** The neurons that are tied, the last first. */
@@ -75,7 +79,7 @@ class Talk {
 
   constructor() {
     try {
-      const kept = JSON.parse(localStorage.getItem(KEPT) ?? "null") as { knots: Knot[]; first: number | null; wind: number; longest?: number; seed?: number | null; bare?: boolean; ways?: number; tied?: Tied[] } | null;
+      const kept = JSON.parse(localStorage.getItem(KEPT) ?? "null") as { knots: Knot[]; first: number | null; wind: number; longest?: number; seed?: number | null; bare?: boolean; heeds?: boolean; ways?: number; tied?: Tied[] } | null;
       if (!kept?.knots.every(({ id, ids }) => Number.isInteger(id) && Array.isArray(ids) && ids.every((one) => one >= 0 && one < LETTERS.length))) return;
       this.knots = new Map(kept.knots.map((knot) => [knot.id, knot]));
       this.first = kept.first;
@@ -83,6 +87,7 @@ class Talk {
       this.longest = Math.min(160, Math.max(8, Math.round(kept.longest || 80)));
       this.seed = Number.isInteger(kept.seed) ? kept.seed! >>> 0 : null;
       this.bare = kept.bare === true;
+      this.heeds = kept.heeds !== false;
       this.ways = Math.min(WAYS, Math.max(1, Math.round(kept.ways || 6)));
       this.tied = (kept.tied ?? []).filter(({ n, want }) => neuron(n) && Math.abs(want) <= 1);
       this.last = Math.max(0, ...this.knots.keys());
@@ -95,7 +100,7 @@ class Talk {
   private store() {
     clearTimeout(this.keeping);
     this.keeping = 0;
-    try { localStorage.setItem(KEPT, JSON.stringify({ knots: [...this.knots.values()], first: this.first, wind: this.wind, longest: this.longest, seed: this.seed, bare: this.bare, ways: this.ways, tied: this.tied })); } catch { /* it isn't kept, then */ }
+    try { localStorage.setItem(KEPT, JSON.stringify({ knots: [...this.knots.values()], first: this.first, wind: this.wind, longest: this.longest, seed: this.seed, bare: this.bare, heeds: this.heeds, ways: this.ways, tied: this.tied })); } catch { /* it isn't kept, then */ }
   }
   private change(change: (knots: Map<number, Knot>) => void) {
     // (Once anything else is done, what was cut off is gone.)
@@ -106,7 +111,7 @@ class Talk {
     this.keep();
   }
 
-  /** The knots after one, in the order they were tied. */
+  /** The knots after one, in their order. */
   after(id: number | null) { return [...this.knots.values()].filter(({ up }) => up === id); }
   /** The path that is looked at. */
   readonly path = $derived.by(() => {
@@ -144,14 +149,15 @@ class Talk {
     const held = ribbons(this.tied), used = new Set(this.own(up).map((knot) => knot.seed));
     let seed = this.seed ?? (Math.random() * 2 ** 32) >>> 0;
     if (this.seed !== null) while (used.has(seed)) seed = (seed + 1) >>> 0;
-    return { ids: this.way(up), begun: this.verse(up).length, wind: this.wind, longest: this.longest, bare: this.bare, ribbons: held, seed, least: this.seed === null ? undefined : 0, time: held.length ? 460 : 380 };
+    return { ids: this.way(up), begun: this.verse(up).length, wind: this.wind, longest: this.longest, bare: this.bare, ribbons: held, seed, least: this.seed === null ? undefined : 0, among: this.heeds && this.seed === null ? DRAFTS : 0, time: held.length ? 460 : 380 };
   }
   /** A verse as a knot that is tied after another. */
-  private made(up: number, { ids, p, by, seed }: Verse, tied = this.tied): Knot { return { id: ++this.last, up, who: "it", ids, p: p.map((one) => Math.round(one * 1e4) / 1e4), by, wind: this.wind, ...(this.knots.get(up)?.who === "it" && ends(this.knots.get(up)!.ids.at(-1)!) && !this.after(up).some(({ of }) => of !== undefined) ? { adds: true } : {}), ...(seed === undefined ? {} : { seed }), ...(tied.length ? { tied } : {}) }; }
+  private made(up: number, { ids, p, by, seed }: Verse, tied = this.tied, wind = this.wind): Knot { return { id: ++this.last, up, who: "it", ids, p: p.map((one) => Math.round(one * 1e4) / 1e4), by, wind, ...(this.knots.get(up)?.who === "it" && ends(this.knots.get(up)!.ids.at(-1)!) && !this.after(up).some(({ of }) => of !== undefined) ? { adds: true } : {}), ...(seed === undefined ? {} : { seed }), ...(tied.length ? { tied } : {}) }; }
 
-  /** Put a line to it, after whatever is on the page, or in a place that has been chosen: before character `at` of a knot. */
-  say(text: string, said?: string, reads?: string | null, after?: { knot: number; at: number } | null) {
-    const up = after && this.knots.has(after.knot) ? this.split(after.knot, after.at) : this.path.at(-1)?.id ?? null, you: Knot = { id: ++this.last, up, who: "you", ids: numbered(text), ...(said ? { said } : {}), ...(reads ? { reads } : {}) };
+  /** Put a line to it, after whatever is on the page, or in a place that has been chosen: before character `at` of a knot, or `instead` of
+   * another line, which stays on the loom with all that came of it. */
+  say(text: string, said?: string, reads?: string | null, after?: { knot: number; at: number } | { instead: number } | null) {
+    const up = after && "instead" in after ? this.knots.get(after.instead)?.up ?? null : after && this.knots.has(after.knot) ? this.split(after.knot, after.at) : this.path.at(-1)?.id ?? null, you: Knot = { id: ++this.last, up, who: "you", ids: numbered(text), ...(said ? { said } : {}), ...(reads ? { reads } : {}) };
     this.change((knots) => { knots.set(you.id, you); if (up === null) this.first = you.id; else knots.set(up, { ...knots.get(up)!, on: you.id }); });
     return this.answer(you.id);
   }
@@ -162,10 +168,11 @@ class Talk {
     this.thinking = true;
     this.failed = false;
     try {
-      let verses: Verse[] = [];
-      // (Now and then it has nothing to say to a line, and is asked again.)
+      let verses: Verse[] = [], { wind } = how;
+      // (Now and then it has nothing to say to a line, or nothing new, and is asked again: a little warmer, unless it is held to a seed.)
       for (let tries = 0; !verses.length && tries < 6; tries += 1) {
-        verses = await daughter.reply({ ...how, seed: how.seed + tries, ids: [...ids, ...opening], begun: begun + opening.length, count: opening.length ? 1 : Math.min(count, BATCH), not: this.after(up).map((knot) => knot.ids.join()) });
+        if (tries && this.seed === null) wind += 0.1;
+        verses = await daughter.reply({ ...how, wind, seed: how.seed + tries, ids: [...ids, ...opening], begun: begun + opening.length, count: opening.length ? 1 : Math.min(count, BATCH), not: this.after(up).map((knot) => knot.ids.join()) });
         // (Its first characters were chosen for it, and are its own all the same.)
         if (opening.length) verses = [await daughter.traced(ids, [...opening, ...(verses[0]?.ids ?? [])], how.ribbons)];
         if (asked !== this.asked || !this.knots.has(up)) return;
@@ -173,9 +180,15 @@ class Talk {
       if (!verses.length) throw new Error("Daughter had nothing to say");
       await this.before?.([...this.verse(up), ...verses[0].ids]);
       if (asked !== this.asked || !this.knots.has(up)) return;
-      const made = verses.map((verse) => this.made(up, verse, tied));
+      const made = verses.map((verse) => this.made(up, verse, tied, wind));
       this.fresh = { knot: made[0].id, strokes: verses[0].strokes!, quick: false };
-      this.change((knots) => { for (const knot of made) knots.set(knot.id, knot); knots.set(up, { ...knots.get(up)!, on: made[0].id }); });
+      this.change((knots) => {
+        // (Beside the one that was looked at, which is then the one before it.)
+        const all = [...knots.values()], { on } = knots.get(up)!, at = on === undefined ? all.length : all.findIndex(({ id }) => id === on) + 1;
+        knots.clear();
+        for (const knot of [...all.slice(0, at), ...made, ...all.slice(at)]) knots.set(knot.id, knot);
+        knots.set(up, { ...knots.get(up)!, on: made[0].id });
+      });
       if (count > made.length && !opening.length) void this.spread(up, count);
     } catch {
       if (asked === this.asked) this.failed = true;
@@ -217,7 +230,7 @@ class Talk {
         spare.splice(0, spare.length, ...kept);
         const back = spare.splice(-more).reverse();
         if (back.length) { this.change((knots) => { for (const knot of back) knots.set(knot.id, knot); }); continue; }
-        const { tied } = this, verses = await daughter.reply({ ...this.from(up), ...(time ? { time } : {}), count: Math.min(BATCH, more), not: kids.map(({ ids }) => ids.join()) });
+        const { tied } = this, verses = await daughter.reply({ ...this.from(up), time: time ?? 160, count: Math.min(BATCH, more), not: kids.map(({ ids }) => ids.join()) });
         if (verses[0]) await this.before?.(verses[0].ids);
         if (!this.knots.has(up)) break;
         if (!verses.length) { idle += 1; continue; }
@@ -303,7 +316,7 @@ class Talk {
   }
   blow(wind: number) { this.wind = wind; this.keep(); }
   /** Set how it writes. */
-  set(how: Partial<Pick<Talk, "wind" | "longest" | "seed" | "bare" | "ways">>) { Object.assign(this, how); this.keep(); }
+  set(how: Partial<Pick<Talk, "wind" | "longest" | "seed" | "bare" | "heeds" | "ways">>) { Object.assign(this, how); this.keep(); }
   /** Tie a neuron, or tie it anew; with nothing wanted of it, let it go. */
   tie(n: number, want: number) {
     const had = this.tied.some((one) => one.n === n);

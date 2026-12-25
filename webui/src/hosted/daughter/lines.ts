@@ -27,9 +27,9 @@ const SIZES = [46, 40, 35, 31, 28, 25], SMALL = [33, 30, 27, 24, 22];
 /** About how many letters of English a character comes to, and how wide one is, over its size. */
 const LETTERS = 3.7, WIDE = 0.45;
 /** How large the English is written: as large as lets all of it be seen at once, if that can be. */
-export function size(asked: number, lines: readonly Sentence[][], [wide, high]: readonly [number, number], small: boolean) {
+export function size(asked: number, lines: readonly Sentence[][], [wide, high, tight]: readonly [number, number, number], small: boolean) {
   const all = lines.reduce((sum, line) => sum + line.reduce((many, { ids }) => many + ids.length, 0), 0), sizes = small ? SMALL : SIZES;
-  const tall = (big: number) => (asked ? 74 : 0) + lines.reduce((sum, line) => sum + Math.max(1, Math.ceil((line.reduce((many, { ids }) => many + ids.length, 0) * LETTERS * WIDE * big) / wide)) * big * 1.2 + big * 0.5 + 34, 0);
+  const tall = (big: number) => 1 + (asked ? big * 1.91 + 9 - tight * 2 : 0) + lines.reduce((sum, line) => sum + Math.max(1, Math.ceil((line.reduce((many, { ids }) => many + ids.length, 0) * LETTERS * WIDE * big) / wide)) * big * 1.2 + big * 0.5 + 34.5 - tight * 2, 0);
   // (Only a verse of a few words is written as large as a title.)
   const from = all <= 8 ? 0 : all <= 18 ? 1 : 2;
   return sizes.slice(from).find((big) => tall(big) <= high) ?? sizes.at(-1)!;

@@ -97,7 +97,7 @@
 .daughter > header::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50dvw) -26px; background: linear-gradient(var(--paper), color-mix(in srgb, var(--paper) 88%, transparent) 62%, transparent); opacity: 0; pointer-events: none; transition: opacity .7s var(--soak); }
 .daughter.loomed > header::before { opacity: 1; transition-delay: .35s; }
 .daughter:is(.aside, .talking) > header::before { opacity: 1; }
-.daughter .tool { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 9px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color .3s, color .3s; }
+.daughter .tool { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 9px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color .3s, color .3s, opacity .2s; }
 .daughter .tool[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
 .daughter .fresh { animation: daughter-soak .7s .5s var(--soak) backwards; }
 /* A character carved on a seal: pressed into the paper where it is the one that is on. */
@@ -107,7 +107,7 @@
 /* The tree hangs over the page: what it opened with stands under it in the middle, and so does what is written, but for the room that
    something opened beside it takes (`--column`, `--other` and `--over` are layout.ts's). */
 /* (`--air`: how far apart the parts of the first page stand. It goes by how high the window is.) */
-.daughter { --column: 640px; --other: 500px; --apart: 64px; --over: 282px; --eave: clamp(104px, 18.5 * var(--svh), 172px); --moves: .7s cubic-bezier(.4, 0, .15, 1); --air: clamp(22px, 5 * var(--svh) - 13px, 36px); --more: 0px; --stack: 0px; --rest: 142px; --free: 44px; }
+.daughter { --column: 640px; --other: 500px; --apart: 64px; --over: 282px; --eave: clamp(104px, 18.5 * var(--svh), 172px); --moves: .7s cubic-bezier(.4, 0, .15, 1); --air: clamp(22px, 5 * var(--svh) - 13px, 36px); --more: 0px; --stack: 0px; --rest: 142px; --free: 90px; }
 /* As wide as one unit of the window and as high as another that is the same, but for a fault of Safari's (Daughter.svelte). */
 .daughter .gauge { position: absolute; visibility: hidden; pointer-events: none; width: 100svw; height: 100dvw; }
 .daughter .words { position: absolute; z-index: 5; left: calc(50% - var(--column) / 2); top: clamp(236px, 41 * var(--svh), 450px); width: var(--column); text-align: center; transition: translate var(--moves); }
@@ -120,7 +120,7 @@
 .daughter .spot { height: 56px; max-width: 600px; margin: var(--air) auto 0; }
 /* What may be said first: in English over its own characters, or in those over the English. */
 .daughter .openings { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: calc(var(--air) * .3) 14px; margin: calc(var(--air) - 6px) 0 0; }
-.daughter .openings button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 52px; padding: 5px 13px 6px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink); cursor: pointer; transition: background-color .25s; }
+.daughter .openings button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 52px; padding: 5px 13px 6px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink); cursor: pointer; transition: background-color .25s, opacity .2s; }
 .daughter .openings .zh { color: var(--ink3); font: 400 15px/20px var(--chinese); letter-spacing: .12em; text-indent: .12em; white-space: nowrap; }
 .daughter .openings .en { font: 400 18px/24px var(--serif); white-space: nowrap; }
 .daughter .openings.chinese .zh { order: -1; color: var(--ink); font-size: 20px; line-height: 27px; }
@@ -151,7 +151,7 @@
 @media (min-width: 860px) and (max-height: 640px) { .daughter:not(.loomed) .look { bottom: 16px; } }
 @media (min-width: 600px) and (max-height: 520px) { .daughter.loomed .look { top: 60px; bottom: 8px; padding: 6px 18px 4px; } }
 
-.daughter :is(.talk, .gone) { position: absolute; z-index: 5; left: 0; top: 0; bottom: 0; width: 100%; mask-image: linear-gradient(transparent calc(var(--eave) - 6px), #000 calc(var(--eave) + 22px), #000 calc(100% - 128px), transparent calc(100% - 84px)); }
+.daughter :is(.talk, .gone) { position: absolute; z-index: 5; left: 0; top: 0; bottom: 0; width: 100%; mask-image: linear-gradient(transparent calc(var(--eave) - 8px), #0007 calc(var(--eave) + 14px), #000 calc(var(--eave) + 38px), #000 calc(100% - 128px), transparent calc(100% - 84px)); }
 .daughter .talk { overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .daughter .talk::-webkit-scrollbar { display: none; }
 /* What the wind has taken is seen a while longer as it goes, over the sheets and cut as they are. (Its dye goes behind the wind's edge.) */
@@ -176,7 +176,7 @@
 .daughter.aside:not(.loomed) .roll { translate: calc(var(--over) * -1) 0; }
 /* One by itself stands in the middle. */
 .daughter .roll:has(> :only-child) { align-content: safe center; }
-.daughter .exchange { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.daughter .exchange { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; }
 /* (Each sheet of columns hangs in the middle, as a scroll does on a wall.) */
 .daughter .exchange > .sheet { justify-self: center; }
 .daughter .exchange > .across { max-width: 640px; }
@@ -204,9 +204,29 @@
 .daughter .foot.off { opacity: 0; visibility: hidden; }
 /* How many of its neurons fired, whose flowers have opened. */
 .daughter .foot .why { flex: 1; margin: 0 12px 0 2px; overflow: hidden; text-align: left; text-overflow: ellipsis; transition: opacity .4s var(--soak); }
-.daughter .foot button { display: inline-grid; place-items: center; min-width: 32px; height: 36px; padding: 0 9px; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; cursor: pointer; transition: background-color .2s, color .2s; }
+.daughter .foot button { display: inline-grid; place-items: center; min-width: 32px; height: 36px; padding: 0 9px; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
 .daughter .foot button:disabled { opacity: .35; cursor: inherit; }
 .daughter .foot .by:disabled { opacity: 0; }
+
+/* What might be said back, as the visitor would write it. (It is there once the verse is dry, and steps back while they write.) */
+.daughter .replies { grid-column: 1 / -1; justify-self: stretch; display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 9px 0 0; }
+.daughter .replies button { min-height: 38px; padding: 5px 15px 6px; border: 0; border-radius: var(--brushed); background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 34%, transparent); color: var(--red); font: italic 400 17px/26px var(--serif); cursor: pointer; transition: opacity .55s var(--soak), filter .55s var(--soak), translate .7s var(--soak), visibility 0s, background-color .2s, box-shadow .2s; transition-delay: calc(var(--n) * 110ms), calc(var(--n) * 110ms), calc(var(--n) * 110ms), 0s, 0s, 0s; }
+.daughter .replies button:lang(zh) { font: 400 18px/26px var(--chinese); letter-spacing: .06em; }
+.daughter .replies.off button { opacity: 0; filter: blur(4px); translate: 0 6px; visibility: hidden; transition: opacity .22s, filter .22s, translate 0s .22s, visibility 0s .22s; }
+/* (With another verse it stands somewhere else: what was there pales where it was, gust.ts.) */
+.daughter .replies.left button { transition: none; }
+
+/* Beside the visitor's own line, to say it another way: seen when the exchange is pointed at. While that is being written, what it will take the
+   place of is pale. */
+.daughter .redo { position: absolute; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--red); opacity: 0; cursor: pointer; transition: opacity .25s, background-color .2s; }
+.daughter .across .redo { right: -4px; top: calc(50% - 18px); }
+.daughter .sheet:not(.across) .redo { translate: -50% -50%; }
+.daughter .redo:focus-visible { opacity: 1; }
+.daughter .sheet.waits .redo { visibility: hidden; }
+.daughter .sheet.comes .redo { animation: daughter-soak .6s .5s var(--soak) backwards; }
+.daughter .exchange { transition: opacity .45s var(--soak); }
+.daughter .exchange.fades { opacity: .34; }
+.daughter .heard .redoes { flex-basis: 100%; }
 
 /* The loom takes the characters up off the sheets, at once, and the sheets fade behind them; and lays them down again. */
 .daughter .talk { transition: opacity .3s .1s, visibility 0s; }
@@ -259,10 +279,10 @@
 .daughter .paled.again { color: var(--ink2); font: italic 400 16px/26px var(--serif); white-space: normal; }
 .daughter .went { position: absolute; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0; padding: 7px 16px 8px; border-radius: var(--brushed); color: var(--ink2); font: 400 16px/26px var(--serif); pointer-events: none; }
 .daughter .went .line { visibility: hidden; font: 400 23px/32px var(--chinese); }
-.daughter .heard button { height: 32px; margin: -3px -8px; padding: 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); cursor: pointer; }
+.daughter :is(.heard, .went) button { height: 32px; margin: -3px -8px; padding: 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); cursor: pointer; }
 .daughter:not(.talking) .heard { text-align: center; justify-content: center; margin-inline: auto; }
 .daughter.tall .words .lead, .daughter:has(.heard) .words :is(.openings, .more) { opacity: 0; filter: blur(5px); visibility: hidden; transition: opacity .3s, filter .3s, visibility 0s .3s; }
-.daughter .ways { flex: none; display: flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 5px; border: 0; border-radius: 22px 20px 23px 19px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .25s, color .25s; }
+.daughter .ways { flex: none; display: flex; align-items: center; justify-content: center; min-width: 44px; height: 44px; padding: 0 5px; border: 0; border-radius: 22px 20px 23px 19px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .25s, color .25s, opacity .2s; }
 .daughter .ways[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--red); }
 /* (Each of those that are tied, hung by its ribbon.) */
 .daughter .ways i { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 52% 48% 55% 45% / 47% 54% 46% 53%; background: color-mix(in srgb, var(--own) 34%, var(--card)); box-shadow: 0 0 0 1.5px var(--card); color: var(--ink); font: 400 16px/1 var(--chinese); animation: daughter-soak .5s var(--soak); }
@@ -289,7 +309,12 @@
   .daughter .mark:hover { color: var(--red-deep); }
   .daughter .tool:hover { background: var(--wash); color: var(--ink); }
   .daughter .ways:not([aria-expanded="true"]):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--red); }
-  .daughter .openings button:hover, .daughter .foot button:not(:disabled):hover { background: var(--wash); }
+  .daughter .openings button:hover, .daughter .foot button:not(:disabled):hover, .daughter .redo:hover { background: var(--wash); }
+  .daughter .exchange:hover .redo { opacity: .7; }
+  /* (Those further up keep to themselves what can be done with them until they are pointed at.) */
+  .daughter .past:not(:hover, :focus-within) .foot { opacity: 0; }
+  .daughter .exchange .redo:hover { opacity: 1; }
+  .daughter .replies button:hover { background: color-mix(in srgb, var(--red) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 60%, transparent); }
   .daughter .foot button:not(:disabled):hover { color: var(--ink); }
   .daughter .send:not(:disabled):hover { scale: 1.06; rotate: 8deg; }
 }
@@ -314,12 +339,13 @@
   .daughter .foot .why { display: none; }
   .daughter.aside .corner { height: auto; bottom: calc(var(--panel) + 8px); }
   .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 1px), #000 calc(var(--eave) + 13px), #000 calc(100% - 82px), transparent calc(100% - 68px)); }
-  .daughter .roll { align-content: start; gap: 34px; padding: calc(var(--eave) + 14px) var(--side) calc(var(--rest) + var(--stack)); translate: none !important; }
+  .daughter .roll { align-content: start; gap: 34px; padding: calc(var(--eave) + 14px) var(--side) calc(var(--rest) + var(--stack)); translate: none !important; overflow-x: clip; }
   .daughter .roll:has(> :only-child) { align-content: start; }
   /* (The newest has the room to stand at the top, however short it is.) */
   .daughter .exchange { grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: center; gap: 8px; }
   .daughter .exchange:last-child { min-height: calc(var(--tall) - var(--eave) - 100px); }
-  .daughter .foot { order: 2; margin-top: -4px; }
+  .daughter .foot { order: 2; width: calc(min(100%, 640px) + 8px); justify-self: center; margin-top: -4px; }
+  .daughter .replies { order: 3; width: min(100%, 640px); justify-self: center; margin-top: 0; }
   /* (Safari paints what is behind its bar as whatever is fixed at the window's foot, which goes with the sheet.) */
   .daughter .hem { position: fixed; z-index: 7; inset: auto 0 0; height: 6px; visibility: hidden; background: var(--card); }
   .daughter.aside .hem { visibility: visible; }
@@ -344,6 +370,7 @@
 .daughter.keyed { --rest: 92px; --free: 0px; }
 .daughter.keyed .look { --panel: 100%; transition: none; }
 /* The smallest of them. */
+@media (max-width: 520px) { .daughter .foot .rest { display: none; } }
 @media (max-width: 599px) and (max-height: 610px) {
   .daughter:is(.aside, .held) { --panel: calc(100% - 92px); }
   .daughter h1 { font-size: 38px; }
@@ -376,9 +403,15 @@
   .daughter .openings.chinese .en { font-size: 17px; line-height: 23px; }
   .daughter .more :is(a, button) { font-size: 17px; }
 }
+/* A window that isn't high: a line, its answer and what one could say back lie closer between the tree and the field. */
+@media (min-width: 860px) and (max-height: 860px) {
+  .daughter { --rest: 104px; --free: 52px; }
+  .daughter .roll { padding-top: calc(var(--eave) + 14px); }
+  .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 10px), #000 calc(var(--eave) + 14px), #000 calc(100% - 104px), transparent calc(100% - 70px)); }
+}
 /* A low window, and a phone lying on its side: beside one another still, and smaller. */
 @media (min-width: 860px) and (max-height: 740px) {
-  .daughter { --rest: 124px; --free: 26px; }
+  .daughter { --tight: 3px; }
   .daughter .words { top: calc(37 * var(--svh)); }
   .daughter h1 { gap: 14px; font-size: 54px; }
   .daughter h1 .seal { width: 27px; height: 47px; font-size: 17.5px; }
@@ -440,6 +473,9 @@
   .daughter .tool, .daughter .foot button { min-height: 44px; min-width: 44px; }
   .daughter .tool { justify-content: center; }
   .daughter .look :is(.close, .back) { height: 44px; min-width: 44px; }
+  .daughter .replies button { min-height: 42px; }
+  .daughter .redo { width: 44px; height: 44px; opacity: .62; }
+  .daughter .across .redo { right: -9px; top: calc(50% - 22px); }
   .daughter .look .meta a { padding-block: 11px; }
   .daughter .tools > :last-child { position: relative; }
   .daughter .tools > :last-child::after { content: ""; position: absolute; inset: -6px -6px -6px -2px; }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // How Daughter samples, when the tree's flowers open, who puts it into English, and what goes on a picture.
+  // Which of its drafts are shown, how Daughter samples, when the tree's flowers open, who puts it into English, and what goes on a picture.
   import { fade } from "svelte/transition";
   import { album } from "./album.svelte";
   import { bloom } from "./bloom.svelte";
@@ -23,10 +23,10 @@
   careful.look();
   const mb = (bytes: number) => Math.round(bytes / 1e6).toLocaleString("en"), part = $derived(careful.all ? careful.got / careful.all : 0);
   const WHY = {
-    room: "This browser hasn’t enough room for it: it needs 1.1 GB.",
-    network: "The connection broke off. What has arrived is kept.",
+    room: "This browser doesn’t have enough room for it. It needs 1.1 GB.",
+    network: "The connection dropped. You can resume where it stopped.",
     broken: "The file arrived damaged and has been deleted. Try again.",
-    graphics: "It couldn’t be run on this computer’s graphics card.",
+    graphics: "This computer’s graphics card couldn’t run it.",
     elsewhere: "It is being downloaded in another tab.",
     taken: "Another Drowse tab is using the graphics card.",
   };
@@ -43,12 +43,20 @@
   </header>
   <div class="text">
     <section>
+      <h3>Answers</h3>
+      <div class="choices" role="radiogroup" aria-label="Which draft is shown">
+        <label><input type="radio" name="answers" checked={talk.heeds} onchange={() => talk.set({ heeds: true })} /><b>Choose from many drafts</b><span>Daughter drafts verses for about a third of a second, and the page shows the ones that fit your line best.</span></label>
+        <label><input type="radio" name="answers" checked={!talk.heeds} onchange={() => talk.set({ heeds: false })} /><b>Show the first drafts</b><span>These often have little to do with your line.</span></label>
+      </div>
+    </section>
+
+    <section>
       <h3>Sampling</h3>
       {@render slide("Temperature", talk.wind.toFixed(2), talk.wind, [0.1, 1.6, 0.05], blow)}
       {@render slide("Longest verse", `${talk.longest} characters`, talk.longest, [8, 160, 8], (longest) => talk.set({ longest }))}
       {@render slide("Verses at a time", String(talk.ways), Math.min(12, talk.ways), [1, 12, 1], (ways) => talk.set({ ways }))}
       <label class="row seed"><span>First seed</span><input type="text" inputmode="numeric" name="search-seed" bind:value={typed} oninput={seeds} placeholder="Random" autocomplete="off" spellcheck="false" /></label>
-      <p>{#if drawn}The newest verse was drawn with seed <button type="button" class="link" aria-label={`Use seed ${drawn.seed}`} onclick={() => { typed = String(drawn.seed); seeds(); }}>{drawn.seed}</button> at temperature {drawn.wind!.toFixed(2)}.{" "}{/if}The same text, seed and temperature give the same poem on <a href={SAMPLER} target="_blank" rel="noopener">OpenAI’s own page</a>.{#if !same}{" "}<button type="button" class="link" onclick={() => { talk.set(FIRST); typed = ""; }}>Set them back</button>{/if}</p>
+      <p>{#if drawn}The newest verse used seed <button type="button" class="link" aria-label={`Use seed ${drawn.seed}`} onclick={() => { typed = String(drawn.seed); seeds(); }}>{drawn.seed}</button> at temperature {drawn.wind!.toFixed(2)}.{" "}{/if}With a seed set, the page shows that seed’s verse. The same text, seed and temperature give the same verse on <a href={SAMPLER} target="_blank" rel="noopener">OpenAI’s own page</a>.{#if !same}{" "}<button type="button" class="link" onclick={() => { talk.set(FIRST); typed = ""; }}>Reset</button>{/if}</p>
     </section>
 
     <section>
@@ -73,15 +81,15 @@
               <div class="thread" role="progressbar" aria-label={careful.state === "fetching" ? "Downloading" : "Getting ready"} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(part * 100)}><i style:width={`${part * 100}%`}></i></div>
               <p class="count">{#if careful.state === "fetching"}{mb(careful.got)} of {mb(careful.all)} MB <button type="button" onclick={() => careful.stop()}>Stop</button>{:else}Getting ready{/if}</p>
             {:else if careful.wanted && (careful.state === "none" || careful.state === "part")}
-              <button type="button" class="get" onclick={() => careful.fetch()}>{careful.state === "part" ? `Go on, ${mb(careful.all - careful.got)} MB left` : "Download it, 1.1 GB"}</button>
-              {#if careful.state === "part"}<button type="button" onclick={() => careful.forget()}>Remove what has arrived</button>{:else}<p class="count">It stays in this browser until you remove it.</p>{/if}
+              <button type="button" class="get" onclick={() => careful.fetch()}>{careful.state === "part" ? `Resume, ${mb(careful.all - careful.got)} MB left` : "Download it, 1.1 GB"}</button>
+              {#if careful.state === "part"}<button type="button" onclick={() => careful.forget()}>Delete the part that arrived</button>{:else}<p class="count">It stays in this browser until you remove it.</p>{/if}
             {:else if careful.state === "ready" || careful.state === "here"}
               <button type="button" onclick={() => careful.forget()}>Remove it from this browser</button>
             {/if}
             {#if careful.why}<p class="why" role="status">{WHY[careful.why]}</p>{/if}
           </div>
         {/if}
-        <p>The translator is a separate model. Many of Daughter’s lines can be read two ways, and the translator picks one. What you write in English is put into the 382 characters Daughter knows. Where they can’t say it exactly, the page shows what Daughter read.</p>
+        <p>The translator is a separate model. Many of Daughter’s lines can be read two ways, and the translator picks one. What you write in English is translated into the 382 characters Daughter knows. When they can’t say it exactly, the page shows what Daughter read.</p>
       </section>
     {/if}
 
@@ -100,7 +108,7 @@
   header { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
   h2 { margin: 0; font: var(--type-title); letter-spacing: -.01em; }
   h3 { margin: 0 0 6px; color: var(--ink); font: var(--type-head); }
-  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s; }
+  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
   .text { overflow: hidden auto; margin: 0 -12px; padding: 10px 12px 26px; overscroll-behavior: contain; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 30px), transparent); }
   .text::-webkit-scrollbar { display: none; }
   section + section { margin-top: 22px; }
@@ -130,7 +138,7 @@
   .thread::before { content: ""; position: absolute; inset: 4px 0 auto; height: 1px; background: var(--line); }
   .thread i { position: absolute; left: 0; top: 3.500px; height: 2px; border-radius: 2px; background: var(--red); transition: width .25s linear; }
   .thread i::after { content: ""; position: absolute; right: -4px; top: -3.500px; width: 9px; height: 9px; border-radius: 9px 2px 9px 2px; background: var(--red); rotate: 45deg; }
-  .under button { min-height: 44px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); font: 400 17px/26px var(--serif); cursor: pointer; transition: background-color .2s; }
+  .under button { min-height: 44px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: var(--brushed); background: none; color: var(--red); font: 400 17px/26px var(--serif); cursor: pointer; transition: background-color .2s, opacity .2s; }
   .under .get { margin: 8px 0 0; padding: 0 18px; border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); }
   a, .link { color: var(--red); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--red) 35%, transparent); text-underline-offset: 4px; }
   .link { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }

@@ -71,28 +71,28 @@
   function send() { navigator.share({ files: [file!] }).catch((error: Error) => { if (error.name !== "AbortError") save(); }); }
 </script>
 
-<aside class="share" aria-label="Share this poem" out:fade={yields()}>
+<aside class="share" aria-label="Share this verse" out:fade={yields()}>
   <header>
-    <h2>Share this poem</h2>
+    <h2>Share this verse</h2>
     <button type="button" class="close" aria-label="Close" onclick={() => { view.more = null; }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.500 6.200C10 10 13.500 13.700 17.600 17.700M17.700 6.300C14 9.800 10 13.900 6.300 17.800" /></svg></button>
   </header>
   <div class="frame">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="paper" tabindex="0" role="group" aria-label="The picture">
       {#each shown as { url, n }, i (n)}<img src={url} alt={i === shown.length - 1 ? text : ""} class:under={i < shown.length - 1} />{/each}
-      {#if lost && !shown.length}<p role="status">The picture couldn’t be made here. The text can be copied.</p>{/if}
+      {#if lost && !shown.length}<p role="status">This browser couldn’t make the picture. You can still copy the text.</p>{/if}
     </div>
   </div>
   <div class="on" role="group" aria-label="On the picture">
     <button type="button" class="tool" aria-pressed={english} onclick={() => album.set({ english: !english })}><span class="chop" lang="zh-Hant" aria-hidden="true">譯</span>English</button>
     <button type="button" class="tool" aria-pressed={address} onclick={() => album.set({ address: !address })}><span class="chop" lang="zh-Hant" aria-hidden="true">址</span>Address</button>
-    {#if whole.length > 1}<button type="button" class="tool" aria-pressed={all} onclick={() => { all = !all; }}><span class="chop" lang="zh-Hant" aria-hidden="true">全</span>All of it</button>{/if}
+    {#if whole.length > 1}<button type="button" class="tool" aria-pressed={all} onclick={() => { all = !all; }}><span class="chop" lang="zh-Hant" aria-hidden="true">全</span>Whole verse</button>{/if}
   </div>
   <div class="acts">
     {#if copies}<button type="button" class="main" class:did={did === "picture"} disabled={!file} onclick={copy}><span>Copy picture</span><span aria-hidden={did !== "picture"}>Copied</span></button>{/if}
     <button type="button" class:did={did === "text"} onclick={() => doing("text", () => clip(text))}><span>Copy text</span><span aria-hidden={did !== "text"}>Copied</span></button>
     <button type="button" disabled={!file} onclick={sends ? send : save}>{sends ? "Send" : "Save"}</button>
-    {#if failed}<p role="status">This browser wouldn’t copy it. You can save the picture.</p>{/if}
+    {#if failed}<p role="status">This browser couldn’t copy it. You can save the picture instead.</p>{/if}
   </div>
   <p class="unseen" role="status">{did ? "Copied" : ""}</p>
 </aside>
@@ -101,7 +101,7 @@
   .share { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; height: 100%; min-height: 0; }
   header { display: flex; align-items: center; justify-content: space-between; min-height: 48px; }
   h2 { margin: 0; font: var(--type-title); letter-spacing: -.01em; }
-  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s; }
+  .close { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; color: var(--ink3); cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
   /* The sheet is as large as there is room for in its own shape, whichever way that is short. */
   .frame { container: frame / size; display: grid; place-items: center; min-height: 0; margin: 6px 0 10px; }
   .paper { display: grid; align-content: start; width: min(100cqw - 4px, (100cqh - 12px) * .75); aspect-ratio: 3 / 4; border-radius: 3px 4px 3px 5px; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 14px 34px -18px #25211966; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; outline: none; }

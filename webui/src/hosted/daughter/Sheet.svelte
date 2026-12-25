@@ -7,7 +7,9 @@
   import { columns } from "./columns";
   import { director, still } from "./director.svelte";
   import { GLIDES, type Glide } from "./glide";
-  import { BLEED, FORMS, Ink, sits, type Drop } from "./ink";
+  import { DRY, sits } from "./hand";
+  import Redo from "./Redo.svelte";
+  import { BLEED, FORMS, Ink, WRITES, type Drop } from "./ink";
   import { LETTERS, isMark, spelled } from "./mind/letters";
   import type { Stroke } from "./mind/writer";
   import { gloss, neurons } from "./neurons";
@@ -17,7 +19,7 @@
   import { seeded } from "./tree";
   import { view } from "./view.svelte";
 
-  let { you, its, by, strokes, quick, gone, brings, cell, rows, most, snug, chosen, pointed, from, onwrote, onheard, onchoose, onpoint }: {
+  let { you, its, by, strokes, quick, gone, brings, cell, rows, most, snug, chosen, pointed, from, onwrote, onheard, onredo, onchoose, onpoint }: {
     /** The visitor's line and the verse, and the neuron that did most for each character of it. */
     you: readonly number[]; its: readonly number[]; by: readonly number[];
     /** What was seen as it was written, for a verse that is to be played; and whether it is only gone over again. */
@@ -34,7 +36,7 @@
     chosen: number | null; pointed: readonly [from: number, to: number] | null;
     /** Where on the screen the visitor's characters come from. */
     from: Start | null;
-    onwrote: () => void; onheard: (upTo: number) => void; onchoose: (at: number) => void; onpoint: (letters: readonly number[] | null) => void;
+    onwrote: () => void; onheard: (upTo: number) => void; /** The visitor would say it another way. */ onredo: () => void; onchoose: (at: number) => void; onpoint: (letters: readonly number[] | null) => void;
   } = $props();
 
   const PAD = 14;
@@ -45,10 +47,13 @@
   const long = $derived.by(() => {
     if (!snug) return rows;
     const last = verse.cells.at(-1);
-    return Math.min(rows, Math.max(5, ...[...asked.cells, ...verse.cells].map(({ row }) => row + 1), last && sealed === last.col ? last.row + 3 : 0));
+    return Math.min(rows, Math.max(5, ...asked.cells.map(({ row }) => row + 2), ...verse.cells.map(({ row }) => row + 1), last && sealed === last.col ? last.row + 3 : 0));
   });
   const [wide, high] = $derived(cell), width = $derived(count * wide), height = $derived(long * high + PAD * 2), font = $derived(Math.min(wide * 0.65, high * 0.74));
   const place = (col: number, row: number): [number, number] => [width - (col + 0.5) * wide, PAD + (row + 0.5) * high];
+
+  /** The brush for the visitor's line lies at its end, or beside it where its column is full. */
+  const pen = $derived.by((): [number, number] => { const { col = 0, row = 0 } = asked.cells.at(-1) ?? {}, [x, y] = place(col, row + 1); return row + 1 < long ? [x, y] : [width + 20, PAD + high / 2]; });
 
   // A character stands with the middle of its ink in the middle of its place, here and in ink.ts: so it is moved by what the browser
   // sets it off from there.
@@ -66,8 +71,8 @@
   let sheet = $state<HTMLElement>(), canvas = $state<HTMLCanvasElement>();
   let stamped = $state(false);
   const letters: HTMLElement[] = $state([]);
-  /** How many of its characters are the page's own by now. */
-  let out = $state(0);
+  /** How many of its characters are the page's own by now, and up to where its marks are, which nobody writes: they fade in. */
+  let out = $state(0), marked = $state(0);
   let playing = false, carried = false;
   // (It may be taken away while it is still being written.)
   onDestroy(() => { if (playing) director.finish(); });
@@ -76,9 +81,8 @@
 
   function drops(at: (i: number) => number): Drop[] {
     return verse.cells.map(({ i, col, row }): Drop => {
-      const [x, y] = place(asked.count + col, row), stroke = strokes?.[i - since], letter = LETTERS[its[i]], seen = stroke && !quick ? stroke.thoughts.slice(0, 4).map((id) => LETTERS[id]).filter((one) => !isMark(LETTERS.indexOf(one))) : [];
-      const through = [...seen, letter].filter((one, k, all) => one !== all[k - 1]);
-      return { x, y, kind: neurons[by[i]]?.kind ?? 5, at: at(i), through, plain: isMark(its[i]) };
+      const [x, y] = place(asked.count + col, row);
+      return { x, y, kind: neurons[by[i]]?.kind ?? 5, at: at(i), letter: LETTERS[its[i]], plain: isMark(its[i]) };
     });
   }
 
@@ -92,7 +96,7 @@
       if (next) { const start = since; played.add(next); begun = next; perform(next, start); return; }
       const there = gone ?? its.length;
       new Ink(canvas, width, height, font, drops((i) => (i < there ? -9 : 9))).draw(0, night);
-      out = there;
+      out = marked = there;
       stamped = gone === null && its.length > 0;
       onheard(there);
       if (from && !carried && !still()) carry(from);
@@ -117,15 +121,15 @@
         flights.push({ flower: own < 0 ? neuron : own, token: LETTERS[other], x: spot[0] - 90 - random() * 170, y: spot[1] + 40 + random() * 160, leaves: leaves - 0.1, lands: lands[i] + 0.35, size: font * 0.78, falls: true });
       }
     });
-    const ink = new Ink(canvas!, width, height, font, drops((i) => lands[i]).map((drop, i) => (glide && i === start ? { ...drop, plain: true } : drop))), last = lands.at(-1)! + FORMS;
+    const ink = new Ink(canvas!, width, height, font, drops((i) => lands[i]).map((drop, i) => (glide && i === start ? { ...drop, plain: true } : drop))), last = lands.at(-1)! + WRITES;
     if (glide && first) { first.dataset.flies = ""; glide.lead(null, first); }
     playing = true;
-    out = start;
+    out = marked = start;
     stamped = false;
     onheard(start);
     let box: DOMRect | null = null, heard = start;
     const own = {
-      flights, fires, dark: quick, ends: last + (quick ? 0.35 : 0.75),
+      flights, fires, dark: quick, ends: last + DRY + (quick ? 0 : 0.2),
       where: () => { box = sheet!.getBoundingClientRect(); return [box.left, box.top] as const; },
       draw(pen: number) {
         let n = heard;
@@ -135,15 +139,16 @@
           if (first.dataset.flies !== how) { first.dataset.flies = how; if (how) glide.end(); }
         }
         while (n < lands.length && pen >= lands[n] + (glide && n === start ? 0 : FORMS)) n += 1;
+        while (marked < lands.length && pen >= lands[marked] + 0.16) marked += 1;
         ink.draw(pen, theme.mode === "dark");
         if (n !== heard) { heard = out = n; onheard(n); }
-        if (!stamped && pen >= last + 0.12) stamped = true;
+        if (!stamped && pen >= last + 0.2) stamped = true;
       },
       done() {
         playing = false;
         glide?.end();
         if (glide && first) first.dataset.flies = "dries";
-        out = its.length;
+        out = marked = its.length;
         stamped = true;
         ink.draw(1e6, theme.mode === "dark");
         onheard(its.length);
@@ -193,11 +198,12 @@
   <p class="you" lang="zh-Hant" aria-label={spelled(you)}>
     {#each asked.cells as { i, col, row } (i)}{@const [x, y] = place(col, row)}<span class="zi" data-i={i} aria-hidden="true" style:left="{x}px" style:top="{y}px" bind:this={letters[i]}>{LETTERS[you[i]]}</span>{/each}
   </p>
+  {#if you.length}<Redo onclick={onredo} at={pen} />{/if}
   <p class="its" lang="zh-Hant">
     {#each verse.cells as { i, col, row } (i)}{@const [x, y] = place(asked.count + col, row)}
       <!-- (The sheet hears the keys.) -->
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <span role="button" class="zi" data-i={i} data-kind={neurons[by[i]]?.kind ?? 5} class:wet={i >= out} class:dot={isMark(its[i])} class:chosen={chosen === i} class:pointed={pointed && i >= pointed[0] && i < pointed[1]} style:left="{x}px" style:top="{y}px" tabindex={(chosen ?? 0) === i ? 0 : -1} aria-label={label(i)} aria-pressed={chosen === i} onclick={() => press(i)} onmousedown={(event) => { scrubs = chosen === i; if (scrubs) event.preventDefault(); }} onpointerenter={(event) => { if (event.pointerType === "touch") return; onpoint([i]); if (scrubs && event.buttons & 1 && chosen !== i) onchoose(i); }}>{LETTERS[its[i]]}</span>
+      <span role="button" class="zi" data-i={i} data-kind={neurons[by[i]]?.kind ?? 5} class:wet={i >= (isMark(its[i]) ? marked : out)} class:dot={isMark(its[i])} class:chosen={chosen === i} class:pointed={pointed && i >= pointed[0] && i < pointed[1]} style:left="{x}px" style:top="{y}px" tabindex={(chosen ?? 0) === i ? 0 : -1} aria-label={label(i)} aria-pressed={chosen === i} onclick={() => press(i)} onmousedown={(event) => { scrubs = chosen === i; if (scrubs) event.preventDefault(); }} onpointerenter={(event) => { if (event.pointerType === "touch") return; onpoint([i]); if (scrubs && event.buttons & 1 && chosen !== i) onchoose(i); }}>{LETTERS[its[i]]}</span>
     {/each}
   </p>
   {#if its.length}<span class="seal chop" class:stamped lang="zh-Hant" aria-hidden="true" style:left="{width - (asked.count + sealed + 0.5) * wide}px">花兒</span>{/if}
@@ -211,7 +217,7 @@
   .waits .rule { animation-delay: 1.4s; }
   canvas { position: absolute; z-index: -1; pointer-events: none; }
   p { margin: 0; }
-  .zi { position: absolute; display: grid; place-items: center; width: var(--wide); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--wide) / -2); padding: 0; border: 0; box-sizing: border-box; background: none; color: var(--ink); font: 400 var(--font)/var(--high) var(--chinese); cursor: inherit; -webkit-tap-highlight-color: transparent; transition: color .3s; }
+  .zi { position: absolute; display: grid; place-items: center; place-content: center; width: var(--wide); height: var(--high); margin: calc(var(--high) / -2) 0 0 calc(var(--wide) / -2); padding: 0; border: 0; box-sizing: border-box; background: none; color: var(--ink); font: 400 var(--font)/var(--high) var(--chinese); cursor: inherit; -webkit-tap-highlight-color: transparent; transition: color .3s; }
   .you .zi, .its .zi { padding-block: max(0px, var(--off) * 2) max(0px, var(--off) * -2); }
   .you .zi { color: var(--red); will-change: transform; }
   .line { visibility: hidden; display: block; height: var(--font); line-height: 1; pointer-events: none; }
@@ -228,6 +234,6 @@
   /* The one that is read is ringed in vermilion, as a reader marks a character. */
   .its .chosen::before { opacity: 1; scale: 1.06; rotate: -14deg; transition: opacity .25s, scale .4s var(--soak); background: color-mix(in srgb, var(--paper) 62%, transparent); box-shadow: inset 0 0 0 1.5px var(--wet), inset 2px -1px 0 1px var(--wet); }
   .zi:focus-visible { outline: 2px solid var(--red); outline-offset: -3px; border-radius: 10px; }
-  .chop { position: absolute; bottom: 14px; width: 22px; height: 38px; margin-left: -11px; font-size: 14px; opacity: 0; scale: 1.7; rotate: -2deg; }
+  .chop { position: absolute; bottom: 14px; width: 22px; height: 38px; margin-left: -11px; font-size: 14px; opacity: 0; scale: 1.7; rotate: -2deg; transition: opacity .3s, scale 0s .3s; }
   .chop.stamped { opacity: 1; scale: 1; transition: opacity .12s, scale .34s cubic-bezier(.3, 0, .1, 1.25); }
 </style>

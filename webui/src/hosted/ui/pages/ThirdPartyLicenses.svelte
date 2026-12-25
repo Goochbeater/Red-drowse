@@ -15,11 +15,12 @@
     },
     {
       id: "fonts", title: "Type and motion",
-      body: "Wix Madefor and Noto Serif TC are under the SIL Open Font License 1.1. Torph, which morphs text that changes in place, is under the MIT License.",
+      body: "Wix Madefor and Noto Serif TC are under the SIL Open Font License 1.1. Torph, which morphs text that changes in place, is under the MIT License. The brush strokes on Daughter's page are cut from Make Me a Hanzi's, which come from two typefaces by Arphic Technology, under the Arphic Public License.",
       links: [
         { label: "Wix Madefor", href: "/LICENSE-Wix-Madefor.txt" },
         { label: "Noto Serif TC", href: "/LICENSE-Noto-Serif-TC.txt" },
         { label: "Torph", href: "/LICENSE-Torph.txt" },
+        { label: "Brush strokes", href: "/LICENSE-Arphic.txt" },
       ],
     },
     {

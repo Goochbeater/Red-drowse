@@ -9,7 +9,7 @@ import { word } from "./neurons";
 
 export type Plant = "bamboo" | "plum" | "orchid" | "chrysanthemum";
 export const PLANTS: readonly { plant: Plant; letter: string; name: string; says: string }[] = [
-  { plant: "chrysanthemum", letter: "菊", name: "Logits", says: "Its likeliest next characters. Press one to have it write that instead." },
+  { plant: "chrysanthemum", letter: "菊", name: "Logits", says: "Its likeliest next characters. Press one to write it instead." },
   { plant: "bamboo", letter: "竹", name: "J-lens", says: "What each layer leans toward, read with the R-lens, a refined J-lens" },
   { plant: "plum", letter: "梅", name: "Neurons", says: "The MLP and attention neurons that did most for this character" },
   { plant: "orchid", letter: "蘭", name: "Attention", says: "What its attention heads looked back at, and what its copy head copied" },
