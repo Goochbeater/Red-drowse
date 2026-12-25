@@ -11,7 +11,16 @@ those never come up in what Daughter writes, and the first head of its last laye
 word was made from, which is what the page shows when a word is pointed at. Ours had 8,000 steps, and then 3,000 at half the rate on
 pairs with more of the teacher's slips put right: about half an hour on an M1 Max, with PYTORCH_MPS_HIGH_WATERMARK_RATIO set so that it
 leaves the Mac some memory. Needs torch and what translator.py needs."""
-import collections, gzip, hashlib, json, math, random, re, struct, sys, time
+import collections
+import gzip
+import hashlib
+import json
+import math
+import random
+import re
+import struct
+import sys
+import time
 from pathlib import Path
 
 import numpy as np

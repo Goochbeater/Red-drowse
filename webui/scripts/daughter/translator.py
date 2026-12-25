@@ -10,7 +10,14 @@ https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-
   zh_hant-en/zh_hant_openlid_zh_tw_lr0002_WJi5Ozi7SZWC6hgfD5GhTA/exported/
   en-zh_hant/zh_hant_llmaat_finetune10M_qe8_f2_aQ8azdOMQOSBVjBDOVDIZQ/exported/
 Needs numpy and sentencepiece (with its protobuf)."""
-import collections, gzip, hashlib, json, math, re, struct, sys
+import collections
+import gzip
+import hashlib
+import json
+import math
+import re
+import struct
+import sys
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np

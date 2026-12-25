@@ -9,7 +9,14 @@ since who speaks, and to whom, is often said by another line. Both models are un
 all of these share, with verses.jsonl in it (verses.mjs) for the second and the third; `tatoeba` is Tatoeba's list of English sentences,
 eng_sentences.tsv.bz2 (CC BY 2.0 FR), from https://downloads.tatoeba.org/exports/per_language/eng/. Each goes on from where it left
 off."""
-import bz2, collections, heapq, json, math, random, re, sys
+import bz2
+import collections
+import heapq
+import json
+import math
+import random
+import re
+import sys
 from pathlib import Path
 
 LETTERS = json.loads(re.search(r'VOCABULARY = ("(?:[^"\\]|\\.)*")', (Path(__file__).parents[2] / "src/hosted/daughter/mind/letters.ts").read_text()).group(1))

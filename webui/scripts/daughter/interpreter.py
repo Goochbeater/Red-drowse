@@ -6,7 +6,14 @@ its characters, for as long as the larger ones (translator.py, student.py) are s
 
 It is a transformer with three layers to read and three to say it over, of which the page's src/hosted/daughter/mind/interpreter.ts
 is the other half. Ours had 14 minutes on an M1 Max. Needs torch and tokenizers."""
-import collections, json, math, random, re, struct, sys, time
+import collections
+import json
+import math
+import random
+import re
+import struct
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
