@@ -71,7 +71,7 @@ function readUrlMode(): AppMode | null {
     const params = new URLSearchParams(window.location.search);
     const raw = params.get("view")?.trim().toLowerCase();
     if (raw === "simple" || raw === "technical") return raw;
-    if (params.has("layoutFixture")) return "technical";
+    if (params.has("layoutFixture") || params.has("fixture")) return "technical";
   } catch {
     // Ignore malformed search strings.
   }

@@ -39,8 +39,10 @@
     bootstrap,
     drawerState,
     closeDrawer,
+    effectiveRawMode,
     genStatus,
     sendStop,
+    sendSubmit,
     loomTree,
     currentLoomTreeSnapshot,
     loomUiState,
@@ -228,6 +230,16 @@
       // bootstrap() opened the channel (its rehydrate read the tree); the send paths reopen it on
       // demand if that failed.
       bootStatus = "ready";
+      // If the user typed a first message while the hosted model was downloading, send it now.
+      try {
+        const queued = sessionStorage.getItem("drowse.pendingPrompt.v1")?.trim() ?? "";
+        if (queued) {
+          sessionStorage.removeItem("drowse.pendingPrompt.v1");
+          void sendSubmit(queued, "user", "assistant", { raw: effectiveRawMode() });
+        }
+      } catch {
+        // Ignore unavailable sessionStorage.
+      }
     } catch (e) {
       bootError = userFacingError(e, "Unable to open the workbench. Reopen the model and try again.");
       bootStatus = "failed";
