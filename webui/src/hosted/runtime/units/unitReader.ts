@@ -43,8 +43,8 @@ export const CATALOG_REVISION = "b5bf11a2b9e35c9100a0fa0995ff7a4e57f5b777";
 export const NO_CATALOG = `no neuron-lens catalog for this model (catalogued: ${CATALOGUED_MODELS})`;
 
 /** `units/catalog`: catalog availability and binding status for `modelId`. */
-export function unitCatalogStatus(modelId: string): Record<string, unknown> {
-  const entry = catalogEntryFor(modelId);
+export function unitCatalogStatus(modelId: string, layerCount?: number): Record<string, unknown> {
+  const entry = catalogEntryFor(modelId, layerCount);
   if (entry !== null) {
     return {
       model_id: modelId,
@@ -350,7 +350,7 @@ export class UnitReader {
   }
 
   private catalogBlock(ref?: UnitRef): { bound: boolean; slug: string | null; url: string | null; credit: string | null; reason: string | null } {
-    const entry = catalogEntryFor(this.context.modelId);
+    const entry = catalogEntryFor(this.context.modelId, this.nLayers);
     if (entry !== null) {
       return {
         bound: true,
@@ -364,7 +364,7 @@ export class UnitReader {
   }
 
   private catalogSummary(): { bound: boolean; slug: string | null; credit: string | null; reason: string | null } {
-    const entry = catalogEntryFor(this.context.modelId);
+    const entry = catalogEntryFor(this.context.modelId, this.nLayers);
     if (entry !== null) {
       return { bound: true, slug: entry.slug, credit: NEURON_LENS_CREDIT, reason: null };
     }
@@ -382,11 +382,14 @@ export class UnitReader {
       const ref = parseUnit(unit, this.spec, this.nLayers);
       return { unit: unitName(ref), ...ref };
     });
+    if (!catalogEntryFor(this.context.modelId, this.nLayers)) {
+      return { catalog: this.catalogSummary(), labels: [] };
+    }
     return fetchNeuronLensLabels(this.context.modelId, parsed);
   }
 
   private async lookupUnitLabels(ref: UnitRef): Promise<{ plus: BrowserUnitLabel | null; minus: BrowserUnitLabel | null; head: BrowserUnitLabel | null }> {
-    const entry = catalogEntryFor(this.context.modelId);
+    const entry = catalogEntryFor(this.context.modelId, this.nLayers);
     if (!entry) return { plus: null, minus: null, head: null };
     try {
       const result = await fetchNeuronLensLabels(this.context.modelId, [{ unit: unitName(ref), ...ref }]);

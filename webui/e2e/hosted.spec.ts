@@ -2112,7 +2112,7 @@ test("worker-backed fixture restores its loom and generates offline without redo
   expect(offlineRequests).toEqual([]);
 });
 
-test("deleting the active model unloads it and removes its files while preserving chats and packs", async ({
+test("deleting the active model unloads it and removes its files and packs while preserving chats", async ({
   page,
 }) => {
   await openFixtureWorkbench(page);
@@ -2139,8 +2139,8 @@ test("deleting the active model unloads it and removes its files while preservin
         ]),
       }),
     }),
-    packIds: ["fixture-jlens", "fixture-sae"],
-    remaining: [...fixturePackHashes],
+    packIds: [],
+    remaining: [],
   });
 });
 

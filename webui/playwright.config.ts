@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 
 const host = "127.0.0.1";
-const devPort = 4176;
-const previewPort = 4177;
+const devPort = Number(process.env.E2E_DEV_PORT ?? 4176);
+const previewPort = Number(process.env.E2E_PREVIEW_PORT ?? 4177);
 const browserChannel = process.env.PLAYWRIGHT_CHANNEL;
 const runCacheRoot = resolve(tmpdir(), `drowse-playwright-vite-${process.pid}`);
 // PLAYWRIGHT_REUSE_SERVERS=1 attaches to dev and preview servers already listening on the fixed

@@ -22,12 +22,14 @@ tensors do not cross the UI thread.
 
 Hosted authoring covers manifold and template math only. SAE training and
 J-lens fitting remain Python/developer-release workflows and are neither
-imported by the PWA nor exposed through its worker protocol. The browser can
-download, validate and activate compatible precomputed SAE and J-lens packs and
-steer with their directions; live lens and SAE readouts, the units room's
-replays and position-targeted steering are not served on the melatonin engine
-yet and refuse in their own words (`browser-runtime/README.md`, "melatonin
-backend contract").
+imported by the PWA nor exposed through its worker protocol. The browser downloads,
+validates, and activates compatible precomputed SAE, S-lens, R-lens, and neutral unit
+statistics packs, serves live R-lens and SAE readouts through GPU-resident matrices,
+replays token anatomy (MLP neurons, OV attention neurons on gated models, Q and DeltaNet V
+heads, direct attention patterns, and S-early / R-late layer projections), and lazily fetches
+Neuron Lens unit labels from `data.neuron-lens.com`. The shared dashboard offers both **Simple**
+(reading-width chat, Word Reading panel, direct steering, Tidy Loom, and 3D Globe) and
+**Technical** (all six rooms, drawers, and WebMCP tools) over one shared state.
 
 The runtime lock is `verified`, with pinned runtime artifacts. The model catalog
 ships inside the app (`browser-runtime/catalog.json`, imported at build time), so

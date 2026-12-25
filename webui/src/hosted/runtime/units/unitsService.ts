@@ -471,7 +471,7 @@ export class BrowserUnitsService {
 
   /** Disk only natively (no block description), so it answers on every model. */
   private catalog(): Record<string, unknown> {
-    return unitCatalogStatus(this.options.modelId);
+    return unitCatalogStatus(this.options.modelId, this.options.blockSites().capabilities()?.layerCount);
   }
 
   private async labels(value: unknown): Promise<Record<string, unknown>> {
@@ -487,7 +487,7 @@ export class BrowserUnitsService {
       const ref = parseUnit(name, spec, layers);
       return { unit: unitName(ref), ...ref };
     });
-    return fetchNeuronLensLabels(this.options.modelId, refs);
+    return fetchNeuronLensLabels(this.options.modelId, refs, undefined, layers);
   }
 
   private async find(value: unknown): Promise<Record<string, unknown>> {

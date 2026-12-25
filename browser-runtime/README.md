@@ -40,11 +40,14 @@ inclusion.
 
 Optional instrument packs are checked against the catalog closure, schema, tensor keys, fp32
 shapes, layer map and digests when they load. An SAE v1 fp32 pack provides `W_dec[id]`
-steering directions and may include `packs/sae/features.json`, an exact v1 sidecar with
-`{format_version, model_id, release, features}` and sparse `{label, max_act}` rows; the loader
-rejects the whole pack when any row is malformed or outside the SAE width. An R-lens v7 pack
-provides its per-layer Jacobians. Live R-lens and SAE readouts (per-token top rows, lens and
-SAE probes and gates) do not run on melatonin yet; they return with resident lens matrices.
+steering directions and resident GPU feature readouts, and may include `packs/sae/features.json`,
+an exact v1 sidecar with `{format_version, model_id, release, features}` and sparse
+`{label, max_act}` rows; the loader rejects the whole pack when any row is malformed or outside
+the SAE width. R-lens (`v7`) and S-lens packs provide per-layer Jacobians for both live
+GPU-resident readouts and per-token anatomy replays. Unit neutral statistics packs
+(`drowse-neutral-statistics-v1` and per-layer hybrid `v2` with OV neurons and DeltaNet V heads)
+normalize unit activity, while Neuron Lens labels load lazily by layer from
+`https://data.neuron-lens.com` and cache in Cache Storage (`drowse-neuron-lens-v1`).
 
 Qwen chat models carry tokenizer-derived `<think>` delimiter IDs in the runtime lock. Loading
 retokenizes the delimiters with the installed tokenizer and attests the result before the
@@ -71,21 +74,24 @@ compares both engines with the installed packages. What drowse.ai asks of melato
   program with `prepareHooks`, and each forward's mask from `Program.frame(prefill, thinking,
   genStep, scores)`), and `read` actions for residual capture and probes. The host loop reads
   the last row's logits back and samples with drowse's decode.
-- **Weight reads.** `headWeights` (a head gate's write gram), `normWeights` (the gain of
-  `blocks.{L}.attn.post_norm`, so Gemma 3 head gates read the head's write as the residual
-  sees it, as native's `head_write_matrix` does), `unembedRows` (`jlens/` words).
+- **Weight reads & block sites.** `headWeights` / `headWriteDots` (SoftmaxAttn Q heads and
+  GatedDeltaNet V heads with folded conv1d taps), `ovWeights` / `ovWriteDots` (gated OV
+  attention neurons on Qwen3.5), `normWeights`, `unembedRows`, and direct 4D
+  `blocks.{l}.attn.pattern` query-position slicing.
 - **Errors.** `MelatoninGpuError` (`DEVICE_LOST`, `OUT_OF_MEMORY`, `GPU_ERROR`), and the
   context's `onDeviceLost` and `onOutOfMemory`, which reach the worker through the load
   request's `onDeviceLost` (a lost device reloads on a fresh one; an out-of-memory error is
   recorded as the device's memory refusal).
-- **Next.** `runCustomWgsl` for drowse-owned reductions (the replay and block sites),
-  resident lens matrices for live readouts, and exact device-side top-K for the sampler.
+- **Warmup & cleanup.** `MelatoninRuntime` runs a short 5-token prefill + 1-token decode GPU
+  pipeline warmup during load and resets the session afterwards so the first user reply runs at
+  full speed. Explicit WebGPU buffer teardown frees per-session and per-program GPU buffers when
+  models unload or switch.
 
-Not served on melatonin yet, each refused in its own words: the block-sites surface (the
-units room's token anatomy, unit activity, attention patterns and static unit reads, 422
-`UnsupportedBlockError`), live lens and SAE readouts (422 `LIVE_READOUT_UNAVAILABLE`), forced
-replay and replay scoring (so fitting's template scoring), measurement envelopes,
-position-targeted steering, and named-role, user-seat and scene-stitched generation.
+Supported on melatonin in the browser: full block-sites replay (token anatomy, unit activity,
+MLP and OV neurons, Q and DeltaNet V heads, attention patterns, static unit reads, and Neuron Lens
+labels), live GPU-resident R-lens and SAE readouts (automatically paused in Simple mode for full
+decode speed), forced replay and template scoring, and full measurement envelopes. Remaining
+server-only features (such as Python-only SAE/lens training workflows) refuse cleanly.
 
 ## Hosted repository provisioning
 

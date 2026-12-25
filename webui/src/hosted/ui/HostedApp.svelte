@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Expander, Icon, MorphText, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
+  import { Expander, Icon, MorphText, Pane, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import BaseModelTag from "@stdlogits/drowse/webui/lib/ui/BaseModelTag.svelte";
   import RollingNumber from "@stdlogits/drowse/webui/lib/ui/RollingNumber.svelte";
   import { onMount } from "svelte";
@@ -84,6 +84,16 @@
   let deletingModel = $state(false);
   let deletionError = $state<string | null>(null);
   let deletionNotice = $state<string | null>(null);
+  let pendingFirstPrompt = $state((() => {
+    try { return sessionStorage.getItem("drowse.pendingPrompt.v1") ?? ""; } catch { return ""; }
+  })());
+  $effect(() => {
+    try {
+      const trimmed = pendingFirstPrompt.trim();
+      if (trimmed) sessionStorage.setItem("drowse.pendingPrompt.v1", trimmed);
+      else sessionStorage.removeItem("drowse.pendingPrompt.v1");
+    } catch {}
+  });
   const modelOperationBusy = $derived(deletingModel || snapshot.runtime.phase === "loading" || ["requesting_persistence", "downloading", "cancelling"].includes(snapshot.download.phase));
   async function deleteSelectedModel() {
     const id = deleteConfirmation;
@@ -94,7 +104,7 @@
     try {
       await controller.deleteModel(id);
       deleteConfirmation = null;
-      deletionNotice = `${name} removed from this device. Your chats and analysis packs are kept. Download the model again to continue its chats.`;
+      deletionNotice = `${name} removed from this device. Your chats are kept on this device. Download the model again to continue its chats.`;
     } catch (error) {
       deletionError = userFacingError(error, "The model could not be removed. Close other Drowse tabs and try again.");
     } finally {
@@ -608,6 +618,7 @@
       </section>
     {/if}
 
+    {#if snapshot.phase !== "supported" || advisoryChecks > 0 || downloadsLocked}
     <section class="check-panel" data-status={checkStatus} data-page-group="1" aria-label="Device check" aria-busy={snapshot.phase === "checking"}>
       <h2 class="sr-only">Device checks</h2>
       <div class="device-details">
@@ -637,6 +648,7 @@
         </div>
       {/if}
     </section>
+    {/if}
 
     {#if snapshot.phase === "supported"}
       <section
@@ -709,9 +721,6 @@
                   <span class="model-detail" {...{ "aria-description": (`Measured estimate: ${model.expectedSpeed}. A token is a short piece of text.`) }}>
                     Expected response speed: {speedClass(model.expectedSpeed)}
                   </span>
-                {/if}
-                {#if model.estimatedDownloadSeconds}
-                  <span class="model-detail">Estimated download: <MorphText text={formatEtaRange(model.estimatedDownloadSeconds)} /></span>
                 {/if}
                 {#if model.catalogAvailable !== false && model.remainingDownloadBytes > 0}
                 <span class="model-detail">
@@ -1026,6 +1035,22 @@
               {#if discardError}<p role="alert" class="tool-error">{discardError}</p>{/if}
             {/if}
           </div>
+          {#if selectedDownloadPhase === "downloading" || selectedDownloadPhase === "requesting_persistence"}
+            <div class="draft-while-downloading" in:rise out:fadeOut>
+              <Pane field radius="var(--r-pane)" pad="var(--s3)" class="draft-pane">
+                <label class="draft-label" for="pending-first-prompt">Write your first message while the model downloads</label>
+                <textarea
+                  id="pending-first-prompt"
+                  rows="2"
+                  bind:value={pendingFirstPrompt}
+                  placeholder="Ask a question. It will send automatically once the model is ready."
+                ></textarea>
+                {#if pendingFirstPrompt.trim()}
+                  <p class="draft-ready">Queued to send as soon as {selectedOption?.name ?? "the model"} finishes loading.</p>
+                {/if}
+              </Pane>
+            </div>
+          {/if}
           {#if selectedOption?.fit === "uncertain" && !selectedOption.installed && unsafeConfirmation === selectedModel}
             <div
               class="unsafe-warning"
@@ -1237,6 +1262,12 @@
   .progress-track span { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--ink); transition: width var(--glide) var(--ease); }
   .progress-copy { color: var(--ink3); font: var(--type-meta); }
   .kept-copy { color: var(--ink2); }
+  .draft-while-downloading { margin-top: var(--s3); }
+  .draft-while-downloading :global(.draft-pane) { display: grid; gap: var(--s2); padding: var(--pad); }
+  .draft-label { color: var(--ink2); font: var(--type-meta); }
+  .draft-while-downloading textarea { width: 100%; border: 0; outline: 0; resize: vertical; background: transparent; color: var(--ink); font: var(--type-body); line-height: 24px; }
+  .draft-while-downloading textarea::placeholder { color: var(--ink3); }
+  .draft-ready { margin: 0; color: var(--ink3); font: var(--type-meta); }
 
   /* Models stored on this device. */
   .model-storage { display: grid; gap: var(--s4); }

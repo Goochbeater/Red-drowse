@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, type Component } from "svelte";
-  import { IN, OUT, fadeIn, fadeOut, rise } from "@stdlogits/logprob";
+  import { IN, OUT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
   import { createShellController } from "../../../hosted/shell-controller";
   import { mountHostedWebMcp } from "@stdlogits/drowse/webui/lib/webmcp";
   import { registerPageActions } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
@@ -32,6 +32,7 @@
   } from "./entryMemory";
   import {
     clearConversationOpen,
+    peekConversationOpen,
     queueConversationOpen,
   } from "@stdlogits/drowse/webui/lib/conversationOpen";
 
@@ -204,7 +205,7 @@
     commitEntryUrl(url, mode, conversation
       ? { drowseConversation: { id: conversation.id, modelId: conversation.modelId } }
       : {});
-    entryView = "models";
+    startViewTransition(() => { entryView = "models"; });
   }
 
   function showHome(mode: HistoryMode = "push"): void {
@@ -215,7 +216,7 @@
     url.searchParams.delete("reopen");
     url.searchParams.delete("reopen-after-unload");
     commitEntryUrl(url, mode, {});
-    entryView = "home";
+    startViewTransition(() => { entryView = "home"; });
   }
 
   function focusPageHeading(): void {
@@ -325,6 +326,21 @@
     const returning = knownReturning || installedModel !== undefined;
     if (!memory && installedModel) rememberCompletedOnboarding(installedModel.id);
     firstRun = !returning;
+
+    // On an active-chat reload (?reopen=1), reopen the installed model directly so the persisted
+    // worker session (or queued saved chat) resumes without dropping back to "Your chats".
+    if (requestedWorkbenchReopen && returning && !requestedModelPicker) {
+      const targetModel =
+        checked.models.find((m) => m.setupComplete && m.id === memory?.lastModelVariantId) ??
+        installedModel ??
+        null;
+      if (targetModel && checked.runtime.available) {
+        entryView = "models";
+        void appController.open(targetModel.id).catch(() => {});
+        return;
+      }
+    }
+
     entryView = requestedModelPicker || requestedWorkbenchReopen || !returning
       ? "models"
       : "home";

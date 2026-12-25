@@ -18,6 +18,7 @@ export interface CatalogEntry {
   readonly build: string;
   readonly repo: string;
   readonly revision: string;
+  readonly layers: number;
   readonly labelledOn: string | null;
   readonly kinds: readonly UnitKind[];
 }
@@ -30,6 +31,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     build: "78ba64b44457",
     repo: "stdlogits/neuron-lens-qwen3",
     revision: "cdf35207b97f106116d140465224d0f586ed675f",
+    layers: 28,
     labelledOn: null,
     kinds: ["mlp", "head"],
   },
@@ -39,6 +41,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     build: "722196fb4b90",
     repo: "stdlogits/neuron-lens-qwen3",
     revision: "cdf35207b97f106116d140465224d0f586ed675f",
+    layers: 36,
     labelledOn: null,
     kinds: ["mlp", "head"],
   },
@@ -48,6 +51,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     build: "01fe86b4fce5",
     repo: "stdlogits/neuron-lens-qwen3.5",
     revision: "8bd29a97fa0c1082e5576740f1f1c7b6a5dec50f",
+    layers: 24,
     labelledOn: "Qwen/Qwen3.5-2B",
     kinds: ["mlp", "head", "ov", "qk"],
   },
@@ -57,6 +61,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     build: "53b104580b47",
     repo: "stdlogits/neuron-lens-qwen3.5",
     revision: "8bd29a97fa0c1082e5576740f1f1c7b6a5dec50f",
+    layers: 24,
     labelledOn: null,
     kinds: ["mlp", "head", "ov", "qk"],
   },
@@ -66,6 +71,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     build: "9f210a6252a2",
     repo: "stdlogits/neuron-lens-qwen3.5",
     revision: "8bd29a97fa0c1082e5576740f1f1c7b6a5dec50f",
+    layers: 24,
     labelledOn: null,
     kinds: ["mlp", "head", "ov", "qk"],
   },
@@ -75,6 +81,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     build: "3750117a1af2",
     repo: "stdlogits/neuron-lens-qwen3",
     revision: "cdf35207b97f106116d140465224d0f586ed675f",
+    layers: 36,
     labelledOn: null,
     kinds: ["mlp", "head"],
   },
@@ -84,6 +91,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     build: "d66fa6079b21",
     repo: "stdlogits/neuron-lens-gemma-4",
     revision: "3f1e3fb16a263e5c77180d7a76c7cfbaf91e8601",
+    layers: 48,
     labelledOn: null,
     kinds: ["mlp", "head"],
   },
@@ -97,14 +105,16 @@ for (const entry of CATALOG_LIST) {
   BY_KEY.set(entry.slug.replace("qwen3.5", "qwen35").toLowerCase(), entry);
 }
 
-export function catalogEntryFor(modelId: string): CatalogEntry | null {
+export function catalogEntryFor(modelId: string, layerCount?: number): CatalogEntry | null {
   const key = modelId.trim().toLowerCase();
+  if (!key || key.includes("fixture")) return null;
+  const matchesLayers = (entry: CatalogEntry) => layerCount === undefined || entry.layers === layerCount;
   const direct = BY_KEY.get(key);
-  if (direct) return direct;
+  if (direct && matchesLayers(direct)) return direct;
   // Strip optional quantization/variant suffixes like `-q4f32_1-MLC` or `-instruct`.
   for (const [k, entry] of BY_KEY) {
     if (key.startsWith(k) && (key.length === k.length || /[-_@/]/u.test(key[k.length]))) {
-      if (k.endsWith("-base") === key.includes("-base")) return entry;
+      if (k.endsWith("-base") === key.includes("-base") && matchesLayers(entry)) return entry;
     }
   }
   return null;
@@ -324,18 +334,19 @@ export async function fetchNeuronLensLabels(
   modelId: string,
   refs: readonly { unit: string; kind: UnitKind; layer: number; index: number; deltanet?: boolean }[],
   signal?: AbortSignal,
+  layerCount?: number,
 ): Promise<{
   catalog: { bound: boolean; slug: string | null; credit: string | null; reason: string | null };
   labels: BrowserUnitLabelRow[];
 }> {
-  const entry = catalogEntryFor(modelId);
+  const entry = catalogEntryFor(modelId, layerCount);
   if (!entry) {
     return {
       catalog: {
         bound: false,
         slug: null,
         credit: null,
-        reason: `no neuron-lens catalog for ${modelId}`,
+        reason: `no neuron-lens catalog for this model (${modelId})`,
       },
       labels: [],
     };
