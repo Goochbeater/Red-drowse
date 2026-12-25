@@ -29,6 +29,14 @@ The generated service worker precaches the shell only. Model weights and
 instrument packs belong in verified OPFS storage and must never be added to
 Workbox runtime caching.
 
+Daughter's page (`/daughter`) ships its model and its translators with the site, as
+hashed assets (`assets/*.mind`, about 41 MB in all and none over the 25 MiB that
+Cloudflare Pages allows a file). They are fetched when the page is opened, the model
+first and the translators after it, and are left to the browser's HTTP cache:
+`globIgnores` keeps them, the page's scripts and its typeface out of the service
+worker. The page isn't in the navigation or the sitemap; eight presses on the site's
+name lead to it, and eight on the name in its own header lead back.
+
 ## Search and agent discovery
 
 The production homepage is prerendered from the original landing component at

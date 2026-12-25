@@ -126,6 +126,8 @@ try {
     startHostedNetworkStateTracking();
     component = HostedRoot;
     props = { controller };
+  } else if (path === "/daughter") {
+    component = (await import("../src/hosted/daughter/Root.svelte")).default;
   } else {
     component = (await import("../src/hosted/ui/NotFound.svelte")).default;
   }

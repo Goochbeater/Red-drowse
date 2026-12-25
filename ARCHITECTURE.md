@@ -40,6 +40,20 @@ or CPU-only inference when
 WebGPU, the pinned melatonin engine, verified artifacts, or a compatible device
 is unavailable.
 
+`/daughter` is the one page outside that rule. Daughter is a character-level model of
+639 thousand numbers, small enough that the CPU writes a character in under a tenth of
+a millisecond, and melatonin has no kernels for its architecture (heads with a learned
+decay, neurons without gates, a head that copies). So the page
+(`webui/src/hosted/daughter`) has its own engine, in WebAssembly and in a worker. It is
+not a fallback: it never loads a Drowse model or stands in for one, and it shares
+neither the runtime, the worker protocol nor the artifact store. Its weights and the
+small translators between its Chinese and English are hashed assets of the build, fetched
+when the page is opened; the translators run on the CPU as well. A larger translator is
+optional and does need WebGPU: Hy-MT2-1.8B, which a visitor can ask for in the page's
+settings. It runs on melatonin in a worker of its own, from one pinned file whose size
+and SHA-256 are checked, kept in an OPFS folder of its own (`daughter/`).
+`webui/scripts/daughter/README.md` says where each file comes from.
+
 The model runs on melatonin, Standard Logits' WebGPU engine, which the worker
 imports lazily with the first model load. Drowse validates each model's files
 against the bundled catalog and the runtime lock (the file layout drowse's

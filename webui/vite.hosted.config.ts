@@ -12,8 +12,10 @@ import { guidePages, htmlGuidePaths, sitePages } from "./scripts/site-content.mj
 import { prerenderPages } from "./scripts/prerender-hosted.mjs";
 import { thirdPartyLicenseText } from "./scripts/third-party-licenses.mjs";
 import { dashboardSourcePlugin, drowseVersion } from "./scripts/drowse-package.mjs";
+import { firstPaper, firstPetals } from "./src/hosted/daughter/first";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const ownTranslator = fromRoot("./src/hosted/daughter/mind/closer.worker.ts");
 const releaseBuild = process.env.npm_lifecycle_event === "build:hosted:release";
 const artifactSourceRevision = execFileSync("git", ["rev-parse", "HEAD"], {
   cwd: fromRoot("../"),
@@ -251,6 +253,34 @@ const notFoundPage: Plugin = {
       .replace(/<title>[^<]*<\/title>/, "<title>Drowse workbench</title>")
       .replace("<head>", '<head>\n<meta name="robots" content="noindex, follow" />');
     this.emitFile({ type: "asset", fileName: "app-shell.html", source: shell });
+    // Daughter's page (src/hosted/daughter) is found from the site's name rather than its menu or a search. It is one document
+    // that draws itself, so it has the shell's body and a card of its own.
+    const about = "A very small language model that seventeen AI agents trained on their own Chinese poetry. Write it a line, and it answers in verse.";
+    // Its script is asked for at once, not after the shell's; and there is paper to look at from the first.
+    const own = new Set<string>(), add = (name: string) => {
+      const chunk = bundle[name];
+      if (own.has(name) || chunk?.type !== "chunk") return;
+      own.add(name);
+      for (const next of chunk.imports) add(next);
+      for (const css of chunk.viteMetadata?.importedCss ?? []) own.add(css);
+    };
+    for (const chunk of Object.values(bundle)) if (chunk.type === "chunk" && /\/daughter\/(?:Root\.svelte|index\.ts)$/.test(chunk.facadeModuleId ?? "")) add(chunk.fileName);
+    if (own.size < 3) throw new Error("Daughter's page has lost its script");
+    const early = [...own].filter((name) => !shell.includes(name)).map((name) => name.endsWith(".css") ? `<link rel="preload" as="style" crossorigin href="/${name}" />` : `<link rel="modulepreload" crossorigin href="/${name}" />`).join("\n");
+    this.emitFile({ type: "asset", fileName: "daughter.html", source: shell
+      .replace("<title>Drowse workbench</title>", "<title>Daughter · Drowse</title>")
+      .replace(/(<meta\s+(?:name="description"|property="og:description"|name="twitter:description")\s+content=")[^"]*/g, `$1${about}`)
+      .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, "$1Daughter")
+      .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*\/social\/[^"]*/g, "$1https://drowse.ai/social/daughter.png")
+      .replace(/(<meta (?:property="og:image:alt"|name="twitter:image:alt") content=")[^"]*/g, "$1Daughter: a lit paper lantern under a flowering bough, with a verse on each of its petals")
+      .replace(/(<meta name="theme-color" media="\(prefers-color-scheme: dark\)" content=")[^"]*/, "$1#1b1f2c")
+      .replace(/(<meta name="theme-color" media="\(prefers-color-scheme: light\)" content=")[^"]*/, "$1#f8f6f0")
+      .replace(/<link rel="icon"[^>]*favicon\.ico[^>]*>\s*<link rel="icon"[^>]*favicon\.svg[^>]*>/, '<link rel="icon" type="image/png" sizes="64x64" href="/icons/daughter-64.png" />')
+      .replace("/icons/apple-touch-icon.png", "/icons/daughter-180.png")
+      // (Of the site's own faces only its name is set in one here.)
+      .replace(/<link rel="preload"[^>]*WixMadeforText[^>]*>\s*/, "")
+      .replace("</head>", `${early}\n${firstPaper}</head>`)
+      .replace("<body>", `<body>${firstPetals}`) });
     this.emitFile({ type: "asset", fileName: "404.html", source: shell.replace("<title>Drowse workbench</title>", "<title>Page not found · Drowse</title>") });
   },
 };
@@ -290,6 +320,8 @@ export default defineConfig({
       injectRegister: false,
       registerType: "prompt",
       includeAssets: [
+        "LICENSE-Firefox-Translations.txt",
+        "LICENSE-Noto-Serif-TC.txt",
         "LICENSE-Torph.txt",
         "LICENSE-Wix-Madefor.txt",
       ],
@@ -338,7 +370,7 @@ export default defineConfig({
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
         globPatterns: ["**/*.{css,html,js,json,png,svg,wasm,woff2}", "LICENSE"],
         globIgnores: [
-          "_worker.js", "_routes.json", "404.html", "skills/**", ".well-known/**",
+          "_worker.js", "_routes.json", "404.html", "daughter.html", "skills/**", ".well-known/**",
           // Prerendered pages are network-first documents (see the page route below), not precache entries.
           "credits.html", "contact.html", "contribute.html", "third-party-licenses.html", "privacy.html", "about.html",
           "learn.html", "learn/**", "assets/prerender-*.css",
@@ -351,6 +383,8 @@ export default defineConfig({
           "assets/gemma-*.json",
           // Non-Latin font subsets load by unicode-range only when a page needs them.
           "assets/*-cyrillic*.woff2", "assets/*-vietnamese*.woff2", "assets/*-latin-ext-*.woff2",
+          // Daughter's page and what it needs, which few visits ask for.
+          "assets/{daughter,mind.worker,interpreter.worker,closer.worker}-*", "assets/song-*.woff2", "icons/daughter-*.png",
           "assets/App-*.css",
           "assets/App-*.js",
           "assets/browser.worker-*.js",
@@ -384,7 +418,7 @@ export default defineConfig({
             // Prerendered pages come from the network so visitors get current, crawlable HTML. Offline,
             // a page opened before is reused; credits and contact otherwise boot from the app shell.
             urlPattern: ({ request, url }) => request.mode === "navigate" &&
-              /^\/(?:credits|contact|contribute|third-party-licenses|privacy|about|learn(?:\/[a-z-]+)?)$/.test(url.pathname),
+              /^\/(?:credits|contact|contribute|third-party-licenses|privacy|about|daughter|learn(?:\/[a-z-]+)?)$/.test(url.pathname),
             handler: "NetworkFirst",
             options: {
               cacheName: "drowse-hosted-pages-v1",
@@ -459,12 +493,14 @@ export default defineConfig({
     format: "es",
     rollupOptions: {
       output: {
-        manualChunks(id) {
+        manualChunks(id, { getModuleInfo }) {
           // The engine loads lazily with the first model: browser.worker imports melatoninBackend (its
           // own chunk), which imports melatonin's package from this one. Only the self-contained
           // package is named here; a manual chunk also takes in its unassigned dependencies, which
           // for the backend's modules would pull the worker's shared code into the lazy chunk.
-          if (id.includes("/node_modules/@stdlogits/melatonin/")) return "drowse-melatonin";
+          // (The larger translator of Daughter's page has a worker to itself, with the package inside it: the
+          // app's list of what to keep for use offline goes by this name.)
+          if (id.includes("/node_modules/@stdlogits/melatonin/")) return getModuleInfo(ownTranslator) ? undefined : "drowse-melatonin";
           // The early-message inbox gets a chunk of its own, which a worker entry imports ahead of
           // runtime-shared. runtime-shared ends in a top-level await (drowse-core's wasm init), and a
           // chunk import runs before the importing chunk's own code. With the inbox inlined in the

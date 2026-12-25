@@ -15,16 +15,17 @@
     },
     {
       id: "fonts", title: "Type and motion",
-      body: "Wix Madefor is under the SIL Open Font License 1.1. Torph, which morphs text that changes in place, is under the MIT License.",
+      body: "Wix Madefor and Noto Serif TC are under the SIL Open Font License 1.1. Torph, which morphs text that changes in place, is under the MIT License.",
       links: [
         { label: "Wix Madefor", href: "/LICENSE-Wix-Madefor.txt" },
+        { label: "Noto Serif TC", href: "/LICENSE-Noto-Serif-TC.txt" },
         { label: "Torph", href: "/LICENSE-Torph.txt" },
       ],
     },
     {
       id: "models", title: "Models and packs",
-      body: "Models and instrument packs are downloaded separately and are covered by their own licenses.",
-      links: [],
+      body: "Models and instrument packs are downloaded separately and are covered by their own licenses. The small translators that ship with the site are changed copies of Mozilla's Firefox Translations models, under the Mozilla Public License 2.0. The smallest of them, made for Daughter's page, was trained in part on English sentences from Tatoeba, under CC BY 2.0 France.",
+      links: [{ label: "Firefox Translations models", href: "/LICENSE-Firefox-Translations.txt" }],
     },
   ];
 </script>

@@ -34,6 +34,10 @@ crosses the runtime seam.
   - `src/hosted/` — site UI, browser runtime client, artifact store, fitting
     workers. `src/drawers/LocalRuntimeDrawer.svelte` and the `src/lib/runtime/`
     files here are the browser halves of dashboard seams.
+  - `src/hosted/daughter/` — the page at `/daughter`: Daughter's own engine, its translators,
+    the loom and the rest of its UI. It shares the theme with the site and otherwise stands
+    alone (see `ARCHITECTURE.md`). `scripts/daughter/README.md` says how its data files are
+    made; `npm run test:daughter` holds the engine to the model's own code and to OpenAI's page.
   - `vite.hosted.config.ts` — the build. Its `@runtime-*` aliases pick the
     browser implementations of the seams the shared app imports.
   - `vite.config.ts` — what ad-hoc Vite servers in `scripts/` load when they pass

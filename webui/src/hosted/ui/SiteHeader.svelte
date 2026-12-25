@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { knock } from "./passage";
 
   // The site's header, drawn as the dashboard's is: the name set in type is the mark, then the
   // pages as quiet links, then the one way in and the theme. Inside /app (Chats and Models) the
@@ -34,7 +35,7 @@
 <header class="page-header" class:app>
   <div class="page-leading">
     {@render leading?.()}
-    <a class="page-brand" href={homeHref} aria-label="Drowse home" aria-current={current === "home" ? "page" : undefined} translate="no">drowse</a>
+    <a class="page-brand" href={homeHref} aria-label="Drowse home" aria-current={current === "home" ? "page" : undefined} translate="no" onclick={current === "home" ? knock : undefined} onpointerup={current === "home" ? knock : undefined}>drowse</a>
   </div>
   {#if siteNavigation}
     <nav aria-label="Primary navigation">
@@ -68,7 +69,7 @@
     padding: var(--s4) var(--gutter);
   }
   .page-leading { grid-area: leading; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-  .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; }
+  .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   nav { grid-area: nav; display: flex; align-items: center; gap: var(--s5); min-width: 0; overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
   nav a { flex: none; color: var(--ink3); font: var(--type-small); white-space: nowrap; transition: color var(--fast) var(--ease); }

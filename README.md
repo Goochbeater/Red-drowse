@@ -99,7 +99,9 @@ is the dedicated GPU. This changes GPU routing, not the GPU's memory capacity.
 
 The hosted edition keeps prompts, conversations, activations, and
 fitted artifacts on the device. WebGPU is mandatory for inference; it does not
-fall back to cloud inference or CPU-only inference. The Python server
+fall back to cloud inference or CPU-only inference. (The page at `/daughter` is
+separate. It runs Daughter, a very small model of Chinese poetry, on the CPU by
+design; see [ARCHITECTURE.md](ARCHITECTURE.md).) The Python server
 and bundled dashboard in [stdlogits/drowse](https://github.com/stdlogits/drowse)
 remain supported alongside the hosted edition.
 
