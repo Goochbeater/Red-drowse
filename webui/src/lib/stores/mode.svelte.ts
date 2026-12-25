@@ -210,6 +210,7 @@ export function setSimpleSurface(surface: SimpleSurface): void {
   if (surface !== "chat") {
     simpleUi.steerOpen = false;
     simpleUi.editingNodeId = null;
+    closeWordReading();
   }
 }
 

@@ -67,7 +67,9 @@
   const readingTurn = $derived(
     simpleUi.reading !== null ? (chatLog.turns[simpleUi.reading.turnIdx] ?? null) : null,
   );
-  const readingOpen = $derived(simpleUi.reading !== null && readingTurn !== null);
+  const readingOpen = $derived(
+    viewMode.surface === "chat" && simpleUi.reading !== null && readingTurn !== null,
+  );
 
   // Zero-reflow side-by-side layout on wide/landscape screens; single column + sheet on upright.
   const layoutGeom = $derived.by(() => {

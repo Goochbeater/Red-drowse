@@ -95,6 +95,7 @@
   let loading = $state(false);
   let loadError = $state<string | null>(null);
   let fetchSerial = 0;
+  let fetchedKey = "";
 
   let customWord = $state("");
   let earlyExpanded = $state(false);
@@ -104,13 +105,22 @@
 
   const unitLabels = new UnitLabels();
 
-  // Trigger anatomy (or fallback lens readout) when on Layers, Neurons, or Attention.
+  // Trigger anatomy (or fallback lens readout) once per token when on Layers, Neurons, or Attention.
+  // Switching tabs on the same token keeps the in-flight or resolved anatomy without restarting it.
   $effect(() => {
     const tab = simpleUi.readingTab;
     const nid = nodeId;
     const ridx = rawIndex;
     const raw = effectiveRawMode();
     if (tab === "instead" || !nid || ridx === null) return;
+    const modeTag = supportsUnits ? "anatomy" : (tab === "layers" ? "lens" : "none");
+    if (modeTag === "none") {
+      loading = false;
+      return;
+    }
+    const key = `${modeTag}:${nid}:${ridx}:${raw ? 1 : 0}`;
+    if (key === fetchedKey) return;
+    fetchedKey = key;
     const serial = ++fetchSerial;
     loading = true;
     loadError = null;
@@ -131,6 +141,7 @@
         })
         .catch((err) => {
           if (serial !== fetchSerial) return;
+          fetchedKey = "";
           loading = false;
           loadError = err instanceof Error ? err.message : "Could not read this word right now.";
         });
@@ -149,11 +160,10 @@
         })
         .catch((err) => {
           if (serial !== fetchSerial) return;
+          fetchedKey = "";
           loading = false;
           loadError = err instanceof Error ? err.message : "Layer readings are not installed for this model.";
         });
-    } else {
-      loading = false;
     }
   });
 
