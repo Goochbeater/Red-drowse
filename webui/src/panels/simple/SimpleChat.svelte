@@ -778,15 +778,17 @@
     overflow-wrap: anywhere;
   }
   .tok {
+    appearance: none;
     display: inline;
-    padding: 2px 0;
-    margin: 0;
+    padding: 1px 1px;
+    margin: 0 -1px;
     border: 0;
-    border-radius: 4px;
+    border-radius: 5px;
     background: transparent;
     color: inherit;
     font: inherit;
-    line-height: inherit;
+    line-height: 1.35;
+    vertical-align: baseline;
     text-align: inherit;
     cursor: pointer;
     transition: background-color var(--fast) var(--ease);

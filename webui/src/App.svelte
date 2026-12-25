@@ -24,6 +24,7 @@
   import { resetSettings } from "./lib/stores/settingsReset.svelte";
   import { conversationLibrary, notifyConversationLibraryChanged, savedConversationState } from "./lib/stores/savedConversations.svelte";
   import {
+    closeWordReading,
     dismissMigratedNote,
     initAppMode,
     setAppMode,
@@ -333,6 +334,28 @@
       return;
     }
     if (ev.key === "Escape") {
+      if (isSimple && !paletteState.open && drawerState.open === null && loomUiState.modalRequest.kind === null) {
+        if (simpleUi.shareTurnIdx !== null) {
+          simpleUi.shareTurnIdx = null;
+          ev.preventDefault();
+          return;
+        }
+        if (simpleUi.chatsOpen) {
+          simpleUi.chatsOpen = false;
+          ev.preventDefault();
+          return;
+        }
+        if (simpleUi.steerOpen) {
+          simpleUi.steerOpen = false;
+          ev.preventDefault();
+          return;
+        }
+        if (simpleUi.reading !== null) {
+          closeWordReading();
+          ev.preventDefault();
+          return;
+        }
+      }
       const action = escapeAction({
         paletteOpen: paletteState.open,
         modalOpen: loomUiState.modalRequest.kind !== null,
