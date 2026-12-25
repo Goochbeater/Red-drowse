@@ -21,7 +21,7 @@
 /* ---------- the header */
 
 .dw-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s6); padding: var(--s4) var(--s6); }
-.dw-mark { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; view-transition-name: drowse-mark; }
+.dw-mark { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; }
 .dw-top-end { display: flex; align-items: center; gap: var(--s2); margin-left: auto; }
 .dw-model { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
 .dw-model:hover, .dw-model[aria-current="page"] { background: var(--wash2); }

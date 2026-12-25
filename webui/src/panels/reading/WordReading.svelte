@@ -73,11 +73,11 @@
   } = $props();
 
   const tokens = $derived<readonly TokenScore[]>(
-    channel === "thinking" ? (turn.thinkingTokens ?? []) : (turn.tokens ?? []),
+    channel === "thinking" ? (turn?.thinkingTokens ?? []) : (turn?.tokens ?? []),
   );
   const clampedIdx = $derived(Math.max(0, Math.min(tokens.length - 1, tokenIdx)));
   const token = $derived<TokenScore | null>(tokens[clampedIdx] ?? null);
-  const nodeId = $derived(turn.nodeId ?? null);
+  const nodeId = $derived(turn?.nodeId ?? null);
   const rawIndex = $derived(token ? replayIndex(token) : null);
   const layerCount = $derived(sessionState.info?.architecture?.layers ?? 24);
   const supportsUnits = $derived(unitReadsAvailable(runtimeClient));
@@ -210,26 +210,30 @@
   const maxCandP = $derived(Math.max(0.05, ...candidates.map((c) => c.p)));
 
   async function pickAlternative(cand: Candidate, fromEl: HTMLElement): Promise<void> {
-    if (!nodeId || rawIndex === null || genStatus.active || cand.chosen) return;
+    const targetNodeId = nodeId;
+    const targetRawIndex = rawIndex;
+    if (!targetNodeId || targetRawIndex === null || genStatus.active || cand.chosen) return;
     const targetEl = document.querySelector<HTMLElement>(
       `[data-simple-tok="${turnIdx}:${channel}:${clampedIdx}"]`,
     );
     glideReplacementWord(fromEl, targetEl, cand.text);
     onbeforefork?.();
     if (cand.id !== null) {
-      await sendFork(nodeId, rawIndex, cand.id);
+      await sendFork(targetNodeId, targetRawIndex, cand.id);
     } else {
-      await sendTextFork(nodeId, rawIndex, cand.text);
+      await sendTextFork(targetNodeId, targetRawIndex, cand.text);
     }
   }
 
   async function submitCustomWord(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const word = customWord;
-    if (!word || !nodeId || rawIndex === null || genStatus.active) return;
+    const targetNodeId = nodeId;
+    const targetRawIndex = rawIndex;
+    if (!word || !targetNodeId || targetRawIndex === null || genStatus.active) return;
     customWord = "";
     onbeforefork?.();
-    await sendTextFork(nodeId, rawIndex, word);
+    await sendTextFork(targetNodeId, targetRawIndex, word);
   }
 
   // ---- Layers view (S-lens early, R-lens late, uncertain early fold) -------------------------
@@ -516,7 +520,11 @@
 
     <div class="body">
       {#if simpleUi.readingTab === "instead"}
-        <p class="explain">Other words the model considered here. Press any word to try it instead.</p>
+        <p class="explain">
+          {candidates.length === 1 && (chosenProb ?? 0) >= 0.85
+            ? "The model was very sure about this word. Write any other word below to try a different direction."
+            : "Other words the model considered here. Press any word to try it instead."}
+        </p>
         {#if candidates.length > 0}
           <div class="cand-list">
             {#each candidates as cand, i (cand.id ?? `${cand.text}:${i}`)}
