@@ -51,6 +51,7 @@
   import { segmentLoom } from "./loomSegments";
   import LoomWeave from "./LoomWeave.svelte";
   import LoomDialog from "./LoomDialog.svelte";
+  import { setAppMode, setSimpleSurface } from "../../lib/stores/mode.svelte";
   import {
     layoutLoom,
     loomBranchJunctions,
@@ -1499,6 +1500,8 @@
       {...{ "aria-description": "Save this conversation and start with an empty loom" }}
       onclick={() => void dialog?.open("clear", loomTree.root_id)}>Clear loom…</button>
     <button type="button" class="dw-text" onclick={fullRefresh} aria-label="Refresh">Refresh</button>
+    <button type="button" class="dw-text" onclick={() => { setAppMode("simple"); setSimpleSurface("loom"); }}>Tidy view</button>
+    <button type="button" class="dw-text" onclick={() => { setAppMode("simple"); setSimpleSurface("immersive"); }}>3D Globe</button>
   </div>
   {/if}
 

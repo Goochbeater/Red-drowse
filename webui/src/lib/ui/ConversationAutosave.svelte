@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { captureConversationSnapshot, captureWorkspaceSnapshot } from "../conversationWorkspace";
+  import { suggestedConversationName } from "../simple/wordReplace";
   import { loomTree } from "../stores/loom.svelte";
   import { genStatus } from "../stores/chat.svelte";
   import { sessionState } from "../stores/session.svelte";
@@ -32,13 +33,15 @@
     savedConversationState.status = "saving";
     const task = tail.catch(() => undefined).then(async () => {
       try {
-        const record = await conversationLibrary.autosave(snapshot, requestedId, modelType);
+        const suggested = suggestedConversationName(snapshot.tree);
+        const record = await conversationLibrary.autosave(snapshot, requestedId, modelType, suggested);
         // A tree with no turns gets no record: its workspace (a recipe built before the first
         // message) is kept as the draft instead, until a record takes over.
         if (record === null) saveWorkspaceDraft(snapshot);
         else clearWorkspaceDraft();
         if (disposed || loomTree.root_id !== snapshot.tree.root_id || savedConversationState.activeId !== requestedId) return;
         savedConversationState.activeId = record?.id ?? null;
+        savedConversationState.activeName = record?.name ?? null;
         savedConversationState.avatarSeed = record?.avatarSeed ?? null;
         savedConversationState.accent = record?.accent ?? "purple";
         savedConversationState.status = record ? "saved" : "idle";

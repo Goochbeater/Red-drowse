@@ -137,6 +137,7 @@
     {#if !reply}
       <div class="dw-empty">
         <span class="head">No reply yet</span>
+        <p>Send a message in the workbench to read what each layer leans toward through the S-lens and R-lens.</p>
         <button type="button" class="dw-quiet" onclick={() => goto("workbench")}>Workbench<Icon name="right" /></button>
       </div>
     {/if}

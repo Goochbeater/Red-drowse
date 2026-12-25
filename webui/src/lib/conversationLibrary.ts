@@ -319,7 +319,12 @@ export class ConversationLibrary {
     });
   }
 
-  async autosave(snapshot: ConversationSnapshotV8, activeId: string | null, modelType?: "chat" | "base"): Promise<SavedConversationRecord | null> {
+  async autosave(
+    snapshot: ConversationSnapshotV8,
+    activeId: string | null,
+    modelType?: "chat" | "base",
+    suggestedName?: string | null,
+  ): Promise<SavedConversationRecord | null> {
     validateConversationSnapshot(snapshot, this.samplingKeys);
     await this.initialize();
     return this.runExclusive(async () => {
@@ -352,10 +357,12 @@ export class ConversationLibrary {
       const timestamp = this.now();
       const id = current?.id ?? this.randomId();
       if (!current && await this.store.read(id) !== undefined) throw invalid("Unable to allocate a unique saved conversation id");
+      const trimmedSuggestion = suggestedName?.trim() || "";
+      const fallbackName = trimmedSuggestion ? normalizeName(trimmedSuggestion) : defaultConversationName(timestamp);
       const record: SavedConversationRecord = {
         schemaVersion: SAVED_CONVERSATION_SCHEMA_VERSION,
         id,
-        name: current?.name ?? defaultConversationName(timestamp),
+        name: current?.name ?? fallbackName,
         avatarSeed: current?.avatarSeed ?? normalizeAvatarSeed(this.randomId()),
         ...(current?.accent === undefined ? {} : { accent: current.accent }),
         modelId: snapshot.model_id,

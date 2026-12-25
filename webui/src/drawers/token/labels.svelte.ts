@@ -28,6 +28,12 @@ export class UnitLabels {
     return labelText(this.#rows.get(keyOf(unit, isPoled(kind) ? pole : null)), kind);
   }
 
+  /** The raw catalog label record for confidence, URL, and sibling-model attribution. */
+  rawRow(unit: string, kind: UnitKind, pole: "+" | "-" | null): UnitLabelJSON | null {
+    if (isPoled(kind) && pole === null) return null;
+    return this.#rows.get(keyOf(unit, isPoled(kind) ? pole : null)) ?? null;
+  }
+
   /** Ask for the units not asked yet (one request). */
   want(units: readonly { unit: string }[]): void {
     const read = apiInstruments.unitLabels;

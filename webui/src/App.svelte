@@ -6,7 +6,7 @@
   // On a phone the rooms are in the menu, and a crumb over each room leads back to the workbench.
   // Tools that are neither a room nor a selection open as a dialog over the page.
   import { onMount, tick } from "svelte";
-  import { IconButton, Tabs, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
+  import { Icon, IconButton, Segmented, Tabs, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
   import { registerWorkspaceController } from "./lib/workspaceController";
   import { loadWebMcp } from "./lib/webmcp/loader";
@@ -22,7 +22,16 @@
   import { userFacingError } from "./lib/runtime/userFacingError";
   import { restoreConversationSnapshot, restoreWorkspaceSettings } from "./lib/conversationWorkspace";
   import { resetSettings } from "./lib/stores/settingsReset.svelte";
-  import { conversationLibrary, savedConversationState } from "./lib/stores/savedConversations.svelte";
+  import { conversationLibrary, notifyConversationLibraryChanged, savedConversationState } from "./lib/stores/savedConversations.svelte";
+  import {
+    dismissMigratedNote,
+    initAppMode,
+    setAppMode,
+    setSimpleSurface,
+    simpleUi,
+    viewMode,
+    type AppMode,
+  } from "./lib/stores/mode.svelte";
   import { clearConversationOpen, peekConversationOpen } from "./lib/conversationOpen";
   import { newerWorkspaceDraft, readWorkspaceDraft } from "./lib/workspaceDraft";
   import { containTab, focusOpener, returnFocus, tabStops } from "./lib/focusTrap";
@@ -44,6 +53,7 @@
   import type { DrawerName } from "./lib/types";
   import DrawerOutlet from "./drawers/DrawerOutlet.svelte";
   import Workbench from "./panels/workbench/Workbench.svelte";
+  import SimpleWorkbench from "./panels/simple/SimpleWorkbench.svelte";
   import RoomSections from "./panels/rooms/RoomSections.svelte";
   import LensRoom from "./panels/rooms/LensRoom.svelte";
   import UnitsRoom from "./panels/rooms/UnitsRoom.svelte";
@@ -63,17 +73,27 @@
   let returningHome = $state(false);
   let phone = $state(false);
   let topHeight = $state(68);
+  let simpleScrolled = $state(false);
+  let editingTitle = $state(false);
+  let titleDraft = $state("");
   let dialogEl: HTMLElement | null = $state(null);
   let headerMenu: HeaderMenu | null = $state(null);
   let focusWhenReady: DrawerName | null = null;
   /** What had focus when the dialog opened: focus goes back there when it closes, else to Menu. */
   let dialogOpener: HTMLElement | null = null;
 
+  const MODE_OPTIONS: { value: AppMode; label: string }[] = [
+    { value: "simple", label: "Simple" },
+    { value: "technical", label: "Technical" },
+  ];
+
+  const isSimple = $derived(viewMode.mode === "simple");
   const modelId = $derived(sessionState.info?.model_id ?? "");
   const modelName = $derived(modelId.split("/").at(-1) || "No model");
   const device = $derived((sessionState.info?.device ?? "").split(":")[0].toUpperCase());
   const dialogOpen = $derived(drawerState.open !== null);
   const hosted = $derived(runtimeClient.mode !== "http");
+  const activeChatTitle = $derived(savedConversationState.activeName?.trim() || null);
 
   // ---- WebMCP and persistence, once the workbench is ready ----------------------------------
 
@@ -139,6 +159,7 @@
       clearSelection();
       closeTermEditor();
       savedConversationState.activeId = null;
+      savedConversationState.activeName = null;
       savedConversationState.avatarSeed = null;
       savedConversationState.accent = "purple";
       savedConversationState.status = "idle";
@@ -150,6 +171,7 @@
         }
         await restoreConversationSnapshot(record.snapshot);
         savedConversationState.activeId = record.id;
+        savedConversationState.activeName = record.name;
         savedConversationState.avatarSeed = record.avatarSeed;
         savedConversationState.accent = record.accent ?? "purple";
         clearConversationOpen();
@@ -162,6 +184,7 @@
           const pending = newerWorkspaceDraft(sessionState.info.model_id, record.snapshot.tree.root_id, record.snapshot.savedAt);
           if (pending) restoreWorkspaceSettings(pending);
           savedConversationState.activeId = record.id;
+          savedConversationState.activeName = record.name;
           savedConversationState.avatarSeed = record.avatarSeed;
           savedConversationState.accent = record.accent ?? "purple";
         } else if (tree?.nodes.length === 1 && tree.active_node_id === tree.root_id) {
@@ -180,6 +203,7 @@
             const pending = newerWorkspaceDraft(sessionState.info.model_id, record.snapshot.tree.root_id, record.snapshot.savedAt);
             if (pending) restoreWorkspaceSettings(pending);
             savedConversationState.activeId = record.id;
+            savedConversationState.activeName = record.name;
             savedConversationState.avatarSeed = record.avatarSeed;
             savedConversationState.accent = record.accent ?? "purple";
           } else if (tree && !tree.nodes.some(node => node.parent_id !== null)) {
@@ -191,6 +215,7 @@
           console.warn("The saved workspace for this chat could not be restored", error);
         }
       }
+      await initAppMode();
       // bootstrap() opened the channel (its rehydrate read the tree); the send paths reopen it on
       // demand if that failed.
       bootStatus = "ready";
@@ -363,7 +388,42 @@
   ]);
 
   function pickRoom(room: Room): void {
+    if (isSimple) setAppMode("technical");
     goto(room);
+  }
+
+  function clickMark(): void {
+    if (isSimple) {
+      setSimpleSurface("chat");
+      simpleUi.chatsOpen = false;
+    } else {
+      pickRoom("workbench");
+    }
+  }
+
+  function startTitleEdit(): void {
+    if (!savedConversationState.activeId) return;
+    titleDraft = savedConversationState.activeName ?? "";
+    editingTitle = true;
+  }
+
+  async function saveTitleEdit(): Promise<void> {
+    editingTitle = false;
+    const id = savedConversationState.activeId;
+    const next = titleDraft.trim();
+    if (!id || !next || next === savedConversationState.activeName) return;
+    try {
+      const updated = await conversationLibrary.update(id, { name: next });
+      savedConversationState.activeName = updated.name;
+      await notifyConversationLibraryChanged();
+    } catch {
+      pushToast("Could not rename this chat.", { kind: "error" });
+    }
+  }
+
+  function toggleLoomSurface(): void {
+    if (viewMode.surface === "chat") setSimpleSurface("loom");
+    else setSimpleSurface("chat");
   }
 </script>
 
@@ -383,56 +443,136 @@
     </div>
   </main>
 {:else}
-  <div class="shell" class:phone use:tips style:--top-h={`${topHeight}px`}>
+  <div class="shell" class:phone class:is-simple={isSimple} use:tips style:--top-h={`${topHeight}px`}>
     <a class="skip" href="#main">Skip to the workbench</a>
-    <div class="top" bind:clientHeight={topHeight}>
+    <div class="top" class:simple-frosted={isSimple && simpleScrolled && viewMode.surface === "chat"} bind:clientHeight={topHeight}>
     <header class="dw-top" inert={dialogOpen || paletteState.open || returningHome}>
-      <button type="button" class="dw-mark mark" onclick={() => pickRoom("workbench")}>drowse</button>
-      {#if !phone}
+      <button type="button" class="dw-mark mark" onclick={clickMark}>drowse</button>
+
+      {#if isSimple}
+        <button
+          type="button"
+          class="top-pill"
+          aria-expanded={simpleUi.chatsOpen}
+          onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}
+        >
+          <Icon name="chat" size={15} />
+          {#if !phone}<span>Chats</span>{/if}
+        </button>
+
+        {#if !phone && activeChatTitle}
+          {#if editingTitle}
+            <form class="title-form" onsubmit={(e) => { e.preventDefault(); void saveTitleEdit(); }}>
+              <input
+                type="text"
+                bind:value={titleDraft}
+                aria-label="Rename chat"
+                maxlength="120"
+                onblur={() => void saveTitleEdit()}
+                onkeydown={(e) => { if (e.key === "Escape") editingTitle = false; }}
+              />
+            </form>
+          {:else}
+            <button
+              type="button"
+              class="chat-title-btn"
+              data-tip="Click to rename chat"
+              onclick={startTitleEdit}
+            >
+              {activeChatTitle}
+            </button>
+          {/if}
+        {/if}
+      {:else if !phone}
         <nav class="rooms" aria-label="Rooms">
           <Tabs label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
         </nav>
       {/if}
+
       <div class="dw-top-end">
-        <button type="button" class="dw-model" aria-current={route.room === "model" ? "page" : undefined}
-          aria-label={`${modelName} on ${device || "this device"}: model room`} onclick={() => pickRoom("model")}>
-          <span class="dw-model-name">{modelName}</span>{#if device}<span class="meta">{device}</span>{/if}
-        </button>
-        <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
-        <HeaderMenu bind:this={headerMenu} groups={menuGroups}>
-          {#snippet extra()}{#if phone}<span>Theme</span><ThemeButton {theme} />{/if}{/snippet}
-        </HeaderMenu>
-        {#if !phone}<ThemeButton {theme} />{/if}
+        {#if isSimple}
+          <button
+            type="button"
+            class="top-pill"
+            aria-pressed={viewMode.surface !== "chat"}
+            onclick={toggleLoomSurface}
+          >
+            <Icon name="branch" size={15} />
+            {#if !phone}<span>{viewMode.surface === "chat" ? "Loom" : "Chat"}</span>{/if}
+          </button>
+        {/if}
+
+        <div class="mode-switch">
+          <Segmented
+            label="Interface mode"
+            options={MODE_OPTIONS}
+            value={viewMode.mode}
+            onchange={setAppMode}
+          />
+        </div>
+
+        {#if !isSimple}
+          <button type="button" class="dw-model" aria-current={route.room === "model" ? "page" : undefined}
+            aria-label={`${modelName} on ${device || "this device"}: model room`} onclick={() => pickRoom("model")}>
+            <span class="dw-model-name">{modelName}</span>{#if device}<span class="meta">{device}</span>{/if}
+          </button>
+          <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
+          <HeaderMenu bind:this={headerMenu} groups={menuGroups}>
+            {#snippet extra()}{#if phone}<span>Theme</span><ThemeButton {theme} />{/if}{/snippet}
+          </HeaderMenu>
+        {:else if hosted && onmodels && !phone}
+          <button type="button" class="dw-model" aria-label={`${modelName}: switch model`} onclick={() => void returnHome("models")}>
+            <span class="dw-model-name">{modelName}</span>
+          </button>
+        {/if}
+
+        {#if !phone || isSimple}<ThemeButton {theme} />{/if}
       </div>
     </header>
 
     <div class="notices" inert={dialogOpen || paletteState.open}>
+      {#if !isSimple && viewMode.migratedNote && bootStatus === "ready"}
+        <div class="mode-note" role="status">
+          <span>Simple mode is ready for reading words, steering, and branching in a calmer layout.</span>
+          <div class="mode-note-actions">
+            <button type="button" class="dw-quiet" onclick={() => setAppMode("simple")}>Try Simple</button>
+            <button type="button" class="dw-text" onclick={dismissMigratedNote}>Dismiss</button>
+          </div>
+        </div>
+      {/if}
       {#if bootStatus === "ready"}<ConversationAutosave />{/if}
       {#if !dialogOpen}<ManifoldJobProgress compact />{/if}
     </div>
     </div>
 
     <main id="main" class="rooms-host" class:waiting={bootStatus !== "ready"} inert={dialogOpen || paletteState.open || bootStatus !== "ready"} aria-busy={bootStatus === "loading"}>
-      <h1 class="sr-only">{ROOMS.find(room => room.value === route.room)?.label}</h1>
-      {#if phone && route.room !== "workbench"}
-        <nav class="dw-crumbs room-crumbs" aria-label="Breadcrumb">
-          <button type="button" onclick={() => pickRoom("workbench")}>Workbench</button><span aria-hidden="true">›</span>
-          <span class="dw-here" aria-current="page">{ROOMS.find(room => room.value === route.room)?.label}</span>
-        </nav>
-      {/if}
-      <div class="room" hidden={route.room !== "workbench"}>
-        <Workbench {phone} active={route.room === "workbench"} />
-      </div>
-      {#if route.room === "units"}
-        <div class="room" in:rise><UnitsRoom /></div>
-      {:else if route.room === "lens"}
-        <div class="room" in:rise><LensRoom /></div>
-      {:else if route.room === "probes"}
-        <div class="room" in:rise><ProbesRoom /></div>
-      {:else if route.room === "artifacts"}
-        <div class="room" in:rise><ArtifactsRoom /></div>
-      {:else if route.room === "model"}
-        <div class="room" in:rise><RoomSections room="model" /></div>
+      {#if isSimple}
+        <h1 class="sr-only">Drowse Simple</h1>
+        <div class="room">
+          <SimpleWorkbench {onhome} {onmodels} onscrollstate={(s) => { simpleScrolled = s; }} />
+        </div>
+      {:else}
+        <h1 class="sr-only">{ROOMS.find(room => room.value === route.room)?.label}</h1>
+        {#if phone && route.room !== "workbench"}
+          <nav class="dw-crumbs room-crumbs" aria-label="Breadcrumb">
+            <button type="button" onclick={() => pickRoom("workbench")}>Workbench</button><span aria-hidden="true">›</span>
+            <span class="dw-here" aria-current="page">{ROOMS.find(room => room.value === route.room)?.label}</span>
+          </nav>
+        {/if}
+        <div class="room" hidden={route.room !== "workbench"}>
+          <Workbench {phone} active={route.room === "workbench"} />
+        </div>
+        {#if route.room === "units"}
+          <div class="room" in:rise><UnitsRoom /></div>
+        {:else if route.room === "lens"}
+          <div class="room" in:rise><LensRoom /></div>
+        {:else if route.room === "probes"}
+          <div class="room" in:rise><ProbesRoom /></div>
+        {:else if route.room === "artifacts"}
+          <div class="room" in:rise><ArtifactsRoom /></div>
+        {:else if route.room === "model"}
+          <div class="room" in:rise><RoomSections room="model" /></div>
+        {/if}
       {/if}
     </main>
 
@@ -465,6 +605,77 @@
   .skip { position: absolute; left: var(--s4); top: -64px; z-index: 60; padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); }
   .skip:focus { top: var(--s2); }
   .mark { padding: 0; border: 0; background: transparent; cursor: pointer; }
+  .top { position: relative; z-index: 30; transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease); }
+  .top.simple-frosted {
+    background: var(--pane-bg);
+    -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+    backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+    border-bottom: 1px solid var(--pane-edge);
+  }
+  .top-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 var(--s3);
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--ink2);
+    font: var(--type-control);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease);
+  }
+  .top-pill:hover, .top-pill[aria-pressed="true"], .top-pill[aria-expanded="true"] {
+    background: var(--wash);
+    color: var(--ink);
+  }
+  .top-pill:active { scale: 0.97; }
+  .chat-title-btn {
+    max-width: min(260px, 26vw);
+    padding: var(--s1) var(--s2);
+    border: 0;
+    border-radius: var(--r-box);
+    background: transparent;
+    color: var(--ink2);
+    font: var(--type-small);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .chat-title-btn:hover { background: var(--wash); color: var(--ink); }
+  .title-form input {
+    width: min(240px, 26vw);
+    height: 32px;
+    padding: 0 var(--s2);
+    border: 0;
+    border-radius: var(--r-box);
+    background: var(--wash);
+    color: var(--ink);
+    font: var(--type-small);
+  }
+  .mode-switch { flex: none; }
+  .mode-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2) var(--s4);
+    margin: 0 var(--s6) var(--s2);
+    padding: var(--s2) var(--s4);
+    border-radius: var(--r-row);
+    background: var(--wash);
+    color: var(--ink2);
+    font: var(--type-small);
+  }
+  .mode-note-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+  }
   .rooms { min-width: 0; }
   .notices { max-height: 25dvh; overflow-y: auto; overscroll-behavior: contain; }
   .rooms-host { min-width: 0; }

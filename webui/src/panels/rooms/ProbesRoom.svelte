@@ -158,6 +158,7 @@
   {#if attached.length === 0 || linear.length + manifolds.length + features.length === 0}
     <div class="dw-empty">
       <span class="head">No probes</span>
+      <p>Attach a concept, lens word, or SAE feature probe to track its score word by word across the reply.</p>
       <div class="dw-row">
         <button type="button" class="dw-quiet" onclick={() => openDrawer("subspace")}>A concept</button>
         <button type="button" class="dw-quiet" onclick={() => openDrawer("manifolds")}>A manifold</button>

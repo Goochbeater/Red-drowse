@@ -13,6 +13,13 @@ export function depthTint(depth: number | null | undefined): string | null {
   return `color-mix(in oklch, var(--deep) ${Math.round((1 - d) * 100)}%, var(--late))`;
 }
 
+/** The second depth ramp (brass to pale gold) for OV attention neurons and gated channels. */
+export function depthTint2(depth: number | null | undefined): string | null {
+  if (depth == null || !Number.isFinite(depth)) return null;
+  const d = Math.max(0, Math.min(1, depth));
+  return `color-mix(in oklch, var(--deep2) ${Math.round((1 - d) * 100)}%, var(--late2))`;
+}
+
 /** A layer's depth among the layers a reading covers, by index over the deepest one seen (the
  *  client does not know the model's depth, so the deepest fitted layer stands in for the last). */
 export function layerDepth(layer: number, deepest: number): number | null {

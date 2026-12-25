@@ -427,7 +427,7 @@
         <Icon name="search" size={18} />
         <label class="sr-only" for="unit-q">Search units</label>
         <input id="unit-q" type="search" autocomplete="off" spellcheck="false" bind:this={search} value={query}
-          placeholder={narrow.current ? "A word, or an ID like L20 n344" : "Search a word, or an ID like L20 n344"}
+          placeholder={narrow.current ? "A word, or L14 mlp392" : "Search a word, or an ID like L14 mlp392 or L3 ov165"}
           oninput={(e) => typed((e.currentTarget as HTMLInputElement).value)}
           onkeydown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape" && query) { e.preventDefault(); clear(); } }} />
         {#if query}
@@ -455,6 +455,7 @@
       {:else if !target}
         <div class="ghost-atlas none">
           <span class="head">No reply yet</span>
+          <p class="meta">Send a message to map active neurons across layers, or search a word or neuron ID (like L14 mlp392 or L3 ov165) above.</p>
           <button type="button" class="dw-quiet" onclick={() => goto("workbench")}>Workbench<Icon name="right" /></button>
         </div>
       {:else}

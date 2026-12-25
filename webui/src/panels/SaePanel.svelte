@@ -147,8 +147,9 @@
     <div class="dw-row">
       <span class="live" inert={saeState.busy}>
         <Switch checked={saeState.live} onchange={() => void setLiveSae(!saeState.live)} label="Feature readout"
-          hint="Read which features fire while the model writes. Pinned features stay when it finishes." />
+          hint="Read which features fire while the model writes. Slows live replies slightly; clicking any finished word still replays without this." />
       </span>
+      <span class="meta">Slows decode slightly while on</span>
     </div>
 
     {#if tokenHoverState.active && (tokenHoverState.saeLoading || tokenHoverState.saeError || rows.length === 0)}

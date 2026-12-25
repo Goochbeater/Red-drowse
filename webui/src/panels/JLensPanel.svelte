@@ -221,8 +221,9 @@
       <div class="dw-row">
         <span class="live" inert={lensState.busy}>
           <Switch checked={liveOn} onchange={() => void setLiveLens(!liveOn)} label="Lens readout"
-            hint="Read the predicted words at every layer while the model writes. Pinned words stay when it finishes." />
+            hint="Read the predicted words at every layer while the model writes. Slows live replies slightly; clicking any finished word still replays without this." />
         </span>
+        <span class="meta">Slows decode slightly while on</span>
       </div>
     {/if}
 
