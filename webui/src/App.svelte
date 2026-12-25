@@ -523,14 +523,16 @@
           </button>
         {/if}
 
-        <div class="mode-switch">
-          <Segmented
-            label="Interface mode"
-            options={MODE_OPTIONS}
-            value={viewMode.mode}
-            onchange={setAppMode}
-          />
-        </div>
+        {#if !phone || isSimple}
+          <div class="mode-switch">
+            <Segmented
+              label="Interface mode"
+              options={MODE_OPTIONS}
+              value={viewMode.mode}
+              onchange={setAppMode}
+            />
+          </div>
+        {/if}
 
         {#if !isSimple}
           <button type="button" class="dw-model" aria-current={route.room === "model" ? "page" : undefined}
@@ -539,7 +541,14 @@
           </button>
           <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
           <HeaderMenu bind:this={headerMenu} groups={menuGroups}>
-            {#snippet extra()}{#if phone}<span>Theme</span><ThemeButton {theme} />{/if}{/snippet}
+            {#snippet extra()}
+              {#if phone}
+                <span>View</span>
+                <Segmented label="Interface mode" options={MODE_OPTIONS} value={viewMode.mode} onchange={setAppMode} />
+                <span>Theme</span>
+                <ThemeButton {theme} />
+              {/if}
+            {/snippet}
           </HeaderMenu>
         {:else if hosted && onmodels && !phone}
           <button type="button" class="dw-model" aria-label={`${modelName}: switch model`} onclick={() => void returnHome("models")}>
@@ -679,6 +688,9 @@
     font: var(--type-small);
   }
   .mode-switch { flex: none; }
+  .mode-switch :global(.seg) { padding: 3px; }
+  .mode-switch :global(.seg button) { height: 28px; padding: 0 var(--s3); font: var(--type-meta); }
+  .dw-top { gap: var(--s2) var(--s4); }
   .mode-note {
     display: flex;
     flex-wrap: wrap;
@@ -729,6 +741,8 @@
   @media (prefers-reduced-transparency: reduce) { .scrim { background: var(--paper); opacity: 0.9; } }
   @media (max-width: 720px), (max-height: 520px) {
     .dw-top { flex-wrap: nowrap; gap: var(--s2); }
+    .is-simple .top-pill { padding: 0 var(--s2); min-width: 36px; justify-content: center; }
+    .is-simple .mode-switch :global(.seg button) { padding: 0 var(--s2); }
     .mark { margin-right: auto; }
     .dw-top-end { margin-left: 0; min-width: 0; }
     .dw-model { min-width: 0; max-width: 42vw; }

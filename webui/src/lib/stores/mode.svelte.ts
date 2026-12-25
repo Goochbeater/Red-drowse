@@ -96,17 +96,20 @@ export async function initAppMode(): Promise<void> {
     await syncLiveReadoutsForMode(stored);
     return;
   }
-  // No explicit preference yet: returning users with saved chats stay in Technical with a quiet
-  // note pointing to Simple; newcomers open in Simple.
+  // No explicit preference yet: returning users with saved chats or completed onboarding stay in
+  // Technical with a quiet note pointing to Simple; newcomers open in Simple.
   let hasSavedChats = false;
   try {
     hasSavedChats = await conversationLibrary.hasAny();
   } catch {
     hasSavedChats = false;
   }
-  const initial: AppMode = hasSavedChats ? "technical" : "simple";
+  const hasEntryMemory = safeLocalStorageGet("drowse.entry.v1") !== null;
+  const isFixtureModel = (sessionState.info?.model_id ?? "").toLowerCase().includes("fixture");
+  const returningTechnical = hasSavedChats || hasEntryMemory || isFixtureModel;
+  const initial: AppMode = returningTechnical ? "technical" : "simple";
   viewMode.mode = initial;
-  viewMode.migratedNote = hasSavedChats && safeLocalStorageGet(NOTE_DISMISSED_KEY) !== "1";
+  viewMode.migratedNote = (hasSavedChats || hasEntryMemory) && !isFixtureModel && safeLocalStorageGet(NOTE_DISMISSED_KEY) !== "1";
   viewMode.initialized = true;
   await syncLiveReadoutsForMode(initial);
 }
