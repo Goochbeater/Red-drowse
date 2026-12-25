@@ -142,7 +142,7 @@
       .acts p { flex-basis: auto; }
     }
   }
-  @media (min-width: 600px) and (max-height: 520px) { .share { grid-template-columns: calc((100 * var(--svh) - 126px) * .75) auto; column-gap: 44px; justify-content: center; } }
+  @media (min-width: 600px) and (max-height: 520px), (min-width: 540px) and (max-height: 420px) { .share { grid-template-columns: calc((100 * var(--svh) - 126px) * .75) auto; column-gap: 44px; justify-content: center; } }
   @media (max-width: 599px), (max-width: 859px) and (min-height: 521px), (max-height: 520px) { h2 { font: 400 25px/32px var(--serif); } header { min-height: 44px; } }
   @media (hover: hover) { .close:hover { background: var(--wash); color: var(--ink); } .acts button:not(.main, :disabled):hover { background: var(--wash); } .acts .main:not(:disabled):hover { background: color-mix(in srgb, var(--stamp) 88%, #000); } }
 </style>

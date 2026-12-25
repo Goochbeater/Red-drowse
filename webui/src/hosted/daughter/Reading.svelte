@@ -180,7 +180,7 @@
   }
   @container look (max-width: 330px) { .heads { gap: 0 10px; } .heads .copied { grid-area: auto / 1 / auto / -1; justify-content: center; margin: 0; } }
   /* Lying down, the painting stands beside the rest. */
-  @media (min-width: 600px) and (max-height: 520px) {
+  @media (min-width: 600px) and (max-height: 520px), (min-width: 540px) and (max-height: 420px) {
     .reading { grid-template: "head room" auto "plants room" auto "says room" minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 6fr); column-gap: 30px; }
     header { grid-area: head; }
     .close { right: calc(-120% - 26px); z-index: 2; }

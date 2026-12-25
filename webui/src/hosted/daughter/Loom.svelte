@@ -662,7 +662,7 @@
     .row button { padding: 0 10px; }
     canvas { --side: calc(22px * (1 - var(--whole))); mask-image: linear-gradient(var(--thin) calc(11% - 4% * var(--whole)), #000 calc(21% - 11% * var(--whole)), #000 calc(100% - 104px - var(--low)), var(--thin) calc(100% - 78px - var(--low))), linear-gradient(90deg, var(--thin), #000 var(--side), #000 calc(100% - var(--side)), var(--thin)); }
   }
-  @media (max-width: 599px), (max-width: 859px) and (min-height: 521px) {
+  @media (max-width: 539px), (max-width: 599px) and (min-height: 421px), (max-width: 859px) and (min-height: 521px) {
     .bar:has(.first) { width: auto; }
     .bar:has(.first) ~ .lens { bottom: 124px; }
   }
@@ -671,7 +671,7 @@
   @media (hover: none) and (max-width: 359px) { .first { justify-self: start; margin-left: 2px; } }
   @media (max-width: 359px) { .many { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   /* (On its side a phone has no height to spare for them: they stand at its edge.) */
-  @media (min-width: 600px) and (max-height: 520px) {
+  @media (min-width: 600px) and (max-height: 520px), (min-width: 540px) and (max-height: 420px) {
     .lens { grid-auto-flow: row; bottom: 8px; translate: none; }
     .bar { left: 60px; right: calc(60px + var(--taken)); max-width: calc(100% - 120px - var(--taken)); }
     .whole .bar { bottom: 6px; }

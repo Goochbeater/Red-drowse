@@ -262,7 +262,7 @@
     const held = upright(), small = compact() && !(roll.clientWidth >= 600 && root.clientHeight >= 760), { w: wide } = room(), tall = root.clientHeight, { eave } = director;
     // (A sheet of columns leaves room under it for what can be done with it and a row of what one could say back, clear of the field; or on a phone
     // that lies on its side, for the first of those.)
-    const left = tall - parseFloat(getComputedStyle(roll).paddingTop) - 2 * PAD - 42 - (small ? 8 : 47 + 14) - FIELD - (compact() ? 12 : 28), least = small ? 5 : 6, step = Math.max(24, Math.min(small ? 28 : 43, Math.floor(left / least)));
+    const left = tall - parseFloat(getComputedStyle(roll).paddingTop) - 2 * PAD - 42 - (small ? 8 : 47 + 14) - FIELD - (compact() ? 12 : 28), least = small ? (left < 120 ? 4 : 5) : 6, step = Math.max(least < 5 ? 22 : 24, Math.min(small ? 28 : 43, Math.floor(left / least)));
     const cell: readonly [number, number] = held ? (small ? [34, tall < 600 ? 28 : tall < 760 ? 30 : 33] : [52, 43]) : [Math.round(step * 1.21), step], rows = held ? Math.max(6, Math.min(tall < 760 ? 7 : 8, Math.floor((tall - 178) / cell[1]))) : Math.max(least, Math.min(9, Math.floor(left / step))), most = Math.max(5, Math.min(11, Math.floor((held ? wide : wide - (small ? 160 : 190)) / cell[0])));
     // (The question, the verse, what can be done with it and what one could say back are all to be seen at once, where the window is that high.)
     const high = tall - (held ? 238 : tall < 521 ? 190 : eave + (tall <= 860 ? 210 : 265)), tight = parseFloat(getComputedStyle(root).getPropertyValue("--tight")) || 0;
@@ -610,7 +610,7 @@
 
   <div class="words" bind:this={words} inert={away}>
     <h1 style:--n="0"><span data-in>Daughter</span> <span class="seal" lang="zh-Hant" data-in="0.5">瞌睡</span></h1>
-    <p class="lead" data-in style:--n="1">A very small language model that seventeen AI agents trained on their own Chinese poetry. Write it a line, and it answers in verse.</p>
+    <p class="lead" data-in style:--n="1">A very small language model that seventeen AI agents trained on their own Chinese poetry.<span class="how"> Write it a line, and it answers in verse.</span></p>
     <div class="spot" bind:this={spot}></div>
     <div class="openings" class:chinese={!tongue.english} data-in style:--n="2">
       {#each OPENINGS as [chinese, english] (chinese)}<button type="button" onclick={() => send(chinese, english)}><span class="en">{english}</span><span class="zh" lang="zh-Hant">{chinese}</span></button>{/each}

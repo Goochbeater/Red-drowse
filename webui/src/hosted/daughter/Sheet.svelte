@@ -44,6 +44,8 @@
   const asked = $derived(columns(you, rows, Math.max(1, most - 2))), verse = $derived(columns(its, rows, Math.max(3, most - asked.count)));
   /** The seal stands under the last column, or, if that is long, in one of its own. */
   const sealed = $derived.by(() => { const { col = 0, row = -1 } = verse.cells.at(-1) ?? {}; return row > rows - 3 ? col + 1 : col; });
+  /** It is no higher than two of its places. */
+  const chop = $derived(Math.min(1, (2 * cell[1] - 3) / 54));
   const count = $derived(asked.count + Math.max(verse.count, its.length ? sealed + 1 : 1));
   const long = $derived.by(() => {
     if (!snug) return rows;
@@ -210,7 +212,7 @@
       <span role="button" class="zi" data-i={i} data-kind={neurons[by[i]]?.kind ?? 5} class:wet={i >= (isMark(its[i]) ? marked : out)} class:dot={isMark(its[i])} class:chosen={chosen === i} class:pointed={pointed && i >= pointed[0] && i < pointed[1]} style:left="{x}px" style:top="{y}px" tabindex={(chosen ?? 0) === i ? 0 : -1} aria-label={label(i)} aria-pressed={chosen === i} onclick={() => press(i)} onmousedown={(event) => { scrubs = chosen === i; if (scrubs) event.preventDefault(); }} onpointerenter={(event) => { if (event.pointerType === "touch") return; onpoint([i]); if (scrubs && event.buttons & 1 && chosen !== i) onchoose(i); }}>{LETTERS[its[i]]}</span>
     {/each}
   </p>
-  {#key its.length}{#if its.length}<span class="seal chop" class:stamped lang="zh-Hant" aria-hidden="true" style:left="{width - (asked.count + sealed + 0.5) * wide}px">花兒</span>{/if}{/key}
+  {#key its.length}{#if its.length}<span class="seal chop" class:stamped lang="zh-Hant" aria-hidden="true" style:left="{width - (asked.count + sealed + 0.5) * wide}px" style={chop < 1 ? `width: ${31 * chop}px; height: ${54 * chop}px; margin-left: ${-15.5 * chop}px; font-size: ${20 * chop}px` : undefined}>花兒</span>{/if}{/key}
 </div>
 
 <style>
