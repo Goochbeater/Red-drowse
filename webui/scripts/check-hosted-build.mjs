@@ -217,6 +217,11 @@ assert.match(headers, /\/assets\/\*[\s\S]*Cache-Control: public, max-age=3153600
 assert.ok(headers.includes("/icons/*\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800"), "/icons/* must revalidate");
 assert.doesNotMatch(headers, /^\/(?:video|images)\/\*/m, "no rules for the landing's retired video and artwork");
 assert.ok(headers.includes("/social/*\n  ! Cross-Origin-Resource-Policy\n  Cross-Origin-Resource-Policy: cross-origin"), "share images must be embeddable by other sites");
+// Daughter's page has a share image of its own. (Some apps show none that is over 600 KB.)
+const daughterPage = await readFile(resolve(root, "daughter.html"), "utf8");
+assert.deepEqual([...daughterPage.matchAll(/(?:property="og:image"|name="twitter:image") content="([^"]+)"/g)].map(([, url]) => url), Array(2).fill("https://drowse.ai/social/daughter.jpg"));
+assert.match(daughterPage, /property="og:image:type" content="image\/jpeg"/);
+assert.ok((await stat(resolve(root, "social/daughter.jpg"))).size < 600_000, "Daughter's share image must be under 600 KB");
 const thirdPartyLicenses = await readFile(resolve(root, "third-party-licenses.txt"), "utf8");
 for (const name of ["@stdlogits/melatonin", "svelte", "workbox-core"]) {
   assert.ok(thirdPartyLicenses.includes(`\n${name} `), `third-party notices must cover ${name}`);
