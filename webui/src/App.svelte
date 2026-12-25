@@ -130,6 +130,9 @@
   onMount(() => registerWorkspaceController({
     read: () => ({ room: route.room, section: route.section, page: workbenchUi.page }),
     navigate: async (change) => {
+      if (isSimple && (change.room !== undefined || change.section !== undefined || change.page !== undefined)) {
+        setAppMode("technical");
+      }
       if (change.room !== undefined || change.section !== undefined) goto(change.room ?? route.room, change.section ?? null);
       if (change.page !== undefined) {
         if (route.room !== "workbench") goto("workbench");
@@ -138,6 +141,12 @@
       await tick();
     },
   }));
+
+  $effect(() => {
+    if (viewMode.initialized && isSimple && route.room !== "workbench") {
+      setAppMode("technical");
+    }
+  });
 
   // ---- boot ----------------------------------------------------------------------------------
 

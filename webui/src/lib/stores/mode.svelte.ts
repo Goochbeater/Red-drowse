@@ -68,8 +68,10 @@ let liveSyncSerial = 0;
 function readUrlMode(): AppMode | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = new URLSearchParams(window.location.search).get("view")?.trim().toLowerCase();
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("view")?.trim().toLowerCase();
     if (raw === "simple" || raw === "technical") return raw;
+    if (params.has("layoutFixture")) return "technical";
   } catch {
     // Ignore malformed search strings.
   }
