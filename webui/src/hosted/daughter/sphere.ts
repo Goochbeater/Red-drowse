@@ -47,8 +47,8 @@ function about(first: readonly Wants[], heart: number, shape: number) {
   }
   return best;
 }
-/** Give each a place. Those that had one (`had`) give way a little to those that are new. */
-export function arrange(list: readonly Wants[], heart: number, size: number, shape: number, had: ReadonlyMap<string, Place>): Map<string, Place> {
+/** Give each a place. Those that had one (`had`) give way a little to those that are new; or to one another, where some have `grown`. */
+export function arrange(list: readonly Wants[], heart: number, size: number, shape: number, had: ReadonlyMap<string, Place>, grown = false): Map<string, Place> {
   const many = list.length, count = new Map<number, number>(), ranks: number[] = [], rank = (n: number): number => (ranks[n] ??= list[n].up < 0 ? 0 : rank(list[n].up) + 1);
   for (const { up } of list) count.set(up, (count.get(up) ?? 0) + 1);
   const order = list.map((_, n) => n).sort((a, b) => rank(a) - rank(b)), at: V3[] = [], to: V3[] = [], tip: V3[] = [];
@@ -70,7 +70,7 @@ export function arrange(list: readonly Wants[], heart: number, size: number, sha
   }
   // Then each is drawn to what it follows, and pushed off by whatever else would cover its words.
   const move: [number, number, number][] = list.map(() => [0, 0, 0]), push = (n: number, away: V3, by: number) => { const one = move[n], way = onward(away, at[n]); one[0] += way[0] * by; one[1] += way[1] * by; one[2] += way[2] * by; };
-  for (let left = fresh ? (many < 40 ? 110 : many < 150 ? 60 : 36) : 0; left > 0; left -= 1) {
+  for (let left = fresh || grown ? (many < 40 ? 110 : many < 150 ? 60 : 36) : 0; left > 0; left -= 1) {
     for (const n of order) {
       const from = list[n].up < 0 ? HEART : tip[list[n].up], off = between(from, at[n]) - reach[n], near = (heart + 6 + MIDDLE * list[n].long * (list[n].up < 0 ? 1 : 1.12)) / size - between(HEART, at[n]);
       push(n, from, off > 0 ? -Math.min(0.05, off * 0.16) : -off * 0.5);

@@ -43,7 +43,7 @@
   // --- what hangs there -----------------------------------------------------------------------------------------------
   let held = $state.raw<Held | null>(null), looking = $state(false);
   const word = (id: number) => { const of = gloss(LETTERS[id])?.[1] ?? ""; return isMark(id) ? "" : of; };
-  const pieces = $derived(loom ? woven({ knots: talk.knots, path: talk.path, run, wide: Math.max(230, Math.min(520, size.w - 96)), tall: size.h < 700 ? 7 : 9, ranks: small ? 1 : run === "across" ? Math.max(1, Math.min(4, Math.floor((size.w / 0.72 - 260) / 434))) : 3, held, say: run === "across" ? (ids) => tongue.say(ids) : undefined, part: (ids) => tongue.part(ids), measure: loom.measure }) : []);
+  const pieces = $derived(loom ? woven({ knots: talk.knots, path: talk.path, run, wide: Math.max(230, Math.min(520, size.w - 96)), tall: size.h < 700 ? 7 : 9, ranks: small ? 1 : run === "across" ? Math.max(1, Math.min(4, Math.floor((size.w / 0.72 - 260) / 434))) : 3, held, say: (ids) => (run === "across" ? tongue.say(ids) : tongue.hint(ids)), part: (ids) => tongue.part(ids), measure: loom.measure }) : []);
 
   /** The passage in hand. */
   const chosen = $derived(view.place ? talk.knots.get(view.place.knot) ?? null : null);
@@ -168,7 +168,7 @@
     if (!loom?.pieces.length) return;
     loom.room = clear();
     loom.refit();
-    const { room: { l, r, t, b } } = loom, last = loom.pieces.filter(({ on, ghost, knot }) => ghost < 0 && (view.place ? knot === view.place.knot : on)).at(-1) ?? null, { all, own: its, axis, mid } = loom.lantern(last), own = turns ? null : its, fits = Math.min((r - l) / (all.r - all.l), (b - t) / (all.b - all.t)), k = Math.max(run === "across" ? (small ? 0.84 : 0.76) : small ? 0.74 : 0.66, Math.min(small ? 1.05 : 1.25, fits));
+    const { room: { l, r, t, b } } = loom, last = loom.pieces.filter(({ on, ghost, knot }) => ghost < 0 && (view.place ? knot === view.place.knot : on)).at(-1) ?? null, { all, own: its, axis, mid } = loom.lantern(last), own = turns ? null : its, fits = Math.min((r - l) / (all.r - all.l), (b - t) / (all.b - all.t)), k = Math.max(small ? 0.84 : 0.76, Math.min(small ? 1.05 : 1.25, fits));
     // (Where there isn't room for it all, its middle is in the middle; but the petal that is to be read is in sight.)
     const along = (from: number, to: number, near: number, far: number, middle: number, own: readonly [number, number] | null) => {
       const [first, end] = [from - near * k, to - far * k], at = end < first ? Math.min(first, Math.max(end, (from + to) / 2 - middle * k)) : (first + end) / 2;
@@ -250,7 +250,14 @@
       seen = fresh;
       loom.room = clear();
       loom.held = held ? list.find(({ knot, first, ghost }) => knot === held!.knot && ghost < 0 && first === held!.at)?.beads[0]?.key ?? null : null;
-      if (turned && turned !== across && view.loom) { loom.hang(list, across); director.gust(); rest(); }
+      if (turned && turned !== across && view.loom) {
+        // (A lantern stays as it is looked at, and only its words change. A loom goes round what is being looked at.)
+        const at = loom.looked()?.key;
+        loom.hang(list, across);
+        director.gust();
+        const own = !flower && loom.pieces.find(({ key }) => key === at);
+        if (flower && loom.bent < 1) whole(); else if (own) { if (again) again(); else loom.show(loom.cover([own])!); }
+      }
       else if (own && fresh && !still()) {
         const lands = paced(own.ids, 1.05 + loom.late), keys = own.ids.map((_, i) => `${own.of ?? own.id}:${(own.from ?? 0) + i}`);
         loom.hang(list, across, new Map(keys.map((key, i) => [key, lands[i]])));

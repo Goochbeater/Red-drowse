@@ -7,7 +7,7 @@
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
   import { director, still } from "./director.svelte";
   import { GLIDES, type Glide } from "./glide";
-  import { release } from "./gust";
+  import { pales, palesHere, regroup, release, stands, tops, type Stood } from "./gust";
   import { set } from "./hand";
   import Redo from "./Redo.svelte";
   import { BLEED, FORMS, Ink, WRITES, soaked, type Drop, type Soak } from "./ink";
@@ -22,7 +22,7 @@
   import { seeded } from "./tree";
   import { view } from "./view.svelte";
 
-  let { turn, you, asked, reads, its, by, adds, strokes, quick, gone, brings, room, small, chosen, from, onwrote, onheard, onredo, onchoose, onpoint }: {
+  let { turn, you, asked, reads, its, by, adds, strokes, quick, gone, brings, room, small, chosen, from, stood, onwrote, onheard, onredo, onchoose, onpoint }: {
     /** Which exchange of the page's it is, by the line it begins with. */
     turn: number;
     /** The visitor's line in Daughter's characters; what they wrote, if that was English; and what the characters say, where that is
@@ -43,6 +43,8 @@
     chosen: number | null;
     /** Where on the screen the visitor's line comes from. */
     from: Start | null;
+    /** Where all that was on the sheet stood that this one takes the place of. */
+    stood: Stood;
     onwrote: () => void; onheard: (upTo: number) => void; /** The visitor would say it another way. */ onredo: () => void; onchoose: (at: number) => void; /** These characters are pointed at, or none. */ onpoint: (letters: readonly number[] | null) => void;
   } = $props();
 
@@ -63,10 +65,11 @@
   });
 
   let sheet = $state<HTMLElement>(), canvas = $state<HTMLCanvasElement>(), wrote = $state<HTMLElement>();
-  let stamped = $state(false), playing = $state(false), tall = $state(0), below = $state(false);
+  let playing = $state(false), tall = $state(0), below = $state(false);
   /** What has been played of the verse, or is being: what hasn't been yet is not to be seen, nor what the wind has taken. */
   let begun = $state.raw<Stroke[] | null>(untrack(() => (strokes && played.has(strokes) ? strokes : null)));
   const fresh = $derived(strokes !== null && strokes !== begun && !view.loom), hushed = $derived(fresh || gone !== null);
+  let stamped = $state(untrack(() => !hushed && its.length > 0));
   /** The first of its characters that is new, or is gone. */
   const since = $derived(gone ?? (strokes ? its.length - strokes.length : 0));
   let alive = true;
@@ -83,29 +86,43 @@
     return { x, y, wide: of.offsetWidth };
   };
   // What stays when the verse is written otherwise, or set in another size, goes from where it stood to where it stands now.
-  let were = new Map<string, { x: number; y: number; size: number }>(), caught: unknown = null, held = untrack(() => room);
-  const named = () => sheet!.querySelectorAll<HTMLElement>("[data-key]");
+  let were: Stood = untrack(() => new Map(stood)), caught: unknown = untrack(() => (stood.size ? strokes : null)), held = untrack(() => room), runs: Animation[] = [];
   $effect.pre(() => {
     void [said, big, room, you];
     untrack(() => {
       if (!sheet || playing || fresh && caught === strokes) return;
       caught = strokes;
-      were = new Map(held === room ? [...named()].map((one) => [one.dataset.key!, { ...spot(one), size: parseFloat(getComputedStyle(one).fontSize) }]) : []);
+      were = held === room ? stands(sheet) : new Map();
+      // (What is said otherwise now, as a better translation of it is there, pales where it stood.)
+      if (!fresh && gone === null && were.size && !still()) { const stay = new Set(names), stood = tops(); void tick().then(() => regroup(stood)); palesHere([...sheet.querySelectorAll<HTMLElement>(".word")].filter((one) => !stay.has(one.dataset.key!))); }
       held = room;
     });
   });
-  function settle(new_ = true) {
+  // (Its seal is set again where it ends then.)
+  $effect.pre(() => { if (fresh && gone === null) untrack(() => { const seal = sheet?.querySelector<HTMLElement>(".seal.stamped"); if (seal) pales(seal); }); });
+  /** Whatever it was doing it leaves off, for something else to take it on from there, if it is on its way at that speed. */
+  const halts = (one: HTMLElement) => { const under = one.getAnimations().filter((run) => !(run instanceof CSSTransition || run instanceof CSSAnimation) && run.playState === "running"); for (const run of under) run.cancel(); return under.length ? "cubic-bezier(.25, .45, .2, 1)" : "cubic-bezier(.45, 0, .15, 1)"; };
+  /** `waits`: it is still to stand where it stood, until it is known what is written with it. */
+  function settle(new_ = true, waits = false) {
     const had = were;
-    were = new Map();
+    if (!waits) were = new Map();
     if (still() || !had.size) return;
-    for (const one of named()) {
-      const was = had.get(one.dataset.key!), now = spot(one);
+    for (const run of runs) run.cancel();
+    runs = [];
+    for (const one of sheet!.querySelectorAll<HTMLElement>("[data-key]:not(.seal)")) {
+      const was = had.get(one.dataset.key!), now = spot(one), rule = one.matches(".line");
       if (was) {
-        const dx = was.x - now.x, dy = was.y - now.y, by = was.size / parseFloat(getComputedStyle(one).fontSize);
+        const easing = rule ? "cubic-bezier(.45, 0, .15, 1)" : halts(one);
+        const { opacity } = getComputedStyle(one);
+        // (It may have been coming up.)
+        if (was.shows < Number(opacity) - 0.01 && !waits) one.animate([{ opacity: was.shows }, { opacity }], { duration: 520, delay: was.shows ? 0 : 160, easing: "ease-out", fill: "backwards" });
+        const dx = was.x - now.x, dy = rule ? was.y - one.offsetTop - one.offsetHeight : was.y - now.y, by = rule ? 1 : was.size / parseFloat(getComputedStyle(one).fontSize);
         // (It has no size where the sheet was away in between.)
-        if (!(by > 0)) continue;
-        if (Math.abs(dx) + Math.abs(dy) > 0.6 || Math.abs(by - 1) > 0.004) one.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${by})` }, { transform: "none" }], { duration: 780, easing: "cubic-bezier(.45, 0, .15, 1)" });
-      } else if (new_ && one.matches(".word")) one.animate([{ opacity: 0, filter: "blur(5px)" }, { opacity: 1, filter: "blur(0)" }], { duration: 520, delay: 160, easing: "ease-out", fill: "backwards" });
+        if (!(by > 0) || Math.abs(rule ? 0 : dx) + Math.abs(dy) <= 0.6 && Math.abs(by - 1) <= 0.004) continue;
+        const run = one.animate([{ transform: rule ? `translateY(${dy}px)` : `translate(${dx}px, ${dy}px) scale(${by})` }, { transform: "none" }], { duration: 780, easing, pseudoElement: rule ? "::after" : undefined });
+        if (waits) run.pause();
+        runs.push(run);
+      } else if (new_ && one.matches(".word")) halts(one), one.animate([{ opacity: 0, filter: "blur(5px)" }, { opacity: 1, filter: "blur(0)" }], { duration: 520, delay: 160, easing: "ease-out", fill: "backwards" });
     }
   }
   /** The dye that was there fades, as another spreads in its place. */
@@ -142,7 +159,13 @@
     new Ink(canvas, sheet.offsetWidth, sheet.offsetHeight, big * 0.92, drops((i) => (i < there ? -9 : 9))).draw(0, theme.mode === "dark");
     stamped = !hushed && its.length > 0;
     onheard(there);
+    const seal = sheet.querySelector<HTMLElement>(".seal"), stood = were.get("seal");
     if (calm && !hushed) settle();
+    if (seal && stood && !hushed && !still()) void tick().then(() => {
+      const now = spot(seal), dx = stood.x - now.x, dy = stood.y - now.y;
+      halts(seal);
+      if (Math.abs(dx) + Math.abs(dy) > 0.6) seal.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0 0" }], { duration: 780, easing: "cubic-bezier(.45, 0, .15, 1)" });
+    });
   }
 
   // Dry, with nothing to play; or played, once, when it has just been written and there is English for it.
@@ -152,7 +175,7 @@
     untrack(() => {
       if (strokes && view.loom) { played.add(strokes); begun = strokes; }
       if (!canvas || !sheet || playing) return;
-      if (next) void begin(next); else { rest(); if (from && !carried && !still()) carry(from); }
+      if (next) { settle(false, true); void begin(next); } else { rest(); if (from && !carried && !still()) carry(from); }
     });
   });
   let waits: Stroke[] | null = null;
@@ -260,11 +283,11 @@
   /** The visitor's line goes up from where it was written to the head of the sheet. */
   function carry({ letters, line: typed, goes }: Start) {
     carried = true;
-    const moves = (one: HTMLElement, start: { x: number; y: number; size: number }, own: number, delay: number, edge: number) => {
+    const moves = (one: HTMLElement, start: NonNullable<Start["line"]>, own: number, delay: number, edge: number) => {
       // (It has no size where the sheet has been taken away since.)
       if (!(own > 0)) return;
       const box = one.getBoundingClientRect(), dx = start.x - (box.left + box.width * edge), dy = start.y - (box.top + box.height / 2), transformOrigin = edge ? "center" : "left center";
-      if (goes) { one.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${start.size / own})`, transformOrigin }, { transform: "none", transformOrigin }], { duration: goes, easing: "cubic-bezier(.3, .25, .2, 1)" }); return; }
+      if (goes) { one.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${start.size / own}) rotate(${start.tilt ?? 0}deg)`, transformOrigin }, { transform: "none", transformOrigin }], { duration: goes, easing: "cubic-bezier(.3, .25, .2, 1)" }); return; }
       one.animate([
         { transform: `translate(${dx}px, ${dy}px) scale(${start.size / own})`, transformOrigin: edge ? "center" : "left center", easing: "cubic-bezier(.45, 0, .5, .7)" },
         { transform: `translate(${dx * 0.42 - 20}px, ${dy * 0.36}px) scale(${(1 + start.size / own) / 2}) rotate(${edge ? 5 : -1.5}deg)`, transformOrigin: edge ? "center" : "left center", offset: 0.55, easing: "cubic-bezier(.3, .4, .3, 1)" },
@@ -311,7 +334,7 @@
 <div class="sheet across" class:comes class:waits={!its.length} class:hushed class:taken={gone !== null} class:plays={playing || hushed} class:below style:--big="{big}px" bind:this={sheet} onkeydown={keys} onpointerover={hover} onpointerleave={() => { over = null; onpoint(null); }} onclick={(event) => { const on = (event.target as Element).closest<HTMLElement>(".word, .its .zi"); if (on) press(on.dataset.w === undefined ? Number(on.dataset.i) : said.words[Number(on.dataset.w)].of[0]); }}>
   <canvas bind:this={canvas} aria-hidden="true" style:left="{-BLEED}px" style:top="{-BLEED}px"></canvas>
   {#if you.length}
-    <div class="line you">
+    <div class="line you" data-key="rule">
       <p class="en" class:wet={!line}><span data-key="you" bind:this={wrote}>{line}</span></p>
       {#if reads}<p class="reads">It read “{reads}”</p>{/if}
       <p class="zh" lang="zh-Hant" aria-label={spelled(you)}>{#each you as id, k (k)}<span class="zi" class:stop={isMark(id)} data-key="you {k}" aria-hidden="true">{LETTERS[id]}</span>{/each}</p>
@@ -319,12 +342,12 @@
     </div>
   {/if}
   {#each lines as line, l (line[0].from)}
-    <div class="line its" class:late={line[0].at[0] >= since} data-first={line[0].at[0]} style:--l={l}>
+    <div class="line its" class:late={line[0].at[0] >= since} data-first={line[0].at[0]} data-key="rule {line[0].at[0]}" style:--l={l}>
       <p class="en">{#each said.words.slice(said.starts[l], said.starts[l + 1]) as word, k (`${k} ${word.text}`)}{@const w = said.starts[l] + k}<span class="word" role="button" class:late={word.last >= since} class:on={over?.word === w} class:chosen={read === w} data-w={w} data-key={names[w]} data-kind={word.kind} data-last={word.last} data-upto={word.of.length ? Math.max(...word.of) : undefined} tabindex={(read < 0 ? 0 : read) === w ? 0 : -1} aria-label={label(word)} aria-pressed={read === w}>{word.text}</span>{" "}{/each}</p>
       <p class="zh" lang="zh-Hant">{#each line as one (one.from)}{@render characters(one.ids, one.at)}{/each}</p>
     </div>
   {/each}
-  {#if its.length}<span class="seal chop" class:stamped={stamped && !hushed} lang="zh-Hant" aria-hidden="true">花兒</span>{/if}
+  {#if its.length}<span class="seal chop" data-key="seal" class:stamped={stamped && !hushed} lang="zh-Hant" aria-hidden="true">花兒</span>{/if}
 </div>
 
 <style>
@@ -370,5 +393,6 @@
   .chop { position: absolute; right: 2px; bottom: 9px; width: 22px; height: 38px; font-size: 14px; opacity: 0; scale: 1.7; rotate: -2deg; transition: opacity .3s, scale 0s .3s; }
   .below { margin-bottom: 46px; }
   .below .chop { bottom: -46px; }
+  .hushed .chop { transition: none; }
   .chop.stamped { opacity: 1; scale: 1; transition: opacity .12s, scale .34s cubic-bezier(.3, 0, .1, 1.25); }
 </style>

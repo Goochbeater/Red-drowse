@@ -99,6 +99,10 @@
 .daughter:is(.aside, .talking) > header::before { opacity: 1; }
 .daughter .tool { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px 0 9px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color .3s, color .3s, opacity .2s; }
 .daughter .tool[aria-expanded="true"] { background: var(--wash); color: var(--ink); }
+/* (The language that is being read in, by its own name.) */
+.daughter .reads { position: relative; display: grid; }
+.daughter .reads > span { grid-area: 1 / 1; animation: daughter-soak .42s var(--soak); }
+.daughter .reads > :lang(zh) { font-family: var(--chinese); letter-spacing: .04em; }
 .daughter .fresh { animation: daughter-soak .7s .5s var(--soak) backwards; }
 /* A character carved on a seal: pressed into the paper where it is the one that is on. */
 .daughter .chop { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px 3px 5px 3px; color: var(--red); font: 400 14px/1 var(--chinese); box-shadow: inset 0 0 0 1px var(--red); transition: background-color .4s var(--soak), color .4s var(--soak), box-shadow .4s var(--soak); }
@@ -119,7 +123,7 @@
 .daughter .lead { max-width: 560px; margin: 18px auto 0; color: var(--ink2); font: 400 clamp(16px, var(--column) * .0345, 19px)/1.53 var(--serif); text-wrap: balance; }
 .daughter .spot { height: 56px; max-width: 600px; margin: var(--air) auto 0; }
 /* What may be said first: in English over its own characters, or in those over the English. */
-.daughter .openings { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: calc(var(--air) * .3) 14px; margin: calc(var(--air) - 6px) 0 0; }
+.daughter .openings { display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; gap: calc(var(--air) * .3) 14px; margin: calc(var(--air) - 6px) 0 0; }
 .daughter .openings button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 52px; padding: 5px 13px 6px; border: 0; border-radius: var(--brushed); background: none; color: var(--ink); cursor: pointer; transition: background-color .25s, opacity .2s; }
 .daughter .openings .zh { color: var(--ink3); font: 400 15px/20px var(--chinese); letter-spacing: .12em; text-indent: .12em; white-space: nowrap; }
 .daughter .openings .en { font: 400 18px/24px var(--serif); white-space: nowrap; }
@@ -202,14 +206,21 @@
 
 .daughter .foot { grid-column: 1 / -1; justify-self: stretch; display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 40px; margin: 2px -8px 0 0; color: var(--ink3); font: var(--type-meta); white-space: nowrap; transition: opacity .5s var(--soak); }
 .daughter .foot.off { opacity: 0; visibility: hidden; }
-/* How many of its neurons fired, whose flowers have opened. */
-.daughter .foot .why { flex: 1; margin: 0 12px 0 2px; overflow: hidden; text-align: left; text-overflow: ellipsis; transition: opacity .4s var(--soak); }
+.daughter :is(.foot, .replies button).under:not(:focus-visible, :focus-within) { opacity: 0; pointer-events: none; transition: opacity .2s; }
+/* How many of its neurons fired, whose flowers have opened. (What there is no room for goes under, out of sight, whole.) */
+.daughter .foot .why { flex: 1; display: flex; flex-wrap: wrap; height: 21px; min-width: 0; margin: 0 12px 0 2px; overflow: hidden; text-wrap: nowrap; transition: opacity .4s var(--soak); }
+.daughter .foot .why.none { opacity: 0; transition-duration: .2s; }
+.daughter .foot .why::before { content: ""; height: 21px; }
+.daughter .foot .why > span { flex: none; height: 21px; white-space: pre; }
 .daughter .foot button { display: inline-grid; place-items: center; min-width: 32px; height: 36px; padding: 0 9px; border: 0; border-radius: 13px 16px 12px 17px / 16px 13px 17px 12px; background: none; cursor: pointer; transition: background-color .2s, color .2s, opacity .2s; }
 .daughter .foot button:disabled { opacity: .35; cursor: inherit; }
 .daughter .foot .by:disabled { opacity: 0; }
 
 /* What might be said back, as the visitor would write it. (It is there once the verse is dry, and steps back while they write.) */
 .daughter .replies { grid-column: 1 / -1; justify-self: stretch; display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 9px 0 0; }
+/* (In a low window there is one row of them.) */
+.daughter .replies button.spare { visibility: hidden; }
+@media (max-height: 620px) { .daughter .replies { height: 42px; overflow: hidden; overflow: clip; overflow-clip-margin: 3px; } }
 .daughter .replies button { min-height: 38px; padding: 5px 15px 6px; border: 0; border-radius: var(--brushed); background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 34%, transparent); color: var(--red); font: italic 400 17px/26px var(--serif); cursor: pointer; transition: opacity .55s var(--soak), filter .55s var(--soak), translate .7s var(--soak), visibility 0s, background-color .2s, box-shadow .2s; transition-delay: calc(var(--n) * 110ms), calc(var(--n) * 110ms), calc(var(--n) * 110ms), 0s, 0s, 0s; }
 .daughter .replies button:lang(zh) { font: 400 18px/26px var(--chinese); letter-spacing: .06em; }
 .daughter .replies.off button { opacity: 0; filter: blur(4px); translate: 0 6px; visibility: hidden; transition: opacity .22s, filter .22s, translate 0s .22s, visibility 0s .22s; }
@@ -327,7 +338,8 @@
   .daughter { --air: clamp(13px, 3 * var(--svh) - 5px, 30px); }
   .daughter .lead { max-width: none; margin: 12px 0 0; font: 400 clamp(16px, 4.5dvw, 18px)/1.5 var(--serif); text-wrap: pretty; }
   .daughter .openings { grid-template-columns: minmax(0, max-content); justify-content: start; gap: 0; margin: calc(var(--air) - 3px) 0 0 -10px; }
-  .daughter .openings button { display: flex; align-items: baseline; gap: 12px; min-height: 40px; padding: 6px 12px 6px 10px; text-align: left; }
+  /* (Where there is no room for it in both languages beside each other, the second goes under, out of sight.) */
+  .daughter .openings button { display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; gap: 18px 12px; height: 40px; min-height: 0; padding: 7px 12px 5px 10px; overflow: hidden; text-align: left; }
   .daughter .more { justify-content: flex-start; margin-top: 12px; }
   .daughter .spot { max-width: none; }
   .daughter:not(.talking) .heard { --across: flex-start; text-align: left; justify-content: flex-start; margin-inline: 0; }
@@ -338,7 +350,7 @@
   .daughter:has(.share) { --panel: min(700px, 100% - 98px); }
   .daughter .foot .why { display: none; }
   .daughter.aside .corner { height: auto; bottom: calc(var(--panel) + 8px); }
-  .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 1px), #000 calc(var(--eave) + 13px), #000 calc(100% - 82px), transparent calc(100% - 68px)); }
+  .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 1px), #000 calc(var(--eave) + 13px), #000 calc(100% - 84px), transparent calc(100% - 70px)); }
   .daughter .roll { align-content: start; gap: 34px; padding: calc(var(--eave) + 14px) var(--side) calc(var(--rest) + var(--stack)); translate: none !important; overflow-x: clip; }
   .daughter .roll:has(> :only-child) { align-content: start; }
   /* (The newest has the room to stand at the top, however short it is.) */
@@ -370,7 +382,7 @@
 .daughter.keyed { --rest: 92px; --free: 0px; }
 .daughter.keyed .look { --panel: 100%; transition: none; }
 /* The smallest of them. */
-@media (max-width: 520px) { .daughter .foot .rest { display: none; } }
+.daughter .foot.narrow .rest { display: none; }
 @media (max-width: 599px) and (max-height: 610px) {
   .daughter:is(.aside, .held) { --panel: calc(100% - 92px); }
   .daughter h1 { font-size: 38px; }
@@ -386,7 +398,7 @@
   .daughter .more :is(a, button) { font-size: 14px; }
 }
 @media (max-width: 385px) {
-  .daughter .openings button { gap: 9px; }
+  .daughter .openings button { column-gap: 9px; }
   .daughter .openings .en { font-size: 17px; }
 }
 /* A screen so large that what is written on it would look lost. */
@@ -407,7 +419,7 @@
 @media (min-width: 860px) and (max-height: 860px) {
   .daughter { --rest: 104px; --free: 52px; }
   .daughter .roll { padding-top: calc(var(--eave) + 14px); }
-  .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 10px), #000 calc(var(--eave) + 14px), #000 calc(100% - 104px), transparent calc(100% - 70px)); }
+  .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 10px), #000 calc(var(--eave) + 14px), #000 calc(100% - 102px), transparent calc(100% - 86px)); }
 }
 /* A low window, and a phone lying on its side: beside one another still, and smaller. */
 @media (min-width: 860px) and (max-height: 740px) {
@@ -434,16 +446,16 @@
   .daughter h1 { justify-content: flex-start; font-size: 36px; }
   .daughter :is(.lead, .spot) { max-width: none; margin-inline: 0; }
   .daughter .openings { grid-template-columns: minmax(0, max-content); justify-content: start; row-gap: 0; margin-left: -10px; }
-  .daughter .openings button { display: flex; align-items: baseline; gap: 12px; padding-inline: 10px 12px; }
+  .daughter .openings button { display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; gap: 18px 12px; padding-inline: 10px 12px; overflow: hidden; }
   .daughter .more { justify-content: flex-start; margin-top: calc(var(--air) - 10px); }
   .daughter:not(.talking) .heard { --across: flex-start; text-align: left; justify-content: flex-start; margin-inline: 0; }
   .daughter h1 .seal { width: 20px; height: 34px; margin-top: 0; font-size: 13px; }
   .daughter .lead { margin-top: 5px; font: 400 16px/22px var(--serif); }
   .daughter .openings button:is(:nth-child(2), :nth-child(3)) { display: none; }
-  .daughter .openings button { min-height: 40px; padding-block: 4px; }
+  .daughter .openings button { height: 40px; min-height: 0; padding-block: 7px 5px; }
   .daughter .more :is(a, button) { padding-block: 8px; }
   .daughter .corner { top: 40px; height: calc(var(--eave) - 40px); }
-  .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 8px), #000 calc(var(--eave) + 10px), #000 calc(100% - 84px), transparent calc(100% - 62px)); }
+  .daughter :is(.talk, .gone) { mask-image: linear-gradient(transparent calc(var(--eave) - 8px), #000 calc(var(--eave) + 10px), #000 calc(100% - 86px), transparent calc(100% - 70px)); }
   .daughter .roll { gap: 26px; padding-block: calc(var(--eave) + 12px) calc(var(--rest) + var(--stack)); translate: none !important; }
   .daughter .foot { margin-top: -4px; }
   /* (What is opened has the page to itself, and so has the lantern.) */
@@ -463,9 +475,16 @@
   .daughter .tools .tool { flex-direction: column; justify-content: center; gap: 4px; height: 52px; min-width: 44px; padding: 0 3px; font: 400 13px/15px var(--serif); }
   .daughter .tool .rest { display: none; }
 }
+/* (Hardly any height, and little width: there is only what it is called, and the field.) */
+@media (max-width: 599px) and (max-height: 420px) { .daughter .words :is(.lead, .openings button:nth-child(4)) { display: none; } .daughter .words { bottom: 6px; } }
+@media (min-width: 600px) and (max-width: 859px) { .daughter .tool .rest { display: none; } }
 @media (min-width: 600px) and (max-width: 720px) and (max-height: 520px) { .daughter .tools { gap: 0; margin-right: -8px; } .daughter .tool { gap: 6px; padding: 0 8px 0 6px; } .daughter .tool .rest { display: none; } }
-@media (max-width: 388px) { .daughter .tools .tool { padding: 0 2px; font-size: 12px; } }
-@media (min-width: 373px) and (max-width: 388px) { .daughter .tools .tool { padding: 0 4px; } }
+/* (What they are called stays apart, however little room there is.) */
+@media (max-width: 401px) { .daughter .tools .tool { min-width: 40px; padding: 0 3px; font-size: 12px; } }
+@media (min-width: 352px) and (max-width: 372px) { .daughter .tools { margin-right: -12px; } .daughter .tools .tool { min-width: 38px; } }
+@media (min-width: 373px) and (max-width: 401px) { .daughter .tools .tool { min-width: 42px; padding: 0 4px; } }
+@media (min-width: 402px) and (max-width: 719px) { .daughter .tools .tool { padding: 0 4px; } }
+@media (min-width: 440px) and (max-width: 719px) { .daughter .tools .tool { padding: 0 7px; } }
 /* (Where there is no room for them all, the seals stand alone.) */
 @media (max-width: 351px) { .daughter .tools .tool { gap: 0; height: 44px; min-width: 40px; } .daughter .tool .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* A finger is broader than a pointer. */

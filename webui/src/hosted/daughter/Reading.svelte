@@ -48,6 +48,8 @@
   // (Not by how much there is to scroll: what is written on a painting is still on its way to its place when that is asked.)
   const see = () => { goes = page!.lastElementChild!.getBoundingClientRect().bottom > page!.getBoundingClientRect().bottom + 8; };
   $effect(() => { void [painting, shown, plant]; see(); });
+  /** A note that isn't in another painting pales where it is. (Not when all of the painting goes: it goes with that.) */
+  const leaves = (_: HTMLElement, key: string) => { const own = !painting.notes.some((one) => one.key === key); return { duration: own && !still() ? (chosen.swift ? 90 : 170) : 0, css: own ? (t: number) => `opacity: ${t}` : undefined }; };
   /** How much of its chance a neuron was, by how much of it is gone without. */
   const lost = (without: number) => 1 - without / (of?.p || 1);
 </script>
@@ -81,10 +83,10 @@
             {/each}
           {:else}
             {#each painting.notes as { key, x, y, size: large, text, word, as, own, tip, id, under, petal, at } (key)}
-              {#if as === "end"}<span class="note end" style:left="{x}px" style:top="{y}px" style:--at="{at}s">{text}{#if under}<small>{under}</small>{/if}</span>
-              {:else if plant === "chrysanthemum"}<button type="button" class="note letter" class:own lang="zh-Hant" disabled={own} style:left="{x}px" style:top="{y}px" style:font-size="{large}px" style:--at="{at}s" data-tip={tip} data-tip-title={gloss(LETTERS[id!])?.[word ? 0 : 1] || undefined} data-petal={petal?.map((one) => one.toFixed(2)).join(" ")} onclick={(event) => onbranch(found!.turn, found!.i, id!, event.currentTarget)}>{#if word}<b lang="en">{word}</b><small>{#if text}<i>{text}</i>{/if}{under}</small>{:else}<span class="own-letter">{text}</span><small>{under}</small>{/if}</button>
-              {:else if word}<span class="note {as} said" class:own class:over={as === "letter"} style:left="{x}px" style:top="{y}px" style:font-size="{large}px" style:--at="{at}s" data-tip={tip} data-tip-title={id === undefined ? undefined : gloss(LETTERS[id])?.[2]}><b>{word}</b>{#if text}<i lang="zh-Hant">{text}</i>{/if}</span>
-              {:else}<span class="note {as}" class:own lang="zh-Hant" style:left="{x}px" style:top="{y}px" style:font-size="{large}px" style:--at="{at}s" data-tip={tip} data-tip-title={id === undefined ? undefined : gloss(LETTERS[id])?.[1]}>{text}</span>{/if}
+              {#if as === "end"}<span out:leaves|global={key} class="note end" style:left="{x}px" style:top="{y}px" style:--at="{at}s">{text}{#if under}<small>{under}</small>{/if}</span>
+              {:else if plant === "chrysanthemum"}<button out:leaves|global={key} type="button" class="note letter" class:own lang="zh-Hant" disabled={own} style:left="{x}px" style:top="{y}px" style:font-size="{large}px" style:--at="{at}s" data-tip={tip} data-tip-title={gloss(LETTERS[id!])?.[word ? 0 : 1] || undefined} data-petal={petal?.map((one) => one.toFixed(2)).join(" ")} onclick={(event) => onbranch(found!.turn, found!.i, id!, event.currentTarget)}>{#if word}<b lang="en">{word}</b><small>{#if text}<i>{text}</i>{/if}{under}</small>{:else}<span class="own-letter">{text}</span><small>{under}</small>{/if}</button>
+              {:else if word}<span out:leaves|global={key} class="note {as} said" class:own class:over={as === "letter"} style:left="{x}px" style:top="{y}px" style:font-size="{large}px" style:--at="{at}s" data-tip={tip} data-tip-title={id === undefined ? undefined : gloss(LETTERS[id])?.[2]}><b>{word}</b>{#if text}<i lang="zh-Hant">{text}</i>{/if}</span>
+              {:else}<span out:leaves|global={key} class="note {as}" class:own lang="zh-Hant" style:left="{x}px" style:top="{y}px" style:font-size="{large}px" style:--at="{at}s" data-tip={tip} data-tip-title={id === undefined ? undefined : gloss(LETTERS[id])?.[1]}>{text}</span>{/if}
             {/each}
           {/if}
         </div>

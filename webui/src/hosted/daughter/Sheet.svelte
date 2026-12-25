@@ -9,6 +9,7 @@
   import { GLIDES, type Glide } from "./glide";
   import { DRY, sits } from "./hand";
   import Redo from "./Redo.svelte";
+  import { pales } from "./gust";
   import { BLEED, FORMS, Ink, WRITES, type Drop } from "./ink";
   import { LETTERS, isMark, spelled } from "./mind/letters";
   import type { Stroke } from "./mind/writer";
@@ -69,15 +70,18 @@
   let begun = $state.raw<Stroke[] | null>(untrack(() => (strokes && played.has(strokes) ? strokes : null)));
   const fresh = $derived(strokes !== null && strokes !== begun && !view.loom), since = $derived(gone ?? (strokes ? its.length - strokes.length : 0));
   let sheet = $state<HTMLElement>(), canvas = $state<HTMLCanvasElement>();
-  let stamped = $state(false);
+  let stamped = $state(untrack(() => !fresh && gone === null && its.length > 0));
   const letters: HTMLElement[] = $state([]);
   /** How many of its characters are the page's own by now, and up to where its marks are, which nobody writes: they fade in. */
-  let out = $state(0), marked = $state(0);
+  let out = $state(untrack(() => (fresh ? since : gone ?? its.length))), marked = $state(untrack(() => out));
   let playing = false, carried = false;
   // (It may be taken away while it is still being written.)
   onDestroy(() => { if (playing) director.finish(); });
   /** Its line has only just been sent: there is nothing on it yet. */
   const comes = untrack(() => from !== null);
+
+  // (Its seal is set again where it ends then.)
+  $effect.pre(() => { if (fresh && gone === null) untrack(() => { const seal = sheet?.querySelector<HTMLElement>(".seal.stamped"); if (seal) pales(seal); }); });
 
   function drops(at: (i: number) => number): Drop[] {
     return verse.cells.map(({ i, col, row }): Drop => {
@@ -165,7 +169,7 @@
     carried = true;
     letters.forEach((letter, i) => {
       const start = starts[Math.min(i, starts.length - 1)], box = letter.getBoundingClientRect(), dx = start.x - (box.left + box.width / 2), dy = start.y - (box.top + box.height / 2), scale = start.size / font;
-      if (goes) { letter.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: "none" }], { duration: goes, easing: "cubic-bezier(.3, .25, .2, 1)" }); return; }
+      if (goes) { letter.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale}) rotate(${start.tilt ?? 0}deg)` }, { transform: "none" }], { duration: goes, easing: "cubic-bezier(.3, .25, .2, 1)" }); return; }
       letter.animate([
         { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, easing: "cubic-bezier(.45, 0, .5, .7)" },
         { transform: `translate(${dx * 0.42 - 26}px, ${dy * 0.36}px) scale(${(1 + scale) / 2}) rotate(${i % 2 ? 9 : -9}deg)`, offset: 0.55, easing: "cubic-bezier(.3, .4, .3, 1)" },
@@ -206,7 +210,7 @@
       <span role="button" class="zi" data-i={i} data-kind={neurons[by[i]]?.kind ?? 5} class:wet={i >= (isMark(its[i]) ? marked : out)} class:dot={isMark(its[i])} class:chosen={chosen === i} class:pointed={pointed && i >= pointed[0] && i < pointed[1]} style:left="{x}px" style:top="{y}px" tabindex={(chosen ?? 0) === i ? 0 : -1} aria-label={label(i)} aria-pressed={chosen === i} onclick={() => press(i)} onmousedown={(event) => { scrubs = chosen === i; if (scrubs) event.preventDefault(); }} onpointerenter={(event) => { if (event.pointerType === "touch") return; onpoint([i]); if (scrubs && event.buttons & 1 && chosen !== i) onchoose(i); }}>{LETTERS[its[i]]}</span>
     {/each}
   </p>
-  {#if its.length}<span class="seal chop" class:stamped lang="zh-Hant" aria-hidden="true" style:left="{width - (asked.count + sealed + 0.5) * wide}px">花兒</span>{/if}
+  {#key its.length}{#if its.length}<span class="seal chop" class:stamped lang="zh-Hant" aria-hidden="true" style:left="{width - (asked.count + sealed + 0.5) * wide}px">花兒</span>{/if}{/key}
 </div>
 
 <style>

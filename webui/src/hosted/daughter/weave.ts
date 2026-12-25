@@ -48,6 +48,8 @@ export interface Piece {
   ghost: number;
   /** How likely it was to go this way, where that is known; under 0 where it isn't. */
   share: number;
+  /** What it says in English, whichever way the loom runs, or "" while that isn't known; and that in lines, where it is read so. */
+  says: string;
   lines: string[];
   beads: Bead[];
   /** Where its thread comes in, how far that has run by itself till then, how far it runs from there, where it goes on from,
@@ -185,12 +187,13 @@ export function woven({ knots, path, run, wide, tall, ranks = 1, held, say, part
     const on = path.includes(knot), at = held?.knot === knot.id ? held.at : -1, kids = kidsOf.get(knot.id) ?? [];
     const make = (of: { first: number; ids: readonly number[]; ghost?: number; share?: number; on?: boolean }, to: Piece | null, n: number): Piece => {
       const start = (knot.from ?? 0) + of.first, ghost = of.ghost ?? -1;
-      const piece: Piece = { key: ghost >= 0 ? `way ${ghost}` : `${knot.of ?? knot.id}:${start}`, knot: knot.id, first: of.first, who: knot.who, ids: of.ids, on: of.on ?? on, ghost, share: of.share ?? -1, lines: [], beads: [], x: 0, y: 0, lead: 0, long: 0, end: [0, 0], fork: null, box: [0, 0, 0, 0], up: to, kids: [], order: n };
+      const piece: Piece = { key: ghost >= 0 ? `way ${ghost}` : `${knot.of ?? knot.id}:${start}`, knot: knot.id, first: of.first, who: knot.who, ids: of.ids, on: of.on ?? on, ghost, share: of.share ?? -1, says: "", lines: [], beads: [], x: 0, y: 0, lead: 0, long: 0, end: [0, 0], fork: null, box: [0, 0, 0, 0], up: to, kids: [], order: n };
       pieces.push(piece);
       return piece;
     };
     const finish = (piece: Piece, tones: readonly number[], lead: readonly number[], open: boolean, split: boolean) => {
       const own = piece.who === "you" ? (knot.said ?? (piece.ids.length ? told(piece.ids, false) : "")) : told([...lead, ...piece.ids], open);
+      piece.says = own;
       const size = string(piece, tones, piece.ghost >= 0 ? (i) => `way ${piece.ghost}:${i}` : (i) => `${knot.of ?? knot.id}:${(knot.from ?? 0) + piece.first + i}`, own, most);
       shape.set(piece, { ...size, from: 0, split, centre: null });
     };

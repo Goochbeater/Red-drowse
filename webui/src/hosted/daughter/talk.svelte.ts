@@ -37,7 +37,8 @@ export interface Knot {
 }
 /** Where on the screen a line comes from as it is sent: each of its characters, and what was typed in English; and, if it is on its way
  * already, for how much longer, ms. */
-export interface Start { letters: { x: number; y: number; size: number }[]; line: { x: number; y: number; size: number } | null; goes?: number }
+export interface Start { letters: From[]; line: From | null; goes?: number }
+interface From { x: number; y: number; size: number; /** How it is turned there, in degrees. */ tilt?: number }
 /** A line and the verse that answers it, which may be tied together from several knots. */
 export interface Turn { you: Knot; its: Knot[] }
 

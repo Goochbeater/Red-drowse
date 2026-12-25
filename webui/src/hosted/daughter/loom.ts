@@ -22,6 +22,8 @@ class Soft {
   constructor(...from: number[]) { this.at = Float64Array.from(from); this.to = Float64Array.from(from); this.speed = new Float64Array(from.length); }
   head(...to: number[]) { for (let n = 0; n < to.length; n += 1) if (Math.abs(this.to[n] - to[n]) > 1e-3) { this.to[n] = to[n]; this.still = false; } }
   stay() { this.at.set(this.to); this.speed.fill(0); this.still = true; }
+  /** One of them is counted otherwise from now on. */
+  jump(n: number, to: number) { this.at[n] = to; this.speed[n] = 0; }
   /** (A spring that is damped just enough not to swing past.) */
   go(dt: number, takes: number) {
     if (this.still) return false;
@@ -51,7 +53,7 @@ interface Line {
   ring: string; heart: readonly [number, number] | null; x: number; y: number; turn: number; cos: number; sin: number;
   /** Its petal, once it is part of one: the two kinds of neuron that wrote most of it, how far it has opened, and how its words are
    * set there. */
-  tones: readonly [number, number]; open: number; set: Set | null; runs?: { set: Set; said: string[]; list: readonly { text: string; x: number; y: number; to: readonly [number, number] }[] };
+  tones: readonly [number, number]; open: number; set: Set | null; /** How they are set there as they were written, and in English; how far they have gone from the one to the other (0 to 1), and how long it is until they do. */ own: Set | null; says: Set | null; spoken: number; pause: number; runs?: { set: Set; said: string[]; list: readonly { text: string; x: number; y: number; to: readonly [number, number] }[] };
   /** Where that has its foot, from the middle of the lantern; which way is up there and which way it points, as it is turned; how round
    * it lies; and how far off its front is. */
   foot: V3; up: V3; way: V3; lies: number; front: number;
@@ -120,6 +122,8 @@ const TRACE = 0.36;
 /** How large the English is, and how far above its thread. */
 const WORDS = 17.5, RISE = 10;
 
+/** How long the words of a petal take to go from the one language to the other, s. */
+const CHANGES = 0.95;
 /** How long a lantern takes to be let down from the bough, and to be drawn up to it again, s. */
 const LOWERS = 1.75, HOISTS = 1.12;
 
@@ -266,14 +270,23 @@ export class Loom {
    * `lands`: when each character of a verse that is being written arrives. */
   hang(pieces: Piece[], run: Run, lands: ReadonlyMap<string, number> = new Map()) {
     const turned = run !== this.run && this.pieces.length > 0, was = new Map(this.pieces.map((piece) => [piece.key, piece])), had = this.beads, before = this.lines, first = !this.pieces.length;
-    // (A flower is not swung round: the one is laid over the other.)
-    if (turned && this.bent && this.up > 0 && !this.calm) { const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d")!; [canvas.width, canvas.height] = [this.canvas.width, this.canvas.height]; this.lanterns(0, this.view.k, INKS[this.night ? "night" : "day"]); if (this.silk) ctx.drawImage(this.silk.canvas, 0, 0, canvas.width, canvas.height); ctx.drawImage(this.canvas, 0, 0); this.past = { canvas, left: 1 }; }
+    // (A lantern stays what it is, and only its words change. While it is still closing or opening out, the one is laid over the other.)
+    const keeps = turned && this.curled && this.bent === 1, ways = keeps ? new Map([...this.lines.values(), ...this.gone.map(({ line }) => line)].map((line) => [line, this.way(line)])) : null, stood = this.rings.get(this.main)?.to.slice(), about = this.main;
+    if (turned && !keeps && this.bent && this.up > 0 && !this.calm) { const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d")!; [canvas.width, canvas.height] = [this.canvas.width, this.canvas.height]; this.lanterns(0, this.view.k, INKS[this.night ? "night" : "day"]); if (this.silk) ctx.drawImage(this.silk.canvas, 0, 0, canvas.width, canvas.height); ctx.drawImage(this.canvas, 0, 0); this.past = { canvas, left: 1 }; }
     // (Places are counted from the poem that is being talked about. When that is another, nothing on the screen moves for it.)
     const root = pieces.find(({ up, on }) => !up && on), old = root && was.get(root.key);
     if (old && !turned && !this.bent) this.shift(root.x - old.x, root.y - old.y);
+    // (Turned on its side, it goes round what is being looked at.)
+    const looked = turned && !this.bent ? this.looked() : null, now = looked && pieces.find(({ key }) => key === looked.key);
+    if (looked && now) this.shift((now.box[0] + now.box[2] - looked.box[0] - looked.box[2]) / 2, (now.box[1] + now.box[3] - looked.box[1] - looked.box[3]) / 2);
     this.run = run;
     this.pieces = pieces;
-    const out = this.gather(first || turned && this.bent > 0);
+    const out = this.gather(first || turned && this.bent > 0 && !keeps);
+    if (stood && about === this.main) this.stay(stood);
+    if (ways) {
+      for (const { to, jump } of [...this.rings.values()].map((ring) => ({ to: ring.to, jump: ring.jump.bind(ring) }))) for (let n = 0; n < 3; n += 1) jump(n, to[n]);
+      for (const { line } of this.gone) { const mid = this.rings.get(line.ring)?.to[0] ?? 0; line.soft.jump(0, run === "across" ? 0 : -mid); line.soft.jump(1, run === "across" ? mid : 0); line.soft.jump(10, ways.get(line)!); }
+    }
     this.lines = new Map();
     this.beads = new Map();
     for (const piece of pieces) {
@@ -288,7 +301,7 @@ export class Loom {
         const near = up && this.lines.get(up.key), own = had.get(piece.beads[0]?.key), total = Math.abs(x - (up?.end[0] ?? x)) + Math.abs(y - (up?.end[1] ?? y)) + long;
         // (What hangs from something that is on its way itself starts out from where that is now.)
         const [ox, oy] = own ? [own.line.soft.at[0] + own.soft.at[0] - piece.beads[0].x, own.line.soft.at[1] + own.soft.at[1] - piece.beads[0].y] : near ? [near.soft.at[0] - up.x + x, near.soft.at[1] - up.y + y] : [x, y];
-        line = { soft: new Soft(ox, oy, ...to.slice(2)), grow: own || first ? 1 : 0, wait: own || first ? 0 : 0.05 + Math.abs(piece.order - ((up?.kids.length ?? 1) - 1) / 2) * 0.03, takes: 0.5 + total / 1500, led: lands.has(piece.beads[0]?.key) ? 0 : -1, red: own?.line.red ?? 0, read: own ? -0.8 : 0, plain: 1, said, lines: piece.lines, lit: 0, pluck: 0, hum: 0, ring: "", heart: null, x: ox, y: oy, turn: 0, cos: 1, sin: 0, tones: [5, 5], open: 0, set: null, foot: [0, 0, 1], up: [0, 0, 1], way: [0, 1, 0], lies: 1, front: 1, plane: [1, 0, 0, 1, 0, 0], faces: 1, whole: 1, clears: new Soft(0, 0, 1), free: true, lift: 0, flat: false, words: null, letters: null };
+        line = { soft: new Soft(ox, oy, ...to.slice(2)), grow: own || first ? 1 : 0, wait: own || first ? 0 : 0.05 + Math.abs(piece.order - ((up?.kids.length ?? 1) - 1) / 2) * 0.03, takes: 0.5 + total / 1500, led: lands.has(piece.beads[0]?.key) ? 0 : -1, red: own?.line.red ?? 0, read: own ? -0.8 : 0, plain: 1, said, lines: piece.lines, lit: 0, pluck: 0, hum: 0, ring: "", heart: null, x: ox, y: oy, turn: 0, cos: 1, sin: 0, tones: [5, 5], open: 0, set: null, own: null, says: null, spoken: -1, pause: 0, foot: [0, 0, 1], up: [0, 0, 1], way: [0, 1, 0], lies: 1, front: 1, plane: [1, 0, 0, 1, 0, 0], faces: 1, whole: 1, clears: new Soft(0, 0, 1), free: true, lift: 0, flat: false, words: null, letters: null };
         // (On a lantern the one that is talked about opens first, and the others after it, one by one.)
         if (this.curled) { line.grow = 1; line.flat = true; line.whole = up ? 0 : 1; line.wait = this.late + (piece.on ? 0.05 : 0.6 + piece.order * 0.17); line.soft.stay(); }
       }
@@ -297,15 +310,20 @@ export class Loom {
       for (const { tone, id } of piece.beads) if (!isMark(id)) tones[tone] += 1;
       const [most, next] = [0, 1, 2, 3, 4, 5].sort((one, two) => tones[two] - tones[one]);
       line.tones = [most, tones[next] ? next : most];
-      line.set = out.get(piece)!.set;
+      this.dress(piece, line, out.get(piece)!);
       line.heart = up ? null : [(box[0] + box[2]) / 2 - x, (box[1] + box[3]) / 2 - y];
       line.soft.head(...to);
+      if (ways) {
+        const { to: next } = line.soft, had_ = ways.get(line);
+        for (let n = 0; n < 7; n += 1) line.soft.jump(n, next[n]);
+        if (had_ !== undefined && !line.heart) { const off = had_ - (this.way(line) - line.soft.at[10]) - next[10]; line.soft.jump(10, next[10] + off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI); }
+      }
       if (this.curled && line.open <= SHUT) { const { at, to: next } = line.soft; for (let n = 7; n < 12; n += 1) at[n] = next[n]; }
       if (line.said !== said) {
         // (What it said until now pales before the new words come.)
         const pales = !this.bent && !this.calm && line.said !== "" && line.read > 0.3;
         if (pales) this.gone.push({ piece: was.get(key) ?? piece, line: { ...line }, beads: [], falls: false, words: true, left: 1 });
-        line.read = pales ? -0.8 : Math.min(line.read, line.said && said ? 0.25 : 0);
+        line.read = pales ? -0.8 : this.curled && said && (turned || !line.said) ? 1 : Math.min(line.read, line.said && said ? 0.25 : 0);
         line.said = said;
         line.lines = piece.lines;
       }
@@ -320,7 +338,7 @@ export class Loom {
         }
         one.soft.head(bead.x, bead.y, bead.size, bead.bloom);
         // (The wind takes the curtain from where it hangs to its hem.)
-        if (turned) one.wait = 0.05 + bead.at * 0.22;
+        if (turned && !keeps) one.wait = 0.05 + bead.at * 0.22;
         had.delete(from[n]?.key ?? "");
         had.delete(bead.key);
         this.beads.set(bead.key, one);
@@ -337,7 +355,28 @@ export class Loom {
     if (looks) this.face(looks);
     if (turned && this.calm) this.turn = run === "across" ? 1 : 0;
     if (first || turned && this.bent) this.turn = run === "across" ? 1 : 0;
-    if (this.calm || turned && this.bent) { for (const { soft } of this.lines.values()) soft.stay(); for (const { soft } of this.beads.values()) soft.stay(); }
+    if (this.calm || turned && this.bent && !keeps) for (const { soft } of this.lines.values()) soft.stay();
+    if (this.calm || turned && this.bent) for (const { soft } of this.beads.values()) soft.stay();
+  }
+  /** Which way from the middle of its lantern a passage is. */
+  private way({ soft: { at }, ring }: Line) { const of = this.rings.get(ring)?.at; return of ? (2 * Math.PI * ((this.run === "across" ? at[1] : -at[0]) - of[0])) / of[1] + at[10] : 0; }
+  /** The lantern that is being talked about hangs where it did, wherever its poem has come to lie on the loom. */
+  private stay([, , , , x, y]: Float64Array) {
+    // (Let down, it has no lantern left to keep in its place.)
+    const to = this.rings.get(this.main)?.to;
+    if (!to) return;
+    const dx = to[4] - x, dy = to[5] - y;
+    if (!dx && !dy) return;
+    for (const { at } of this.rings.values()) { at[4] += dx; at[5] += dy; }
+    for (const of of [this.eye.at, this.eye.to]) { of[0] -= dx * of[2]; of[1] -= dy * of[2]; }
+  }
+  /** How a passage's words are set on its petal, as they were written and in English, and which of the two it is read in: in English once
+   * that is known. */
+  private dress(piece: Piece, line: Line, { own, says }: { own: Set | null; says: Set | null }) {
+    const reads = this.run === "across" && says ? 1 : 0;
+    [line.own, line.says, line.set] = [own, says, reads ? says : own];
+    if (line.spoken < 0 || this.calm || !this.curled || this.up === 0) line.spoken = reads;
+    else if (line.spoken !== reads && line.pause <= 0 && (line.spoken === 0 || line.spoken === 1)) { const { plane: [, , , , x, y], ring } = line, of = this.rings.get(ring)!.at; line.pause = 0.02 + 0.26 * Math.min(1, Math.hypot(x - of[4], y - of[5]) / of[6]); }
   }
   private shift(dx: number, dy: number) {
     if (!dx && !dy) return;
@@ -347,11 +386,11 @@ export class Loom {
   }
   /** Lay the lanterns out: how large a petal each passage is, where it has its place, and where they hang. */
   private gather(now: boolean) {
-    const across = this.run === "across", deep = ([x, y]: readonly [number, number]) => (across ? x : y), side = ({ x, y }: Piece) => (across ? y : -x), out = new Map<Piece, { ring: string; far: number; long: number; wide: number; aside: number; lean: number; set: Set | null; least: number }>(), own = new Map<Piece, Piece[]>(), root = new Map<Piece, Piece>();
+    const across = this.run === "across", deep = ([x, y]: readonly [number, number]) => (across ? x : y), side = ({ x, y }: Piece) => (across ? y : -x), out = new Map<Piece, { ring: string; far: number; long: number; wide: number; aside: number; lean: number; own: Set | null; says: Set | null; least: number }>(), own = new Map<Piece, Piece[]>(), root = new Map<Piece, Piece>();
     for (const piece of this.pieces) {
       const of = piece.up ? root.get(piece.up)! : piece;
       root.set(piece, of);
-      out.set(piece, { ring: of.key, far: 0, long: 0, wide: 0, aside: 0, lean: 0, set: null, least: 0 });
+      out.set(piece, { ring: of.key, far: 0, long: 0, wide: 0, aside: 0, lean: 0, own: null, says: null, least: 0 });
       if (piece.up) { if (piece.ghost < 0) own.get(of)!.push(piece); } else own.set(piece, []);
     }
     if (!this.curled && !this.bent) { this.rings.clear(); return out; }
@@ -361,28 +400,30 @@ export class Loom {
     const lanterns = [...own].map(([heart, kids]) => {
       const sides = kids.map(({ box: [kl, kt, kr, kb] }) => (across ? [kt, kb] : [-kr, -kl]));
       const lo = Math.min(...sides.map(([one]) => one)), hi = Math.max(...sides.map(([, one]) => one)), span = kids.length ? hi - lo + 30 : 1, mid = kids.length ? (lo + hi) / 2 : side(heart), way = (piece: Piece) => (2 * Math.PI * (side(piece) - mid)) / span;
-      const panel = this.panel(heart), wide = Math.max(46, panel.round * PANEL + 9), index = new Map(kids.map((kid, n) => [kid, n]));
+      // (All of it has room for its words in either language: so it is the same lantern in both.)
+      const own_ = this.panel(heart, false), says = this.panel(heart, true), wide = Math.max(46, Math.max(own_.round, says.round) * PANEL + 9), index = new Map(kids.map((kid, n) => [kid, n]));
       // (While all its petals are shut they may still find better places, since what they say may only just have come.)
       let places = afresh || !kids.some((kid) => (this.lines.get(kid.key)?.open ?? 0) > SHUT) ? new Map<string, Place>() : had.get(heart.key) ?? new Map<string, Place>(), size = 1;
       // Which way a petal comes to point is known once it has its place, and how large it is depends on that: so it is done twice.
       for (let pass = 0; pass < 2; pass += 1) {
         // Each is as large as its words need, and none much smaller than those beside it.
-        for (const kid of kids) { const it = out.get(kid)!, place = places.get(kid.key), turn = place ? this.points(place, it.long || this.lines.get(kid.key)?.soft.to[8] || 120, size > 1 ? size : this.rings.get(heart.key)?.to[6] ?? 300) : way(kid) + Math.PI / 2; it.set = this.setting(kid, turn, size > 1 ? size : this.rings.get(heart.key)?.to[6] ?? 300); it.long = it.set.long; it.wide = it.set.wide; }
+        for (const [n, kid] of kids.entries()) { const it = out.get(kid)!, place = places.get(kid.key), turn = place ? this.points(place, it.long || this.lines.get(kid.key)?.soft.to[8] || 120, size > 1 ? size : this.rings.get(heart.key)?.to[6] ?? 300) : ((n + 0.5) / kids.length) * 2 * Math.PI, large = size > 1 ? size : this.rings.get(heart.key)?.to[6] ?? 300, sets = [this.setting(kid, false, turn, large), ...(kid.says ? [this.setting(kid, true, turn, large)] : [])]; it.long = Math.max(...sets.map(({ long }) => long)); it.wide = Math.max(...sets.map(({ wide: broad }) => broad)); }
         for (const up of [heart, ...kids]) { const most = Math.max(0, ...up.kids.map((kid) => out.get(kid)?.long ?? 0)); for (const kid of up.kids) { const it = out.get(kid)!; it.least = most * 0.6 > it.long ? Math.ceil(most * 0.6) : 0; it.wide *= Math.max(1, it.least / it.long); it.long = Math.max(it.long, it.least); } }
         const wants: Wants[] = kids.map((kid) => { const { long, wide: broad } = out.get(kid)!; return { key: kid.key, up: index.get(kid.up!) ?? -1, long, wide: broad, order: kid.up!.kids.filter(({ ghost }) => ghost < 0).indexOf(kid), on: kid.on }; });
         size = sized(wants, wide);
-        places = arrange(wants, wide, size, this.shape, places);
+        const grown = !pass && places.size > 0 && kids.some((kid) => { const line = this.lines.get(kid.key); return line && places.has(kid.key) && out.get(kid)!.long > line.soft.to[8] * 1.05; });
+        places = arrange(wants, wide, size, this.shape, places, grown);
       }
       // (Words have all the room of a petal that is larger than they need.)
-      for (const kid of kids) { const it = out.get(kid)!; it.set = this.setting(kid, this.points(places.get(kid.key)!, it.long, size), size, it.least); it.long = Math.max(it.long, it.set.long); it.wide = Math.max(it.wide, it.set.wide); }
-      out.get(heart)!.set = panel;
+      for (const kid of kids) { const it = out.get(kid)!, turn = this.points(places.get(kid.key)!, it.long, size), least = Math.ceil(it.long); it.own = this.setting(kid, false, turn, size, least); it.says = kid.says ? this.setting(kid, true, turn, size, least) : null; for (const { long, wide: broad } of [it.own, it.says ?? it.own]) { it.long = Math.max(it.long, long); it.wide = Math.max(it.wide, broad); } }
+      Object.assign(out.get(heart)!, { own: own_, says });
       this.places.set(heart.key, places);
       const spin = before.get(heart.key) ?? new Spin();
       this.spins.set(heart.key, spin);
       // (It may be turned over before it has been drawn once.)
       if (!this.turns.has(heart.key)) this.turns.set(heart.key, spin.axes(0, 0));
       for (const kid of kids) { const it = out.get(kid)!, place = places.get(kid.key)!, off = place.way - way(kid); it.far = place.far - wide; it.aside = off - Math.round(off / (2 * Math.PI)) * 2 * Math.PI; it.lean = place.lean; }
-      return { heart, to: [mid, span, deep(heart.fork ?? heart.end), wide], size, box: this.extent(size, kids.map((kid) => ({ ...out.get(kid)!, place: places.get(kid.key)! }))), x: 0, y: 0 };
+      return { heart, to: [mid, span, deep(heart.fork ?? heart.end), wide], size, box: this.extent(size, kids.map((kid) => { const { long, wide } = out.get(kid)!; return { place: places.get(kid.key)!, long, wide }; })), x: 0, y: 0 };
     });
     // Side by side, each hung a little higher or lower than the last, the poem that is on the page staying where it is.
     let x = 0;
@@ -403,8 +444,8 @@ export class Loom {
   refit() { if (!this.curled || !this.reshaped) return; this.hang(this.pieces, this.run); this.spins.get(this.main)?.rest(); }
   private sets = new Map<string, Set>();
   /** Set a passage for a petal that points some way, on a lantern of some size, in lines of English or in columns. */
-  private setting(piece: Piece, turn: number, large: number, least = 0): Set {
-    const across = this.run === "across", step = Math.PI / 18, near = Math.round(turn / step), much = Math.round(Math.log(large) * 7), size = Math.exp(much / 7), text = piece.lines.join(" "), key = `${piece.key} ${piece.ids.length} ${near} ${much} ${least} ${across ? text : "|"}`, had = this.sets.get(key);
+  private setting(piece: Piece, across: boolean, turn: number, large: number, least = 0): Set {
+    const step = Math.PI / 18, near = Math.round(turn / step), much = Math.round(Math.log(large) * 7), size = Math.exp(much / 7), text = piece.says, key = `${piece.key} ${piece.ids.length} ${near} ${much} ${least} ${across ? text : "|"}`, had = this.sets.get(key);
     if (had) return had;
     const at = new Map<string, readonly [number, number]>(), blocks: Box[] = [], take = (x: number, y: number, wide: number, high: number) => blocks.push({ l: x - wide / 2, t: y - high / 2, r: x + wide / 2, b: y + high / 2 });
     let set: Set;
@@ -425,14 +466,14 @@ export class Loom {
       }
       set = { lines: [], at, marks: marks(blocks), long, wide };
     }
-    if (this.sets.size > 3000) this.sets.clear();
+    if (this.sets.size > 9000) this.sets.clear();
     this.sets.set(key, set);
     return set;
   }
   /** Set what is written on the lantern itself, for it to take up the smallest round: English over its own characters, or those alone,
    * in columns. */
-  private panel(piece: Piece): Set & { round: number } {
-    const across = this.run === "across", { beads, ids } = piece, many = beads.length, { measure } = this, text = piece.lines.join(" "), words = text ? measure(text) : 0;
+  private panel(piece: Piece, across: boolean): Set & { round: number } {
+    const { beads, ids } = piece, many = beads.length, { measure } = this, text = piece.says, words = text ? measure(text) : 0;
     let best: (Set & { round: number }) | null = null, least = Infinity;
     const take = (lines: Set["lines"], at: Map<string, readonly [number, number]>, half: number, much: number) => {
       const reach = Math.max(0, ...lines.map(({ text: line, x, y }) => Math.hypot(Math.abs(x) + measure(line) / 2, Math.abs(y) + 8)), ...[...at.values()].map(([x, y]) => Math.hypot(Math.abs(x) + half, Math.abs(y) + half)));
@@ -463,7 +504,7 @@ export class Loom {
     if (on) this.ready();
     for (const spin of this.spins.values()) spin.rest(on);
     // (They find their places afresh each time.)
-    if (on) { this.places.clear(); const pieces = this.pieces, out = this.gather(true); for (const piece of pieces) { const line = this.lines.get(piece.key)!, { far, long, wide, aside, lean, set } = out.get(piece)!, { at, to } = line.soft; [far, long, wide, aside, lean].forEach((one, n) => { at[7 + n] = to[7 + n] = one; }); line.set = set; line.whole = 1; } if (to) this.face(to, true); }
+    if (on) { this.places.clear(); const pieces = this.pieces, out = this.gather(true); for (const piece of pieces) { const line = this.lines.get(piece.key)!, { far, long, wide, aside, lean } = out.get(piece)!, { at, to } = line.soft; [far, long, wide, aside, lean].forEach((one, n) => { at[7 + n] = to[7 + n] = one; }); line.spoken = -1; this.dress(piece, line, out.get(piece)!); line.whole = 1; } if (to) this.face(to, true); }
     if (this.calm) { this.curling = this.bent = this.domed = on ? 1 : 0; }
   }
   /** Which way a petal points on the screen when it is to the front. (The lantern hangs: its own up stays up.) */
@@ -673,8 +714,8 @@ export class Loom {
   /** All of it is where it belongs. */
   private land() { this.aloft = []; for (const line of this.lines.values()) line.words = line.letters = null; }
   /** Every word of what a passage says, by the left end of its line, in the passage's own place: on its petal, or over its thread. */
-  private words_in(line: Line): readonly { text: string; x: number; y: number }[] {
-    const { set } = line, many = line.lines.length, lines = this.curled && set ? set.lines.map(({ text, x, y }) => ({ text, x: x - this.measure(text) / 2, y: y + 5.5 })) : line.lines.map((text, n) => ({ text, x: 1, y: -RISE - (many - 1 - n) * LINE + this.sag(line, 60) * 0.5 }));
+  private words_in(line: Line, set = line.set): readonly { text: string; x: number; y: number }[] {
+    const many = line.lines.length, lines = this.curled && set ? set.lines.map(({ text, x, y }) => ({ text, x: x - this.measure(text) / 2, y: y + 5.5 })) : line.lines.map((text, n) => ({ text, x: 1, y: -RISE - (many - 1 - n) * LINE + this.sag(line, 60) * 0.5 }));
     return lines.flatMap(({ text, x, y }) => { let before = ""; return text.split(" ").map((word) => { before += word; const at = { text: word, x: x + this.measure(before) - this.measure(word), y }; before += " "; return at; }); });
   }
   /** Draw what is on its way, over all the rest. It leaves as it was, and comes in as it will be: on a sheet the English is large and
@@ -738,6 +779,11 @@ export class Loom {
     const x = fits(box.r - box.l, wide) || run === "down" ? room.l + wide / 2 - ((box.l + box.r) / 2) * k : room.l - box.l * k;
     const y = fits(box.b - box.t, high) || run === "across" ? room.t + high / 2 - ((box.t + box.b) / 2) * k : room.t - box.t * k;
     this.look(x, y, k, now);
+  }
+  /** The passage that is being looked at: the one in hand, or the nearest to the middle. */
+  looked(): Piece | null {
+    const { x, y, k } = this.view, { l, t, r, b } = this.room, off = ({ box }: Piece) => Math.hypot(((box[0] + box[2]) / 2) * k + x - (l + r) / 2, ((box[1] + box[3]) / 2) * k + y - (t + b) / 2);
+    return this.pieces.find(({ key }) => key === this.picked) ?? this.pieces.filter(({ ghost }) => ghost < 0).sort((one, two) => off(one) - off(two))[0] ?? null;
   }
   /** Move no farther than it takes to have something in sight. */
   show(box: Box, now = false) {
@@ -916,7 +962,7 @@ export class Loom {
   /** Carry everything on toward where it belongs. */
   private step(dt: number, pen: number) {
     let moving = false;
-    const down = this.rising === 0;
+    const down = this.rising === 0, across = this.run === "across";
     for (const piece of this.pieces) {
       const line = this.lines.get(piece.key)!, far = this.reach(piece, line);
       if (line.soft.go(dt, this.settled ? 0.3 : 0.44)) moving = true;
@@ -932,6 +978,11 @@ export class Loom {
       line.lit = ease(line.lit, this.picked === piece.key ? 1 : this.over === piece ? 0.55 : 0, dt, 0.09);
       line.read = ease(line.read, line.said ? 1 : 0, dt, 0.2);
       line.plain = ease(line.plain, piece.on ? 1 : mix(0.12, 1, smooth(230, 60, Math.hypot(line.soft.to[0] - line.soft.at[0], line.soft.to[1] - line.soft.at[1]))), dt, 0.09);
+      if (line.set) {
+        const reads = across && line.says ? 1 : 0;
+        if (line.open < 0.5 && !line.heart) line.spoken = reads;
+        else if (line.spoken !== reads && line.led < 0) { if (line.pause > 0) line.pause -= dt; else line.spoken = Math.max(0, Math.min(1, line.spoken + (reads ? dt : -dt) / CHANGES)); moving = true; }
+      }
       line.lift = ease(line.lift, this.curled && this.domed === 1 && this.picked === piece.key && !line.heart ? 1 : 0, dt, 0.16);
       // (They open one after another round the lantern as it closes, and shut again as that is opened out.)
       const opens = this.hoists ? line.grow === 1 && line.wait <= 0 && this.curling > 0.14 + 0.34 * this.aside(line) : line.wait > 0;
@@ -1069,10 +1120,12 @@ export class Loom {
   private covered(dt: number, hearts: readonly Piece[], k: number) {
     this.frames += 1;
     const { shapes, room, size: [width], eye: { at: [vx, vy] } } = this, sight: Box = { l: (5 - vx) / k, t: (room.t - 6 - vy) / k, r: (width - 5 - vx) / k, b: (room.b + 16 - vy) / k }, look = (line: Line, { marks }: Set, large: number, from: number, least = 0.5) => {
-      const spin = this.spins.get(line.ring)!, turned = spin.still < 0.4 && !spin.turns, at = () => { const [a, b, c, d, x, y] = line.plane.map((one, n) => (n < 4 ? one * large : one)); return marks.map(([mx, my]) => [x + a * mx + c * my, y + b * mx + d * my] as const); }, own = from ? shapes[from - 1] : null;
+      const spin = this.spins.get(line.ring)!, turned = spin.still < 0.4 && !spin.turns, at = (of = marks) => { const [a, b, c, d, x, y] = line.plane.map((one, n) => (n < 4 ? one * large : one)); return of.map(([mx, my]) => [x + a * mx + c * my, y + b * mx + d * my] as const); }, own = from ? shapes[from - 1] : null;
       let there = at();
       if (own && this.domed > 0.7 && line.faces > 0.4) {
-        const { plane, clears } = line, much = smooth(0.7, 1, this.domed), seen = shown(own.least ? { edge: own.least, box: own.box } : own, there, sight, OVER / k), [dx, dy, small] = kept(seen, plane[4], plane[5], there);
+        const { plane, clears } = line, much = smooth(0.7, 1, this.domed), seen = shown(own.least ? { edge: own.least, box: own.box } : own, there, sight, OVER / k), { own: first, says: second, spoken } = line, fits = (of: Set) => kept(seen, plane[4], plane[5], at(of.marks));
+        // (While they go from the one language to the other they are where the one and then the other fits.)
+        const [dx, dy, small] = first && second && line.set !== (spoken === 0 ? first : spoken === 1 ? second : null) ? fits(first).map((one, n) => mix(one, fits(second)[n], smooth(0, 1, spoken))) : kept(seen, plane[4], plane[5], there);
         if (dx || dy || small < 1) { for (let n = 0; n < 4; n += 1) plane[n] *= mix(1, small, much); plane[4] += dx * much; plane[5] += dy * much; there = at(); }
         // From what lies over them they go aside if there is room for that, and come back once they would be clear of it there.
         if (!turned && (this.frames + from) % (line.free ? 5 : 20) === 0) {
@@ -1101,6 +1154,8 @@ export class Loom {
         for (const [px, py] of there) { if (over.some(({ edge, box }) => within(edge, box, px, py))) gone += 1; if (own && !within(own.edge, own.box, px, py)) off += 1; }
         under = gone > may || off > may * 0.6;
       }
+      // (What goes from the one language to the other is seen through that, while its words find their place.)
+      if (read && line.own && line.says && line.spoken >= 0 && line.spoken !== Number(line.set === line.says)) return;
       line.whole = ease(line.whole, under ? 0 : runs ? TRACE : 1, this.calm ? 9 : dt, under || runs ? 0.09 : 0.16);
     };
     shapes.forEach(({ line }, n) => { if (line.set && this.words_(k * (1 + LIFTS * line.lift)) > 0) look(line, line.set, 1, n + 1); });
@@ -1160,8 +1215,27 @@ export class Loom {
     ctx.fillText("兒", 0, middle + 11.5);
     ctx.restore();
   }
+  /** On its way from the one language to the other: each of its characters goes to the word it became, and into that, or comes out of it
+   * again. (Those that stand under the English too, as on the lantern itself, only go to their places there.) */
+  private changing(piece: Piece, line: Line, how: number, tone: string, sharp: boolean) {
+    const { ctx } = this, { own, says, spoken } = line, words = this.words_in(line, says), large = line.heart ? PANEL : 1;
+    ctx.save();
+    ctx.transform(...line.plane);
+    ctx.scale(large, large);
+    ctx.textAlign = "left";
+    words.forEach(({ text, x, y }, n) => { const at = n / words.length, t = smooth(0.32 + 0.3 * at, 0.66 + 0.34 * at, spoken); if (t) { ctx.globalAlpha = how * t; ctx.fillText(text, x, y + 5 * (1 - t)); } });
+    for (const { key, id, at } of piece.beads) {
+      const from = own!.at.get(key), stays = says!.at.get(key), word = words[Math.min(words.length - 1, Math.floor(at * words.length))];
+      if (!from) continue;
+      const [x, y] = stays ?? (word ? [word.x + this.measure(word.text) / 2, word.y - 5] : from), t = smooth(0, 1, spoken * 1.3 - 0.3 * at), off = isMark(id) && LETTERS[id] !== "？" && LETTERS[id] !== "！" ? 1 - t : 0, wide = mix(31.6, stays ? 27 : 20, t), seen = stays ? 1 : 1 - smooth(0.12, 0.74, t), goes = stays ? t : t * 0.5;
+      if (!seen) continue;
+      ctx.globalAlpha = how * seen;
+      ctx.drawImage(this.letter(id, tone, sharp), mix(from[0], x, goes) - wide / 2 + 7 * off, mix(from[1], y, goes) - wide / 2 - 6.5 * off, wide, wide);
+    }
+    ctx.restore();
+  }
   private written(piece: Piece, line: Line, k: number, inks: Inks) {
-    const { ctx, bent, shows: up } = this, { set, heart, plane } = line, across = this.run === "across", large = heart ? PANEL : 1, come = heart ? smooth(0.1, 0.86, bent) : line.open;
+    const { ctx, bent, shows: up } = this, { set, heart, plane } = line, across = set !== null && set === line.says, large = heart ? PANEL : 1, come = heart ? smooth(0.1, 0.86, bent) : line.open;
     if (!set) return;
     if (heart && !piece.beads.length) { this.seal(plane, smooth(0.7, 0.95, come) * up * line.whole); return; }
     const there = this.words_(k * (heart ? PANEL : 1 + LIFTS * line.lift)) * mix(1, line.whole, smooth(0.6, 1, come)), here = come < 1 ? smooth(0.3, 0.46, k) * this.clear(line.y) * mix(0.86, 1, line.red) : 0, how = (line.flat ? there : mix(here, there, smooth(0, 0.8, come))) * up;
@@ -1170,6 +1244,7 @@ export class Loom {
     ctx.font = this.words;
     ctx.fillStyle = tone;
     const mark = (id: number) => isMark(id) && LETTERS[id] !== "？" && LETTERS[id] !== "！" && !across, sharp = k * plane[0] * this.dpr > 1.3;
+    if (come === 1 && line.spoken >= 0 && line.spoken !== Number(across) && line.own && line.says && line.led < 0) { this.changing(piece, line, how, tone, sharp); return; }
     if (come === 1 || line.flat || line.led >= 0) {
       // In its place: all of it, or word by word, as its characters come, as its petal opens, or as each comes in from the page.
       const many = set.lines.reduce((all, { text }) => all + text.split(" ").length, 0), led = line.led >= 0 && !heart, part = led ? line.led : line.flat && !heart ? smooth(0.5, 1, come) : 1, seen = how * Math.max(0, line.read) * (led ? smooth(0.4, 0.85, come) : 1);

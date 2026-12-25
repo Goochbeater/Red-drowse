@@ -14,7 +14,7 @@
   import { director, still, yields } from "./director.svelte";
   import { fifths, tabIcon } from "./favicon";
   import { Glide } from "./glide";
-  import { blowing, breeze, regroup, reread, rewrite, sentOff, tops, turned } from "./gust";
+  import { blowing, breeze, palesUnder, regroup, reread, rewrite, sentOff, tops, turned } from "./gust";
   import { grind } from "./ink";
   import { dyed } from "./kinds";
   import { beside, compact, lying, pair, upright } from "./layout";
@@ -46,7 +46,7 @@
   let text = $state("");
   /** How many lines of the field what is written in it takes, up to the four that are shown at once. */
   let lines = $state(1);
-  const LINE = 28, FIELD = 56;
+  const LINE = 28, FIELD = 56, PAD = 14;
   /** The loom is up, or still coming down; and it has only just been put away. */
   let woven = $state(false), landed = $state(false);
   /** The browser has a strip of its own beside the page. */
@@ -132,6 +132,7 @@
     if (hearing) sentOff(hearing);
     const instead = view.redo, were = tops(), old = undone < 0 ? [] : ([...roll.children].slice(undone) as HTMLElement[]);
     breeze(old.flatMap((one, n) => { const sheet = one.querySelector<HTMLElement>(".sheet"); return sheet ? [{ sheet, from: -1, turn: turns[undone + n].you.id }] : []; }), 0, true);
+    for (const one of old) palesUnder(one);
     // (What comes in the place of one has its height until it is known how high it is itself.)
     high = old.length && !upright() ? old[0].offsetHeight : 0;
     view.redo = null;
@@ -182,8 +183,14 @@
     // (On a sheet in Chinese it is the columns that go on, and all of them are in view.)
     const down = one?.closest(".across") ? within(one.closest<HTMLElement>(".line")!, seen) - under : 0;
     const at = Math.min(foot, Math.max(top, down)), last = newest.querySelector<HTMLElement>(".foot"), ends = last ? within(last, seen) + last.offsetHeight : 0, floor = seen.clientHeight - FIELD - (compact() ? 12 : 28);
+    // (For a few px more what one could say back is clear of the field too.)
+    const row = newest.querySelector<HTMLElement>(".replies"), clear = row ? Math.min(most, within(row, seen) + row.offsetHeight + 12 - floor) : 0;
+    if (!stack && clear > at && clear - at < 20) return clear;
+    // (Nor is what can be done with it left under the field, if all of the answer can still be seen, or all but its first line.)
+    const shows = Math.min(most, ends + 14 - floor);
+    if (!stack && !since && shows > at && shows <= own + 64) return shows;
     // (Where all of it was in view, all of it stays in view over what is being written.)
-    return stack && ends - at <= floor ? Math.max(at, Math.min(most, ends + 10 - (floor - stack))) : at;
+    return stack && ends - at <= floor ? Math.max(at, Math.min(most, ends + 14 - (floor - stack))) : at;
   }
   /** How far down something lies in what it is in, wherever it may be on its way from. */
   function within(at: HTMLElement, all: Element) { let down = 0; for (let one: HTMLElement | null = at; one && one !== all; one = one.offsetParent as HTMLElement | null) down += one.offsetTop; return down; }
@@ -253,7 +260,10 @@
     moved = by;
     for (const [name, px] of Object.entries({ column: full, other, apart, over: by })) root.style.setProperty(`--${name}`, `${px}px`);
     const held = upright(), small = compact() && !(roll.clientWidth >= 600 && root.clientHeight >= 760), { w: wide } = room(), tall = root.clientHeight, { eave } = director;
-    const cell: readonly [number, number] = small ? [34, !held || tall < 600 ? 28 : tall < 760 ? 30 : 33] : [52, 43], rows = Math.max(6, Math.min(held ? (tall < 760 ? 7 : 8) : 9, Math.floor((tall - (held ? 178 : small ? 210 : eave + 214)) / cell[1]))), most = Math.max(5, Math.min(11, Math.floor((held ? wide : wide - (small ? 160 : 190)) / cell[0])));
+    // (A sheet of columns leaves room under it for what can be done with it and a row of what one could say back, clear of the field; or on a phone
+    // that lies on its side, for the first of those.)
+    const left = tall - parseFloat(getComputedStyle(roll).paddingTop) - 2 * PAD - 42 - (small ? 8 : 47 + 14) - FIELD - (compact() ? 12 : 28), least = small ? 5 : 6, step = Math.max(24, Math.min(small ? 28 : 43, Math.floor(left / least)));
+    const cell: readonly [number, number] = held ? (small ? [34, tall < 600 ? 28 : tall < 760 ? 30 : 33] : [52, 43]) : [Math.round(step * 1.21), step], rows = held ? Math.max(6, Math.min(tall < 760 ? 7 : 8, Math.floor((tall - 178) / cell[1]))) : Math.max(least, Math.min(9, Math.floor(left / step))), most = Math.max(5, Math.min(11, Math.floor((held ? wide : wide - (small ? 160 : 190)) / cell[0])));
     // (The question, the verse, what can be done with it and what one could say back are all to be seen at once, where the window is that high.)
     const high = tall - (held ? 238 : tall < 521 ? 190 : eave + (tall <= 860 ? 210 : 265)), tight = parseFloat(getComputedStyle(root).getPropertyValue("--tight")) || 0;
     if (rows !== setting.rows || most !== setting.most || held !== setting.snug || small !== setting.small || wide !== setting.room[0] || high !== setting.room[1] || tight !== setting.room[2] || cell.some((one, i) => one !== setting.cell[i])) setting = { cell, rows, most, snug: held, room: [wide, high, tight], small };
@@ -452,12 +462,22 @@
   }
   /** The page turned to English, or back. The sheet that is being read stays where it is. */
   function turnPage() {
-    const change = () => tongue.show(!tongue.english), scroller = roll.parentElement!;
+    const change = () => { const were = [...tools.children].map((one) => one.getBoundingClientRect().left); tongue.show(!tongue.english); void tick().then(() => moveOver(were)); }, scroller = roll.parentElement!;
     if (view.loom || !talking) { change(); return; }
     director.finish();
     const top = scroller.getBoundingClientRect().top, one = [...roll.children].find((sheet) => sheet.getBoundingClientRect().bottom > top + scroller.clientHeight * 0.4), was = one?.getBoundingClientRect().top ?? 0;
     void turned(roll, change, () => { halt(); if (atHome) { goes = performance.now() + 200; scroller.scrollTo({ top: home_(), behavior: "instant" }); } else if (one) scroller.scrollBy({ top: one.getBoundingClientRect().top - was, behavior: "instant" }); });
   }
+
+  /** The language's name is shorter in the one than in the other, and the buttons before it move over for that. */
+  function moveOver(were: number[]) {
+    if (still()) return;
+    [...tools.children].forEach((one, n) => { const by = were[n] - one.getBoundingClientRect().left; if (Math.abs(by) > 0.5) one.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { duration: 420, easing: "cubic-bezier(.4, 0, .15, 1)" }); });
+  }
+  /** What stands over the field pales with it, unless the line has been sent: then it is on its way. */
+  const passes = () => (sent ? { duration: 0 } : yields());
+  /** What a button said pales where it stood, as what it says now comes up. */
+  function paled(says: HTMLElement) { says.style.position = "absolute"; return { duration: still() ? 0 : 260, css: (t: number, u: number) => `opacity: ${t.toFixed(3)}; filter: blur(${(u * 4).toFixed(2)}px)` }; }
 
   /** What was opened goes back the way it came. */
   function leaves(_: HTMLElement) {
@@ -577,10 +597,10 @@
   <header>
     <a class="mark" href="/" translate="no" aria-label={talking ? "Back to the conversation. Press eight times for Drowse’s home page." : "Press eight times for Drowse’s home page."} bind:this={mark} onclick={home} onpointerup={home} onpointerdown={() => director.ready()} onpointerenter={() => { lingers = window.setTimeout(() => director.ready(), 140); }} onpointerleave={() => clearTimeout(lingers)} onfocus={() => director.ready()}>drowse</a>
     <div class="tools" data-in bind:this={tools}>
-      {#if talking}<button type="button" class="tool fresh" onclick={again}><span class="chop" lang="zh-Hant" aria-hidden="true">新</span><span class="name">New<span class="rest">{" chat"}</span></span></button>{/if}
-      {#if talk.knots.size}<button type="button" class="tool fresh" aria-pressed={view.loom && !view.whole} onclick={() => weave(!view.loom || view.whole)}><span class="chop" lang="zh-Hant" aria-hidden="true">織</span><span class="name">Loom</span></button>{/if}
+      {#if talking}<button type="button" class="tool fresh" onclick={again} out:fade={yields()}><span class="chop" lang="zh-Hant" aria-hidden="true">新</span><span class="name">New<span class="rest">{" chat"}</span></span></button>{/if}
+      {#if talk.knots.size}<button type="button" class="tool fresh" out:fade={yields()} aria-pressed={view.loom && !view.whole} onclick={() => weave(!view.loom || view.whole)}><span class="chop" lang="zh-Hant" aria-hidden="true">織</span><span class="name">Loom</span></button>{/if}
       <button type="button" class="tool" aria-pressed={immersed} onclick={immerse}><span class="chop" lang="zh-Hant" aria-hidden="true">浸</span><span class="name">Immersive</span></button>
-      <button type="button" class="tool" aria-pressed={tongue.english} aria-label="English" onclick={turnPage}><span class="chop" lang="zh-Hant" aria-hidden="true">譯</span><span class="name">English</span></button>
+      <button type="button" class="tool" aria-label={tongue.english ? "English. Press to read in Chinese." : "中文. Press to read in English."} onclick={turnPage}><span class="chop" lang="zh-Hant" aria-hidden="true">譯</span><span class="name reads">{#key tongue.english}<span lang={tongue.english ? undefined : "zh-Hant"} out:paled>{tongue.english ? "English" : "中文"}</span>{/key}</span></button>
       <button type="button" class="tool" aria-label="Settings" aria-expanded={view.more === "settings"} onclick={() => { if (view.more === "settings") view.more = null; else { hideTip(); chosen.close(); wish.close(); view.more = "settings"; } }}><span class="chop" lang="zh-Hant" aria-hidden="true">設</span><span class="name">Settings</span></button>
       <ThemeButton theme={director.light} />
     </div>
@@ -604,7 +624,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="talk" role="log" aria-label="Conversation" tabindex={talking ? 0 : -1} onscroll={scrolled}>
     <div class="roll" bind:this={roll}>
-      {#each turns as turn, n (turn.you.id)}<Exchange {turn} {setting} swept={gone >= 0 && n >= gone} from={n === turns.length - 1 ? from_ : null} last={n === turns.length - 1} high={n === turns.length - 1 ? high : 0} why={n === turns.length - 1 ? why : null} writes={wrote !== "" || view.redo !== null} pales={undone >= 0 && n >= undone} onsay={(chinese, english, by) => void send(chinese, tongue.english ? english : undefined, null, by)} onredo={() => change(turn)} onwrote={() => { from_ = null; }} onfollow={follow} />{/each}
+      {#each turns as turn, n (turn.you.id)}<Exchange {turn} {setting} swept={gone >= 0 && n >= gone} from={n === turns.length - 1 ? from_ : null} last={n === turns.length - 1} high={n === turns.length - 1 ? high : 0} why={n === turns.length - 1 ? why : null} {stack} writes={wrote !== "" || view.redo !== null} pales={undone >= 0 && n >= undone} onsay={(chinese, english, by) => void send(chinese, tongue.english ? english : undefined, null, by)} onredo={() => change(turn)} onwrote={() => { from_ = null; }} onfollow={follow} />{/each}
     </div>
   </div>
 
@@ -616,7 +636,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
   <form class="composer" data-in bind:this={composer} onsubmit={submit} onclick={(event) => { if (!(event.target as Element).closest("button, textarea, .heard")) field.focus(); }}>
     {#if view.redo !== null || wrote && (heard || foreign || mine.missing.length)}
-      <p class="heard" class:waits={!settled || sending} role="status" bind:this={hearing}>
+      <p class="heard" class:waits={!settled || sending} role="status" bind:this={hearing} out:fade={passes()}>
         {#if undone >= 0}{@const { you } = turns[undone]}<span class="redoes">Replaces “{you.said ?? spelled(you.ids)}” <button type="button" onclick={keep}>Cancel</button></span>{/if}
         {#if heard}<span class="unseen">It will read</span><span class="line" lang="zh-Hant">{#each held(heard) as { at, letters } (`${at} ${letters}`)}<span class="held">{#each letters as letter, i (i)}<span class="zi">{letter}</span>{/each}</span>{/each}</span>{/if}
         {#if told}<span class="again" class:rests>{#key told}<span out:fade={yields()}>It will read “{told}”</span>{/key}</span>{/if}

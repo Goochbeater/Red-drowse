@@ -36,7 +36,7 @@
   untrack(() => settle(1));
   let strand: HTMLElement, half = 200;
   const letters: HTMLElement[] = $state([]);
-  let pos = untrack(() => at), aim = pos, last = 0, running = 0;
+  let pos = untrack(() => at), aim = pos, goes = pos, last = 0, running = 0;
   let hold: { x: number; from: number; moved: boolean; run: number; then: number; seen: number } | null = null;
 
   /** Something each of them has, at a place that may be between two of them. */
@@ -63,7 +63,9 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const by = still() ? 1 : 1 - Math.exp(-dt / 0.075), opens = settle(by);
-    if (!hold) pos = Math.abs(aim - pos) < 0.004 ? aim : pos + (aim - pos) * by;
+    // (It sets out softly too, and not only stops so.)
+    if (hold) goes = pos;
+    else { const by = still() ? 1 : 1 - Math.exp(-dt / 0.055); goes += (aim - goes) * by; pos = Math.abs(aim - pos) < 0.004 ? aim : pos + (goes - pos) * by; }
     lay();
     if (opens || (!hold && pos !== aim)) run();
   }
@@ -127,7 +129,7 @@
 </div>
 
 <style>
-  .strand { transition: --tone .4s; position: relative; isolation: isolate; height: var(--strand, 74px); overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: var(--brushed); }
+  .strand { transition: --tone .4s; position: relative; isolation: isolate; height: var(--strand, 74px); overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 34px, #000 calc(100% - 34px), transparent); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; border-radius: var(--brushed); }
   .strand:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; }
   .strand::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: var(--wash, 68px); height: min(68px, var(--strand, 74px)); translate: -50% -50%; border-radius: 52% 48% 55% 45% / 47% 54% 46% 53%; background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 34%, transparent), color-mix(in srgb, var(--tone) 44%, transparent) 74%, color-mix(in srgb, var(--tone) 58%, transparent) 90%, transparent); }
   .one { position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; color: var(--ink2); white-space: nowrap; will-change: transform; transition: color .25s; }

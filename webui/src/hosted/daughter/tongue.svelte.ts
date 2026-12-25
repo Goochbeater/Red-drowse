@@ -131,6 +131,8 @@ class Tongue {
     if ((!had || had.by < best) && (!listed || best === SENTENCES)) this.want(key, best);
     return listed ? this.set(listed) : had?.line ?? (this.lost ? this.set(this.words(key)) : "");
   }
+  /** The same, without sending for a translator if none is here: for what isn't being read in English just now. */
+  hint(ids: readonly number[]): string { return this.best > WORDS ? this.say(ids) : ""; }
   /** What a phrase comes to that breaks off: as the list has it, or as the interpreter does, for the other makes a whole sentence of
    * whatever it is given. (One that ends in 的 goes with what follows: "your", where the list has "yours".) */
   part(ids: readonly number[]): string {
