@@ -273,7 +273,7 @@
     <section id="saved-chats" aria-label="Your chats">
       {#if shown.length || unreadable.length}
         <div class="find">
-          <label><Icon name="search" size={16} /><input type="search" bind:value={query} placeholder="Find a chat" aria-label="Find a chat by its name" autocomplete="off" spellcheck="false" /></label>
+          <label><Icon name="search" size={16} /><input type="search" bind:value={query} placeholder="Find a chat" aria-label="Find a chat by its name" autocomplete="off" spellcheck="false" />{#if query}<button type="button" class="clear" aria-label="Clear the search" onclick={(event) => { const field = event.currentTarget.parentElement?.querySelector("input"); query = ""; field?.focus(); }}><Icon name="close" size={16} /></button>{/if}</label>
           <Select value={sort} ariaLabel="Order" options={[{ value: "recent", label: "Latest" }, { value: "name", label: "By name" }, { value: "created", label: "Newest" }]} onchange={(next: Sort) => { sort = next; keep(SORT, next); }} />
           {#if models.length > 1}<Select bind:value={only} ariaLabel="Which model's chats" options={[{ value: "all", label: "Every model" }, ...models]} />{/if}
           <HeaderMenu groups={pageGroups} label="More for all chats" icon="more" />
@@ -319,7 +319,7 @@
 </div>
 
 <div class="undos" role="status" aria-live="polite">
-  {#each undos as one (one.id)}<div in:rise={{ y: 12 }} out:fadeOut><Pane radius="26px" pad="0"><span class="undo"><span>“{one.name}” is deleted</span><button type="button" class="dw-text" onclick={() => back(one.id)}>Undo</button></span></Pane></div>{/each}
+  {#each undos as one (one.id)}<div in:rise={{ y: 12 }} out:fadeOut><Pane radius="26px" pad="0"><span class="undo"><span>Deleted “{one.name}”</span><button type="button" class="dw-text" onclick={() => back(one.id)}>Undo</button></span></Pane></div>{/each}
 </div>
 
 <style>
@@ -330,6 +330,8 @@
   h1 { margin: 0 0 22px; color: var(--ink); font: 600 clamp(34px, 4vw, 52px)/1.1 var(--display); letter-spacing: -0.02em; outline: 0; }
   main :global(form.new-chat) { display: grid; padding: 8px; }
   main :global(form.new-chat.pane-field::before) { background: var(--pane-bg); }
+  main :global(form.new-chat .dw-quiet) { background: var(--wash2); }
+  main :global(form.new-chat .dw-quiet:hover) { background: color-mix(in oklab, var(--tint) 14%, var(--wash2)); }
   textarea { display: block; width: 100%; max-height: 176px; padding: 9px 12px 5px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/1.5 var(--text); resize: none; scrollbar-width: none; }
   textarea::placeholder { color: var(--ink3); opacity: 1; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
@@ -344,6 +346,8 @@
   .find label { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 16px; border-radius: 20px; background: var(--wash); color: var(--ink3); }
   .find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); -webkit-appearance: none; appearance: none; }
   .find label:focus-within { background: var(--wash2); }
+  .find input::-webkit-search-cancel-button { display: none; }
+  .clear { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: -10px; padding: 0; border: 0; border-radius: 16px; background: none; color: var(--ink2); cursor: pointer; }
   /* (A picker is as wide as what it says, and as round as what stands beside it.) */
   .find :global(.sk-select), .with :global(.sk-select) { flex: none; width: auto; }
   .find :global(.sk-select-label), .with :global(.sk-select-label) { flex: 1 1 auto; }
@@ -388,5 +392,6 @@
     .find :global(.sk-select:last-of-type) { grid-column: 2 / 4; }
     .find :global(.sk-select-trigger) { min-height: 44px; border-radius: 22px; }
     .open { column-gap: 12px; }
+    .ask > span { flex-basis: 100%; }
   }
 </style>
