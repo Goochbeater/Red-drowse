@@ -165,6 +165,15 @@ export async function streamMelatoninGeneration(
   const thinkingText: string[] = [];
   const responseRows: ResponseLogprobRow[] = [];
   const decoder = new IncrementalDecoder(engine);
+  const singleDecodeCache = new Map<number, string>();
+  const decodeSingle = (id: number): string => {
+    let piece = singleDecodeCache.get(id);
+    if (piece === undefined) {
+      piece = engine.decode([id]);
+      if (singleDecodeCache.size < 4096) singleDecodeCache.set(id, piece);
+    }
+    return piece;
+  };
   let usage: GenerationUsage = {
     promptTokens: promptIds.length,
     completionTokens: 0,
@@ -264,7 +273,7 @@ export async function streamMelatoninGeneration(
         rawIndex: step,
         topAlts: result.topLogprobs.map((entry) => ({
           id: entry.tokenId,
-          text: engine.decode([entry.tokenId]),
+          text: decodeSingle(entry.tokenId),
           logprob: entry.logprob,
         })),
         ...(replayRequested ? { replayScore: replayScore(result, tokenId, forcedToken, scoreIds) } : {}),

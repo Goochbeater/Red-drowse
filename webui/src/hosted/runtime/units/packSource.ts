@@ -113,12 +113,14 @@ export function compilerUnitsPackSource(
           absent: `units are unavailable for ${modelId}: the core pack carries no neutral unit statistics`,
         };
       }
+      const attnScale = stats.tensors.get("attn_scale")?.data ?? null;
       const statistics: UnitStatistics = {
         documents: stats.nDocuments,
         neuronMean: tensor(stats, "neuron_mean"),
         neuronScale: tensor(stats, "neuron_scale"),
         headMean: tensor(stats, "head_mean"),
         headScale: tensor(stats, "head_scale"),
+        ...(attnScale !== null ? { attnScale } : {}),
       };
       return { statistics, absent: null };
     },

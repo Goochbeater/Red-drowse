@@ -609,9 +609,24 @@ export function cpuBlockSitesBackend(
     async unembedCotangent(hFinal, ids) {
       const n = ids.length;
       const out = new Float32Array(n * d);
+      const cap = spec.finalLogitSoftcap;
       for (let r = 0; r < n; r += 1) {
         const scale = rmsScale(hFinal.data, r * d, d, spec.rmsEps);
-        for (let i = 0; i < d; i += 1) out[r * d + i] = scale * model.finalNorm[i] * model.embed[ids[r] * d + i];
+        const rowOff = ids[r] * d;
+        for (let i = 0; i < d; i += 1) out[r * d + i] = scale * model.finalNorm[i] * model.embed[rowOff + i];
+        if (spec.centred) {
+          let mean = 0;
+          for (let i = 0; i < d; i += 1) mean += out[r * d + i];
+          mean /= d;
+          for (let i = 0; i < d; i += 1) out[r * d + i] -= mean;
+        }
+        if (cap !== null) {
+          let logit = 0;
+          for (let i = 0; i < d; i += 1) logit += hFinal.data[r * d + i] * scale * model.finalNorm[i] * model.embed[rowOff + i];
+          const t = Math.tanh(logit / cap);
+          const slope = 1 - t * t;
+          for (let i = 0; i < d; i += 1) out[r * d + i] *= slope;
+        }
       }
       return f32Tensor(out, [n, d]);
     },

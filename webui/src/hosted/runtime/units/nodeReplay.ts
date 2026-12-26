@@ -13,7 +13,7 @@ import {
   type BlockSitesUnitRef,
   type BrowserBlockSitesBackend,
 } from "../modelBackend";
-import type { BlockSpec } from "./blockSpec";
+import { layerSpec, maxHeadCount, type BlockSpec } from "./blockSpec";
 import { round6 } from "./lensReads";
 import { alwaysFires, followsThinkingPhase, gatedOnDecode, type ReplayProgram } from "./replayProgram";
 import { activityScaleTable, type UnitScales } from "./scales";
@@ -294,7 +294,7 @@ export async function unitActivity(
   checkActivityOptions(options);
   const { nLayers, spec } = model;
   const F = spec.dFF;
-  const H = spec.nHeads;
+  const maxH = maxHeadCount(spec);
   const count = forward.rawIds.length;
   const spans: BlockSitesActivitySpan[] = forward.spans.map((span) => ({
     firstRow: span.firstRow,
@@ -306,7 +306,7 @@ export async function unitActivity(
     for (let row = span.firstRow; row < span.stopRow; row += 1) atSink[row] = span.at + row - span.firstRow < 1;
   }
   const traces: BlockSitesUnitRef[] = options.units.map((unit) => ({ kind: unit.kind, layer: unit.layer, index: unit.index }));
-  const scaleTable = await backend.uploadUnitScales(f32Tensor(activityScaleTable(scales, spec, nLayers), [nLayers, 2 * F + H]));
+  const scaleTable = await backend.uploadUnitScales(f32Tensor(activityScaleTable(scales, spec, nLayers), [nLayers, 2 * F + maxH]));
   let result: BlockSitesReplayResult;
   try {
     result = await driveReplay(backend, {
@@ -322,15 +322,16 @@ export async function unitActivity(
   const layout = activityStateLayout(spec);
   const state = activity.state.data;
   // Flat order native ranks in: [(neuron, L0), (head, L0), (neuron, L1), …].
-  const entries: { kind: "mlp" | "head"; layer: number; index: number; flat: number; value: number; row: number; rank: number }[] = [];
+  const entries: { kind: "mlp" | "head"; layer: number; index: number; deltanet?: boolean; flat: number; value: number; row: number; rank: number }[] = [];
   let flat = 0;
   for (let layer = 0; layer < nLayers; layer += 1) {
+    const ls = layerSpec(spec, layer);
     const base = layer * layout.stride;
-    for (let n = 0; n < F; n += 1) {
+    for (let n = 0; n < ls.dFF; n += 1) {
       entries.push({ kind: "mlp", layer, index: n, flat: flat++, value: state[base + layout.neuronValue + n], row: state[base + layout.neuronRow + n], rank: state[base + layout.neuronRank + n] });
     }
-    for (let h = 0; h < H; h += 1) {
-      entries.push({ kind: "head", layer, index: h, flat: flat++, value: state[base + layout.headValue + h], row: state[base + layout.headRow + h], rank: state[base + layout.headRank + h] });
+    for (let h = 0; h < ls.nHeads; h += 1) {
+      entries.push({ kind: "head", layer, index: h, ...(ls.deltanet ? { deltanet: true } : {}), flat: flat++, value: state[base + layout.headValue + h], row: state[base + layout.headRow + h], rank: state[base + layout.headRank + h] });
     }
   }
   const ranked = (kind: "mlp" | "head") => entries
@@ -358,13 +359,16 @@ export async function unitActivity(
     population = {
       raw_index: options.rawIndex,
       encoding: POPULATION_ENCODING,
-      layers: layers.map((layer) => ({
-        layer,
-        neurons: encodePopulation(values.subarray(layer * (F + H), layer * (F + H) + F)),
-        heads: encodePopulation(values.subarray(layer * (F + H) + F, (layer + 1) * (F + H))),
-        n_neurons: F,
-        n_heads: H,
-      })),
+      layers: layers.map((layer) => {
+        const ls = layerSpec(spec, layer);
+        return {
+          layer,
+          neurons: encodePopulation(values.subarray(layer * (F + maxH), layer * (F + maxH) + ls.dFF)),
+          heads: encodePopulation(values.subarray(layer * (F + maxH) + F, layer * (F + maxH) + F + ls.nHeads)),
+          n_neurons: ls.dFF,
+          n_heads: ls.nHeads,
+        };
+      }),
     };
   }
   const texts = await tokenTexts(Array.from(forward.rawIds));

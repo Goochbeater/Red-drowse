@@ -654,7 +654,7 @@
       <section
         class="model-panel"
         data-page-group="2"
-        aria-labelledby="models-title"
+        aria-labelledby="models-section-title"
         in:rise
         out:fadeOut
       >
@@ -662,7 +662,7 @@
           class="panel-heading"
           class:choice-heading={snapshot.models.some((model) => model.fit !== "blocked")}
         >
-            <h2 id="models-title" class:sr-only={snapshot.models.some((model) => model.fit !== "blocked")}>
+            <h2 id="models-section-title" class:sr-only={snapshot.models.some((model) => model.fit !== "blocked")}>
               {snapshot.models.some((model) => model.fit !== "blocked")
                 ? appleMobile
                   ? "Choose a compact model"
@@ -1035,22 +1035,6 @@
               {#if discardError}<p role="alert" class="tool-error">{discardError}</p>{/if}
             {/if}
           </div>
-          {#if selectedDownloadPhase === "downloading" || selectedDownloadPhase === "requesting_persistence"}
-            <div class="draft-while-downloading" in:rise out:fadeOut>
-              <Pane field radius="var(--r-pane)" pad="var(--s3)" class="draft-pane">
-                <label class="draft-label" for="pending-first-prompt">Write your first message while the model downloads</label>
-                <textarea
-                  id="pending-first-prompt"
-                  rows="2"
-                  bind:value={pendingFirstPrompt}
-                  placeholder="Ask a question. It will send automatically once the model is ready."
-                ></textarea>
-                {#if pendingFirstPrompt.trim()}
-                  <p class="draft-ready">Queued to send as soon as {selectedOption?.name ?? "the model"} finishes loading.</p>
-                {/if}
-              </Pane>
-            </div>
-          {/if}
           {#if selectedOption?.fit === "uncertain" && !selectedOption.installed && unsafeConfirmation === selectedModel}
             <div
               class="unsafe-warning"
@@ -1075,6 +1059,27 @@
               <p>{downloadUnavailableReason(selectedOption, snapshot.download)}</p>
             </div>
             <button type="button" disabled>Download and open</button>
+          </div>
+        {/if}
+
+        {#if selectedDownloadPhase === "downloading" || selectedDownloadPhase === "requesting_persistence" || snapshot.runtime.phase === "loading"}
+          <div class="draft-while-downloading" in:rise out:fadeOut>
+            <Pane field radius="var(--r-pane)" pad="var(--s3)" class="draft-pane">
+              <label class="draft-label" for="pending-first-prompt">
+                {snapshot.runtime.phase === "loading"
+                  ? "Write your first message while the model loads"
+                  : "Write your first message while the model downloads"}
+              </label>
+              <textarea
+                id="pending-first-prompt"
+                rows="2"
+                bind:value={pendingFirstPrompt}
+                placeholder="Ask a question. It will send automatically once the model is ready."
+              ></textarea>
+              {#if pendingFirstPrompt.trim()}
+                <p class="draft-ready">Queued to send as soon as {selectedOption?.name ?? "the model"} finishes loading.</p>
+              {/if}
+            </Pane>
           </div>
         {/if}
 

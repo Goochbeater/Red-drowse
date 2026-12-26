@@ -56,7 +56,7 @@ import {
   type UnitTapScale,
 } from "./units/unitProgram";
 import { slensProbeDigest, unitProbeDigest } from "./units/probeDigest";
-import { layerSpec } from "./units/blockSpec";
+import { attnScaleLayerOffset, headLayerOffset, layerSpec } from "./units/blockSpec";
 import { servedUnit, unitName, type UnitRef } from "./units/unitReader";
 import type {
   Control as CoreControl,
@@ -636,14 +636,20 @@ export class BrowserFeasibilityCorePackCompiler {
     const source = this.unitSource;
     const scales = source?.scales ?? null;
     if (source === null || scales === null || source.spec === null) return unitProbeDigest(this.modelId, probe.unit, "", []);
-    const raw = servedUnit(probe).kind === "mlp"
-      ? [scales.neuron[(probe.layer * 2) * source.spec.dFF + probe.index], scales.neuron[(probe.layer * 2 + 1) * source.spec.dFF + probe.index]]
-      : servedUnit(probe).kind === "ov"
-        ? (() => {
-            const v = unitTapScale(scales, source.spec, servedUnit(probe)).value;
-            return Array.isArray(v) ? v : [v, v];
-          })()
-        : [scales.head[probe.layer * source.spec.nHeads + probe.index]];
+    const ref = servedUnit(probe);
+    let raw: number[];
+    if (ref.kind === "mlp") {
+      raw = [scales.neuron[(probe.layer * 2) * source.spec.dFF + probe.index], scales.neuron[(probe.layer * 2 + 1) * source.spec.dFF + probe.index]];
+    } else if (ref.kind === "ov") {
+      const ls = layerSpec(source.spec, probe.layer);
+      const width = ls.nHeads * ls.headDim;
+      const base = attnScaleLayerOffset(source.spec, probe.layer);
+      raw = scales.attn && base + width + probe.index < scales.attn.length
+        ? [scales.attn[base + probe.index], scales.attn[base + width + probe.index]]
+        : [1, 1];
+    } else {
+      raw = [scales.head[headLayerOffset(source.spec, probe.layer) + probe.index]];
+    }
     return unitProbeDigest(this.modelId, probe.unit, scales.detail, raw);
   }
 

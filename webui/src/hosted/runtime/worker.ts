@@ -130,6 +130,15 @@ interface ArtifactDownloaderLike {
     installedHashes: readonly string[],
     options: ArtifactDownloadOptions,
   ): Promise<ArtifactDownloadResult>;
+  /** A batch of on-demand layer files downloaded in parallel into an installed pack. */
+  downloadPackFiles?(
+    catalog: CatalogDocument,
+    modelVariantId: string,
+    packId: string,
+    paths: readonly string[],
+    installedHashes: readonly string[],
+    options: ArtifactDownloadOptions,
+  ): Promise<ArtifactDownloadResult>;
   cancel(): boolean;
 }
 
@@ -203,9 +212,19 @@ export class HostedRuntimeWorker {
   private readonly sessionCoordinatorFactory: SessionCoordinatorFactory;
   private readonly clearRuntimeStorage: () => Promise<void>;
   private readonly runWhenContentIdle: (operation: () => Promise<unknown>) => Promise<boolean>;
-  /** On-demand pack files are fetched one at a time: each fetch rewrites its pack's install
-   *  record from the record it reads, so two at once would drop one's object from the record. */
+  /** On-demand pack file downloads serialize their install-record commits while coalescing
+   *  concurrent misses for the same pack into one parallel batch (`downloadPackFiles`). */
   private packFileFetches: Promise<unknown> = Promise.resolve();
+  private readonly pendingPackBatches = new Map<string, {
+    readonly modelVariantId: string;
+    readonly pack: CatalogInstrumentPack;
+    readonly items: Array<{
+      readonly manifest: BrowserModelArtifact["manifest"];
+      readonly signal: AbortSignal;
+      readonly resolve: (file: File) => void;
+      readonly reject: (error: unknown) => void;
+    }>;
+  }>();
   private checkedCapabilities: RuntimeCapabilities | null = null;
   private admittedDownloadRequestId: string | null = null;
   private cancelAdmittedDownload = false;
@@ -2134,18 +2153,182 @@ export class HostedRuntimeWorker {
     };
   }
 
-  /** A pack's on-demand layer files (`BrowserInstrumentPackArtifacts.fetchFile`): the verified
-   *  local copy, else a download of that one file into the pack's install, authorized by the
-   *  accepted catalog like any download. */
+  /** A pack's on-demand layer files (`BrowserInstrumentPackArtifacts.fetchFile`): already-stored
+   *  verified copies return concurrently without blocking; missing files for the same pack coalesce
+   *  within a microtask tick into one parallel batch download (`downloadPackFiles`) with a single
+   *  GC sweep and install-record commit. */
   private packFileFetcher(
     modelVariantId: string,
     pack: CatalogInstrumentPack,
   ): (manifest: BrowserModelArtifact["manifest"], signal: AbortSignal) => Promise<File> {
-    return (manifest, signal) => {
-      const fetch = this.packFileFetches.then(() => this.fetchPackFile(modelVariantId, pack, manifest, signal));
-      this.packFileFetches = fetch.catch(() => undefined);
-      return fetch;
+    return async (manifest, signal) => {
+      signal.throwIfAborted();
+      if (!pack.files.some((file) => file.path === manifest.path && file.sha256 === manifest.sha256)) {
+        throw runtimeFailure(
+          "INSTRUMENT_PACK_ARTIFACT_MISMATCH",
+          `${manifest.path} is not in ${pack.displayName}'s verified closure`,
+          false,
+          409,
+        );
+      }
+      // Fast concurrent OPFS read path: already-verified layers need no download lock.
+      const cached = await this.readCachedPackFile(pack, manifest);
+      if (cached !== null) return cached;
+      signal.throwIfAborted();
+      if (this.downloader.downloadPackFiles === undefined) {
+        const fetch = this.packFileFetches.then(() => this.fetchPackFile(modelVariantId, pack, manifest, signal));
+        this.packFileFetches = fetch.catch(() => undefined);
+        return fetch;
+      }
+      return this.enqueuePackFileBatch(modelVariantId, pack, manifest, signal);
     };
+  }
+
+  private async readCachedPackFile(
+    pack: CatalogInstrumentPack,
+    manifest: BrowserModelArtifact["manifest"],
+  ): Promise<File | null> {
+    const [installs, stored] = await Promise.all([
+      this.contentStore.listInstalls(),
+      this.contentStore.verifiedFile(manifest.sha256),
+    ]);
+    const install = installs.find((candidate) => candidate.kind === "pack" && candidate.id === pack.id);
+    if (!install) {
+      throw runtimeFailure(
+        "INSTRUMENT_PACK_NOT_INSTALLED",
+        `Instrument pack ${pack.displayName} is no longer installed`,
+        true,
+        409,
+      );
+    }
+    if (stored && stored.size === manifest.bytes && install.objectHashes.includes(manifest.sha256)) {
+      return stored;
+    }
+    return null;
+  }
+
+  private enqueuePackFileBatch(
+    modelVariantId: string,
+    pack: CatalogInstrumentPack,
+    manifest: BrowserModelArtifact["manifest"],
+    signal: AbortSignal,
+  ): Promise<File> {
+    const key = `${modelVariantId}:${pack.id}`;
+    return new Promise<File>((resolve, reject) => {
+      let batch = this.pendingPackBatches.get(key);
+      const isFirst = batch === undefined;
+      if (!batch) {
+        batch = { modelVariantId, pack, items: [] };
+        this.pendingPackBatches.set(key, batch);
+      }
+      batch.items.push({ manifest, signal, resolve, reject });
+      if (isFirst) {
+        queueMicrotask(() => {
+          const ready = this.pendingPackBatches.get(key);
+          if (ready === undefined) return;
+          this.pendingPackBatches.delete(key);
+          const run = this.packFileFetches.then(() => this.flushPackFileBatch(ready));
+          this.packFileFetches = run.catch(() => undefined);
+        });
+      }
+    });
+  }
+
+  private async flushPackFileBatch(batch: {
+    readonly modelVariantId: string;
+    readonly pack: CatalogInstrumentPack;
+    readonly items: Array<{
+      readonly manifest: BrowserModelArtifact["manifest"];
+      readonly signal: AbortSignal;
+      readonly resolve: (file: File) => void;
+      readonly reject: (error: unknown) => void;
+    }>;
+  }): Promise<void> {
+    const { modelVariantId, pack, items } = batch;
+    const live = items.filter((item) => {
+      if (item.signal.aborted) {
+        item.reject(item.signal.reason ?? new DOMException("Aborted", "AbortError"));
+        return false;
+      }
+      return true;
+    });
+    if (live.length === 0) return;
+    try {
+      const install = (await this.contentStore.listInstalls()).find((candidate) =>
+        candidate.kind === "pack" && candidate.id === pack.id
+      );
+      if (!install) {
+        throw runtimeFailure(
+          "INSTRUMENT_PACK_NOT_INSTALLED",
+          `Instrument pack ${pack.displayName} is no longer installed`,
+          true,
+          409,
+        );
+      }
+      const missingPaths: string[] = [];
+      const resolvedEarly = new Map<typeof live[number], File>();
+      for (const item of live) {
+        const stored = await this.contentStore.verifiedFile(item.manifest.sha256);
+        if (stored && stored.size === item.manifest.bytes && install.objectHashes.includes(item.manifest.sha256)) {
+          resolvedEarly.set(item, stored);
+        } else {
+          missingPaths.push(item.manifest.path);
+        }
+      }
+      if (missingPaths.length > 0) {
+        const controller = new AbortController();
+        const checkAllAborted = () => {
+          if (live.every((item) => item.signal.aborted)) {
+            controller.abort(live[0].signal.reason ?? new DOMException("Aborted", "AbortError"));
+          }
+        };
+        for (const item of live) item.signal.addEventListener("abort", checkAllAborted, { once: true });
+        try {
+          await this.downloader.downloadPackFiles!(
+            this.catalog,
+            modelVariantId,
+            pack.id,
+            missingPaths,
+            install.objectHashes,
+            {
+              signal: controller.signal,
+              checkQuota: async ({ remainingManifestBytes }) => {
+                if (remainingManifestBytes === 0) return true;
+                const estimate = await this.storageEstimator();
+                return estimate.availableBytes !== null &&
+                  estimate.availableBytes >= remainingManifestBytes + 64 * MEBIBYTE;
+              },
+            },
+          );
+        } finally {
+          for (const item of live) item.signal.removeEventListener("abort", checkAllAborted);
+        }
+      }
+      for (const item of live) {
+        if (item.signal.aborted) {
+          item.reject(item.signal.reason ?? new DOMException("Aborted", "AbortError"));
+          continue;
+        }
+        const early = resolvedEarly.get(item);
+        if (early !== undefined) {
+          item.resolve(early);
+          continue;
+        }
+        const fetched = await this.contentStore.verifiedFile(item.manifest.sha256);
+        if (!fetched || fetched.size !== item.manifest.bytes) {
+          item.reject(runtimeFailure(
+            "VERIFIED_PACK_OBJECT_MISSING",
+            `${item.manifest.path} of ${pack.displayName} is missing after its download`,
+            true,
+            409,
+          ));
+          continue;
+        }
+        item.resolve(fetched);
+      }
+    } catch (error) {
+      for (const item of live) item.reject(error);
+    }
   }
 
   private async fetchPackFile(

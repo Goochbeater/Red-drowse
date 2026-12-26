@@ -241,34 +241,39 @@ export async function readVectors(
     }
   }
 
-  // ---- plan: each request's R and S halves, live (a lens matrix or the logit lens) or absent
-  interface Half {
+  // ---- plan: each request's R and S halves without fetching matrices yet so we can batch-fetch
+  // and chunk GPU lens transports (keeping resident lens VRAM bounded while maximizing parallel I/O).
+  interface PlannedHalf {
     readonly family: LensFamilyName;
     readonly weight: number;
     readonly unit: FamilyReadJSON["unit"];
     readonly centred: boolean;
     readonly label: string | null;
     readonly absent: string | null;
-    /** Live only: the rows read and the lens they go through (`null`: none, the logit lens). */
     readonly rows: Float32Array | null;
-    readonly matrix: BlockSitesLensLayer | null;
+    readonly matrixKey: string | null;
+    readonly site: LensSite;
+    readonly layer: number;
   }
-  const plan = async (request: VectorReadRequest, family: LensFamilyName): Promise<Half> => {
+  const planHalf = (request: VectorReadRequest, family: LensFamilyName): PlannedHalf => {
     const [ws, wr] = weights[request.layer];
     const lens = family === "R" ? context.r : context.s;
     const base = family === "R"
-      ? { family, weight: wr, unit: "probability" as const, centred: false }
-      : { family, weight: ws, unit: "footprint_z" as const, centred: request.of === "residual" };
-    const absent = (label: string | null, why: string): Half => ({ ...base, centred: false, label, absent: why, rows: null, matrix: null });
+      ? { family, weight: wr, unit: "probability" as const, centred: false, site: request.site, layer: request.layer }
+      : { family, weight: ws, unit: "footprint_z" as const, centred: request.of === "residual", site: request.site, layer: request.layer };
+    const absent = (label: string | null, why: string): PlannedHalf => ({
+      ...base, centred: false, label, absent: why, rows: null, matrixKey: null,
+    });
     if (lens === null) return absent(null, context.noLens[family]);
     let label = lensLabel(family, request.site);
-    let matrix: BlockSitesLensLayer | null;
+    let needsMatrix = true;
     try {
-      if (family === "R") {
-        ({ matrix, label } = await outputTransport(context, lens, request.layer, request.site));
+      if (family === "R" && request.site === "out" && request.layer === context.nLayers - 1) {
+        requireLensSite(lens, "out");
+        label = LOGIT_LENS;
+        needsMatrix = false;
       } else {
         requireLensMatrix(lens, request.site, request.layer);
-        matrix = await lens.matrix(request.site, request.layer);
       }
     } catch (error) {
       if (error instanceof LensNotFittedError) return absent(label, error.message);
@@ -280,20 +285,30 @@ export async function readVectors(
       if (means === null) throw new Error("a residual read needs the neutral means its S half centres on");
       rows = Float32Array.from(rows, (value, i) => value - means[request.layer * d + (i % d)]);
     }
-    return { ...base, label, absent: null, rows, matrix };
+    return {
+      ...base,
+      label,
+      absent: null,
+      rows,
+      matrixKey: needsMatrix ? `${request.site}:${request.layer}` : null,
+    };
   };
-  const halves: Record<LensFamilyName, Half[]> = { R: [], S: [] };
+  const halves: Record<LensFamilyName, PlannedHalf[]> = { R: [], S: [] };
   for (const request of requests) {
-    halves.R.push(await plan(request, "R"));
-    halves.S.push(await plan(request, "S"));
+    halves.R.push(planHalf(request, "R"));
+    halves.S.push(planHalf(request, "S"));
   }
 
-  // ---- run: each family's live rows through their lenses, then one top-k over all of them
+  // ---- run: transport each family's live rows in bounded chunks of unique matrices (<= 8 unique
+  // matrices per chunk, grouping all rows sharing a matrix so each matrix is read once from VRAM),
+  // then run one vocabulary/footprint top-k over all rows.
+  const MAX_CHUNK_MATRICES = 8;
   const batch = async (
     family: LensFamilyName,
     top: (x: Float32Array, n: number) => Promise<{ values: Float32Array; ids: Int32Array; width: number }>,
   ): Promise<{ values: Float32Array; ids: Int32Array; width: number; first: number[] } | null> => {
     if (halves[family].every((half) => half.absent !== null)) return null;
+    const lens = family === "R" ? context.r : context.s;
     const first: number[] = [];
     let n = 0;
     for (const half of halves[family]) {
@@ -301,26 +316,61 @@ export async function readVectors(
       if (half.absent === null) n += half.rows!.length / d;
     }
     const x = new Float32Array(n * d);
-    const moved: { at: number; rows: Float32Array; matrix: BlockSitesLensLayer }[] = [];
+    const byMatrix = new Map<string, { site: LensSite; layer: number; items: { at: number; rows: Float32Array }[] }>();
     halves[family].forEach((half, i) => {
       if (half.absent !== null) return;
-      if (half.matrix === null) x.set(half.rows!, first[i] * d);
-      else moved.push({ at: first[i], rows: half.rows!, matrix: half.matrix });
-    });
-    // One block per row: `[c, 1, d]` with each row's own matrix.
-    const blocks = moved.flatMap(({ rows, matrix }) => Array.from({ length: rows.length / d }, () => matrix));
-    if (blocks.length) {
-      const input = new Float32Array(blocks.length * d);
-      let row = 0;
-      for (const { rows } of moved) {
-        input.set(rows, row * d);
-        row += rows.length / d;
+      if (half.matrixKey === null) {
+        x.set(half.rows!, first[i] * d);
+        return;
       }
-      const out = (await context.backend.lensTransport(f32Tensor(input, [blocks.length, 1, d]), blocks, family === "R")).data;
-      row = 0;
-      for (const { at, rows } of moved) {
-        x.set(out.subarray(row * d, row * d + rows.length), at * d);
-        row += rows.length / d;
+      let entry = byMatrix.get(half.matrixKey);
+      if (!entry) {
+        entry = { site: half.site, layer: half.layer, items: [] };
+        byMatrix.set(half.matrixKey, entry);
+      }
+      entry.items.push({ at: first[i], rows: half.rows! });
+    });
+    const uniqueMatrices = [...byMatrix.values()];
+    for (let start = 0; start < uniqueMatrices.length; start += MAX_CHUNK_MATRICES) {
+      const chunk = uniqueMatrices.slice(start, start + MAX_CHUNK_MATRICES);
+      // Fetch/upload all matrices in this chunk concurrently (coalesces parallel shard downloads).
+      const loaded = await Promise.all(chunk.map(async (entry) => ({
+        matrix: await lens!.matrix(entry.site, entry.layer),
+        items: entry.items,
+        rowCount: entry.items.reduce((sum, item) => sum + item.rows.length / d, 0),
+      })));
+      // Bucket by rowCount so matrices with the same row count share one `lensTransport([c, m, d])`
+      // call without duplicating matrices across rows.
+      const byRowCount = new Map<number, typeof loaded>();
+      for (const entry of loaded) {
+        let bucket = byRowCount.get(entry.rowCount);
+        if (!bucket) {
+          bucket = [];
+          byRowCount.set(entry.rowCount, bucket);
+        }
+        bucket.push(entry);
+      }
+      for (const [m, bucket] of byRowCount) {
+        const input = new Float32Array(bucket.length * m * d);
+        let row = 0;
+        for (const entry of bucket) {
+          for (const item of entry.items) {
+            input.set(item.rows, row * d);
+            row += item.rows.length / d;
+          }
+        }
+        const out = (await context.backend.lensTransport(
+          f32Tensor(input, [bucket.length, m, d]),
+          bucket.map((entry) => entry.matrix),
+          family === "R",
+        )).data;
+        row = 0;
+        for (const entry of bucket) {
+          for (const item of entry.items) {
+            x.set(out.subarray(row * d, row * d + item.rows.length), item.at * d);
+            row += item.rows.length / d;
+          }
+        }
       }
     }
     if (n === 0) return { values: new Float32Array(0), ids: new Int32Array(0), width: 0, first };

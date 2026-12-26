@@ -1,6 +1,12 @@
 // Unit statistics and reading scales (native `drowse/units/stats.py`): the neutral
 // statistics B6's core pack carries, and the soft floored scale every unit reading divides by.
-import type { BlockSpec } from "./blockSpec";
+import {
+  attnScaleLayerOffset,
+  headLayerOffset,
+  layerSpec,
+  maxHeadCount,
+  type BlockSpec,
+} from "./blockSpec";
 
 /** One model's neutral unit statistics (`UnitStats`, fp32), plus the neutral `out` and `mid`
  *  means (the S centring at each site, `[L, d]`). */
@@ -14,14 +20,14 @@ export interface UnitStatistics {
   readonly headMean: Float32Array;
   /** `[L, H]` (or concatenated per-layer head counts). */
   readonly headScale: Float32Array;
-  /** Optional `[L, 2, H·hd]` OV neuron scales on gated attention / DeltaNet layers. */
+  /** Optional `[Σ_l 2·H_l·hd_l]` OV neuron scales on gated attention / DeltaNet layers. */
   readonly attnScale?: Float32Array | null;
 }
 
 export const SCALE_FLOOR_SHARE = 0.25;
 
 /** The reading scales (`UnitScales`): source, detail and per layer the `act_top` tables and
- *  the soft scales a reading divides by (`neuron [L, 2, dFF]`, `head [L, H]`). */
+ *  the soft scales a reading divides by (`neuron [L, 2, dFF]`, `head [Σ_l H_l]`, optional `attn`). */
 export interface UnitScales {
   readonly source: "neutral" | "catalog";
   readonly detail: string;
@@ -34,8 +40,10 @@ export interface UnitScales {
   readonly typical: {
     readonly neuron: Float32Array;
     readonly head: Float32Array;
+    readonly attn?: Float32Array | null;
     readonly modelNeuron: number;
     readonly modelHead: number;
+    readonly modelAttn?: number;
   };
 }
 
@@ -56,31 +64,47 @@ export function softScale(scale: number, base: number): number {
 }
 
 /** Native `reading_scales` over the neutral statistics: each layer's floor base is the larger of
- *  its typical scale and the model's. */
+ *  its typical scale and the model's. Handles both uniform and ragged hybrid layer stacks. */
 export function readingScales(
   stats: UnitStatistics,
-  spec: Pick<BlockSpec, "dFF" | "nHeads">,
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "layers">>,
   layers: number,
   source: UnitScales["source"] = "neutral",
   detail = `${stats.documents} neutral statements`,
 ): UnitScales {
   const F = spec.dFF;
-  const H = spec.nHeads;
   const modelNeuron = source === "neutral" ? typicalScale(stats.neuronScale) : 0;
   const modelHead = source === "neutral" ? typicalScale(stats.headScale) : 0;
   const neuron = new Float32Array(stats.neuronScale.length);
   const head = new Float32Array(stats.headScale.length);
   const typicalNeuron = new Float32Array(layers);
   const typicalHead = new Float32Array(layers);
+  const hasAttn = stats.attnScale != null && stats.attnScale.length > 0;
+  const modelAttn = hasAttn && source === "neutral" ? typicalScale(stats.attnScale!) : 0;
+  const attn = hasAttn ? new Float32Array(stats.attnScale!.length) : null;
+  const typicalAttn = hasAttn ? new Float32Array(layers) : null;
+
   for (let layer = 0; layer < layers; layer += 1) {
+    const ls = layerSpec(spec, layer);
     const n = stats.neuronScale.subarray(layer * 2 * F, (layer + 1) * 2 * F);
-    const h = stats.headScale.subarray(layer * H, (layer + 1) * H);
+    const hOff = headLayerOffset(spec, layer);
+    const h = stats.headScale.subarray(hOff, hOff + ls.nHeads);
     typicalNeuron[layer] = typicalScale(n);
     typicalHead[layer] = typicalScale(h);
     const nBase = Math.max(typicalNeuron[layer], modelNeuron);
     const hBase = Math.max(typicalHead[layer], modelHead);
     for (let i = 0; i < 2 * F; i += 1) neuron[layer * 2 * F + i] = softScale(n[i], nBase);
-    for (let i = 0; i < H; i += 1) head[layer * H + i] = softScale(h[i], hBase);
+    for (let i = 0; i < ls.nHeads; i += 1) head[hOff + i] = softScale(h[i], hBase);
+    if (hasAttn && attn !== null && typicalAttn !== null) {
+      const aOff = attnScaleLayerOffset(spec, layer);
+      const aLen = 2 * ls.nHeads * ls.headDim;
+      if (aOff + aLen <= stats.attnScale!.length) {
+        const a = stats.attnScale!.subarray(aOff, aOff + aLen);
+        typicalAttn[layer] = typicalScale(a);
+        const aBase = Math.max(typicalAttn[layer], modelAttn);
+        for (let i = 0; i < aLen; i += 1) attn[aOff + i] = softScale(a[i], aBase);
+      }
+    }
   }
   return {
     source,
@@ -89,19 +113,33 @@ export function readingScales(
     headTop: stats.headScale,
     neuron,
     head,
-    typical: { neuron: typicalNeuron, head: typicalHead, modelNeuron, modelHead },
+    ...(hasAttn ? { attnTop: stats.attnScale!, attn } : {}),
+    typical: {
+      neuron: typicalNeuron,
+      head: typicalHead,
+      modelNeuron,
+      modelHead,
+      ...(hasAttn ? { attn: typicalAttn, modelAttn } : {}),
+    },
   };
 }
 
-/** The activity kernel's scale table `[L, 2·dFF + H]` (`unitScalesLayout`: `S+ | S− | S_head`),
+/** The activity kernel's scale table `[L, 2·dFF + maxH]` (`unitScalesLayout`: `S+ | S− | S_head`),
  *  floored at 1e-6 (native `clamp_min`). */
-export function activityScaleTable(scales: UnitScales, spec: Pick<BlockSpec, "dFF" | "nHeads">, layers: number): Float32Array {
+export function activityScaleTable(
+  scales: UnitScales,
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "layers">>,
+  layers: number,
+): Float32Array {
   const F = spec.dFF;
-  const H = spec.nHeads;
-  const out = new Float32Array(layers * (2 * F + H));
+  const maxH = maxHeadCount(spec);
+  const stride = 2 * F + maxH;
+  const out = new Float32Array(layers * stride);
   for (let layer = 0; layer < layers; layer += 1) {
-    for (let i = 0; i < 2 * F; i += 1) out[layer * (2 * F + H) + i] = Math.max(scales.neuron[layer * 2 * F + i], 1e-6);
-    for (let h = 0; h < H; h += 1) out[layer * (2 * F + H) + 2 * F + h] = Math.max(scales.head[layer * H + h], 1e-6);
+    const ls = layerSpec(spec, layer);
+    const hOff = headLayerOffset(spec, layer);
+    for (let i = 0; i < 2 * F; i += 1) out[layer * stride + i] = Math.max(scales.neuron[layer * 2 * F + i], 1e-6);
+    for (let h = 0; h < ls.nHeads; h += 1) out[layer * stride + 2 * F + h] = Math.max(scales.head[hOff + h], 1e-6);
   }
   return out;
 }

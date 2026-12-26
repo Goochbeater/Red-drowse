@@ -5,7 +5,7 @@
   "engine": {
     "engine": "melatonin",
     "melatoninVersion": "0.5.4",
-    "melatoninWasmSha256": "596c99038e767e36db1cc9a25bcffefb099b2b3dfc4c515e45101d6d63d0c7b2",
+    "melatoninWasmSha256": "7592f7ca27ca1a437345bcb0f5de18e55c2260c039643796f97b40d76e91d639",
     "drowseCoreVersion": "6.2.1",
     "drowseCoreWasmSha256": "36a4a4ced2cb3a95787ff23503d50d06253b309051cc6bff28c8e9c8958fac38"
   },

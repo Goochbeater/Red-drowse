@@ -169,16 +169,32 @@ export function routeLayerSelector(value: unknown): LayerSelector {
   return layerRequest(() => parseLayerSelector(value, true));
 }
 
-/** Resident lens matrices over a pack lens (each uploaded once, on first read); `track` sees
- *  every upload, so the owner can release them. */
+/** GPU-resident lens matrices over a pack lens (uploaded on first read), bounded by an LRU cap
+ *  so full-depth inspection on large models (`d >= 2048`) never exhausts WebGPU VRAM. */
+const LENS_GPU_BUDGET_BYTES = 384 * 1024 * 1024;
+
 export function residentLens(
   backend: BrowserBlockSitesBackend,
   family: LensFamilyName,
   lens: UnitsPackLens,
   d: number,
   track: (upload: Promise<BlockSitesResident>) => void = () => undefined,
+  untrack: (upload: Promise<BlockSitesResident>) => void = () => undefined,
 ): UnitsLens {
+  const matrixBytes = Math.max(1, d * d * 4);
+  // Keep at least 16 slots (>= 2× the 8-matrix transport chunk size) so an active chunk is never evicted.
+  const maxResident = Math.max(16, Math.floor(LENS_GPU_BUDGET_BYTES / matrixBytes));
   const resident = new Map<string, Promise<BlockSitesLensLayer>>();
+  const evictIfNeeded = () => {
+    while (resident.size > maxResident) {
+      const oldestKey = resident.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = resident.get(oldestKey)!;
+      resident.delete(oldestKey);
+      untrack(oldest);
+      void oldest.then((handle) => backend.release(handle).catch(() => undefined), () => undefined);
+    }
+  };
   return {
     family,
     sites: lens.sites,
@@ -186,13 +202,21 @@ export function residentLens(
     matrix(site, layer) {
       const key = `${site}:${layer}`;
       let found = resident.get(key);
-      if (!found) {
-        found = lens.fetch(site, layer).then((matrix) =>
-          backend.uploadLensLayer(family === "R" ? "r" : "s", site, layer, f32Tensor(matrix, [d, d])));
+      if (found) {
+        // Refresh LRU order.
+        resident.delete(key);
         resident.set(key, found);
-        track(found);
-        found.catch(() => resident.delete(key));
+        return found;
       }
+      found = lens.fetch(site, layer).then((matrix) =>
+        backend.uploadLensLayer(family === "R" ? "r" : "s", site, layer, f32Tensor(matrix, [d, d])));
+      resident.set(key, found);
+      track(found);
+      found.catch(() => {
+        if (resident.get(key) === found) resident.delete(key);
+        untrack(found!);
+      });
+      evictIfNeeded();
       return found;
     },
   };
@@ -211,11 +235,13 @@ export class BrowserUnitsService {
     /** Every resident this session uploaded (lens matrices, embedding statistics). */
     residents: Set<Promise<BlockSitesResident>>;
   } | null = null;
+  private openPromise: Promise<NonNullable<BrowserUnitsService["session"]>> | null = null;
 
   constructor(private readonly options: BrowserUnitsServiceOptions) {}
 
   /** Drop every cached read and release the session's residents (a model or pack change). */
   async reset(): Promise<void> {
+    this.openPromise = null;
     const session = this.session;
     this.session = null;
     if (session === null) return;
@@ -241,95 +267,107 @@ export class BrowserUnitsService {
   private async open() {
     const { backend, spec } = this.requireUnits();
     if (this.session !== null && this.session.backend === backend) return this.session;
-    const packs = this.options.packs();
-    if (packs === null) {
-      throw Object.assign(new Error("The units pack for this model is not installed"), {
-        code: "UNITS_PACK_UNAVAILABLE",
-        status: 503,
-        recoverable: true,
-      });
-    }
-    const capabilities = backend.capabilities()!;
-    const d = capabilities.hiddenSize;
-    const { statistics, absent } = await packs.statistics();
-    const scales = statistics === null ? null : readingScales(statistics, spec, capabilities.layerCount);
-    const means = await packs.means();
-    const residents = new Set<Promise<BlockSitesResident>>();
-    const track = (upload: Promise<BlockSitesResident>) => {
-      residents.add(upload);
-    };
-    const lensOf = (family: LensFamilyName) => {
-      const lens = packs.lens(family);
-      return lens === null ? null : residentLens(backend, family, lens, d, track);
-    };
-    const published = { R: packs.offersPack?.("jlens") ?? true, S: packs.offersPack?.("slens") ?? true };
-    let embeddings: Promise<UnitsEmbeddings> | null = null;
-    const context: UnitsReadContext = {
-      backend,
-      modelId: this.options.modelId,
-      nLayers: capabilities.layerCount,
-      hiddenSize: d,
-      vocabSize: capabilities.vocabSize,
-      band: packs.band ?? DEFAULT_LENS_BAND,
-      r: lensOf("R"),
-      s: lensOf("S"),
-      noLens: { R: noLensText("R", this.options.modelId, published.R), S: noLensText("S", this.options.modelId, published.S) },
-      lensPublished: published,
-      means,
-      tokenTexts: this.options.tokenTexts,
-      embeddings() {
-        embeddings ??= (async () => {
-          const value = await packs.embeddingStatistics();
-          const statistics = {
-            meanE: f32Tensor(value.meanE, [d]),
-            sigmaE: f32Tensor(value.sigmaE, [d, d]),
-            mask: u32Tensor(value.mask, [value.mask.length]),
-          };
-          const keep = new Uint8Array(capabilities.vocabSize);
-          for (let v = 0; v < keep.length; v += 1) keep[v] = (value.mask[v >>> 5] >>> (v & 31)) & 1;
-          const kept = Int32Array.from([...keep.keys()].filter((v) => keep[v]));
-          const upload = backend.uploadEmbeddingStatistics(statistics);
-          track(upload);
-          return {
-            resident: await upload,
-            statistics,
-            kept,
-            keep,
-            mask: { source: value.source, detail: value.detail, kept: kept.length },
-          };
-        })();
-        embeddings.catch(() => {
-          embeddings = null;
+    if (this.openPromise !== null) return this.openPromise;
+    const opening = (async () => {
+      const packs = this.options.packs();
+      if (packs === null) {
+        throw Object.assign(new Error("The units pack for this model is not installed"), {
+          code: "UNITS_PACK_UNAVAILABLE",
+          status: 503,
+          recoverable: true,
         });
-        return embeddings;
-      },
-    };
-    const reader = new UnitReader({
-      context,
-      spec,
-      artifacts: {
-        statistics,
-        statisticsAbsent: absent,
+      }
+      const capabilities = backend.capabilities()!;
+      const d = capabilities.hiddenSize;
+      const { statistics, absent } = await packs.statistics();
+      const scales = statistics === null ? null : readingScales(statistics, spec, capabilities.layerCount);
+      const means = await packs.means();
+      const residents = new Set<Promise<BlockSitesResident>>();
+      const track = (upload: Promise<BlockSitesResident>) => {
+        residents.add(upload);
+      };
+      const untrack = (upload: Promise<BlockSitesResident>) => {
+        residents.delete(upload);
+      };
+      const lensOf = (family: LensFamilyName) => {
+        const lens = packs.lens(family);
+        return lens === null ? null : residentLens(backend, family, lens, d, track, untrack);
+      };
+      const published = { R: packs.offersPack?.("jlens") ?? true, S: packs.offersPack?.("slens") ?? true };
+      let embeddings: Promise<UnitsEmbeddings> | null = null;
+      const context: UnitsReadContext = {
+        backend,
+        modelId: this.options.modelId,
+        nLayers: capabilities.layerCount,
+        hiddenSize: d,
+        vocabSize: capabilities.vocabSize,
+        band: packs.band ?? DEFAULT_LENS_BAND,
+        r: lensOf("R"),
+        s: lensOf("S"),
+        noLens: { R: noLensText("R", this.options.modelId, published.R), S: noLensText("S", this.options.modelId, published.S) },
+        lensPublished: published,
+        means,
+        tokenTexts: this.options.tokenTexts,
+        embeddings() {
+          embeddings ??= (async () => {
+            const value = await packs.embeddingStatistics();
+            const statistics = {
+              meanE: f32Tensor(value.meanE, [d]),
+              sigmaE: f32Tensor(value.sigmaE, [d, d]),
+              mask: u32Tensor(value.mask, [value.mask.length]),
+            };
+            const keep = new Uint8Array(capabilities.vocabSize);
+            for (let v = 0; v < keep.length; v += 1) keep[v] = (value.mask[v >>> 5] >>> (v & 31)) & 1;
+            const kept = Int32Array.from([...keep.keys()].filter((v) => keep[v]));
+            const upload = backend.uploadEmbeddingStatistics(statistics);
+            track(upload);
+            return {
+              resident: await upload,
+              statistics,
+              kept,
+              keep,
+              mask: { source: value.source, detail: value.detail, kept: kept.length },
+            };
+          })();
+          embeddings.catch(() => {
+            embeddings = null;
+          });
+          return embeddings;
+        },
+      };
+      const reader = new UnitReader({
+        context,
+        spec,
+        artifacts: {
+          statistics,
+          statisticsAbsent: absent,
+          scales,
+          layer: (layer, part) => packs.layerArtifacts(layer, part),
+          nullProjection: (w) => packs.nullProjection(w),
+          headKeptIds: () => packs.headKeptIds(),
+          whitener: (layer) => packs.whitener(layer),
+        },
+        resolveToken: this.options.resolveToken,
+        ...(this.options.resolveSelector ? { resolveSelector: this.options.resolveSelector } : {}),
+      });
+      this.session = {
+        backend,
+        packs,
+        context,
+        reader,
+        spec,
         scales,
-        layer: (layer, part) => packs.layerArtifacts(layer, part),
-        nullProjection: (w) => packs.nullProjection(w),
-        headKeptIds: () => packs.headKeptIds(),
-        whitener: (layer) => packs.whitener(layer),
-      },
-      resolveToken: this.options.resolveToken,
-      ...(this.options.resolveSelector ? { resolveSelector: this.options.resolveSelector } : {}),
-    });
-    this.session = {
-      backend,
-      packs,
-      context,
-      reader,
-      spec,
-      scales,
-      sources: { R: packs.lens("R")?.source ?? null, S: packs.lens("S")?.source ?? null },
-      residents,
-    };
-    return this.session;
+        sources: { R: packs.lens("R")?.source ?? null, S: packs.lens("S")?.source ?? null },
+        residents,
+      };
+      return this.session;
+    })();
+    this.openPromise = opening;
+    try {
+      return await opening;
+    } finally {
+      if (this.openPromise === opening) this.openPromise = null;
+    }
   }
 
   /** A generation forward's `slens/` reads over its `[L, d]` capture (native

@@ -313,34 +313,38 @@ export class DrowseSampler {
     if (logits.length < this.vocabSize) {
       throw new DrowseSamplerError("The logits row is shorter than the vocabulary");
     }
-    const row = new Float32Array(logits.subarray(0, this.vocabSize));
-    for (const [id, value] of this.bias) row[id] += value;
     const { presencePenalty, frequencyPenalty } = this.params;
-    if (presencePenalty !== 0 || frequencyPenalty !== 0) {
-      for (const [id, count] of this.appeared) {
-        if (id < this.vocabSize) row[id] -= presencePenalty + frequencyPenalty * count;
+    const hasPenalties = (presencePenalty !== 0 || frequencyPenalty !== 0) && this.appeared.size > 0;
+    let row: Float32Array;
+    if (this.bias.length === 0 && !hasPenalties) {
+      row = logits.subarray(0, this.vocabSize);
+    } else {
+      row = new Float32Array(logits.subarray(0, this.vocabSize));
+      for (const [id, value] of this.bias) row[id] += value;
+      if (hasPenalties) {
+        for (const [id, count] of this.appeared) {
+          if (id < this.vocabSize) row[id] -= presencePenalty + frequencyPenalty * count;
+        }
       }
     }
     const pool = this.deterministic ? 1 : this.topK;
     const ids = topKIndices(row, pool);
     if (ids.length === 0) throw new DrowseSamplerError("The logits row has no finite entry");
     const top = row[ids[0]];
-    // The full-vocabulary normalizer; a deterministic support is the argmax alone, whose
-    // renormalized probability is 1 whatever the normalizer.
-    let normalizer = 1;
-    if (!this.deterministic) {
-      normalizer = 0;
-      const inverse = 1 / this.temperature;
-      for (let id = 0; id < row.length; id += 1) {
-        const value = row[id];
-        if (value === value) normalizer += Math.exp((value - top) * inverse);
-      }
-    }
+    // `sampleDrowseTopKTopP` divides every candidate by `supportMass` (and compares cumulative
+    // mass against `topP * topKMass`), so the full-vocabulary normalizer cancels out identically.
+    // Computing `exp` only on the top-k pool avoids ~250K wasted `Math.exp` calls per decode step.
     const inverse = 1 / this.temperature;
-    const probabilities = Float64Array.from(
-      ids,
-      (id) => Math.exp((row[id] - top) * inverse) / normalizer,
-    );
+    const probabilities = new Float64Array(ids.length);
+    let poolSum = 0;
+    for (let i = 0; i < ids.length; i += 1) {
+      const w = Math.exp((row[ids[i]] - top) * inverse);
+      probabilities[i] = w;
+      poolSum += w;
+    }
+    if (poolSum > 0 && Number.isFinite(poolSum)) {
+      for (let i = 0; i < ids.length; i += 1) probabilities[i] /= poolSum;
+    }
     const uniform = this.random === null ? 0 : this.random.next();
     return sampleDrowseTopKTopP(
       probabilities,

@@ -51,6 +51,7 @@
   let runtimeRecovery = $state<string | null>(null);
   let shellSnapshot = $state<HostedShellSnapshot | null>(null);
   let entryView: EntryView = $state("resolving");
+  let loadingStatus = $state("Opening your local workspace…");
   let firstRun = $state(true);
   let runtimeDialog: HTMLElement | null = $state(null);
   let dialogInitialFocus: HTMLButtonElement | null = $state(null);
@@ -327,16 +328,18 @@
     if (!memory && installedModel) rememberCompletedOnboarding(installedModel.id);
     firstRun = !returning;
 
-    // On an active-chat reload (?reopen=1), reopen the installed model directly so the persisted
-    // worker session (or queued saved chat) resumes without dropping back to "Your chats".
+    // On an active-chat reload (?reopen=1), reopen the installed model directly without flashing
+    // the model picker; fall back to Models only if opening fails.
     if (requestedWorkbenchReopen && returning && !requestedModelPicker) {
       const targetModel =
         checked.models.find((m) => m.setupComplete && m.id === memory?.lastModelVariantId) ??
         installedModel ??
         null;
       if (targetModel && checked.runtime.available) {
-        entryView = "models";
-        void appController.open(targetModel.id).catch(() => {});
+        loadingStatus = `Reopening ${targetModel.name}…`;
+        void appController.open(targetModel.id).catch(() => {
+          if (!disposed && !Workbench) entryView = "models";
+        });
         return;
       }
     }
@@ -557,7 +560,7 @@
     <div class="entry-loading">
       <SiteHeader variant="app" siteNavigation={false} />
       <main aria-busy="true" aria-live="polite">
-        <p class="loading-placeholder">Opening your local workspace…</p>
+        <p class="loading-placeholder">{loadingStatus}</p>
       </main>
       <PageFooter />
     </div>

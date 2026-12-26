@@ -92,6 +92,54 @@ export function layerSpec(
   };
 }
 
+/** Maximum head count across layers (`spec.nHeads` for uniform stacks). */
+export function maxHeadCount(
+  spec: Pick<BlockSpec, "nHeads"> & Partial<Pick<BlockSpec, "layers">>,
+): number {
+  return spec.layers && spec.layers.length > 0
+    ? Math.max(...spec.layers.map((ls) => ls.nHeads))
+    : spec.nHeads;
+}
+
+/** Flat offset into `[Σ_l H_l]` per-head arrays (`headScale`, `headTop`, `head`) at `layer`. */
+export function headLayerOffset(
+  spec: Pick<BlockSpec, "nHeads"> & Partial<Pick<BlockSpec, "layers">>,
+  layer: number,
+): number {
+  if (!spec.layers) return layer * spec.nHeads;
+  let offset = 0;
+  for (let l = 0; l < layer; l += 1) offset += spec.layers[l].nHeads;
+  return offset;
+}
+
+/** Flat offset into `[Σ_l H_l·hd_l]` per-channel arrays (`headMean`) at `layer`. */
+export function headMeanLayerOffset(
+  spec: Pick<BlockSpec, "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "layers">>,
+  layer: number,
+): number {
+  if (!spec.layers) return layer * spec.nHeads * (spec.headDim ?? 0);
+  let offset = 0;
+  for (let l = 0; l < layer; l += 1) {
+    const ls = spec.layers[l];
+    offset += ls.nHeads * ls.headDim;
+  }
+  return offset;
+}
+
+/** Flat offset into `[Σ_l 2·H_l·hd_l]` per-OV-pole scale arrays (`attnScale`, `attnTop`, `attn`) at `layer`. */
+export function attnScaleLayerOffset(
+  spec: Pick<BlockSpec, "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "layers">>,
+  layer: number,
+): number {
+  if (!spec.layers) return layer * 2 * spec.nHeads * (spec.headDim ?? 0);
+  let offset = 0;
+  for (let l = 0; l < layer; l += 1) {
+    const ls = spec.layers[l];
+    offset += 2 * ls.nHeads * ls.headDim;
+  }
+  return offset;
+}
+
 /** Whether model layer `layer` is a local (sliding-window) layer under `spec`. */
 export function isLocalAttentionLayer(spec: BlockSpec, layer: number): boolean {
   return spec.slidingPattern !== null && (layer + 1) % spec.slidingPattern !== 0;

@@ -15,7 +15,7 @@ import type {
 import type { ActivationSpool } from "../fitting/activationSpool";
 import type { GpuAdapterLike } from "./capabilities";
 import type { SteeringManifoldEntry } from "./steeringExpression";
-import { anatomyStride, checkedProduct, UNIT_POSITIONS_FROM, type BlockSpec } from "./units/blockSpec";
+import { anatomyStride, checkedProduct, maxHeadCount, UNIT_POSITIONS_FROM, type BlockSpec } from "./units/blockSpec";
 import type { ReplayProgram } from "./units/replayProgram";
 
 export interface BrowserModelArtifact {
@@ -719,7 +719,7 @@ export function activityStateLayout(spec: BlockSpec): {
   readonly headRank: number;
 } {
   const f = spec.dFF;
-  const h = spec.nHeads;
+  const h = maxHeadCount(spec);
   return Object.freeze({
     stride: 3 * f + 3 * h,
     neuronValue: 0,
@@ -751,7 +751,7 @@ export function unitScalesLayout(spec: BlockSpec): {
   readonly head: number;
 } {
   return Object.freeze({
-    stride: 2 * spec.dFF + spec.nHeads,
+    stride: 2 * spec.dFF + maxHeadCount(spec),
     positive: 0,
     negative: spec.dFF,
     head: 2 * spec.dFF,

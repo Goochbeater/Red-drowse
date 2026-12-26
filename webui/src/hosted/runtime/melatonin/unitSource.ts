@@ -25,7 +25,7 @@ import { requireSLens, SlensReader, slensSource } from "./slensReads";
 
 /** The slice of a loaded melatonin model the unit source reads. */
 export type UnitWeightsPort = Pick<MelatoninModel, "info" | "neuronWeights" | "normSites" | "normWeights"> &
-  Partial<Pick<MelatoninModel, "embedRows" | "ovWeights">>;
+  Partial<Pick<MelatoninModel, "embedRows" | "ovWeights" | "sites">>;
 
 const LAYER_NORM_FAMILIES = new Set(["gpt2", "gpt_neox"]);
 
@@ -44,7 +44,7 @@ export async function melatoninUnitSource(
 ): Promise<BrowserUnitProgramSource> {
   const layerCount = model.info.num_layers;
   const { statistics, absent } = await packs.statistics();
-  const dims = statistics === null ? null : unitDims(statistics, layerCount);
+  const dims = statistics === null ? null : unitDims(statistics, layerCount, model);
   const refusal = statistics === null
     ? absent ?? "the core pack carries no neutral unit statistics"
     : dims === null ? "the core pack's neutral unit statistics do not fit this model's layers" : null;
@@ -152,13 +152,67 @@ export async function melatoninUnitSource(
   };
 }
 
-/** `[L·F]` neuron and `[L·H]`/`[L·H·hd]` head statistics → `{dFF, nHeads, headDim}`, or null
- *  when they do not divide by the model's layers. */
+/** `[L·F]` neuron and `[Σ H_l]`/`[Σ H_l·hd_l]` head statistics → `UnitDims` (preserving hybrid
+ *  per-layer specs when `model.sites()` exposes heterogeneous or gated layers), or null when they
+ *  do not fit the model's layers. */
 function unitDims(
   statistics: { neuronMean: ArrayLike<number>; headScale: ArrayLike<number>; headMean: ArrayLike<number> },
   layerCount: number,
+  model?: Pick<UnitWeightsPort, "sites">,
 ): UnitDims | null {
   const dFF = statistics.neuronMean.length / layerCount;
+  if (!Number.isSafeInteger(dFF) || dFF <= 0) return null;
+  if (typeof model?.sites === "function") {
+    const sites = new Map(model.sites().map((site) => [site.name, site]));
+    const width = (shape: readonly number[] | undefined) => (shape ?? []).reduce((a, b) => a * b, 1);
+    const perLayer = [];
+    let totalHeads = 0;
+    let totalZ = 0;
+    let valid = true;
+    for (let l = 0; l < layerCount; l += 1) {
+      const z = sites.get(`blocks.${l}.attn.z`);
+      if (!z) { valid = false; break; }
+      const isDeltaNet = sites.has(`blocks.${l}.attn.conv_out`) || sites.has(`blocks.${l}.attn.query_key`);
+      const zPre = sites.get(`blocks.${l}.attn.z_pre_gate`);
+      const vSite = sites.get(`blocks.${l}.attn.v`);
+      const oSite = sites.get(`blocks.${l}.attn.o`);
+      const kSite = sites.get(`blocks.${l}.attn.k_rot`) ?? sites.get(`blocks.${l}.attn.k`);
+      const headDim =
+        (zPre?.unit_width ?? 0) > 1 ? zPre!.unit_width!
+        : (vSite?.unit_width ?? 0) > 1 ? vSite!.unit_width!
+        : (oSite?.unit_width ?? 0) > 1 ? oSite!.unit_width!
+        : (z.unit_width ?? 0);
+      const zWidth = width(z.shape);
+      if (headDim < 1 || zWidth % headDim !== 0) { valid = false; break; }
+      const nHeads = zWidth / headDim;
+      const nKvHeads = kSite && width(kSite.shape) % headDim === 0 ? width(kSite.shape) / headDim : nHeads;
+      const mixerGated = isDeltaNet || sites.has(`blocks.${l}.attn.gate`);
+      perLayer.push({
+        mixerKind: isDeltaNet ? ("deltanet" as const) : ("attention" as const),
+        deltanet: isDeltaNet,
+        mixerGated,
+        dFF,
+        nHeads,
+        nKvHeads,
+        headDim,
+        keyDim: headDim,
+      });
+      totalHeads += nHeads;
+      totalZ += zWidth;
+    }
+    if (valid && totalHeads === statistics.headScale.length && totalZ === statistics.headMean.length) {
+      const first = perLayer[0];
+      const hasGatedMixer = perLayer.some((l) => l.mixerGated);
+      const heterogeneous = hasGatedMixer || perLayer.some((l) => l.deltanet !== first.deltanet || l.nHeads !== first.nHeads || l.headDim !== first.headDim);
+      return {
+        dFF,
+        nHeads: first.nHeads,
+        nKvHeads: first.nKvHeads,
+        headDim: first.headDim,
+        ...(heterogeneous ? { layers: perLayer, hasGatedMixer } : {}),
+      };
+    }
+  }
   const nHeads = statistics.headScale.length / layerCount;
   const headDim = nHeads > 0 ? statistics.headMean.length / (layerCount * nHeads) : 0;
   return [dFF, nHeads, headDim].every((value) => Number.isSafeInteger(value) && value > 0)

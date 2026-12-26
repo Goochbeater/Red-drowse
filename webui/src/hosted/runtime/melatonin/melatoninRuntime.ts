@@ -232,6 +232,7 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     actions: string;
     steering: PreparedSteering;
   } | null = null;
+  private readonly singleToken = new Uint32Array(1);
   private freed = false;
 
   private constructor(
@@ -407,7 +408,14 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     logits: "none" | "last",
   ): Promise<MelatoninForwardResult> {
     try {
-      const out = await this.model.forward(Uint32Array.from(tokenIds), {
+      let input: Uint32Array;
+      if (tokenIds.length === 1) {
+        this.singleToken[0] = tokenIds[0];
+        input = this.singleToken;
+      } else {
+        input = Uint32Array.from(tokenIds);
+      }
+      const out = await this.model.forward(input, {
         session: this.session,
         ...(hooks === null ? {} : { hooks: hooks as PreparedHookProgram }),
         logits,
@@ -540,8 +548,8 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     if (specs.size === 0) return gates;
     const sites = melatoninSites(this.model as unknown as SteeringModelPort);
     for (const [name, { unit, scale }] of specs) {
-      if (unit.kind === "mlp") {
-        gates.set(name, new this.renderer.UnitGate("mlp", [...scale]));
+      if (unit.kind === "mlp" || unit.kind === "ov") {
+        gates.set(name, new this.renderer.UnitGate(unit.kind, [...scale]));
         continue;
       }
       // Native reads the head's write as the residual sees it (`head_write_matrix`): centred

@@ -2,7 +2,7 @@
 // compiler resolves them against the loaded model's block sites, and the neutral mean an
 // `α !unit` ablation blends toward.
 import { UnsupportedBlockError } from "../modelBackend";
-import { layerSpec, type BlockSpec } from "./blockSpec";
+import { attnScaleLayerOffset, headLayerOffset, headMeanLayerOffset, layerSpec, type BlockSpec } from "./blockSpec";
 import type { UnitScales, UnitStatistics } from "./scales";
 import type { SteeringExpression } from "../steeringExpression";
 import { checkUnit, parseUnit, type UnitRef } from "./unitReader";
@@ -67,16 +67,6 @@ export function unitMean(source: BrowserUnitProgramSource, ref: UnitRef): number
   return stats.headMean.slice(at, at + ls.headDim);
 }
 
-function headMeanLayerOffset(spec: UnitDims, layer: number): number {
-  if (!spec.layers) return layer * spec.nHeads * spec.headDim;
-  let offset = 0;
-  for (let l = 0; l < layer; l += 1) {
-    const ls = spec.layers[l];
-    offset += ls.nHeads * ls.headDim;
-  }
-  return offset;
-}
-
 /** The soft, floored reading scale a unit's gate or tap divides by (native `stats.reading_scales`):
  *  a neuron's `[+, −]` pole scales, a head's write-norm scale, with the neutral tops beside them. */
 export interface UnitTapScale {
@@ -107,11 +97,7 @@ export function unitTapScale(
     const ls = layerSpec(spec, ref.layer);
     const width = ls.nHeads * ls.headDim;
     if (scales.attn && scales.attnTop && width > 0) {
-      let base = 0;
-      for (let l = 0; l < ref.layer; l += 1) {
-        const prev = layerSpec(spec, l);
-        base += 2 * prev.nHeads * prev.headDim;
-      }
+      const base = attnScaleLayerOffset(spec, ref.layer);
       const plus = base + ref.index;
       const minus = base + width + ref.index;
       if (minus < scales.attn.length) {
@@ -125,6 +111,6 @@ export function unitTapScale(
     }
     return { source: "neutral", detail: scales.detail, top: [1, 1], value: [1, 1] };
   }
-  const at = ref.layer * spec.nHeads + ref.index;
+  const at = headLayerOffset(spec, ref.layer) + ref.index;
   return { source: "neutral", detail: scales.detail, top: round(scales.headTop[at]), value: Math.max(scales.head[at], 1e-6) };
 }

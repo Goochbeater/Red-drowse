@@ -11,7 +11,7 @@
 import type { ActivityPlan } from "@stdlogits/drowse/core";
 import type { DrowseCore } from "../drowseCore";
 import { activityStateLayout, unitScalesLayout, type BlockSitesActivityRequest } from "../modelBackend";
-import { layerSpec, type BlockSpec } from "../units/blockSpec";
+import { layerSpec, maxHeadCount, type BlockSpec } from "../units/blockSpec";
 
 /** The drowse-core kernels the block-sites surface runs: head write grams and unsteered
  *  activity wires (a steered one comes from the program, `toActivityWire`). */
@@ -21,10 +21,10 @@ export interface ActivityPlanInput {
   readonly spec: BlockSpec;
   readonly layerCount: number;
   readonly request: BlockSitesActivityRequest;
-  /** `[L, 2·dFF + H]` (`unitScalesLayout`). */
+  /** `[L, 2·dFF + maxH]` (`unitScalesLayout`). */
   readonly scales: Float32Array;
-  /** Every head's write gram `[L, H, hd, hd]`. */
-  readonly grams: Float32Array;
+  /** Every head's write gram: flat `[L, H, hd, hd]` or ragged per-layer arrays `[H_l, hd_l, hd_l]`. */
+  readonly grams: Float32Array | readonly Float32Array[];
   /** Each layer's post-attention (sandwich) norm ε, or null without one. */
   readonly attnOutNormEps: readonly (number | null)[];
 }
@@ -32,24 +32,29 @@ export interface ActivityPlanInput {
 /** The reducers' plan for one replay: every layer, every population layer. */
 export function activityPlan(input: ActivityPlanInput): ActivityPlan {
   const { spec, request } = input;
-  const F = spec.dFF;
-  const H = spec.nHeads;
-  const hd = spec.headDim;
   const scales = unitScalesLayout(spec);
-  const gramStride = H * hd * hd;
+  let flatGramOffset = 0;
   return {
     layers: Array.from({ length: input.layerCount }, (_, layer) => {
       const base = layer * scales.stride;
       const ls = layerSpec(spec, layer);
+      const gramLen = ls.nHeads * ls.headDim * ls.headDim;
+      let headGrams: Float32Array;
+      if (Array.isArray(input.grams)) {
+        headGrams = input.grams[layer];
+      } else {
+        headGrams = (input.grams as Float32Array).subarray(flatGramOffset, flatGramOffset + gramLen);
+        flatGramOffset += gramLen;
+      }
       return {
         dFf: ls.dFF,
         nHeads: ls.nHeads,
         headDim: ls.headDim,
         attnOutNormEps: input.attnOutNormEps[layer] ?? null,
-        neuronScalePlus: input.scales.subarray(base + scales.positive, base + scales.positive + F),
-        neuronScaleMinus: input.scales.subarray(base + scales.negative, base + scales.negative + F),
-        headScale: input.scales.subarray(base + scales.head, base + scales.head + H),
-        headGrams: input.grams.subarray(layer * gramStride, (layer + 1) * gramStride),
+        neuronScalePlus: input.scales.subarray(base + scales.positive, base + scales.positive + ls.dFF),
+        neuronScaleMinus: input.scales.subarray(base + scales.negative, base + scales.negative + ls.dFF),
+        headScale: input.scales.subarray(base + scales.head, base + scales.head + ls.nHeads),
+        headGrams,
         deltanet: ls.deltanet,
       };
     }),
@@ -64,7 +69,7 @@ export function activityPlan(input: ActivityPlanInput): ActivityPlan {
 
 /** The B1 activity result from the reducers' state slot: the peaks as `activityStateLayout`
  *  (value, row, rank `|value|`; a unit never reached reads value 0, row −1, rank −1), the traces
- *  `[n_traces, rowCount]` and the population `[L, dFF + H]` (null without a population row). */
+ *  `[n_traces, rowCount]` and the population `[L, dFF + maxH]` (null without a population row). */
 export function activityResult(
   state: Float32Array,
   spec: BlockSpec,
@@ -72,18 +77,44 @@ export function activityResult(
   request: BlockSitesActivityRequest,
 ): { state: Float32Array; traces: Float32Array; population: Float32Array | null } {
   const F = spec.dFF;
-  const H = spec.nHeads;
+  const maxH = maxHeadCount(spec);
   const L = layerCount;
-  const headBase = L * 2 * F;
-  const tracesBase = headBase + L * 2 * H;
-  const tracesLength = request.traces.length * request.rowCount;
-  const populationBase = tracesBase + tracesLength;
-  const needed = populationBase + (request.populationRow === null ? 0 : L * (F + H));
+  const neuronPeakOffs = new Int32Array(L);
+  const headPeakOffs = new Int32Array(L);
+  let cursor = 0;
+  for (let layer = 0; layer < L; layer += 1) {
+    neuronPeakOffs[layer] = cursor;
+    cursor += 2 * layerSpec(spec, layer).dFF;
+  }
+  for (let layer = 0; layer < L; layer += 1) {
+    headPeakOffs[layer] = cursor;
+    cursor += 2 * layerSpec(spec, layer).nHeads;
+  }
+  const tracesBase = cursor;
+  const planTraceSlots: number[] = [];
+  request.traces.forEach((unit, idx) => {
+    if (unit.kind === "mlp" || unit.kind === "head") planTraceSlots.push(idx);
+  });
+  const planTracesLength = planTraceSlots.length * request.rowCount;
+  cursor += planTracesLength;
+  const populationBase = cursor;
+  if (request.populationRow !== null) {
+    for (let layer = 0; layer < L; layer += 1) {
+      const ls = layerSpec(spec, layer);
+      cursor += ls.dFF + ls.nHeads;
+    }
+  }
+  const needed = cursor;
   if (state.length < needed) {
     throw new Error(`the replay reducers' state holds ${state.length} values; the plan needs ${needed}`);
   }
   const layout = activityStateLayout(spec);
   const out = new Float32Array(L * layout.stride);
+  for (let layer = 0; layer < L; layer += 1) {
+    const base = layer * layout.stride;
+    out.fill(-1, base + layout.neuronRow, base + layout.headValue);
+    out.fill(-1, base + layout.headRow, base + layout.stride);
+  }
   const peaks = (from: number, width: number, to: number, valueAt: number, rowAt: number, rankAt: number) => {
     for (let unit = 0; unit < width; unit += 1) {
       const value = state[from + unit];
@@ -95,13 +126,38 @@ export function activityResult(
     }
   };
   for (let layer = 0; layer < L; layer += 1) {
+    const ls = layerSpec(spec, layer);
     const to = layer * layout.stride;
-    peaks(layer * 2 * F, F, to, layout.neuronValue, layout.neuronRow, layout.neuronRank);
-    peaks(headBase + layer * 2 * H, H, to, layout.headValue, layout.headRow, layout.headRank);
+    peaks(neuronPeakOffs[layer], ls.dFF, to, layout.neuronValue, layout.neuronRow, layout.neuronRank);
+    peaks(headPeakOffs[layer], ls.nHeads, to, layout.headValue, layout.headRow, layout.headRank);
   }
-  return {
-    state: out,
-    traces: state.slice(tracesBase, tracesBase + tracesLength),
-    population: request.populationRow === null ? null : state.slice(populationBase, needed),
-  };
+  let traces: Float32Array;
+  if (planTraceSlots.length === request.traces.length) {
+    traces = state.slice(tracesBase, tracesBase + planTracesLength);
+  } else {
+    traces = new Float32Array(request.traces.length * request.rowCount);
+    planTraceSlots.forEach((origIdx, planIdx) => {
+      traces.set(
+        state.subarray(tracesBase + planIdx * request.rowCount, tracesBase + (planIdx + 1) * request.rowCount),
+        origIdx * request.rowCount,
+      );
+    });
+  }
+  let population: Float32Array | null = null;
+  if (request.populationRow !== null) {
+    if (!spec.layers) {
+      population = state.slice(populationBase, needed);
+    } else {
+      population = new Float32Array(L * (F + maxH));
+      let popCursor = populationBase;
+      for (let layer = 0; layer < L; layer += 1) {
+        const ls = layerSpec(spec, layer);
+        population.set(state.subarray(popCursor, popCursor + ls.dFF), layer * (F + maxH));
+        popCursor += ls.dFF;
+        population.set(state.subarray(popCursor, popCursor + ls.nHeads), layer * (F + maxH) + F);
+        popCursor += ls.nHeads;
+      }
+    }
+  }
+  return { state: out, traces, population };
 }

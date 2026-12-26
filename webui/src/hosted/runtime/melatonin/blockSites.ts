@@ -58,7 +58,7 @@ import {
   type LensSite,
   type UnitWeightRowsKind,
 } from "../modelBackend";
-import { isLocalAttentionLayer, layerSpec, type BlockSpec, type LayerSpec } from "../units/blockSpec";
+import { isLocalAttentionLayer, layerSpec, maxHeadCount, type BlockSpec, type LayerSpec } from "../units/blockSpec";
 import type { ReplayProgram } from "../units/replayProgram";
 import type { CompiledMelatoninSteering } from "./melatoninGeneration";
 import { melatoninFailure } from "./errors";
@@ -77,7 +77,7 @@ export type BlockSitesModelPort = Pick<
   | "info" | "sites" | "normSites" | "normWeights" | "neuronWeights" | "neuronWriteDots" | "headWeights" | "headWriteDots"
   | "embedRows" | "unembedRows" | "forward" | "newSession" | "prepareHooksFromWire" | "lensRead" | "createLensMatrix"
   | "lensTransport" | "sLensFootprint"
-> & Partial<Pick<MelatoninModel, "ovWeights" | "ovWriteDots">>;
+> & Partial<Pick<MelatoninModel, "ovWeights" | "ovWriteDots" | "headWriteGrams">>;
 
 /** A replay's program as the melatonin loom compiled it: the controls a replay segments on,
  *  and the compiled steering the replay prepares on the model. */
@@ -385,6 +385,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
 
   // ---- residents (lens matrices on the GPU; the rest host-held, each a few d×d at most)
   const residents = new Map<string, { handle: BlockSitesResident; data: unknown }>();
+  let disposed = false;
   let serial = 0;
   const resident = <K extends BlockSitesResidentKind>(kind: K, shape: readonly number[], data: unknown, extra: object = {}): BlockSitesResident<K> => {
     const elements = shape.reduce((a, b) => a * b, 1);
@@ -442,11 +443,22 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
     }
   };
-  /** `vectors [m, d] · W_O` over every head's columns at `layer` → `[m, H·hd]`, on the GPU. */
+  /** `vectors [m, d] · W_O` over every head's columns at `layer` → `[m, H·hd]`, on the GPU.
+   *  Caches the last single-row result per layer so `ovContributions` immediately following
+   *  `headContributions` on the same cotangent avoids reading `o_proj` a second time. */
+  const lastHeadDots = new Map<number, { factor: Float32Array; dots: Float32Array }>();
   const headDots = async (layer: number, vectors: Float32Array): Promise<Float32Array> => {
+    if (vectors.length === d) {
+      const cached = lastHeadDots.get(layer);
+      if (cached !== undefined && sameFloat32(cached.factor, vectors)) return cached.dots;
+    }
     try {
       const ls = layerSpec(requireUnits(), layer);
-      return await model.headWriteDots(layer, vectors, allIds(ls.nHeads));
+      const dots = await model.headWriteDots(layer, vectors, allIds(ls.nHeads));
+      if (vectors.length === d) {
+        lastHeadDots.set(layer, { factor: Float32Array.from(vectors), dots });
+      }
+      return dots;
     } catch (error) {
       throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
     }
@@ -463,9 +475,10 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     }
   };
   const gramCache = new Map<number, Promise<Float32Array>>();
-  /** Every head's write gram at `layer`, `[H, hd, hd]`: drowse-core's gram kernel over `W_O`'s
-   *  rows `[H·hd, d]`, `γ_ao` applied on a sandwich block, each write centred over `d` under
-   *  LayerNorms. */
+  /** Every head's write gram at `layer`, `[H, hd, hd]`: directly on melatonin's GPU weight
+   *  (`headWriteGrams`, zero weight readback) when available, else drowse-core's gram kernel over
+   *  `W_O`'s rows `[H·hd, d]`, `γ_ao` applied on a sandwich block, each write centred over `d`
+   *  under LayerNorms. */
   const layerGrams = (layer: number): Promise<Float32Array> => {
     let entry = gramCache.get(layer);
     if (!entry) {
@@ -475,8 +488,17 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
         const ls = layerSpec(s, layer);
         const hd = ls.headDim;
         const size = ls.nHeads * hd * hd;
-        const o = (await model.headWeights(layer, allIds(ls.nHeads))).o;
         const gamma = s.sandwich ? (await attnOutGain(layer))?.weight ?? null : null;
+        if (typeof model.headWriteGrams === "function") {
+          try {
+            const grams = await model.headWriteGrams(layer, { gamma, centred: s.centred });
+            if (grams.length < size) throw new Error(`headWriteGrams returned ${grams.length} values at layer ${layer}, expected ${size}`);
+            return grams.length === size ? grams : grams.slice(0, size);
+          } catch (error) {
+            throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
+          }
+        }
+        const o = (await model.headWeights(layer, allIds(ls.nHeads))).o;
         const kernel = options.core.packHeadGram(ls.nHeads, hd, d, { gamma, centred: s.centred });
         try {
           const [x, y, z] = kernel.workgroups;
@@ -686,7 +708,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           layerCount: L,
           request: request.activity,
           scales: stored<Float32Array>(request.activity.scales, "unit_scales"),
-          grams: stored<Float32Array>(await backend.residentHeadGrams(), "head_grams"),
+          grams: stored<Float32Array | readonly Float32Array[]>(await backend.residentHeadGrams(), "head_grams"),
           attnOutNormEps: await Promise.all(Array.from({ length: L }, async (_, layer) =>
             s.sandwich ? (await attnOutGain(layer))?.eps ?? null : null)),
         });
@@ -854,7 +876,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
               : {
                   state: f32Tensor(activity.state, [L, activityStateLayout(s).stride]),
                   traces: f32Tensor(activity.traces, [request.activity.traces.length, request.activity.rowCount]),
-                  population: activity.population === null ? null : f32Tensor(activity.population, [L, s.dFF + H]),
+                  population: activity.population === null ? null : f32Tensor(activity.population, [L, s.dFF + maxHeadCount(s)]),
                 },
             patterns,
           };
@@ -878,16 +900,27 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     async residentHeadGrams() {
       const s = requireUnits();
       if (grams === null) {
-        const hd = s.headDim;
-        const all = new Float32Array(L * s.nHeads * hd * hd);
-        for (let layer = 0; layer < L; layer += 1) all.set(await layerGrams(layer), layer * s.nHeads * hd * hd);
-        grams = resident("head_grams", [L, s.nHeads, hd, hd], all);
+        if (!s.layers) {
+          const hd = s.headDim;
+          const all = new Float32Array(L * s.nHeads * hd * hd);
+          for (let layer = 0; layer < L; layer += 1) all.set(await layerGrams(layer), layer * s.nHeads * hd * hd);
+          grams = resident("head_grams", [L, s.nHeads, hd, hd], all);
+        } else {
+          const perLayer: Float32Array[] = [];
+          let total = 0;
+          for (let layer = 0; layer < L; layer += 1) {
+            const g = await layerGrams(layer);
+            perLayer.push(g);
+            total += g.length;
+          }
+          grams = resident("head_grams", [total], perLayer);
+        }
       }
       return grams;
     },
     async uploadUnitScales(scales: F32Tensor) {
       const s = requireUnits();
-      requireTensorShape(scales, "f32", [L, 2 * s.dFF + s.nHeads], "unit scales");
+      requireTensorShape(scales, "f32", [L, 2 * s.dFF + maxHeadCount(s)], "unit scales");
       return resident("unit_scales", scales.shape, Float32Array.from(scales.data));
     },
     async uploadLensLayer(family, lensSite, layer, matrix) {
@@ -924,11 +957,15 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       } satisfies StoredStatistics);
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       for (const entry of residents.values()) {
         if (entry.handle.kind === "lens_layer") (entry.data as StoredLens).matrix.free();
         if (entry.handle.kind === "embedding_statistics") (entry.data as StoredStatistics).sigma.free();
       }
       residents.clear();
+      gramCache.clear();
+      lastHeadDots.clear();
       grams = null;
     },
     async release(handle) {
@@ -966,10 +1003,11 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
         const lo = local ? Math.max(0, pos - s.slidingWindow! + 1) : 0;
         const scores = new Float64Array(pos + 1).fill(-Infinity);
         let max = -Infinity;
+        const scaling = s.layers ? hd ** -0.5 : s.attnScaling;
         for (let j = lo; j <= pos; j += 1) {
           let dot = 0;
           for (let i = 0; i < hd; i += 1) dot += q[head * hd + i] * k[(j * KV + g) * hd + i];
-          let score = dot * s.attnScaling;
+          let score = dot * scaling;
           if (s.attnLogitSoftcap !== null) score = Math.tanh(score / s.attnLogitSoftcap) * s.attnLogitSoftcap;
           scores[j] = score;
           max = Math.max(max, score);
@@ -983,37 +1021,72 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
 
     async unitWeightRows(kind: UnitWeightRowsKind, list: readonly BlockSitesUnitRef[]) {
       const s = requireUnits();
-      const hd = s.headDim;
+      const hd = list.length > 0 && (kind === "head_write" || kind === "head_read")
+        ? layerSpec(s, list[0].layer).headDim
+        : s.headDim;
+      if (kind === "head_write" || kind === "head_read") {
+        for (const unit of list) {
+          checkLayer(unit.layer);
+          const lHd = layerSpec(s, unit.layer).headDim;
+          if (lHd !== hd) {
+            throw new RangeError(`unitWeightRows(${kind}) cannot mix head dimensions (${hd} and ${lHd}) in one dense tensor`);
+          }
+        }
+      }
       const width =
         kind === "neuron_write" || kind === "ov_write" ? d
         : kind === "neuron_read" || kind === "ov_read" ? 2 * d
         : kind === "head_write" ? d * hd
         : 3 * hd * d;
       const out = new Float32Array(list.length * width);
-      for (const [n, unit] of list.entries()) {
-        checkLayer(unit.layer);
-        const ls = layerSpec(s, unit.layer);
-        const base = n * width;
-        if (kind === "ov_write" || kind === "ov_read") {
-          if (!model.ovWeights) {
-            throw new UnsupportedBlockError("OV neuron weight reads require a melatonin build with ovWeights");
-          }
+      if (kind === "ov_write" || kind === "ov_read") {
+        if (!model.ovWeights) {
+          throw new UnsupportedBlockError("OV neuron weight reads require a melatonin build with ovWeights");
+        }
+        // Group OV units by layer so reading an entire head's channels runs in one GPU weight read.
+        const byLayer = new Map<number, { pos: number; index: number }[]>();
+        for (const [n, unit] of list.entries()) {
+          checkLayer(unit.layer);
+          const ls = layerSpec(s, unit.layer);
           const ovCount = ls.nHeads * ls.headDim;
           if (!(Number.isSafeInteger(unit.index) && unit.index >= 0 && unit.index < ovCount)) {
             throw new RangeError(`ov neuron ${unit.index} is outside the layer`);
           }
-          const weights = await model.ovWeights(unit.layer, Uint32Array.of(unit.index));
-          if (kind === "ov_write") {
-            const g = s.sandwich ? (await attnOutGain(unit.layer))?.weight ?? null : null;
-            const mean = s.centred ? rowMean(weights.o, 0, d) : 0;
-            for (let i = 0; i < d; i += 1) out[base + i] = (weights.o[i] - mean) * (g === null ? 1 : g[i]);
-          } else {
-            const g = (await attnInGain(unit.layer))!.weight;
-            out.set(readRow(weights.value, 0, g, s.centred), base);
-            out.set(readRow(weights.gate, 0, g, s.centred), base + d);
+          let bucket = byLayer.get(unit.layer);
+          if (!bucket) {
+            bucket = [];
+            byLayer.set(unit.layer, bucket);
           }
-          continue;
+          bucket.push({ pos: n, index: unit.index });
         }
+        for (const [layer, entries] of byLayer) {
+          const ids = Uint32Array.from(entries, (entry) => entry.index);
+          const weights = await model.ovWeights(layer, ids);
+          if (kind === "ov_write") {
+            const g = s.sandwich ? (await attnOutGain(layer))?.weight ?? null : null;
+            entries.forEach(({ pos }, idx) => {
+              const base = pos * width;
+              const off = idx * d;
+              const mean = s.centred ? rowMean(weights.o, off, d) : 0;
+              for (let i = 0; i < d; i += 1) out[base + i] = (weights.o[off + i] - mean) * (g === null ? 1 : g[i]);
+            });
+          } else {
+            const g = (await attnInGain(layer))!.weight;
+            entries.forEach(({ pos }, idx) => {
+              const base = pos * width;
+              const off = idx * d;
+              // Native `attn_neuron_rows`: `_as_read` (times gain, centred under LayerNorm, unnormalized).
+              out.set(asReadRow(weights.value, off, g, s.centred), base);
+              out.set(asReadRow(weights.gate, off, g, s.centred), base + d);
+            });
+          }
+        }
+        return f32Tensor(out, kind === "ov_write" ? [list.length, d] : [list.length, 2, d]);
+      }
+      for (const [n, unit] of list.entries()) {
+        checkLayer(unit.layer);
+        const ls = layerSpec(s, unit.layer);
+        const base = n * width;
         if (kind === "neuron_write" || kind === "neuron_read") {
           if (!(Number.isSafeInteger(unit.index) && unit.index >= 0 && unit.index < ls.dFF)) throw new RangeError(`neuron ${unit.index} is outside the layer`);
           const weights = await model.neuronWeights(unit.layer, Uint32Array.of(unit.index));
@@ -1049,18 +1122,24 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
         }
       }
       const shape =
-        kind === "neuron_write" || kind === "ov_write" ? [list.length, d]
-        : kind === "neuron_read" || kind === "ov_read" ? [list.length, 2, d]
+        kind === "neuron_write" ? [list.length, d]
+        : kind === "neuron_read" ? [list.length, 2, d]
         : kind === "head_write" ? [list.length, d, hd]
         : [list.length, 3, hd, d];
       return f32Tensor(out, shape);
     },
     async headWriteGrams(heads) {
       const s = requireUnits();
-      const hd = s.headDim;
+      const hd = heads.length > 0 ? layerSpec(s, heads[0].layer).headDim : s.headDim;
+      for (const { layer } of heads) {
+        checkLayer(layer);
+        const lHd = layerSpec(s, layer).headDim;
+        if (lHd !== hd) {
+          throw new RangeError(`headWriteGrams cannot mix head dimensions (${hd} and ${lHd}) in one dense tensor`);
+        }
+      }
       const out = new Float32Array(heads.length * hd * hd);
       for (const [n, { layer, head }] of heads.entries()) {
-        checkLayer(layer);
         out.set((await layerGrams(layer)).subarray(head * hd * hd, (head + 1) * hd * hd), n * hd * hd);
       }
       return f32Tensor(out, [heads.length, hd, hd]);
@@ -1223,6 +1302,58 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     async vocabTokenLogits(rows, ids) {
       const n = rows.shape[0];
       const j = ids.shape[1];
+      // Fast zero-layer GPU path: when probing a small set of tokens (e.g. tokenAnatomy's 1 token),
+      // use `model.lensRead` directly on `final_norm` + `lm_head` (+ softcap) instead of running a
+      // full transformer forward pass and reading back `[n, V]` logits.
+      if (typeof model.lensRead === "function" && n > 0 && j > 0 && j <= 256) {
+        const unique: number[] = [];
+        const idToSlot = new Map<number, number>();
+        for (let i = 0; i < ids.data.length; i += 1) {
+          const id = ids.data[i];
+          if (!idToSlot.has(id)) {
+            idToSlot.set(id, unique.length);
+            unique.push(id);
+          }
+        }
+        if (unique.length <= 256) {
+          let read;
+          try {
+            read = await model.lensRead(rows.data, { nRows: n, topK: 1, probeTokenIds: Uint32Array.from(unique) });
+          } catch (error) {
+            throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
+          }
+          const out = new Float32Array(n * j);
+          const lse = Float32Array.from(read.logsumexp.subarray(0, n));
+          const underflowed: { r: number; c: number; id: number }[] = [];
+          const P = unique.length;
+          for (let r = 0; r < n; r += 1) {
+            for (let c = 0; c < j; c += 1) {
+              const id = ids.data[r * j + c];
+              const p = read.probeProbs[r * P + idToSlot.get(id)!];
+              if (p > 0) {
+                out[r * j + c] = Math.log(p) + lse[r];
+              } else {
+                underflowed.push({ r, c, id });
+              }
+            }
+          }
+          if (underflowed.length > 0) {
+            // Exact fallback for any probe whose fp32 probability underflowed to 0.
+            const normed = await finalNormRows(rows.data, n);
+            const needIds = [...new Set(underflowed.map((u) => u.id))];
+            const unembed = await model.unembedRows(Uint32Array.from(needIds));
+            const uIndex = new Map(needIds.map((id, idx) => [id, idx]));
+            const cap = spec?.finalLogitSoftcap ?? null;
+            for (const { r, c, id } of underflowed) {
+              const uOff = uIndex.get(id)! * d;
+              let dot = 0;
+              for (let i = 0; i < d; i += 1) dot += normed[r * d + i] * unembed[uOff + i];
+              out[r * j + c] = cap !== null ? Math.tanh(dot / cap) * cap : dot;
+            }
+          }
+          return { logits: f32Tensor(out, [n, j]), logSumExp: f32Tensor(lse, [n]) };
+        }
+      }
       const all = await vocabLogits(rows.data, n);
       const out = new Float32Array(n * j);
       const lse = new Float32Array(n);
@@ -1295,14 +1426,27 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     },
     async unembedCotangent(hFinal, ids) {
       const n = ids.length;
-      const { weight, eps, centred } = await finalGain();
+      const { weight, bias, eps, centred } = await finalGain();
       const rows = await model.unembedRows(Uint32Array.from(ids));
       const out = new Float32Array(n * d);
-      // `u = r · γ ⊙ W_U[v]`, centred under a LayerNorm final norm (native `unembed_cotangent`).
+      const cap = spec?.finalLogitSoftcap ?? null;
+      // `u = c' · r · γ ⊙ W_U[v]`, centred under a LayerNorm final norm, with `c' = 1 − tanh²(z/c)`
+      // the final logit softcap's slope (native `drowse/loom/node_replay.py::unembed_cotangent`).
       for (let r = 0; r < n; r += 1) {
         const scale = normScale(hFinal.data, r * d, d, eps, centred);
         for (let i = 0; i < d; i += 1) out[r * d + i] = scale * weight[i] * rows[r * d + i];
         if (centred) centre(out, r * d, d);
+        if (cap !== null) {
+          const mean = centred ? rowMean(hFinal.data, r * d, d) : 0;
+          let logit = 0;
+          for (let i = 0; i < d; i += 1) {
+            const normed = (hFinal.data[r * d + i] - mean) * scale * weight[i] + (bias === null ? 0 : bias[i]);
+            logit += normed * rows[r * d + i];
+          }
+          const t = Math.tanh(logit / cap);
+          const slope = 1 - t * t;
+          for (let i = 0; i < d; i += 1) out[r * d + i] *= slope;
+        }
       }
       return f32Tensor(out, [n, d]);
     },
@@ -1461,16 +1605,28 @@ function writeCotangent(g: ArrayLike<number>, offset: number, width: number, gai
   return row;
 }
 
+/** A read row at a norm's input: times its gain, centred under LayerNorms (native `_as_read`). */
+function asReadRow(rows: ArrayLike<number>, offset: number, gain: Float32Array, centred: boolean): Float32Array {
+  const row = Float32Array.from({ length: gain.length }, (_, i) => gain[i] * rows[offset + i]);
+  if (centred) centre(row, 0, row.length);
+  return row;
+}
+
 /** A read row at a norm's input: times its gain, centred under LayerNorms, unit length (native
  *  `_as_read` then `_unit`). */
 function readRow(rows: ArrayLike<number>, offset: number, gain: Float32Array, centred: boolean): Float32Array {
-  const row = Float32Array.from({ length: gain.length }, (_, i) => gain[i] * rows[offset + i]);
-  if (centred) centre(row, 0, row.length);
+  const row = asReadRow(rows, offset, gain, centred);
   let norm = 0;
   for (let i = 0; i < row.length; i += 1) norm += row[i] ** 2;
   norm = Math.max(Math.sqrt(norm), 1e-12);
   for (let i = 0; i < row.length; i += 1) row[i] /= norm;
   return row;
+}
+
+function sameFloat32(a: Float32Array, b: Float32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 /** Top `k` of `values` by value desc, index asc, skipping `−∞`. */
