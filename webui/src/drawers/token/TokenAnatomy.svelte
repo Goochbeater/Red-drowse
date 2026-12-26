@@ -6,7 +6,7 @@
   // residual reads as and what attention and the MLP added (and steering, where it injected), each
   // cell the depth-picked read: S early, R late, both in the crossover band. A unit's ID selects it
   // into the Inspector. (The Main and Phone canvases, token selected.)
-  import { Token, tokenParts } from "@stdlogits/logprob";
+  import { Icon, Token, tokenParts } from "@stdlogits/logprob";
   import type { AnatomyLayer, AnatomyUnit, TokenAnatomy } from "../../lib/types";
   import { select } from "../../lib/stores/selection.svelte";
   import type { ReplayReadout } from "./readout.svelte";
@@ -140,7 +140,9 @@
 {/snippet}
 
 {#snippet unitActs(unit: string, kind: "mlp" | "head", pole: "+" | "-" | null)}
+  {@const url = labels?.rawRow(unit, kind, pole)?.url}
   <span class="uacts">
+    {#if url}<a class="dw-text" href={url} target="_blank" rel="noopener" aria-label="Open {unitShort(unit)} in Neuron Lens" data-tip="Open in Neuron Lens"><Icon name="external" size={15} /></a>{/if}
     {#if kind === "mlp"}
       <SteerButton label={pole === "-" ? "Push −" : "Push"} aria={`Push ${unitShort(unit)}${pole === "-" ? " on its − pole" : ""}`}
         tip={pole === "-" ? "Push on its − pole, the side that fired here" : "Push along its write"} onclick={() => pushUnit(unit, pole ?? "+")} />

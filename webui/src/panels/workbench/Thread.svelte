@@ -9,6 +9,7 @@
   import { loomUiState } from "../../lib/stores/loomUi.svelte";
   import { loomNodeSnippet } from "../../lib/loomSearch";
   import { rememberWay, wayDown } from "../../lib/threadPath";
+  import ChatName from "../ChatName.svelte";
   import ConversationFormat from "./ConversationFormat.svelte";
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
@@ -124,7 +125,7 @@
 </script>
 
 <div class="dw-sec-head">
-  <span class="dw-thread-name">{name}</span>
+  <ChatName {name} lines={2} />
   <span class="meta">{branches} {branches === 1 ? "branch" : "branches"}</span>
 </div>
 {#if format}<ConversationFormat />{/if}

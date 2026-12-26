@@ -25,7 +25,8 @@
   import { userFacingError } from "./lib/runtime/userFacingError";
   import { restoreConversationSnapshot, restoreWorkspaceSettings } from "./lib/conversationWorkspace";
   import { resetSettings } from "./lib/stores/settingsReset.svelte";
-  import { conversationLibrary, notifyConversationLibraryChanged, savedConversationState } from "./lib/stores/savedConversations.svelte";
+  import { conversationLibrary, savedConversationState } from "./lib/stores/savedConversations.svelte";
+  import ChatName from "./panels/ChatName.svelte";
   import {
     closeWordReading,
     dismissMigratedNote,
@@ -82,8 +83,6 @@
   /** Too narrow for the rooms to stand in the header beside the mark. */
   let narrow = $state(false);
   let topHeight = $state(68);
-  let editingTitle = $state(false);
-  let titleDraft = $state("");
   let dialogEl: HTMLElement | null = $state(null);
   let headerMenu: HeaderMenu | null = $state(null);
   let focusWhenReady: DrawerName | null = null;
@@ -489,32 +488,6 @@
       pickRoom("workbench");
     }
   }
-
-  function focusSelect(node: HTMLInputElement): void {
-    node.focus();
-    node.select();
-  }
-
-  function startTitleEdit(): void {
-    if (!savedConversationState.activeId) return;
-    titleDraft = savedConversationState.activeName ?? "";
-    editingTitle = true;
-  }
-
-  async function saveTitleEdit(): Promise<void> {
-    editingTitle = false;
-    const id = savedConversationState.activeId;
-    const next = titleDraft.trim();
-    if (!id || !next || next === savedConversationState.activeName) return;
-    try {
-      const updated = await conversationLibrary.update(id, { name: next });
-      savedConversationState.activeName = updated.name;
-      await notifyConversationLibraryChanged();
-    } catch {
-      pushToast("Could not rename this chat.", { kind: "error" });
-    }
-  }
-
 </script>
 
 <svelte:window onkeydown={onWindowKey} onbeforeunload={beforeLeave} />
@@ -552,11 +525,7 @@
           <button type="button" class="dw-mark mark" aria-label="drowse: the chat" onclick={clickMark}>drowse</button>
           <button type="button" class="quiet" aria-label="Chats" aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}><Icon name="chat" size={17} /><span>Chats</span></button>
           {#if !phone && activeChatTitle}
-            {#if editingTitle}
-              <form class="title-form" onsubmit={(event) => { event.preventDefault(); void saveTitleEdit(); }}>
-                <input type="text" use:focusSelect bind:value={titleDraft} aria-label="Rename chat" maxlength="120" onblur={() => void saveTitleEdit()} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); editingTitle = false; } }} />
-              </form>
-            {:else}<button type="button" class="chat-title" aria-label="Rename “{activeChatTitle}”" onclick={startTitleEdit}><span>{activeChatTitle}</span></button>{/if}
+            <div class="chat-name"><ChatName name={activeChatTitle} /></div>
           {/if}
         </div>
         <div class="views"><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={setSimpleSurface} /></div>
@@ -666,13 +635,10 @@
   .quiet { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border: 0; border-radius: 20px; background: transparent; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .quiet:active { scale: 0.97; }
   .quiet[aria-expanded="true"] { background: color-mix(in oklab, var(--wash2) 80%, transparent); color: var(--ink); }
-  .chat-title { min-width: 0; height: 40px; padding: 0 14px; overflow: hidden; border: 0; border-radius: 20px; background: transparent; color: var(--ink3); font: 500 15px/40px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-  .chat-title span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  @media (hover: hover) { .quiet:hover, .chat-title:hover { background: color-mix(in oklab, var(--wash2) 80%, transparent); color: var(--ink); } }
+  .chat-name { display: flex; min-width: 0; }
+  @media (hover: hover) { .quiet:hover { background: color-mix(in oklab, var(--wash2) 80%, transparent); color: var(--ink); } }
   /* (With less room than this only its first letters would show. It is named in Chats, too.) */
-  @media (max-width: 1099px) { .chat-title { display: none; } }
-  .title-form { min-width: 0; flex: 0 1 280px; }
-  .title-form input { width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--wash2); color: var(--ink); font: 500 15px/20px var(--text); }
+  @media (max-width: 1099px) { .chat-name { display: none; } }
   .views :global(.seg), .simple .mode-switch :global(.seg) { background: color-mix(in oklab, var(--wash2) 72%, transparent); }
   .views :global(.seg button) { padding: 0 20px; }
   .mode-switch { flex: none; }
