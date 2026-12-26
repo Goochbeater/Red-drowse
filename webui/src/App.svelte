@@ -669,6 +669,8 @@
   .chat-title { min-width: 0; height: 40px; padding: 0 14px; overflow: hidden; border: 0; border-radius: 20px; background: transparent; color: var(--ink3); font: 500 15px/40px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .chat-title span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   @media (hover: hover) { .quiet:hover, .chat-title:hover { background: color-mix(in oklab, var(--wash2) 80%, transparent); color: var(--ink); } }
+  /* (With less room than this only its first letters would show. It is named in Chats, too.) */
+  @media (max-width: 1099px) { .chat-title { display: none; } }
   .title-form { min-width: 0; flex: 0 1 280px; }
   .title-form input { width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--wash2); color: var(--ink); font: 500 15px/20px var(--text); }
   .views :global(.seg), .simple .mode-switch :global(.seg) { background: color-mix(in oklab, var(--wash2) 72%, transparent); }

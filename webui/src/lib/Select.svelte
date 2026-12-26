@@ -430,7 +430,7 @@
     list-style: none;
     border: 0;
     border-radius: 20px;
-    background: var(--sheet);
+    background: var(--menu);
     box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
     color: var(--ink2);
     outline: none;

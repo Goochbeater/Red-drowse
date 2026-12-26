@@ -51,7 +51,7 @@
 {/if}
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <section bind:this={host} class="beside" class:over={place.narrow} class:pulling role={place.narrow ? "dialog" : "region"} aria-label={label} tabindex="-1"
-  style:left="{place.read.left}px" style:top="{place.read.top}px" style:width="{wide}px" style:height="{tall}px" style:translate={pull ? `0 ${pull}px` : undefined}
+  style:left="{place.read.left}px" style:top="{place.read.top}px" style:width="{wide}px" style:height="{tall}px" style:--past="{place.narrow ? place.read.left : 0}px" style:translate={pull ? `0 ${pull}px` : undefined}
   onkeydown={(event) => { if (place.narrow && host) containTab(event, host); }} in:slide out:slide>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header bind:clientHeight={high} onpointerdown={down} onpointermove={drag} onpointerup={up} onpointercancel={up}>{#if place.narrow}<i class="grab" aria-hidden="true"></i>{/if}{@render head()}</header>
@@ -61,12 +61,13 @@
 <style>
   .behind { position: fixed; inset: 0; z-index: 44; }
   .beside { --under: var(--paper); position: fixed; z-index: 26; outline: 0; }
-  .over { --under: var(--sheet, var(--wash)); --ground: var(--wash2); z-index: 47; border-radius: 28px 28px 0 0; background: var(--sheet, color-mix(in oklab, var(--wash) 92%, transparent)); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); transition: translate var(--glide) var(--ease); }
-  .over::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 40vh; background: inherit; }
+  .over { --under: var(--sheet, var(--wash)); --ground: var(--wash2); z-index: 47; transition: translate var(--glide) var(--ease); }
+  /* (It is as wide as the window, on a tablet too, where what is on it keeps to its column. And it goes on below, for when it is pulled up.) */
+  .over::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--past, 0px)) -40vh; border-radius: 28px 28px 0 0; background: var(--sheet, color-mix(in oklab, var(--wash) 94%, transparent)); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
   .pulling { transition: none; }
   .grab { position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: color-mix(in oklab, var(--ink3) 45%, transparent); }
   header { position: relative; z-index: 1; display: grid; gap: 4px; }
-  .over header { padding: 20px 12px 0 20px; touch-action: none; }
+  .over header { --wash: var(--wash2); padding: 20px 12px 0 20px; touch-action: none; }
   .picture { position: absolute; }
   header :global(.top) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   header :global(h2) { min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font: 600 clamp(28px, 3.1vw, 46px)/1.15 var(--display); letter-spacing: -0.015em; white-space: nowrap; text-overflow: ellipsis; padding-bottom: 0.06em; }

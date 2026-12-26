@@ -48,7 +48,7 @@
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: 98; padding: 0; border: 0; background: transparent; cursor: default; }
-  .menu { position: fixed; z-index: 99; display: grid; gap: var(--s2); width: min(264px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--s1); border-radius: 20px; background: var(--sheet); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
+  .menu { position: fixed; z-index: 99; display: grid; gap: var(--s2); width: min(264px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--s1); border-radius: 20px; background: var(--menu); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
   .menu:focus { outline: none; }
   p { margin: 0; overflow: hidden; padding: var(--s2) var(--s3) 0; color: var(--ink); font: 500 14px/20px var(--text); text-overflow: ellipsis; white-space: nowrap; }
   .group { display: grid; }
