@@ -3,12 +3,12 @@
   // have come next: of its lights, as many run to each word as the chance the model gave it. A press takes one.
   import { onDestroy } from "svelte";
   import { rise, stagger } from "@stdlogits/logprob";
-  import { percent, type Option } from "../../lib/simple/reading.svelte";
+  import { percent, type Option } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { clamp, fan, lerp } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
 
-  let { w, h, narrow, scene, before = "", list, rest, whole, still = false, onpick, onwrite, onover }: {
+  let { w, h, narrow, scene, before = "", list, rest, whole, still = false, written = true, onpick, onwrite, onover }: {
     w: number;
     h: number;
     narrow: boolean;
@@ -22,6 +22,8 @@
     whole: boolean;
     /** It can't be changed: there is nothing to go on from. */
     still?: boolean;
+    /** Someone can put in a word of their own. */
+    written?: boolean;
     onpick: (option: Option) => void;
     onwrite: (text: string) => void;
     /** Someone is looking at another word, or no longer. */
@@ -104,7 +106,7 @@
       <div role="listitem" class="row other" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px" style:padding-left="{rows.end - lead.room + 10}px"><span class="in" in:rise={{ delay: 320 }}><span class="p">{percent(p)}</span>any other word</span></div>
     {/if}
   {/each}
-  {#if !still}
+  {#if !still && written}
     <form style:top="{rows.top + rows.high + 10}px" style:left="{narrow ? 0 : rows.end + 52}px" style:max-width={narrow ? undefined : "340px"} onsubmit={(event) => { event.preventDefault(); if (own.trim()) { onwrite(own); own = ""; } }}>
       <input bind:value={own} aria-label="Put in a word of your own" placeholder={narrow ? "Or put in a word of your own" : "A word of your own"} autocomplete="off" autocapitalize="off" spellcheck="false" />
       {#if own.trim()}<button type="submit" in:rise>Go on</button>{/if}

@@ -99,8 +99,8 @@ export class Stage {
   /** The model is writing: the graphics card has other work. */
   busy = false;
 
-  /** `lines`: it is always drawn in plain lines, whatever was chosen. */
-  constructor(most: { large: number; small: number }, model?: Model, private readonly lines = false) { this.most = most; if (model) this.model = model; if (!lines) look.heard(() => this.renew()); }
+  /** `always`: it is drawn in light, or in plain lines, whatever was chosen. */
+  constructor(most: { large: number; small: number }, model?: Model, private readonly always: "light" | "lines" | null = null) { this.most = most; if (model) this.model = model; if (!always) look.heard(() => this.renew()); }
 
   private get top(): Scene | null { return this.scenes.at(-1) ?? null; }
 
@@ -193,7 +193,7 @@ export class Stage {
     Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
     canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); if (this.canvas === canvas) this.again(); });
     this.canvas = canvas;
-    if (this.lines || look.plain) this.river = null; else try { this.river = new River(canvas); } catch (error) { console.warn("[river] could not start", error); this.river = null; }
+    if (this.always ? this.always === "lines" : look.plain) this.river = null; else try { this.river = new River(canvas); } catch (error) { console.warn("[river] could not start", error); this.river = null; }
     if (this.river && !this.river.able) this.river = null;
     this.able = this.river !== null;
     if (!this.river) { this.canvas = document.createElement("canvas"); this.canvas.style.cssText = canvas.style.cssText; }
@@ -359,4 +359,6 @@ export const pictures = new Stage({ large: 240_000, small: 64_000 });
 /** The loom's threads: only light going by, none of it a unit of the model. */
 export const threads = new Stage({ large: 90_000, small: 34_000 }, { layers: 1, units: [90_000, 0, 0] });
 /** The same threads where they are read off like a chart (Technical). */
-export const lines = new Stage({ large: 0, small: 0 }, undefined, true);
+export const lines = new Stage({ large: 0, small: 0 }, undefined, "lines");
+/** What immersive graphics look like, for someone who is choosing. */
+export const sample = new Stage({ large: 26_000, small: 14_000 }, { layers: 1, units: [26_000, 0, 0] }, "light");

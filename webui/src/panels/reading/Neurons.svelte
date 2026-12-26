@@ -3,7 +3,8 @@
   // The ones that pushed hardest leap out of the stream, up for the word and down against it, as far as they pushed. Take
   // one in hand and the next answer changes.
   import { expand, fadeIn, rise, stagger } from "@stdlogits/logprob";
-  import { pushes, type Anatomy, type Push, type WordData } from "../../lib/simple/reading.svelte";
+  import { pushes, type Anatomy, type Push } from "../../lib/simple/word";
+  import type { WordData } from "../../lib/simple/reading.svelte";
   import { clamp, told } from "../../lib/river/courses";
   import type { Scene, Spot } from "../../lib/river/stage.svelte";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";

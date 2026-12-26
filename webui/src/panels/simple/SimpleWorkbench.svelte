@@ -13,7 +13,7 @@
   import { place as placed } from "../../lib/simple/place";
   import { modelShape } from "../../lib/simple/modelName";
   import { BASE_OPENING_PROMPTS, OPENING_PROMPTS } from "../../lib/simple/wordReplace";
-  import type { Look, Option } from "../../lib/simple/reading.svelte";
+  import type { Look, Option } from "../../lib/simple/word";
   import { pictures } from "../../lib/river/stage.svelte";
   import WordReading from "../reading/WordReading.svelte";
   import Loom from "../loom/Loom.svelte";

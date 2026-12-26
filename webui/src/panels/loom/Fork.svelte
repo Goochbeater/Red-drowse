@@ -3,7 +3,7 @@
   // instead; or so many ways on from the word as it stands. One that has been gone already is gone to, not written again.
   import { Icon, fadeOut, rise } from "@stdlogits/logprob";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
-  import { percent } from "../../lib/simple/reading.svelte";
+  import { percent } from "../../lib/simple/word";
   import type { Passage, Word } from "../../lib/loom/delta";
   import { ways } from "../../lib/loom/ways.svelte";
 

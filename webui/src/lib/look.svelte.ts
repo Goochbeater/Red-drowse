@@ -2,6 +2,7 @@
 // or wants less going on. Whoever has asked their system for more contrast starts with plain lines.
 export type Look = "light" | "plain";
 export const LOOK_STORAGE_KEY = "drowse.look";
+export const LOOKS: { value: Look; label: string }[] = [{ value: "light", label: "Immersive" }, { value: "plain", label: "Minimal" }];
 
 class Looks {
   chosen = $state<Look | null>(null);

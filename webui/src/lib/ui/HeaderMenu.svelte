@@ -14,13 +14,13 @@
 
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
-  import { Icon, fadeOut, rise } from "@stdlogits/logprob";
+  import { Icon, fadeOut, rise, type IconName } from "@stdlogits/logprob";
 
   // The header's menu: the conversation's files, settings, help and feedback (and on a phone the
   // rooms), as a wash2 surface under its button. No shadow: the surface's fill sets it apart, as on
   // the phone canvas. Escape, a click outside or picking an item closes it; focus returns to the
   // button.
-  let { groups, label = "Menu", extra }: { groups: MenuGroup[]; label?: string; extra?: Snippet } = $props();
+  let { groups, label = "Menu", icon = "menu", bare = false, extra }: { groups: MenuGroup[]; label?: string; icon?: IconName; /** In a row of a list: its button has no ground of its own. */ bare?: boolean; extra?: Snippet } = $props();
 
   let open = $state(false);
   let button: HTMLButtonElement | null = $state(null);
@@ -70,9 +70,9 @@
 </script>
 
 <div class="menu-host">
-  <button bind:this={button} type="button" class="menu-button" aria-label={label} data-tip={label}
+  <button bind:this={button} type="button" class="menu-button" class:bare aria-label={label} data-tip={label}
     aria-haspopup="menu" aria-expanded={open} aria-controls={id} onclick={() => void toggle()}>
-    <Icon name="menu" />
+    <Icon name={icon} />
   </button>
   {#if open}
     <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => close()}></button>
@@ -111,6 +111,7 @@
     cursor: pointer;
     transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease);
   }
+  .bare { background: none; }
   .menu-button:active { scale: 0.94; }
   .menu-button[aria-expanded="true"] { background: var(--wash2); color: var(--ink); }
   @media (hover: hover) { .menu-button:hover { background: var(--wash2); color: var(--ink); } }

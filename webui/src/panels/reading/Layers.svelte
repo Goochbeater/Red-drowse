@@ -4,7 +4,7 @@
   // written under it, and in the place of the word itself.
   import { untrack } from "svelte";
   import { fadeIn, rise, stagger } from "@stdlogits/logprob";
-  import { percent, type Rung } from "../../lib/simple/reading.svelte";
+  import { percent, type Rung } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { braid } from "../../lib/simple/braid";
   import { clamp, told } from "../../lib/river/courses";

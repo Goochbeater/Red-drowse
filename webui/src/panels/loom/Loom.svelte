@@ -29,7 +29,7 @@
   import { Icon, IconButton, Soft, fadeIn, fadeOut, reducedMotion, rise } from "@stdlogits/logprob";
   import type { LoomNodeJSON, LoomTreeJSON } from "../../lib/types";
   import { formatSteeringSummary } from "../../lib/simple/wordReplace";
-  import { percent } from "../../lib/simple/reading.svelte";
+  import { percent } from "../../lib/simple/word";
   import type { Place } from "../../lib/simple/place";
   import { Ball } from "../../lib/loom/ball";
   import { Camera, LEAST } from "../../lib/loom/camera";

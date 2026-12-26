@@ -3,7 +3,8 @@
   // as much light as attention it had, and all of it comes together in the word that was being written. In the chat the
   // same words are lit. The heads that did the most stand over it, one of them at a time.
   import { fadeIn, rise, stagger } from "@stdlogits/logprob";
-  import { looks, percent, type Anatomy, type Look, type WordData } from "../../lib/simple/reading.svelte";
+  import { looks, percent, type Anatomy, type Look } from "../../lib/simple/word";
+  import type { WordData } from "../../lib/simple/reading.svelte";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { clamp, confluence } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";

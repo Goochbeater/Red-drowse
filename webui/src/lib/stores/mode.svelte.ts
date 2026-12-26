@@ -15,7 +15,8 @@ import { conversationLibrary } from "./savedConversations.svelte";
 import { sessionState } from "./session.svelte";
 import { goto, route } from "./rooms.svelte";
 
-export type AppMode = "simple" | "technical";
+import { keepMode, keptMode, type AppMode } from "../appMode";
+export type { AppMode };
 export type SimpleSurface = "chat" | "loom" | "neurons" | "immersive";
 export type ReadingTab = "instead" | "layers" | "neurons" | "attention";
 
@@ -25,7 +26,6 @@ export interface SimpleReadingSpot {
   channel: "response" | "thinking";
 }
 
-const MODE_KEY = "drowse.mode";
 const NOTE_DISMISSED_KEY = "drowse.mode.noteDismissed";
 
 export const viewMode: {
@@ -92,8 +92,8 @@ export async function initAppMode(): Promise<void> {
     await syncLiveReadoutsForMode(fromUrl);
     return;
   }
-  const stored = safeLocalStorageGet(MODE_KEY);
-  if (stored === "simple" || stored === "technical") {
+  const stored = keptMode();
+  if (stored !== null) {
     viewMode.mode = stored;
     viewMode.migratedNote = false;
     viewMode.initialized = true;
@@ -114,7 +114,7 @@ export async function initAppMode(): Promise<void> {
   const initial: AppMode = returningTechnical ? "technical" : "simple";
   viewMode.mode = initial;
   viewMode.migratedNote = hasSavedChats && !isFixtureModel && safeLocalStorageGet(NOTE_DISMISSED_KEY) !== "1";
-  if (!isFixtureModel) safeLocalStorageSet(MODE_KEY, initial);
+  if (!isFixtureModel) keepMode(initial);
   viewMode.initialized = true;
   await syncLiveReadoutsForMode(initial);
 }
@@ -149,7 +149,7 @@ export function setAppMode(next: AppMode): void {
     simpleUi.chatsOpen = false;
     simpleUi.shareTurnIdx = null;
   }
-  safeLocalStorageSet(MODE_KEY, next);
+  keepMode(next);
   void syncLiveReadoutsForMode(next);
 }
 

@@ -2,7 +2,7 @@
 // said, by how likely it held each; what no word on the page has is loose. So how sure the model was is how far its light
 // has gathered. Each word keeps a lane of its own, the one that was written the middle one.
 import type { Braid } from "../river/engine";
-import type { Rung } from "./reading.svelte";
+import type { Rung } from "./word";
 
 export interface Label { text: string; layer: number; off: number; p: number; final: boolean }
 

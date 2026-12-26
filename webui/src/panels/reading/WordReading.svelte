@@ -10,7 +10,8 @@
   import { sessionState } from "../../lib/stores/session.svelte";
   import { closeWordReading, openWordReading, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
-  import { WordData, options, percent, stretches, type Look, type Option } from "../../lib/simple/reading.svelte";
+  import { WordData } from "../../lib/simple/reading.svelte";
+  import { options, percent, stretches, type Look, type Option } from "../../lib/simple/word";
   import type { Place } from "../../lib/simple/place";
   import { sheet } from "../../lib/ink/change";
   import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";

@@ -63,7 +63,13 @@
   $effect(() => { void node; if (from) { const before = from; from = null; untrack(() => sheet.become(before, host)); } });
 
   let chip = $state.raw<{ x: number; y: number; w: number; h: number } | null>(null), goes = $state(false), wide = $state(0);
-  onMount(() => { const watch = new ResizeObserver(() => { wide = host.clientWidth; }); watch.observe(host); return () => watch.disconnect(); });
+  onMount(() => {
+    // (Its words also move when the font they are set in has come.)
+    const watch = new ResizeObserver(() => { wide = host.clientWidth; }), set = () => { wide += 1e-3; };
+    watch.observe(host);
+    document.fonts?.addEventListener("loadingdone", set);
+    return () => { watch.disconnect(); document.fonts?.removeEventListener("loadingdone", set); };
+  });
   $effect(() => {
     void blocks; void wide;
     const box = pressed === null ? null : element(pressed)?.getClientRects()[0], own = host.getBoundingClientRect();

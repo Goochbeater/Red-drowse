@@ -102,14 +102,14 @@
 
 /* ---------- the plain buttons: one filled, one quiet on a wash, one text only */
 
-.dw-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: 36px; padding: 0 var(--s5); border: 0; border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: opacity var(--fast) var(--ease), scale var(--fast) var(--ease); }
-.dw-button:hover:not(:disabled) { opacity: 0.86; }
+.dw-button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: 36px; padding: 0 var(--s5); border: 0; border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+.dw-button:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
 .dw-button:active:not(:disabled) { scale: 0.97; }
-.dw-button:disabled { opacity: 0.4; cursor: default; }
+.dw-button:disabled { background: var(--wash2); color: var(--ink3); cursor: default; }
 .dw-quiet { display: inline-flex; align-items: center; gap: var(--s2); height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
 .dw-quiet:hover:not(:disabled), .dw-quiet[aria-pressed="true"] { background: var(--wash2); }
 .dw-quiet:active:not(:disabled) { scale: 0.97; }
-.dw-quiet:disabled { opacity: 0.4; cursor: default; }
+.dw-quiet:disabled { color: var(--ink3); cursor: default; }
 .dw-text { padding: 0; border: 0; background: transparent; color: var(--ink3); font: var(--type-control); cursor: pointer; transition: color var(--fast) var(--ease); }
 .dw-text:hover:not(:disabled), .dw-text[aria-pressed="true"] { color: var(--ink); }
 .dw-text:disabled { opacity: 0.4; cursor: default; }
@@ -191,3 +191,12 @@
 :root[data-look="plain"] :is(.heads, .does, .many, .hand) button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 /* (Where the system draws everything in its own few colors, a fill is gone and only an edge tells a control.) */
 @media (forced-colors: active) { :is(button, input, textarea, select, .seg):not(:disabled) { border: 1px solid ButtonBorder; } }
+
+/* ---------- the color someone gives a chat: a dot before its name, wherever chats are listed */
+
+[data-accent] { --accent: oklch(0.6 0.19 292); }
+[data-accent="blue"] { --accent: oklch(0.6 0.16 256); }
+[data-accent="mint"] { --accent: oklch(0.72 0.12 178); }
+[data-accent="rose"] { --accent: oklch(0.66 0.17 8); }
+[data-accent="peach"] { --accent: oklch(0.76 0.12 55); }
+[data-accent="periwinkle"] { --accent: oklch(0.7 0.11 278); }

@@ -106,7 +106,7 @@
             {:else if leaving === chat.id}
               <div class="ask" in:fadeIn><span>Delete this chat?</span><button type="button" class="yes" onclick={() => void remove(chat.id)}>Delete</button><button type="button" onclick={() => { leaving = null; }}>Keep</button></div>
             {:else}
-              <button type="button" class="open" disabled={genStatus.active || opening !== null} aria-current={chat.id === savedConversationState.activeId ? "true" : undefined} onclick={() => void open(chat)}><b>{chat.name}</b><small>{chat.modelId === model ? "" : `With ${modelName(chat.modelId)}, `}{when(chat.updatedAt)}</small></button>
+              <button type="button" class="open" disabled={genStatus.active || opening !== null} aria-current={chat.id === savedConversationState.activeId ? "true" : undefined} onclick={() => void open(chat)}><i data-accent={chat.accent ?? "purple"} aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{chat.modelId === model ? "" : `With ${modelName(chat.modelId)}, `}{when(chat.updatedAt)}</small></button>
               <span class="ends"><button type="button" aria-label="Rename “{chat.name}”" onclick={() => { naming = chat.id; name = chat.name; leaving = null; }}><Icon name="pencil" size={15} /></button><button type="button" aria-label="Delete “{chat.name}”" onclick={() => { leaving = chat.id; }}><Icon name="trash" size={15} /></button></span>
             {/if}
           </li>
@@ -135,7 +135,9 @@
   ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
   li { position: relative; border-radius: 16px; transition: background-color var(--fast) var(--ease); }
   li.now { background: color-mix(in oklab, var(--ink) 8%, transparent); }
-  .open { display: grid; gap: 1px; width: 100%; padding: 10px 14px; border: 0; border-radius: 16px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+  .open { display: grid; grid-template-columns: 9px minmax(0, 1fr); align-items: center; gap: 1px 12px; width: 100%; padding: 10px 14px; border: 0; border-radius: 16px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+  .open i { grid-row: 1 / 3; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  .open small { grid-column: 2; }
   .open:disabled { cursor: default; }
   b { overflow: hidden; font: 500 16px/22px var(--text); white-space: nowrap; text-overflow: ellipsis; }
   small { color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; }
@@ -150,7 +152,7 @@
   .ask { display: flex; align-items: center; gap: 6px; padding-left: 14px; color: var(--ink); font: 500 15px/22px var(--text); }
   .ask span { flex: 1; }
   .ask button, footer button { height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); font: var(--type-control); cursor: pointer; }
-  .ask .yes { background: color-mix(in oklab, var(--error, #d8455b) 86%, var(--ink)); color: #fff; }
+  .ask .yes { background: var(--ink); color: var(--paper); }
   p { margin: 14px 10px; color: var(--ink2); font: var(--type-body); text-wrap: pretty; }
   footer { display: flex; gap: 8px; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); }
 </style>

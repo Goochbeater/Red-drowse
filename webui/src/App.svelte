@@ -8,7 +8,8 @@
   import { onMount, tick } from "svelte";
   import { Icon, IconButton, Segmented, Tabs, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
-  import { look, type Look } from "./lib/look.svelte";
+  import { LOOKS, look } from "./lib/look.svelte";
+  import { APP_MODES } from "./lib/appMode";
   import { registerWorkspaceController } from "./lib/workspaceController";
   import { loadWebMcp } from "./lib/webmcp/loader";
   import { sessionState } from "./lib/stores/session.svelte";
@@ -89,20 +90,12 @@
   /** What had focus when the dialog opened: focus goes back there when it closes, else to Menu. */
   let dialogOpener: HTMLElement | null = null;
 
-  const MODE_OPTIONS: { value: AppMode; label: string }[] = [
-    { value: "simple", label: "Simple" },
-    { value: "technical", label: "Technical" },
-  ];
 
   /** The three places of a conversation in Simple: what is said, every way it went, and what says it. */
   const VIEWS: { value: "chat" | "loom" | "neurons"; label: string }[] = [
     { value: "chat", label: "Chat" },
     { value: "loom", label: "Loom" },
     ...(unitReadsAvailable(runtimeClient) ? [{ value: "neurons" as const, label: "Neurons" }] : []),
-  ];
-  const LOOKS: { value: Look; label: string }[] = [
-    { value: "light", label: "Light" },
-    { value: "plain", label: "Plain" },
   ];
 
   const isSimple = $derived(viewMode.mode === "simple");
@@ -542,13 +535,13 @@
 {:else}
   {#snippet viewExtra()}
     {#if phone}
-      <span>Interface</span>
-      <Segmented label="Interface" options={MODE_OPTIONS} value={viewMode.mode} onchange={setAppMode} />
+      <span>View</span>
+      <Segmented label="View" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} />
     {/if}
     <span>Theme</span>
     <ThemeButton {theme} />
-    <span>Pictures</span>
-    <Segmented label="Pictures" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} />
+    <span>Graphics</span>
+    <Segmented label="Graphics" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} />
   {/snippet}
   <div class="shell" class:phone class:is-simple={isSimple} class:loomed={phone && !isSimple && route.room === "workbench" && workbenchUi.page === "loom"} use:tips style:--top-h={`${topHeight}px`}>
     <a class="skip" href="#main">Skip to the workbench</a>
@@ -568,7 +561,7 @@
         </div>
         <div class="views"><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={setSimpleSurface} /></div>
         <div class="dw-top-end">
-          {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={MODE_OPTIONS} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
+          {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
           <HeaderMenu bind:this={headerMenu} groups={simpleGroups} extra={viewExtra} />
         </div>
       {:else}
@@ -579,7 +572,7 @@
           </nav>
         {/if}
         <div class="dw-top-end">
-          {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={MODE_OPTIONS} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
+          {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
           <button type="button" class="dw-model" aria-current={route.room === "model" ? "page" : undefined}
             aria-label={`${modelName} on ${device || "this device"}: model room`} onclick={() => pickRoom("model")}>
             <span class="dw-model-name">{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
