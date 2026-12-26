@@ -10,6 +10,7 @@
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { closeWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { modelName } from "../../lib/simple/modelName";
+  import { takes } from "../../lib/ui/takes";
   import { openSavedChat, startNewChat } from "../../lib/savedChatOpen";
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import type { Place } from "../../lib/simple/place";
@@ -101,9 +102,9 @@
         {#each day.list as chat, i (chat.id)}
           <li class:now={chat.id === savedConversationState.activeId} in:rise={{ delay: stagger(i), duration: 220 }} out:expand={{ duration: 180 }}>
             {#if naming === chat.id}
-              <form onsubmit={(event) => { event.preventDefault(); void rename(chat.id); }}><input use:held bind:value={name} aria-label="A name for this chat" maxlength="120" onblur={() => void rename(chat.id)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); naming = null; } }} /></form>
+              <form use:takes onsubmit={(event) => { event.preventDefault(); void rename(chat.id); }}><input use:held bind:value={name} aria-label="A name for this chat" maxlength="120" onblur={() => void rename(chat.id)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); naming = null; } }} /></form>
             {:else if leaving === chat.id}
-              <div class="ask" in:fadeIn><span>Delete this chat?</span><button type="button" class="yes" onclick={() => void remove(chat.id)}>Delete</button><button type="button" onclick={() => { leaving = null; }}>Keep</button></div>
+              <div use:takes class="ask" in:fadeIn><span>Delete this chat?</span><button type="button" class="yes" onclick={() => void remove(chat.id)}>Delete</button><button type="button" data-safe onclick={() => { leaving = null; }}>Keep</button></div>
             {:else}
               <button type="button" class="open" disabled={genStatus.active || opening !== null} aria-current={chat.id === savedConversationState.activeId ? "true" : undefined} onclick={() => void open(chat)}><i data-accent={chat.accent ?? "purple"} aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{chat.modelId === model ? "" : `With ${modelName(chat.modelId)}, `}{when(chat.updatedAt)}</small></button>
               <span class="ends"><button type="button" aria-label="Rename “{chat.name}”" onclick={() => { naming = chat.id; name = chat.name; leaving = null; }}><Icon name="pencil" size={15} /></button><button type="button" aria-label="Delete “{chat.name}”" onclick={() => { leaving = chat.id; }}><Icon name="trash" size={15} /></button></span>

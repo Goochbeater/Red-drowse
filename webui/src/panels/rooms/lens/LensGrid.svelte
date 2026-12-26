@@ -86,6 +86,8 @@
   }
   const flat = (token: string) => { const { text } = tokenParts(token); return text || "∅"; };
 
+  const id = $props.id();
+
   // ---------- pointing
   let over = $state.raw<{ l: number; position: number } | null>(null), tip = $state.raw<{ x: number; y: number; up: boolean } | null>(null);
   function under(event: PointerEvent | MouseEvent): { l: number; position: number } | null {
@@ -143,8 +145,9 @@
 </script>
 
 <div class="lensgrid" class:shades={density === "shades"} class:numbers={density === "numbers"} class:reads={lensView.family === "S"} style:--row="{row}px" style:--col="{col}px" style:--axis="{axis}px" style:--type="{type}px" style:--lay="{lay}px" bind:clientWidth={width}>
+  <!-- (To a reader of the page a token is a row and a layer a column, as they are in the page.) -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="scroll" bind:this={scroller} role="grid" tabindex="0" aria-label="The lens at every layer and position" aria-rowcount={n} aria-colcount={total}
+  <div class="scroll" bind:this={scroller} role="grid" tabindex="0" aria-label="The lens at every layer and position" aria-rowcount={total} aria-colcount={n + 2} aria-activedescendant={chosen && grid.at(chosen.position) ? `${id}-${chosen.layer}-${chosen.position}` : undefined}
     onscroll={() => { left = scroller.scrollLeft; tip = null; }} onpointermove={move} onpointerleave={() => { over = null; tip = null; }} onclick={press} onkeydown={keys} style:height="{HEAD + n * row + FOOT}px">
     <div class="sheet" style:width="{axis + total * col}px">
       <div class="axis" aria-hidden="true">
@@ -154,19 +157,19 @@
       </div>
       {#each columns as position (position)}
         {@const at = grid.at(position)}
-        <div class="column" class:prompt={shape !== null && position < shape.prompt - 1} class:first={shape !== null && position === shape.prompt - 1} class:on={chosen?.position === position} class:over={over?.position === position} style:left="{axis + position * col}px" role="row" aria-rowindex={1}>
+        <div class="column" class:prompt={shape !== null && position < shape.prompt - 1} class:first={shape !== null && position === shape.prompt - 1} class:on={chosen?.position === position} class:over={over?.position === position} style:left="{axis + position * col}px" role="row" aria-rowindex={position + 1}>
           {#if at}
             {@const here = at.run.grid.columns[at.column]}
-            <button type="button" class="said" tabindex="-1" aria-label="Next: {here.next}" onclick={(event) => { event.stopPropagation(); onword(position, "said"); }}>{#if density !== "shades"}<span style:font-size="{fit(flat(here.next), col - 8)}px">{flat(here.next)}</span>{/if}</button>
+            <button type="button" role="gridcell" class="said" tabindex="-1" aria-label="Next: {here.next}" onclick={(event) => { event.stopPropagation(); onword(position, "said"); }}>{#if density !== "shades"}<span style:font-size="{fit(flat(here.next), col - 8)}px">{flat(here.next)}</span>{/if}</button>
             {#each layers as { layer, weight }, i (i)}
               {@const l = n - 1 - i}
               {@const c = look(l, position)}
-              <span class="cell" class:same={c?.same} class:strong={c !== null && c.a > 0.3} class:on={chosen?.position === position && chosen.layer === layers[l].layer} role="gridcell" aria-label="L{layers[l].layer}: {c?.text}"
+              <span class="cell" class:same={c?.same} class:strong={c !== null && c.a > 0.3} class:on={chosen?.position === position && chosen.layer === layers[l].layer} role="gridcell" id="{id}-{layers[l].layer}-{position}" aria-selected={chosen?.position === position && chosen.layer === layers[l].layer} aria-label="{flat(here.token)}, L{layers[l].layer}: {c?.text}"
                 style:background={c && c.a > 0.02 ? css(tints[l], +(c.a * cap * faint(layers[l].weight)).toFixed(3)) : undefined}>
                 {#if c && density !== "shades"}<b style:font-size="{fit((c.lead ? "·" : "") + c.text, col - (density === "numbers" ? 44 : c.rank ? 18 : 8))}px">{#if c.lead}<i>·</i>{/if}{c.text}</b>{#if c.rank}<sup>{c.rank + 1}</sup>{/if}{#if density === "numbers"}<em>{c.more}</em>{/if}{/if}
               </span>
             {/each}
-            <button type="button" class="read" tabindex="-1" aria-label="Token: {here.token}" onclick={(event) => { event.stopPropagation(); onword(position, "read"); }}>{#if density !== "shades"}<span style:font-size="{fit(flat(here.token), col - 8)}px">{flat(here.token)}</span>{/if}</button>
+            <button type="button" role="gridcell" class="read" tabindex="-1" aria-label="Token: {here.token}" onclick={(event) => { event.stopPropagation(); onword(position, "read"); }}>{#if density !== "shades"}<span style:font-size="{fit(flat(here.token), col - 8)}px">{flat(here.token)}</span>{/if}</button>
           {:else}
             <span class="wait" aria-hidden="true"></span>
           {/if}

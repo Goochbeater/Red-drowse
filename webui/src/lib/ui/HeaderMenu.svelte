@@ -23,6 +23,8 @@
   let { groups, label = "Menu", icon = "menu", bare = false, extra }: { groups: MenuGroup[]; label?: string; icon?: IconName; /** In a row of a list: its button has no ground of its own. */ bare?: boolean; extra?: Snippet } = $props();
 
   let open = $state(false);
+  /** There is no room for it under its button, and there is above. */
+  let up = $state(false);
   let button: HTMLButtonElement | null = $state(null);
   let menu: HTMLElement | null = $state(null);
   const id = $props.id();
@@ -30,8 +32,10 @@
   async function toggle(): Promise<void> {
     open = !open;
     if (!open) return;
+    up = false;
     await tick();
-    menu?.querySelector<HTMLElement>("[role='menuitem']:not(:disabled)")?.focus();
+    if (menu && button) { const { top, bottom } = button.getBoundingClientRect(), high = menu.offsetHeight + 16; up = bottom + high > innerHeight && top > high; }
+    menu?.querySelector<HTMLElement>("[role='menuitem']:not(:disabled)")?.focus({ preventScroll: true });
   }
 
   /** Focus the menu's button (where a dialog its item opened gives focus back). */
@@ -77,7 +81,7 @@
   {#if open}
     <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => close()}></button>
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div bind:this={menu} class="menu" id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} in:rise out:fadeOut>
+    <div bind:this={menu} class="menu" class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} in:rise out:fadeOut>
       {#each groups as group, g (g)}
         {#if group.items.length}
           <div class="group" role="group" aria-label={group.label}>
@@ -133,6 +137,7 @@
     background: var(--menu);
     box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
   }
+  .up { top: auto; bottom: calc(100% + var(--s2)); }
   .menu:focus { outline: none; }
   .group { display: grid; }
   .head { padding: var(--s2) var(--s3) var(--s1); }
