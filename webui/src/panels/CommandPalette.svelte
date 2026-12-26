@@ -97,7 +97,7 @@
         aria-controls="command-palette-listbox"
         aria-expanded="true"
         aria-activedescendant={filtered.length > 0 ? `command-palette-option-${selected}` : undefined}
-        placeholder="Search rooms, tools and what they do"
+        placeholder="Search rooms and tools"
         aria-label="Search everything"
         onkeydown={onKey}
       />

@@ -82,6 +82,9 @@ function readUrlMode(): AppMode | null {
   return null;
 }
 
+/** The view as far as it can be told at once, before there is a session, so that the other one isn't drawn first. */
+export function recallAppMode(): void { viewMode.mode = readUrlMode() ?? keptMode() ?? viewMode.mode; }
+
 /** Decide initial mode once the session and saved conversation library are reachable. */
 export async function initAppMode(): Promise<void> {
   const fromUrl = readUrlMode();

@@ -77,4 +77,5 @@
   .ways .first { background: var(--ink); color: var(--paper); }
   @media (hover: hover) { .ways .first:hover { background: color-mix(in oklab, var(--ink) 88%, var(--paper)); } }
   .save { display: grid; rotate: 180deg; }
+  @media (min-width: 640px) and (max-height: 620px) { .share { width: min(680px, 100vw - 32px); } .ways { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 </style>

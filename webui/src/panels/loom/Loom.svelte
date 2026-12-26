@@ -232,7 +232,7 @@
   let following = false, looked = false;
   /** Nobody has moved it since it was opened: it still fits itself to the room there is. (The field grows a line as the loom comes.) */
   let fresh = true;
-  $effect(() => { if (scene) { scene.ceiling = place.top + 4; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
+  $effect(() => { if (scene) { scene.ceiling = place.top + 4; scene.floor = foot ? place.h - foot - 14 : null; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
 
   /** Where to look for one column to stand at the window's left, at a zoom. */
   const column = (zoom: number): number => laid.box.left + (middle[0] - margin) / zoom;
@@ -246,17 +246,19 @@
   const boxOf = (some: readonly Passage[]): Bounds => some.reduce((box, { x, y, w, h }) => ({ left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x + w), bottom: Math.max(box.bottom, y + h) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
   /** As small as a passage can still be read: ten pixels to the letter. */
   const READS = 0.62;
-  /** Look at a part of it: as near as shows all of it, but no nearer than reads well. */
+  /** Look at a part of it: as near as shows all of it, but no nearer than reads well. (While it opens, what stands at its
+   *  foot still grows: it is where it belongs at once, and doesn't drift there.) */
+  const born = performance.now(), opening = (): boolean => performance.now() - born < 450;
   function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5, past = 0 }: { most?: number; least?: number; takes?: number; /** How much is left free at the right for what is told of the last of them. */ past?: number } = {}): void {
     if (!Number.isFinite(box.left)) return;
     // (The margin over and under it gives way before the text gets smaller than it should.)
     const pad = place.narrow ? 26 : 64, w = room.right - room.left - 2 * pad - past, high = room.bottom - room.top, h = Math.max(high - 2 * Math.min(pad, 40), Math.min(high - 24, (box.bottom - box.top) * least)), zoom = clamp(Math.min(w / Math.max(60, box.right - box.left), h / Math.max(40, box.bottom - box.top)), least, most);
     const go = { x: (box.left + box.right + past / zoom) / 2, y: (box.top + box.bottom) / 2, zoom, fx: middle[0], fy: middle[1] };
-    if (run === "down") { go.zoom = clamp(h / Math.max(40, box.bottom - box.top), least, most); go.x = column(go.zoom); if ((box.bottom - box.top) * go.zoom > h + 2) go.y = box.bottom - h / 2 / go.zoom; if (looked) cam.go(go, takes); else cam.set(go); looked = true; wake(); return; }
+    if (run === "down") { go.zoom = clamp(h / Math.max(40, box.bottom - box.top), least, most); go.x = column(go.zoom); if ((box.bottom - box.top) * go.zoom > h + 2) go.y = box.bottom - h / 2 / go.zoom; if (looked && !opening()) cam.go(go, takes); else cam.set(go); looked = true; wake(); return; }
     // (What doesn't fit is seen from where it begins.)
     if ((box.right - box.left) * zoom > w + 2) go.x = box.left + (w + past) / 2 / zoom;
     if ((box.bottom - box.top) * zoom > h + 2) go.y = box.top + h / 2 / zoom;
-    if (looked) cam.go(go, takes); else cam.set(go);
+    if (looked && !opening()) cam.go(go, takes); else cam.set(go);
     looked = true;
     wake();
   }
@@ -284,7 +286,7 @@
   function bring(one: Passage): void {
     fresh = false;
     if (round) { ball.go(one.key); wake(); return; }
-    const aim = cam.aim, z = aim.zoom < READS - 0.05 ? 0.86 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
+    const aim = cam.aim, z = aim.zoom < READS - 0.05 ? 0.94 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
     if (run === "down") { const y = one.y + one.h / 2, tall = one.h * z > 2 * half[1] * z - 120; cam.go({ zoom: 1, x: column(1), y: tall ? one.y + half[1] - 60 : clamp(aim.y, y - half[1] + one.h / 2 + 70, y + half[1] - one.h / 2 - 90), fx: middle[0], fy: middle[1] }); wake(); return; }
     const near = (lo: number, hi: number, at: number, room_: number) => (hi - lo > 2 * (room_ - pad / z) ? lo + room_ - pad / z : clamp(at, hi - room_ + pad / z, lo + room_ - pad / z));
     cam.go({ zoom: z, x: near(one.x - 20, one.x + one.w, aim.x, half[0]), y: near(one.y - 30, one.y + one.h, aim.y, half[1]), fx: middle[0], fy: middle[1] });
@@ -297,7 +299,7 @@
     if (run === "down") { frame(laid.box, { most: 1, least: 1 }); return; }
     const fits = Math.min((room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left), (room.bottom - room.top - 80) / Math.max(1, laid.box.bottom - laid.box.top));
     if (fits > READS) { frame(laid.box, { most: 1 }); return; }
-    frame(boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), { most: 1, least: place.narrow ? 0.72 : 0.68 });
+    frame(boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), { most: 1, least: place.w >= 900 ? 0.84 : 0.74 });
   }
   // From the map to the ball and back every light goes from its place on one to its place on the other.
   const ball = new Ball();
@@ -623,7 +625,7 @@
 
   const fingers = new Map<number, Point>();
   let far = 0, hold = 0, marked = false, settling = 0, dragging = $state(false), trail: { at: number; x: number; y: number }[] = [];
-  const own = (event: MouseEvent): Point => { const box = host.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top + host.offsetTop]; };
+  const own = (event: MouseEvent): Point => { const box = host.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top + (exact ? host.offsetTop : 0)]; };
   const span = (): [Point, number] => { const all_ = [...fingers.values()]; return [[all_.reduce((sum, [x]) => sum + x, 0) / all_.length, all_.reduce((sum, [, y]) => sum + y, 0) / all_.length], all_.length > 1 ? Math.hypot(all_[1][0] - all_[0][0], all_[1][1] - all_[0][1]) : 1]; };
   function down(event: PointerEvent): void {
     if (event.button > 0 || (event.target as Element).closest(".keep")) return;
@@ -756,7 +758,7 @@
   <p class="sr-only" aria-live="polite">{spoken}</p>
   <River bind:scene stage={exact ? lines : threads} />
   {#if round}
-    <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
+    <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
       {#each tags as { one, x, y, o, wide } (one.key)}
         {#if one === inHand}
           <div class="card" class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
@@ -769,7 +771,7 @@
       {/each}
     </div>
   {:else}
-  <div class="scene" class:down={run === "down"} class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
+  <div class="scene" class:down={run === "down"} class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
     <div bind:this={ground} class="ground" class:down={run === "down"} role="tree" aria-label="Passages">
       {#each seen as { one } (one.key)}
         {@const kin = siblings(one)}
@@ -786,7 +788,7 @@
             {/if}
             {#if label}<div class="brief" style:width="{label.wide}px" style:--lines={label.lines} style:--over="{label.over}px" style:--inset="{label.inset}px" in:fadeIn={{ duration: 180 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 160)}</div>{/if}
             {#if one === inHand && parted !== null}{@const box = boxAt(one, parted)}{#if box}<i class="caret" style:left="{box.x + box.w + 1}px" style:top="{box.y + 2}px" in:rise></i>{/if}{/if}
-            {#if pressed?.key === one.key}{@const box = boxAt(one, pressed.n)}{#if box}<span class="pressed" style:left="{box.x - 4}px" style:top="{box.y - 1}px" style:width="{box.w + 8}px">{box.text}</span>{/if}
+            {#if pressed?.key === one.key}{@const box = boxAt(one, pressed.n)}{#if box}<span class="pressed" style:left="{box.x - 2}px" style:top="{box.y - 1}px" style:width="{box.w + 4}px">{box.text}</span>{/if}
             {:else if over?.key === one.key && over.word !== null}{@const box = boxAt(one, over.word)}{#if box}<span class="under" style:left="{box.x - 3}px" style:top="{box.y}px" style:width="{box.w + 6}px"></span>{/if}{/if}
           </div>
         </div>
@@ -842,14 +844,16 @@
 </div>
 
 <style>
-  .loom { position: fixed; inset: 0; overflow: hidden; outline: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
-  .bench { position: absolute; }
+  /* (As large as the window, and not `fixed`: an iPhone would keep the last sheet's color behind its address bar.) */
+  .loom { position: absolute; inset: calc(-1 * var(--top-h, 64px)) 0 0; overflow: hidden; outline: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .bench { inset: 0; }
   .loom.hand { cursor: pointer; }
   .loom.dragging { cursor: grabbing; }
   .scene, .ground { position: absolute; inset: 0; }
   .round { position: absolute; inset: 0; pointer-events: none; }
-  .scene, .round { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)); mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)); }
-  .walled { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  /* (Under the header, and under what stands at the foot, it fades: no line of it is seen cut by either.) */
+  .scene, .round { --open: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px) calc(100% - var(--foot) - 34px), transparent calc(100% - var(--foot) + 6px)); -webkit-mask-image: var(--open); mask-image: var(--open); }
+  .walled { -webkit-mask-image: var(--open), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); mask-image: var(--open), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); -webkit-mask-composite: source-in; mask-composite: intersect; }
   /* (On the workbench it ends beside the thread and the instruments: it fades there, and isn't cut.) */
   .bench::before, .bench::after { content: ""; position: absolute; inset: 0 auto 0 0; z-index: 10; width: 32px; background: linear-gradient(to right, var(--paper), transparent); pointer-events: none; }
   .bench::after { inset: 0 0 0 auto; background: linear-gradient(to left, var(--paper), transparent); }
@@ -862,6 +866,8 @@
   .dim { opacity: 0.35; }
   .in { position: absolute; inset: 0; }
   .question .in::before { content: ""; position: absolute; inset: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) 7%, var(--wash)); transition: background-color var(--glide) var(--ease); }
+  /* (From far off, one whose words have no room is no empty box.) */
+  .question:not(.told) .in::before { opacity: var(--near); }
   .question.on .in::before { background: color-mix(in oklab, var(--tint) 16%, var(--wash)); }
   .held:not(.question) .in::before { content: ""; position: absolute; inset: -7px -13px 0 -11px; border-radius: 14px; background: color-mix(in oklab, var(--tint) 9%, transparent); opacity: var(--near); }
   .held.headed:not(.question) .in::before { top: -27px; }
@@ -901,7 +907,7 @@
   .first { position: absolute; z-index: -1; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 17%, transparent); }
   .question .undecided, .question .first { display: none; }
   .caret { position: absolute; bottom: 3px; width: 6px; height: 19px; border-radius: 3px; background: var(--tint); }
-  .pressed { position: absolute; height: 26px; padding: 0 4px; border-radius: 7px; background: var(--tint); color: var(--paper); font: 400 16px/26px var(--text); white-space: pre; }
+  .pressed { position: absolute; height: 26px; padding: 0 2px; border-radius: 6px; background: var(--tint); color: var(--paper); font: 400 16px/26px var(--text); white-space: pre; }
   .under { position: absolute; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 24%, transparent); }
 
   .none { position: absolute; width: min(420px, 84vw); translate: -50% -50%; text-align: center; }

@@ -3,7 +3,7 @@
   // light for every neuron it has. Held anywhere, it opens under the finger and says which neuron is there; let go of, that
   // neuron is opened. What the model is made of is told to whoever asks.
   import { onDestroy } from "svelte";
-  import { Icon, expand, fadeOut, rise, stagger } from "@stdlogits/logprob";
+  import { Icon, expand, fadeIn, fadeOut, rise, stagger } from "@stdlogits/logprob";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { effectiveRawMode } from "../../lib/stores/chat.svelte";
   import { openNeuron } from "../../lib/stores/mode.svelte";
@@ -65,7 +65,7 @@
   </div>
 {/snippet}
 
-<section bind:this={host} bind:clientWidth={w} bind:clientHeight={h} class="home" class:narrow={place.narrow} class:middle style:--x="{x}px" style:--own="{place.own}px" style:right={beside ? `${Math.max(0, place.w - place.read.left + 8)}px` : undefined} style:bottom="{middle ? 0 : foot}px" out:fadeOut>
+<section bind:this={host} bind:clientWidth={w} bind:clientHeight={h} class="home" class:narrow={place.narrow} class:middle style:--x="{x}px" style:--own="{place.own}px" style:right={beside ? `${Math.max(0, place.w - place.read.left + 8)}px` : undefined} style:bottom="{middle ? 0 : foot}px" in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
   <River bind:scene edge={{ left: 0, top: 0, right: beside ? 90 : 0, bottom: 0 }} />
   <div class="who" bind:clientHeight={high} in:rise={{ duration: 420, y: 14 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>
@@ -82,11 +82,12 @@
       onpointercancel={() => hold.cancel()} onpointerleave={() => hold.left()} oncontextmenu={(one) => { if (hold.on) one.preventDefault(); }}></div>
   {/snippet}
   {#if middle}<div bind:this={gap} class="gap" style:height="{foot}px"></div>{:else}{@render river()}{/if}
-  <div class="open">
+  <!-- (Where there is no room for both, what is told of the model takes the place of what could be asked.) -->
+  {#if !more || place.h >= 660}<div class="open" in:fadeIn={{ delay: 120 }} out:fadeOut>
     {#each base ? BASE_OPENING_PROMPTS : OPENING_PROMPTS as text, i (text)}
       <button type="button" class="opening" in:rise={{ delay: 160 + stagger(i) * 2, duration: 320, y: 10 }} onclick={() => onask(text)}>{text}</button>
     {/each}
-  </div>
+  </div>{/if}
   {#if middle}{@render about()}{@render river()}{/if}
   <Held {hold} {w} top={band.top} bottom={band.top + band.high} />
 </section>
@@ -136,5 +137,8 @@
     .first { margin-top: 0; }
   }
   @media (max-height: 560px) and (max-width: 640px) { .open, .narrow .open { grid-template-columns: auto auto; } .opening { padding: 8px 12px; font-size: 14.5px; } }
+  /* (Where there is room for a few only, the river keeps its own: two to begin with are enough.) */
+  @media (max-width: 559px) and (max-height: 700px) { .narrow .open .opening:nth-child(n + 3) { display: none; } h2 { font-size: 36px; } .who { padding-top: 6px; } }
+  @media (min-width: 720px) and (max-height: 620px) { .open, .narrow .open, .middle .open { grid-template-columns: minmax(0, 1fr); width: calc(var(--own) + 24px); margin-left: calc(var(--x) - 12px); } .opening:nth-child(n + 3) { display: none; } }
   @media (max-height: 380px) { p { display: none; } }
 </style>

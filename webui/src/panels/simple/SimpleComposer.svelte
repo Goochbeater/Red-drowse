@@ -118,8 +118,8 @@
   @media (pointer: coarse) { .chip, .name { height: 38px; } .chip { border-radius: 19px; } .off, .from button { width: 38px; height: 38px; } }
   .name span { color: var(--ink2); font-variant-numeric: tabular-nums; }
   @media (hover: hover) { .off:hover, .from button:hover { background: color-mix(in oklab, var(--tint) 13%, transparent); } }
-  /* On a phone that lies on its side the field and what stands under it are one row. */
-  @media (max-height: 520px) and (min-width: 480px) {
+  /* In a window that is wide and short (a phone on its side, a Duo unfolded) the field and what stands under it are one row. */
+  @media (max-height: 620px) and (min-width: 480px) {
     :global(form.composer) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 5px; }
     :global(form.composer > *) { grid-column: 1 / -1; }
     :global(form.composer) > textarea { grid-column: 1; max-height: 76px; padding: 7px 8px 7px 14px; }

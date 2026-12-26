@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Simple view: one conversation and one field. Pressing a word opens its reading beside the chat; the loom is the
   // same conversation seen whole. Where everything stands is worked out in one place (`place`).
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import { expand, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import { joined } from "../../lib/simple/joined";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
@@ -35,6 +35,9 @@
   let composer: SimpleComposer | null = $state(null);
   let draft = $state("");
   let w = $state(globalThis.innerWidth ?? 1280), h = $state(globalThis.innerHeight ?? 800), foot = $state(120), dock: HTMLElement | null = $state(null), slot = $state<number | null>(null);
+  /** How high the dock will stand once the Loom's strip has unfolded in it. */
+  let strip: HTMLElement | null = $state(null);
+  const unfolded = $derived.by(() => { const now = foot; return dock && strip ? dock.clientHeight + Math.max(0, strip.scrollHeight - strip.clientHeight) : now; });
 
   const place = $derived(placed(w, h, top));
   const empty = $derived(chatLog.turns.length === 0 && !genStatus.active);
@@ -167,6 +170,10 @@
   });
   const settled = performance.now() + 400;
 
+  /** What stands over the field. (It goes with the field to a page that has none, and isn't folded away first.) */
+  let stoodOver: Snippet | undefined;
+  const overField = $derived(viewMode.surface === "neurons" ? stoodOver : (stoodOver = loomed && !empty ? ways : undefined));
+
   /** In the loom: what the next message would go on from, said where that isn't the end of the way that is being read. */
   const from = $derived.by(() => {
     const id = simpleUi.loomFocusNodeId;
@@ -181,20 +188,20 @@
   $effect(() => { const spot = simpleUi.reading; if (spot && reading && place.narrow) void tick().then(() => chat?.bring(spot.turnIdx, spot.channel, spot.tokenIdx, top + 8, place.read.top - 26)); });
 </script>
 
-{#snippet ways()}<div transition:expand={{ duration: 220 }}><Ways narrow={place.own < 560 && place.h > place.w} tight={place.own < 690 && place.h <= place.w} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
+{#snippet ways()}<div bind:this={strip} transition:expand={{ duration: 220 }}><Ways narrow={place.own < 690 && place.h > place.w} tight={place.own < 690 && (place.h <= place.w || place.own >= 560)} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
 
 <div bind:this={host} class="simple">
   {#if viewMode.surface === "chat"}
     {#if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot onask={(text) => void ask(text)} />{:else}
       <!-- (Under a word's sheet the chat still answers, to press another.) -->
-      <div class="layer" inert={away} in:fadeIn>
+      <div class="layer" inert={away} in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
         <SimpleChat bind:this={chat} {place} {x} {foot} onask={(text) => void ask(text)} />
       </div>
     {/if}
   {:else if loomed}
-    <div class="layer" inert={covered} in:fadeIn out:fadeOut><Loom bind:this={loom} {place} {foot} round={viewMode.surface === "immersive"} beside={reading || simpleUi.steerOpen} /></div>
+    <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut><Loom bind:this={loom} {place} foot={unfolded} round={viewMode.surface === "immersive"} beside={reading || simpleUi.steerOpen} /></div>
   {:else if viewMode.surface === "neurons"}
-    <div class="layer" inert={covered} out:fadeOut><Explorer {place} ontry={() => void tryIt()} /></div>
+    <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut><Explorer {place} ontry={() => void tryIt()} /></div>
   {/if}
 
   {#if reading && simpleUi.reading && readTurn && read && (chat || loom)}
@@ -204,8 +211,8 @@
   {#if simpleUi.steerOpen}<Steer {place} replies={!empty} ontry={() => void tryIt()} />{/if}
 
   {#if viewMode.surface === "chat" || loomed}
-    <div bind:this={dock} class="dock" inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{place.own + (place.narrow ? 0 : 24)}px" style:translate="{x - (place.narrow ? 0 : 12)}px">
-      <SimpleComposer bind:this={composer} bind:value={draft} over={loomed && !empty ? ways : undefined} ask={loomed && !empty ? "Ask something from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => chat?.editLast()} />
+    <div bind:this={dock} class="dock" in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{place.own + (place.narrow ? 0 : 24)}px" style:translate="{x - (place.narrow ? 0 : 12)}px">
+      <SimpleComposer bind:this={composer} bind:value={draft} over={overField} ask={loomed && !empty ? "Ask from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => chat?.editLast()} />
     </div>
   {/if}
 

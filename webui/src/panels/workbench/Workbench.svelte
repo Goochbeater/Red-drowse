@@ -216,4 +216,10 @@
   .sheet-body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s4) var(--s5); }
   /* On the sheet's wash, the pieces that sit on a wash step up to wash2. */
   .sheet-body :global(.dw-quiet), .sheet-body :global(.dw-term), .sheet-body :global(.tok), .sheet-body :global(.icon) { background: var(--wash2); }
+  /* A phone that is short as well as narrow (a Duo folded): with a token open the reading takes the composer's place too,
+     and what is written waits in it until the reading is closed. */
+  @media (max-width: 720px) and (min-height: 521px) and (max-height: 640px) {
+    .phone.sheet-shown :global(.chat .dock) { display: none; }
+    .sheet { height: min(400px, 64dvh); }
+  }
 </style>

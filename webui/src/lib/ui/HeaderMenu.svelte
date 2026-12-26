@@ -20,7 +20,7 @@
   // rooms), as a wash2 surface under its button. No shadow: the surface's fill sets it apart, as on
   // the phone canvas. Escape, a click outside or picking an item closes it; focus returns to the
   // button.
-  let { groups, label = "Menu", icon = "menu", bare = false, extra }: { groups: MenuGroup[]; label?: string; icon?: IconName; /** In a row of a list: its button has no ground of its own. */ bare?: boolean; extra?: Snippet } = $props();
+  let { groups, label = "Menu", icon = "menu", bare = false, extra, lead = false }: { groups: MenuGroup[]; label?: string; icon?: IconName; /** In a row of a list: its button has no ground of its own. */ bare?: boolean; extra?: Snippet; /** What is set in the menu itself comes before what it opens: on a phone, where the end of a long menu is out of sight. */ lead?: boolean } = $props();
 
   let open = $state(false);
   /** There is no room for it under its button, and there is above. */
@@ -46,6 +46,16 @@
   function close(restore = true): void {
     open = false;
     if (restore) button?.focus({ preventScroll: true });
+  }
+
+  /** Whether there is more of it under its lower edge, which then fades instead of cutting. */
+  function more(node: HTMLElement): { destroy: () => void } {
+    const see = () => node.classList.toggle("more", node.scrollHeight - node.scrollTop - node.clientHeight > 8);
+    const size = new ResizeObserver(see);
+    size.observe(node);
+    node.addEventListener("scroll", see, { passive: true });
+    see();
+    return { destroy: () => size.disconnect() };
   }
 
   function pick(item: MenuItem): void {
@@ -81,7 +91,8 @@
   {#if open}
     <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => close()}></button>
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div bind:this={menu} class="menu" class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} in:rise out:fadeOut>
+    <div bind:this={menu} class="menu" class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} use:more in:rise out:fadeOut>
+      {#if extra && lead}<div class="extra">{@render extra()}</div>{/if}
       {#each groups as group, g (g)}
         {#if group.items.length}
           <div class="group" role="group" aria-label={group.label}>
@@ -95,7 +106,7 @@
           </div>
         {/if}
       {/each}
-      {#if extra}<div class="extra">{@render extra()}</div>{/if}
+      {#if extra && !lead}<div class="extra">{@render extra()}</div>{/if}
     </div>
   {/if}
 </div>
@@ -138,6 +149,8 @@
     box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
   }
   .up { top: auto; bottom: calc(100% + var(--s2)); }
+  .menu::after { content: ""; position: sticky; bottom: calc(-1 * var(--s1)); height: 36px; margin: -36px calc(-1 * var(--s1)) calc(-1 * var(--s1)); background: linear-gradient(transparent, var(--menu)); opacity: 0; pointer-events: none; transition: opacity var(--fast) var(--ease); }
+  .menu:global(.more)::after { opacity: 1; }
   .menu:focus { outline: none; }
   .group { display: grid; }
   .head { padding: var(--s2) var(--s3) var(--s1); }

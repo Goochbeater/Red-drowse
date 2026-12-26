@@ -702,7 +702,7 @@
   {#if token && effCursor}
     <section class="dw-sec top" use:sectionRef={"logits"} aria-label="This token">
       <div class="title-row">
-        <h2 class="dw-title" data-tip={`id ${token.tokenId ?? "–"}${token.rawIndex != null ? ` · position ${token.rawIndex}` : ""}`}>
+        <h2 class="dw-title" style:--long={[...(named.empty ? "∅" : named.text)].length + 1} data-tip={`id ${token.tokenId ?? "–"}${token.rawIndex != null ? ` · position ${token.rawIndex}` : ""}`}>
           <span class="dw-ws">{named.lead ? "·" : ""}</span><MorphText text={named.empty ? "∅" : named.text} numbers={false} {identity} />
         </h2>
         <span class="steps">
@@ -819,8 +819,10 @@
   .readings-switch { margin-bottom: calc(-1 * var(--s4)); }
   .readings-note { margin: 0; }
 
-  .title-row { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+  .title-row { container-type: inline-size; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
   .title-row .dw-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; cursor: help; }
+  /* (In a narrow column a long word is set smaller before any of it is cut.) */
+  @container (max-width: 340px) { .title-row .dw-title { font-size: clamp(16px, calc((100cqw - 104px) / var(--long) / 0.58), 28px); } }
   .steps { display: flex; flex: none; gap: var(--s1); }
   .fact {
     padding: 0;

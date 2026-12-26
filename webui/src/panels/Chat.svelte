@@ -4,6 +4,7 @@
   import { registerInterfaceController } from "../lib/workspaceController";
   import { ToolError } from "../lib/webmcp/types";
   import { onMount as onInterfaceMount } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { createTokenArrival } from "../lib/tokenArrival";
   const arrivals = createTokenArrival();
@@ -119,6 +120,8 @@
 
   let input = $state("");
   let chatRef: HTMLDivElement | null = $state(null);
+  /** A window that is wide but not high (a phone unfolded): the field takes one line of it. */
+  const short = new MediaQuery("max-height: 620px");
   let textareaRef: HTMLTextAreaElement | null = $state(null);
   let clearConversationArmed = $state(false);
   let rolePlanOpen = $state(false);
@@ -1021,7 +1024,8 @@
 
   $effect(() => {
     if (!logRef || !logContentRef) return;
-    const observer = new ResizeObserver(() => queueScrollToBottom());
+    // (At once, before it is painted: a frame later would show it jump.)
+    const observer = new ResizeObserver(() => { if (!scrolledUp) scrollToBottom(); });
     observer.observe(logRef);
     observer.observe(logContentRef);
     const releasePointer = () => { scrollingPointer = false; };
@@ -1368,11 +1372,11 @@
         dir="auto"
         onkeydown={onKeydown}
         placeholder={inputPlaceholder}
-        rows={phone ? 1 : 2}
+        rows={phone || short.current ? 1 : 2}
         aria-label={`Compose as ${authoredLabel}`}
       ></textarea>
       <div class="dw-compose-row">
-        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={phone ? samplingSummary : "Sampling settings"}>{phone ? samplingShort : samplingSummary}</button>
+        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={phone || short.current ? samplingSummary : "Sampling settings"}>{phone || short.current ? samplingShort : samplingSummary}</button>
         {#if phone}
           <button type="button" class="dw-text small more" aria-expanded={extrasOpen} aria-controls="composer-extras"
             onclick={() => (extrasOpen = !extrasOpen)}>More</button>
@@ -1577,7 +1581,7 @@
    * the ink grow only up and down (inline padding never moves the line), so a chip never paints
    * over the glyph beside it. */
   .tok { border-radius: 4px; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-  .tok:not(.tinted):hover { background: var(--wash2); padding-block: 2px; }
+  @media (hover: hover) { .tok:not(.tinted, .sel):hover { background: var(--wash2); padding-block: 2px; } }
   .tok.sel, .tok.sel:hover { background: var(--ink); color: var(--paper); padding-block: 2px; }
   .tok:focus-visible { outline-offset: 1px; }
 
@@ -1603,6 +1607,8 @@
   .dock { display: flex; flex-direction: column; gap: var(--s2); flex: 0 1 auto; min-width: 0; min-height: 0; padding-top: var(--s2); }
   .dock > :global(*) { flex: none; }
   .dock > :global(.recipe) { flex: 0 1 auto; min-height: 0; }
+  /* (In a low window what to steer with takes the field's place while it is chosen: both would show one row of it.) */
+  @media (max-height: 640px) { .dock:has(:global(.picker)) > .dw-compose, .dock:has(:global(.picker)) :global(.status-footer) { display: none; } }
   .reading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; }
   .ctl { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink2); font: var(--type-control); }
   .ctl-input { height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-small); }
@@ -1643,7 +1649,12 @@
     .extras .turn-plan-summary { max-width: none; }
     .dw-compose .dw-button, .dw-compose .dw-quiet { height: 44px; }
   }
-  @media (max-width: 720px) and (hover: none) {
-    .tok:not(.tinted):hover { background: transparent; box-shadow: none; }
+  @media (min-width: 721px) and (min-height: 521px) and (max-height: 620px) {
+    .dock { gap: 4px; padding-bottom: var(--s3); }
+    .dw-compose { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 6px 6px 6px var(--s4); }
+    .dw-compose .input { min-height: 32px; }
+    .dw-compose-row { flex-wrap: nowrap; }
+    .dw-compose-row .dw-sampling { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .turn-plan-summary { max-width: 16ch; }
   }
 </style>

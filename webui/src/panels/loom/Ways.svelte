@@ -10,7 +10,7 @@
   const HOW: { value: Long; label: string }[] = [{ value: "short", label: "Short" }, { value: "long", label: "Long" }, { value: "whole", label: "Full" }];
   const FULL = 8;
   const at = $derived(progress()), n = $derived(ways.count), less = $derived(narrow || tight);
-  const here = $derived(held.part ? (n > 1 ? `${n}${less ? "" : " ways"} from here` : "Go on from here") : held.asks ? (n > 1 ? `Answer ${n} ways` : "Answer it") : held.whole ? (n > 1 ? `${n} other answers` : "Another answer") : n > 1 ? `Go on ${n} ways` : "Go on");
+  const here = $derived(held.part ? (n > 1 ? `${n}${less ? "" : " ways"} from here` : "Go on from here") : held.asks ? (n > 1 ? (less ? `${n} answers` : `Answer ${n} ways`) : "Answer it") : held.whole ? (n > 1 ? (less ? `${n} others` : `${n} other answers`) : "Another answer") : n > 1 ? `Go on ${n} ways` : "Go on");
   const many = $derived(held.ends.length), all = $derived(Math.min(MOST, many * Math.max(1, Math.min(n, Math.floor(MOST / Math.max(1, many))))));
   /** On a phone there is room for one of the two: seen whole it is about all of it, seen near about what is in hand. */
   const both = $derived(many > 1 && !less), whole = $derived(less && held.far && many > 1);
@@ -60,6 +60,14 @@
   .narrow :global(.seg) { margin-left: -4px; }
   .narrow:not(:has(.at)) .end { flex: 1; }
   .narrow:not(:has(.at)) .end button { flex: 1; padding: 0 8px; }
+  .tight { gap: 6px 8px; }
   .tight .n { display: none; }
+  .tight :global(.seg button) { padding: 0 11px; }
+  .tight .end button { padding: 0 14px; }
+  /* (Wide enough to stand in one row after all.) */
+  .narrow.tight { flex-wrap: nowrap; }
+  .narrow.tight:not(:has(.at)) .end { flex: none; margin-left: 0; }
+  .narrow.tight .eye { margin: 0 auto; }
+  @media (max-width: 400px) { .narrow :global(.seg button) { padding-inline: 12px; } }
   @media (max-width: 359px) { .narrow .n { display: none; } }
 </style>

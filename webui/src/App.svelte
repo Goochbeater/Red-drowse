@@ -32,6 +32,7 @@
     closeWordReading,
     dismissMigratedNote,
     initAppMode,
+    recallAppMode,
     setAppMode,
     setSimpleSurface,
     simpleUi,
@@ -98,6 +99,7 @@
     ...(unitReadsAvailable(runtimeClient) ? [{ value: "neurons" as const, label: "Neurons" }] : []),
   ];
 
+  recallAppMode();
   const isSimple = $derived(viewMode.mode === "simple");
   const modelId = $derived(sessionState.info?.model_id ?? "");
   const modelName = $derived(modelId.split("/").at(-1) || "No model");
@@ -132,7 +134,7 @@
     // The phone: narrow, or short (a phone on its side), where the workbench is one column (Workbench lays a short one
     // out in two).
     const query = window.matchMedia("(max-width: 720px), (max-height: 520px)");
-    const slim = window.matchMedia("(max-width: 1040px)"), low = window.matchMedia("(max-height: 520px) and (min-width: 480px) and (max-width: 1040px)");
+    const slim = window.matchMedia("(max-width: 1040px)"), low = window.matchMedia("(max-height: 620px) and (min-width: 480px) and (max-width: 1040px)");
     const update = () => { phone = query.matches; narrow = slim.matches; lying = low.matches; };
     update();
     query.addEventListener("change", update);
@@ -424,17 +426,6 @@
 
   // ---- the menu ------------------------------------------------------------------------------
 
-  /** The rooms' row keeps the one you are in on screen. */
-  let strip = $state<HTMLElement | null>(null);
-  $effect(() => {
-    void route.room;
-    const own = strip;
-    void tick().then(() => {
-      const row = own?.firstElementChild as HTMLElement | null, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (row && on) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
-    });
-  });
-
   const menuGroups = $derived<MenuGroup[]>([
     {
       label: "Conversation",
@@ -540,12 +531,12 @@
         <div class="views"><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={setSimpleSurface} /></div>
         <div class="dw-top-end">
           {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
-          <HeaderMenu bind:this={headerMenu} groups={simpleGroups} extra={viewExtra} />
+          <HeaderMenu bind:this={headerMenu} groups={simpleGroups} extra={viewExtra} lead={phone} />
         </div>
       {:else}
         <button type="button" class="dw-mark mark" onclick={clickMark}>drowse</button>
         {#if lying}
-          <nav class="rooms lying" aria-label="Rooms" bind:this={strip}>
+          <nav class="rooms lying" aria-label="Rooms">
             <Tabs scroll label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
           </nav>
         {:else if !narrow}
@@ -560,12 +551,12 @@
             <span class="dw-model-name">{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
           </button>
           <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
-          <HeaderMenu bind:this={headerMenu} groups={menuGroups} extra={viewExtra} />
+          <HeaderMenu bind:this={headerMenu} groups={menuGroups} extra={viewExtra} lead={phone} />
         </div>
       {/if}
     </header>
     {#if narrow && !lying && !isSimple}
-      <nav class="rooms strip" aria-label="Rooms" bind:this={strip} inert={dialogOpen || paletteState.open || returningHome}>
+      <nav class="rooms strip" aria-label="Rooms" inert={dialogOpen || paletteState.open || returningHome}>
         <Tabs scroll label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
       </nav>
     {/if}
@@ -678,6 +669,7 @@
   }
   .rooms { min-width: 0; }
   .lying { flex: 1; margin-right: var(--s2); }
+  .lying ~ .dw-top-end .dw-model-name { max-width: 15ch; }
   .strip { padding: 0 var(--s4) 6px; }
   @media (min-width: 721px) { .strip { padding: 0 var(--s6) var(--s2); } }
   @media (max-width: 1200px) { .dw-model .meta { display: none; } }
