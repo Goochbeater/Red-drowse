@@ -117,7 +117,7 @@
       await apiInstruments.validateSaeFeature(id);
       await attachProbe(`sae/${id}`);
     } catch (error) {
-      pushToast(userFacingError(error, "Unable to pin that feature. Try again."), { kind: "error" });
+      pushToast(userFacingError(error, "That feature could not be followed. Try again."), { kind: "error" });
     } finally {
       busy = false;
     }
@@ -134,7 +134,7 @@
         field = "";
       }
     } catch (error) {
-      pushToast(userFacingError(error, "Unable to add that feature reading. Try again."), { kind: "error" });
+      pushToast(userFacingError(error, "That feature could not be added. Try again."), { kind: "error" });
     } finally {
       busy = false;
     }

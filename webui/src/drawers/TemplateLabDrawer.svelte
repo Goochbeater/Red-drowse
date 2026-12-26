@@ -72,7 +72,7 @@
     try {
       templates = (await apiTemplates.list()).templates;
     } catch (e) {
-      pushToast(`couldn't load templates: ${describeError(e)}`, { kind: "error" });
+      pushToast(`The templates could not be loaded: ${describeError(e)}`, { kind: "error" });
     } finally {
       loading = false;
     }
@@ -134,9 +134,9 @@
       steered = null;
       scoredKey = "";
       if (isFittingCancellation(e)) {
-        pushToast("scoring cancelled", { kind: "info" });
+        pushToast("Scoring cancelled.", { kind: "info" });
       } else {
-        pushToast(`scoring failed: ${describeError(e)}`, { kind: "error" });
+        pushToast(`The template could not be scored: ${describeError(e)}`, { kind: "error" });
       }
     } finally {
       scoring = false;
@@ -150,7 +150,7 @@
     try {
       await hostedController.cancelFitting();
     } catch (e) {
-      pushToast(`couldn't cancel scoring: ${describeError(e)}`, {
+      pushToast(`Scoring could not be cancelled: ${describeError(e)}`, {
         kind: "error",
         ttlMs: null,
       });
@@ -259,12 +259,12 @@
         values: bValues,
         contexts: buildDraft.contexts,
       });
-      pushToast(`template ${bName.trim()} created`, { kind: "info" });
+      pushToast(`${bName.trim()} is ready.`, { kind: "info" });
       await loadTemplates();
       selectedKey = `local/${bName.trim()}`;
       tab = "score";
     } catch (e) {
-      pushToast(`create failed: ${describeError(e)}`, { kind: "error" });
+      pushToast(`The template could not be made: ${describeError(e)}`, { kind: "error" });
     } finally {
       building = false;
     }
@@ -275,12 +275,12 @@
     deleting = true;
     try {
       await apiTemplates.delete(t.namespace, t.name);
-      pushToast(`removed ${t.namespace}/${t.name}`, { kind: "info" });
+      pushToast(`${t.namespace}/${t.name} deleted.`, { kind: "info" });
       if (selectedKey === `${t.namespace}/${t.name}`) selectedKey = "";
       await loadTemplates();
       deleteCandidate = null;
     } catch (e) {
-      pushToast(`delete failed: ${describeError(e)}`, { kind: "error" });
+      pushToast(`The template could not be deleted: ${describeError(e)}`, { kind: "error" });
     } finally {
       deleting = false;
     }

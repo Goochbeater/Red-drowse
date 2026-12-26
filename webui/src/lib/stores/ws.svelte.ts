@@ -371,7 +371,7 @@ export function ensureRuntimeChannel(
     } catch (error) {
       rehydrating = false;
       loomTree.error = userFacingError(error, "The conversation could not reconnect.");
-      pushToast(`reconnect: ${loomTree.error}`, { kind: "error" });
+      pushToast(loomTree.error, { kind: "error" });
       channel.close();
       if (wsConn.channel === channel) {
         clearConnection();
@@ -834,7 +834,7 @@ function handleWsMessage(msg: WSServerMessage, receivedAt = performance.now()): 
       // server-owned log rendered generation errors as a silent empty
       // node.  A sticky toast survives every tree sync — errors must
       // never be silent.
-      pushToast(`Generation: ${friendly}`, {
+      pushToast(friendly, {
         kind: "error",
         ttlMs: null,
       });

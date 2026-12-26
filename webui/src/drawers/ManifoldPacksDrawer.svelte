@@ -135,7 +135,7 @@
       });
       await refreshManifoldList();
       tab = "installed";
-      pushToast(`installed ${installed.namespace}/${installed.name}`, { kind: "info" });
+      pushToast(`${installed.namespace}/${installed.name} is installed.`, { kind: "info" });
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.status === 503) {
@@ -153,7 +153,7 @@
             kind: "error", ttlMs: null,
           });
         } else if (e.status === 409) {
-          pushToast(`${displayTarget} is already installed`, {
+          pushToast(`${displayTarget} is installed already.`, {
             kind: "error", ttlMs: null,
           });
         } else {
@@ -214,7 +214,7 @@
       pendingReplacement = null;
       await refreshLocalPacks();
       await refreshManifoldList();
-      pushToast(`installed ${installed.namespace}/${installed.name}`, { kind: "info" });
+      pushToast(`${installed.namespace}/${installed.name} is installed.`, { kind: "info" });
     } catch (error) {
       const message = describe(error);
       archiveError = message;

@@ -37,7 +37,7 @@
   async function cancel(): Promise<void> {
     try { await cancelManifoldJob(); }
     catch (error) {
-      pushToast(`Could not cancel: ${describeError(error)}`, { kind: "error" });
+      pushToast(`This could not be cancelled: ${describeError(error)}`, { kind: "error" });
     }
   }
 

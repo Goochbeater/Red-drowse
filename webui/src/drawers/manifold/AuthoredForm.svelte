@@ -425,7 +425,7 @@
         if (oncomplete) oncomplete();
         else { closeDrawer(); openDrawer("manifolds"); }
       } catch (e) {
-        pushToast(`Couldn't create the manifold: ${errorText(e)}`, {
+        pushToast(`The manifold could not be made: ${errorText(e)}`, {
           kind: "error",
           ttlMs: null,
         });
@@ -459,12 +459,12 @@
           { kind: "warning", detail: advisories.join("; "), ttlMs: 10000 },
         );
       } else {
-        pushToast(`built manifold ${namespace}/${name}`, { kind: "info" });
+        pushToast(`${namespace}/${name} is ready.`, { kind: "info" });
       }
       if (oncomplete) oncomplete();
       else { closeDrawer(); openDrawer("manifolds"); }
     } catch (e) {
-      pushToast(`Couldn't create the manifold: ${errorText(e)}`, {
+      pushToast(`The manifold could not be made: ${errorText(e)}`, {
         kind: "error",
         ttlMs: null,
       });

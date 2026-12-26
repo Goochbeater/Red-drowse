@@ -531,15 +531,15 @@ export async function refreshLoomTree(strict = false): Promise<void> {
     // last authoritative map usable instead of replacing it with the empty
     // fatal-error state.
     if (!loomTree.loaded) loomTree.error = msg;
-    pushToast(`tree: ${msg}`, { kind: "error" });
+    pushToast(msg, { kind: "error" });
     if (strict) throw e;
   }
 }
 
 /** Surface mutation failures without invalidating the loaded tree. */
-function _captureLoomError(op: string, e: unknown): void {
+function _captureLoomError(e: unknown): void {
   const msg = userFacingError(e, "That conversation change could not be saved.");
-  pushToast(`${op}: ${msg}`, { kind: "error" });
+  pushToast(msg, { kind: "error" });
 }
 
 export const LOOM_DELETE_DURING_GENERATION_MESSAGE =
@@ -574,7 +574,7 @@ export async function loomNavigate(node_id: string): Promise<void> {
     await apiTree.navigate(node_id);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("navigate", e);
+    _captureLoomError(e);
   }
 }
 
@@ -596,7 +596,7 @@ export async function loomEdit(node_id: string, text: string): Promise<void> {
     await apiTree.edit(node_id, text);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("edit", e);
+    _captureLoomError(e);
   }
 }
 
@@ -610,7 +610,7 @@ export async function loomBranch(
     await refreshLoomTree();
     return r.node_id;
   } catch (e) {
-    _captureLoomError("branch", e);
+    _captureLoomError(e);
     return null;
   }
 }
@@ -639,7 +639,7 @@ export async function loomDelete(node_id: string): Promise<boolean> {
     await refreshLoomTree();
     return true;
   } catch (e) {
-    _captureLoomError("delete", e);
+    _captureLoomError(e);
     return false;
   }
 }
@@ -649,7 +649,7 @@ export async function loomStar(node_id: string, on: boolean): Promise<void> {
     await apiTree.star(node_id, on);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("star", e);
+    _captureLoomError(e);
   }
 }
 
@@ -658,7 +658,7 @@ export async function loomNote(node_id: string, text: string): Promise<void> {
     await apiTree.note(node_id, text);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("note", e);
+    _captureLoomError(e);
   }
 }
 
@@ -685,7 +685,7 @@ export async function loomRegenerateNode(
       generate_seat: node.role,
     });
   } catch (e) {
-    _captureLoomError("regenerate", e);
+    _captureLoomError(e);
   }
 }
 
@@ -718,6 +718,6 @@ export async function loomContinueFromCommitted(
       generate_seat: node.role === "user" ? "assistant" : "user",
     });
   } catch (e) {
-    _captureLoomError("regenerate", e);
+    _captureLoomError(e);
   }
 }

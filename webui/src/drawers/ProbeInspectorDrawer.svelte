@@ -178,10 +178,10 @@
     const name = probeName;
     try {
       await detachProbe(name);
-      pushToast(`${geometric ? "detached" : "unpinned"} ${name}`, { kind: "info" });
+      pushToast(`${name} removed.`, { kind: "info" });
       clearSelection();
     } catch (e) {
-      pushToast(userFacingError(e, `Unable to remove ${name}. Try again.`), { kind: "error", ttlMs: null });
+      pushToast(userFacingError(e, `${name} could not be removed. Try again.`), { kind: "error", ttlMs: null });
     } finally {
       removing = false;
     }

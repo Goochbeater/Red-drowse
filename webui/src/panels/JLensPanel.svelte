@@ -174,10 +174,10 @@
       if (pinnedId(validated.token_id, namespace)) return true;
       const validatedSelector = `${namespace}/${validated.word}`;
       await attachProbe(validatedSelector);
-      pushToast(`pinned ${validatedSelector}`, { kind: "info" });
+      pushToast(`Following ${validatedSelector}.`, { kind: "info" });
       return true;
     } catch (e) {
-      pushToast(`Couldn't pin ${selector}: ${describeError(e)}`, { kind: "error" });
+      pushToast(`${selector} could not be followed: ${describeError(e)}`, { kind: "error" });
       return false;
     } finally {
       busy = false;
@@ -193,9 +193,9 @@
     const selector = `${namespace}/#${id}`;
     try {
       await attachProbe(selector);
-      pushToast(`pinned ${selector}`, { kind: "info" });
+      pushToast(`Following ${selector}.`, { kind: "info" });
     } catch (e) {
-      pushToast(`Couldn't pin ${selector}: ${describeError(e)}`, { kind: "error" });
+      pushToast(`${selector} could not be followed: ${describeError(e)}`, { kind: "error" });
     } finally {
       busy = false;
     }

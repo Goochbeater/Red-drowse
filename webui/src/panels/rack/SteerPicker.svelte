@@ -182,7 +182,7 @@
       const validated = await apiInstruments.validateLensToken(bare);
       picked(pushLensToken({ word: validated.word }, namespace));
     } catch (e) {
-      pushToast(`Couldn't steer by ${namespace}/${bare}: ${describeError(e)}`, { kind: "error" });
+      pushToast(userFacingError(e, `${bare} could not be added. Try again.`), { kind: "error" });
     } finally {
       busy = false;
     }

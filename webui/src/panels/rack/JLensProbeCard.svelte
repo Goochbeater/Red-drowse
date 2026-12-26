@@ -73,9 +73,9 @@
     const probe = name;
     try {
       await detachProbe(probe);
-      pushToast(`unpinned ${probe}`, { kind: "info" });
+      pushToast(`${probe} removed.`, { kind: "info" });
     } catch (e) {
-      pushToast(userFacingError(e, `Unable to unpin ${probe}. Try again.`), { kind: "error", ttlMs: null });
+      pushToast(userFacingError(e, `${probe} could not be removed. Try again.`), { kind: "error", ttlMs: null });
     } finally {
       unpinBusy = false;
     }
