@@ -44,11 +44,16 @@
   const TABS: { value: ReadingTab; label: string }[] = [{ value: "instead", label: "Instead" }, { value: "layers", label: "Layers" }, { value: "neurons", label: "Neurons" }, { value: "attention", label: "Attention" }];
   const data = new WordData();
 
-  const tokens = $derived<readonly TokenScore[]>((channel === "thinking" ? turn.thinkingTokens : turn.tokens) ?? []);
-  const at = $derived(Math.max(0, Math.min(tokens.length - 1, tokenIdx)));
+  // (While another way is being written up to this place, what was read here stays.)
+  let last: { tokens: readonly TokenScore[]; at: number; node: string | null } | null = null;
+  const here = $derived.by(() => {
+    const list = (channel === "thinking" ? turn.thinkingTokens : turn.tokens) ?? [];
+    return last && genStatus.active && tokenIdx >= list.length ? last : (last = { tokens: list, at: Math.max(0, Math.min(list.length - 1, tokenIdx)), node: turn.nodeId });
+  });
+  const tokens = $derived(here.tokens), at = $derived(here.at), node = $derived(here.node);
   const token = $derived<TokenScore | null>(tokens[at] ?? null);
   const raw = $derived(token ? replayIndex(token) : null);
-  const key = $derived(turn.nodeId && raw !== null ? `${turn.nodeId}:${raw}` : null);
+  const key = $derived(node && raw !== null ? `${node}:${raw}` : null);
   const tab = $derived(simpleUi.readingTab);
   /** The files a look inside goes through are still to fetch: the offer stands where the picture would. */
   const needs = $derived(readingDataMissing());

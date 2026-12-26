@@ -62,6 +62,7 @@
   function begins(one: { from: number; at: number }): number {
     let from = one.from, before = texts.slice(from, one.at).reduce((sum, { token }) => sum + token.length, 0);
     while (from < one.at && before > (place.narrow || place.w < 1240 ? 20 : 44)) { before -= texts[from].token.length; from += 1; }
+    while (from < one.at && !/[\p{L}\p{N}]/u.test(texts[from].token)) from += 1;
     return from;
   }
   const fired = $derived(trace ? firings(trace, poled ? (side === "+" ? 1 : -1) : 0) : []);
@@ -253,9 +254,9 @@
   small { color: var(--ink2); font: 500 15px/20px var(--text); }
   h2 { margin: 0; color: var(--ink); font: 600 26px/32px var(--display); letter-spacing: -0.012em; text-wrap: pretty; }
   header p { margin: 4px 0 0; color: var(--ink2); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
-  .more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 -4px; }
+  .more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .more button, .more a { display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--wash); color: var(--ink); font: var(--type-control); text-decoration: none; cursor: pointer; }
-  .more p { width: 100%; margin: 6px 4px 0; color: var(--ink3); font: var(--type-small); }
+  .more p { width: 100%; margin: 6px 0 0; color: var(--ink3); font: var(--type-small); }
   .hand { display: grid; gap: 10px; }
   .does { display: flex; flex-wrap: wrap; gap: 8px; }
   .does button, .again { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }

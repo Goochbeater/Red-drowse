@@ -111,6 +111,8 @@
   .chip { display: inline-flex; align-items: center; height: 32px; border-radius: 16px; background: color-mix(in oklab, var(--own, var(--tint)) 20%, transparent); color: var(--ink); font: var(--type-control); }
   .name { height: 32px; max-width: 260px; padding: 0 2px 0 12px; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
   .name:last-child { padding-right: 12px; }
+  .name::first-letter { text-transform: uppercase; }
+  @media (pointer: coarse) { .chip, .name { height: 38px; } .chip { border-radius: 19px; } .off, .from button { width: 38px; height: 38px; } }
   .name span { color: var(--ink2); font-variant-numeric: tabular-nums; }
   @media (hover: hover) { .off:hover, .from button:hover { background: color-mix(in oklab, var(--ink) 9%, transparent); } }
   /* On a phone that lies on its side the field and what stands under it are one row. */

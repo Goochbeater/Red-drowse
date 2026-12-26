@@ -54,10 +54,11 @@
   $effect(() => { void turns.length; void high; void place.own; void simpleUi.editingNodeId; asked = lastReply > 0 ? column.querySelector<HTMLElement>(`[data-turn-key="t${lastReply - 1}"]`)?.offsetHeight ?? 0 : 0; });
   const spring = new Soft([0], 0.24);
   const end = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-  /** How far the last word is below where it can be read. */
+  /** How far the last word is below where it can be read. (A finished answer has its buttons under it, one that is being
+   *  written its next line.) */
   function below(): number {
     const at = chatLog.pendingIndex ?? lastReply, box = replies[`${at}:response`]?.last() ?? replies[`${at}:thinking`]?.last();
-    return box ? box.bottom - (scroller.getBoundingClientRect().bottom - foot - 44) : 0;
+    return box ? box.bottom - (scroller.getBoundingClientRect().bottom - foot - (genStatus.active ? 64 : 92)) : 0;
   }
 
   function glide(aim: number): void {
@@ -265,7 +266,7 @@
 <svelte:window onpointerdowncapture={outside} onkeydowncapture={(event) => { if (event.key === "Escape" && menu !== null) { event.stopPropagation(); event.preventDefault(); menu = null; } }} />
 
 <div bind:this={scroller} bind:clientHeight={high} class="scroller" role="region" aria-label="Conversation" data-ink-clip="40 {Math.round(foot * 0.3 + 13)}" style:--foot="{foot}px" onscroll={scrolled} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) away = true; }} ontouchmove={() => { if (genStatus.active && below() > 28) away = true; }}>
-  <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:gap="{gap}px" style:padding-bottom="{under + 36}px">
+  <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:gap="{gap}px" style:padding-bottom="{under + (genStatus.active ? 84 : 36)}px">
     {#each glows as { left, top, right, bottom, weight } (`${left}:${top}`)}<i class="glow" aria-hidden="true" style:left="{left - 2}px" style:top="{top}px" style:width="{right - left + 4}px" style:height="{bottom - top}px" style:background="color-mix(in oklab, {depthTint(glowing)} {Math.round(14 + 30 * Math.min(1, weight * 1.4))}%, transparent)" in:rise={{ duration: 260, y: 4, delay: 120 * (1 - weight) }} out:fadeOut></i>{/each}
     {#each turns as turn, turnIdx (turnIdx)}
       {@const pending = genStatus.active && chatLog.pendingIndex === turnIdx}
@@ -358,7 +359,7 @@
 {/snippet}
 
 <style>
-  .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); }
+  .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); }
   .column { position: relative; display: grid; align-content: start; padding-top: 44px; transition: translate var(--shift) var(--ease), padding-bottom var(--shift) var(--ease); }
   .glow { position: absolute; border-radius: 6px; pointer-events: none; }
   .asked { display: grid; justify-items: end; }
@@ -366,9 +367,10 @@
   .asked p span { position: relative; }
   .answer { display: grid; align-content: start; gap: var(--s3); min-width: 0; transition: min-height var(--shift) var(--ease); }
   .said { position: relative; min-width: 0; }
-  .versus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 4px; color: var(--ink2); font: var(--type-small); }
-  .versus > span { flex: 1 1 12em; text-wrap: pretty; }
+  .versus { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin-bottom: 4px; color: var(--ink2); font: var(--type-small); }
+  .versus > span { text-wrap: pretty; }
   .versus > button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink2); cursor: pointer; }
+  @media (max-width: 480px) { .versus > span { grid-area: 2 / 1 / 3 / 4; } .versus > button { grid-area: 1 / 3; } }
   .latest { position: absolute; z-index: 8; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px 0 12px; border: 0; border-radius: 18px; background: var(--wash2); color: var(--ink); font: var(--type-control); white-space: nowrap; translate: -50% 0; cursor: pointer; }
   .answer.open { position: relative; z-index: 3; }
 
@@ -414,5 +416,5 @@
   @media (hover: hover) { .next button:hover { background: color-mix(in oklab, var(--tint) 15%, var(--wash)); color: var(--ink); } }
   @media (max-width: 859px) { .column { padding-top: 32px; } .acts button { padding: 0 9px; } }
   /* (A finger needs more to press than a pointer.) */
-  @media (hover: none) { .acts button { height: 42px; padding: 0 10px; } .pager button { width: 38px; padding: 0; } .next button { min-height: 44px; } }
+  @media (hover: none) { .acts { min-height: 42px; } .acts button { height: 42px; padding: 0 10px; } .pager button { width: 38px; padding: 0; } .next button { min-height: 44px; } }
 </style>

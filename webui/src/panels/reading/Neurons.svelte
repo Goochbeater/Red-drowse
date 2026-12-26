@@ -43,7 +43,7 @@
   const spotOf = $derived(spots.find(({ key }) => key === (held ?? over)) ?? null);
 
   const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: narrow ? 0.85 : 1, at: told((s) => [pad + (w - 2 * pad) * s, mid, half, 1] as const) }]);
-  $effect(() => { if (scene) { scene.floor = high; scene.lay(courses, { seconds: 1.15 }); } });
+  $effect(() => { if (scene) { scene.floor = high - 24; scene.lay(courses, { seconds: 1.15 }); } });
   $effect(() => { scene?.mark(spots); });
   $effect(() => { scene?.glass(spotOf ? { x: spotOf.x, y: spotOf.y, r: narrow ? 21 : 27, strength: 1.4 } : null); });
 
