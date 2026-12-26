@@ -213,8 +213,8 @@
 {#snippet glyph(id: string)}{@const { layers, each } = shapeOf(id)}{@const tall = 34 * (Math.sqrt(each) / Math.sqrt(10240))}<svg class="glyph" viewBox="0 0 112 36" width="112" height="36" aria-hidden="true">{#each { length: layers } as _, i (i)}<rect x={1 + i * 3} y={18 - tall / 2} width="2" height={tall} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>{/snippet}
 
 <a class="skip-link" href="#main">Skip to content</a>
-<Sheet />
 <div class="landing-shell" use:tips>
+  <Sheet />
   <SiteHeader current="home" />
 
   <main id="main" tabindex="-1">
@@ -364,7 +364,7 @@
      could follow it; further down it is a reply's layers, a reply's ways, and at the end the model as it lies at rest. */
   .skip-link { position: fixed; z-index: 60; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }
   .skip-link:focus { translate: 0 0; }
-  .landing-shell { display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
+  .landing-shell { position: relative; display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
   main { --in: max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(88px, 13vh, 168px); }
   main:focus { outline: none; }
   main > :not(.hero, .closing) { padding-inline: var(--in); }

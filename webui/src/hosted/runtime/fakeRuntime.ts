@@ -808,6 +808,10 @@ export class DeterministicFakeRuntime implements RuntimeClient {
         label: validated.label,
         max_act: validated.max_act,
       };
+    } else if (/^(neurons|heads)\/L\d+[a-zQ]+\d+$/u.test(selector)) {
+      const unit = selector.slice(selector.indexOf("/") + 1), [layer, index] = unit.match(/\d+/gu)!.map(Number);
+      const kind = selector.startsWith("heads/") ? "head" : "mlp";
+      probe = { family: "units", name, unit, kind, layer, index, layers: [layer], intrinsic_dim: 1, feature_space: "unit-readout" };
     } else {
       probe = {
         family: "geometry",

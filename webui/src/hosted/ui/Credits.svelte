@@ -275,6 +275,7 @@
   h3 { display: flex; align-items: center; gap: var(--s1); color: var(--ink); font: var(--type-label); }
   .member-handle, .member-website { display: inline-flex; align-items: center; gap: var(--s1); color: var(--ink2); font: var(--type-small); }
   .member-website { color: var(--ink3); }
+  @media (pointer: coarse) { .member-handle, .member-website { min-height: 36px; } }
 
   .thanks-list { display: flex; flex-wrap: wrap; gap: var(--s2); }
   .thanks-list a { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4) var(--s2) var(--s2); border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); }
