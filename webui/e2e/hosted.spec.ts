@@ -2312,7 +2312,7 @@ test("a reserved branch cannot be deleted and a rejected mutation keeps the loom
     "Finish or stop the current reply before deleting this branch.",
   );
   expect(result.rejectedToast).toBe(
-    "delete: Finish or stop the current reply before changing that part of the conversation.",
+    "Finish or stop the current reply before changing that part of the conversation.",
   );
 
   await openWorkspace(page, "Branches");

@@ -126,7 +126,7 @@
       <div class="device">
         {#if door.snapshot.storage}
           <div class="fact"><span><b>Room</b><small>{door.snapshot.storage.availableBytes == null ? "This browser doesn't say how much there is." : `${formatBytes(door.snapshot.storage.availableBytes)} free for models and chats`}</small></span></div>
-          <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats if it runs low on room, so keep a backup of your chats." : "The browser may clear models and chats if it runs low on room." : "Protected: the browser won't clear it by itself."}{door.apple && door.loose ? " On an iPhone or iPad, adding Drowse to the Home Screen helps. Chats and models don't move there, so back up first." : ""}</small></span>
+          <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats if it runs low on room, so keep a backup of your chats." : asks ? "The browser may clear models and chats if it runs low on room." : "The browser may clear models and chats if it runs low on room, so keep a backup of your chats." : "Protected: the browser won't clear it by itself."}{door.apple && door.loose ? " On an iPhone or iPad, adding Drowse to the Home Screen helps. Chats and models don't move there, so back up first." : ""}</small></span>
             {#if door.loose && asks && !door.refused}<button type="button" class="dw-quiet" disabled={door.busy} onclick={() => void door.protect()}>Protect it</button>{/if}</div>
         {/if}
         <Expander label={step === "checking" ? "Checking this device" : `${passed} of ${door.snapshot.checks.length} checks passed`} open={failed}>
@@ -159,7 +159,7 @@
   .lead { max-width: 40em; margin: 8px 0 28px; color: var(--ink2); font: 500 16.5px/25px var(--text); text-wrap: pretty; }
   h3 + .lead { margin: 4px 0 20px; }
   .told { margin: 0 0 16px; padding: 12px 18px; border-radius: 18px; background: color-mix(in oklab, var(--tint) 10%, var(--paper)); color: var(--ink); font: 500 15px/22px var(--text); }
-  .broke { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; width: min(100% - 2 * var(--gutter), 1100px); margin: 12px auto 0; padding: 18px 22px; border-radius: 22px; background: var(--wash); color: var(--ink2); font: 500 15px/22px var(--text); }
+  .broke { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; box-sizing: border-box; width: calc(min(100%, var(--page)) - 2 * var(--gutter)); margin: 12px auto 0; padding: 18px 22px; border-radius: 22px; background: var(--wash); color: var(--ink2); font: 500 15px/22px var(--text); }
   .broke strong { color: var(--ink); }
   .broke p { margin: 4px 0 0; }
   .device { display: grid; gap: 4px; max-width: 720px; margin-top: 20px; }

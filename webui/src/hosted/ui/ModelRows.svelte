@@ -25,9 +25,11 @@
     const good = model.tier === "fastest" ? "The smallest. Quick, and often wrong" : model.tier === "quality" ? "The best answers, and the most memory" : "Good answers for its size";
     return [model.fit === "recommended" ? "Suits this device" : good, pace].filter(Boolean).join(" · ");
   }
-  const tools: Record<HostedModelOption["firstRunPacks"][number]["kind"], [name: string, tells: string]> = {
+  const tools = $derived<Record<HostedModelOption["firstRunPacks"][number]["kind"], [name: string, tells: string]>>(technical ? {
+    jlens: ["R lens", "What each layer would have said"], slens: ["S lens", "What the early layers have read"], units: ["Units", "Neurons and heads: search, read, push, silence"], sae: ["SAE", "Learned features to read and steer by"],
+  } : {
     jlens: ["Layers", "What each layer would have said (R lens)"], slens: ["Early layers", "What the first layers have read (S lens)"], units: ["Neurons and heads", "Find them, read them, turn them up or off"], sae: ["Features", "Learned features to read and steer by (SAE)"],
-  };
+  });
   const facts = (model: HostedModelOption): [string, string][] => { const { layers, each } = shapeOf(model.modelId); return [["Layers", `${layers}`], ["Neurons", (layers * each).toLocaleString("en-US")], ["Reads at most", `${model.contextTokens.toLocaleString("en-US")} tokens`], ["Languages", model.language], ["Speed here", model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond)} tokens a second` : "Measured at its first reply"], ["Precision", /f16/.test(model.id) ? "16-bit" : "4-bit"]]; };
 </script>
 
@@ -45,7 +47,7 @@
         <span class="name">{model.name}</span>
         <span class="about">{about(model)}</span>
       </button>
-      <span class="size">{model.setupComplete ? `${sizeOf(model)} on this device` : short > 0 ? `Needs ${formatBytes(short)} more room` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - model.partialBytes))} to go` : sizeOf(model)}</span>
+      <span class="size">{model.setupComplete ? `${sizeOf(model)} on this device` : short > 0 ? `Needs ${formatBytes(short)} more room` : model.installed && !model.partialBytes && !own ? `Its tools are missing, ${sizeOf(model)}` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - model.partialBytes))} to go` : sizeOf(model)}</span>
       <span class="does">
         {#if model.setupComplete}<button type="button" class="dw-button" disabled={door.loading} onclick={() => onopen(model.id, false)}>Open</button>
         {:else if own}<button type="button" class="dw-quiet" disabled={down.phase !== "downloading"} onclick={() => door.pause()}>Pause</button>
@@ -62,7 +64,7 @@
         {#if model.firstRunPacks.length}
           <div class="tools">
             {#each model.firstRunPacks as pack (pack.id)}
-              <div class="tool"><span><b>{tools[pack.kind][0]}</b><small>{model.firstRunPacks.find(({ kind }) => kind === pack.kind) === pack ? tools[pack.kind][1] : pack.name}</small></span><span class="much">{pack.installed ? "Here" : formatBytes(pack.bytes)}</span>{#if pack.requiredForSetup || pack.installed}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={pack.selected} aria-label="Download {tools[pack.kind][0].toLowerCase()} with it" disabled={door.loading} onclick={() => door.pack(model.id, pack.id, !pack.selected)}></button>{/if}</div>
+              <div class="tool"><span><b>{tools[pack.kind][0]}</b><small>{model.firstRunPacks.find(({ kind }) => kind === pack.kind) === pack ? tools[pack.kind][1] : pack.name}</small></span><span class="much">{pack.installed ? "Here" : formatBytes(pack.bytes)}</span>{#if pack.requiredForSetup || pack.installed}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={pack.selected} aria-label="Download {technical ? tools[pack.kind][0] : tools[pack.kind][0].toLowerCase()} with it" disabled={door.loading} onclick={() => door.pack(model.id, pack.id, !pack.selected)}></button>{/if}</div>
             {/each}
           </div>
         {/if}
