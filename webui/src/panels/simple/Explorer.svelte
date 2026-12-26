@@ -17,6 +17,7 @@
   import { absentUnit, parseUnit, peakPole, unitTitle } from "../../lib/units";
   import { about, along, bed, capital, firings, near, stands, telling } from "../../lib/simple/explore";
   import { Finder } from "../../lib/simple/finder.svelte";
+  import { Named } from "../../lib/simple/named.svelte";
   import { Holding } from "../../lib/simple/holding.svelte";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import type { Place } from "../../lib/simple/place";
@@ -37,6 +38,7 @@
   const tintOf = (kind: UnitKind, layer: number) => (kind === "ov" || kind === "qk" ? depthTint2 : depthTint)(depth(layer)) ?? "var(--tint)";
   const labels = new UnitLabels();
   const finder = new Finder(labels, ["writes", "fires"], 6);
+  const named = new Named(() => labels, () => (ref ? [] : (finder.word ? listed : turned.map(({ id }) => id)).flatMap((id) => { const unit = parseUnit(id); return unit ? [{ unit: id, kind: unit.kind }] : []; })));
   const canFind = typeof runtimeClient.instruments.unitTop === "function";
 
   // ---- the one that is open -------------------------------------------------------------------------------------
@@ -82,6 +84,15 @@
     return { loading: all?.status === "loading", list: (all?.value?.top ?? []).filter(({ kind, layer }) => { const n = of.get(layer) ?? 0; if (kind !== "mlp" || n > 1) return false; of.set(layer, n + 1); return true; }).slice(0, 8) };
   });
   $effect(() => { if (loudest?.list.length) labels.want(loudest.list); });
+  /** The word of the answer that one of its tokens is in, whole. */
+  function wordAt(raw: number): string | null {
+    const all = reply ? nodeActivity(reply.nodeId, { top: 24 })?.value?.tokens ?? [] : [], at = all.findIndex(({ raw_index }) => raw_index === raw);
+    if (at < 0) return null;
+    let from = at, to = at + 1;
+    while (from > 0 && /^[\p{L}\p{N}'’]/u.test(all[from].token) && /[\p{L}\p{N}'’]$/u.test(all[from - 1].token)) from -= 1;
+    while (to < all.length && /[\p{L}\p{N}'’]$/u.test(all[to - 1].token) && /^[\p{L}\p{N}'’]/u.test(all[to].token)) to += 1;
+    return formatTokenDisplay(all.slice(from, to).map(({ token }) => token).join("")).trim() || null;
+  }
   function goTo(at: number): void {
     const raw = texts[at]?.raw_index, tokenIdx = chatLog.turns[turnIdx]?.tokens?.findIndex((token) => replayIndex(token) === raw) ?? -1;
     if (tokenIdx < 0) return;
@@ -147,11 +158,11 @@
   onMount(() => { if (!steerRack.entries.size) return; labels.want([...steerRack.entries.keys()].map((unit) => ({ unit }))); });
 </script>
 
-{#snippet line(id: string, own: "+" | "-" | null, share: number | null, told: string | undefined, by: string | null)}
+{#snippet line(id: string, own: "+" | "-" | null, share: number | null, told: string | undefined, by: string | null, on: string | null = null, writes = false)}
   {@const unit = parseUnit(id)}
   {#if unit}
-    {@const named = labels.label(id, unit.kind, isPoled(unit.kind) ? own ?? "+" : null)}
-    <UnitRow unit={id} kind={unit.kind} text={named ? capital(named.text) : (unit.kind === "head" ? "A head without a label" : "A neuron without a label")} sure={named !== null && labels.rawRow(id, unit.kind, isPoled(unit.kind) ? own ?? "+" : null)?.weak !== true} tint={tintOf(unit.kind, unit.layer)} {share} {told} amount={by} over={over === id} onover={(on) => { over = on ? id : over === id ? null : over; }} onclick={() => open(id, own)} />
+    {@const name = on !== null && labels.without(id, unit.kind) ? { text: `Fired hardest on “${on}”`, sure: true } : named.of(id, unit.kind, own, writes)}
+    <UnitRow unit={id} kind={unit.kind} text={name.text} sure={name.sure} tint={tintOf(unit.kind, unit.layer)} {share} {told} amount={by} over={over === id} onover={(on) => { over = on ? id : over === id ? null : over; }} onclick={() => open(id, own)} />
   {/if}
 {/snippet}
 
@@ -221,7 +232,7 @@
         {#if none}<p class="note">{none}</p>{:else}<div class="rows">{@render line(asked.id, null, null, undefined, null)}</div>{/if}
       {:else if finder.word}
         {#each finder.hits as { by, list }, n (by)}
-          <div class="rows" in:rise={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null)}{/each}</div>
+          <div class="rows" in:rise={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null, null, by === "writes")}{/each}</div>
         {/each}
         {#if finder.looking}<p class="note" in:fadeIn={{ delay: 200 }}>Looking for “{finder.word}”</p>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
       {:else}
@@ -229,7 +240,7 @@
         {#if turned.length}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
         {#if loudest?.list.length}
           {@const most = Math.max(...loudest.list.map(({ peak }) => Math.abs(peak)))}
-          <div class="rows"><h3>Loudest in the last answer</h3>{#each loudest.list as one (one.unit)}{@render line(one.unit, one.peak < 0 ? "-" : "+", Math.abs(one.peak) / most, `${Math.abs(one.peak).toFixed(1)} times as strong as usual`, null)}{/each}</div>
+          <div class="rows"><h3>Loudest in the last answer</h3>{#each loudest.list as one (one.unit)}{@render line(one.unit, one.peak < 0 ? "-" : "+", Math.abs(one.peak) / most, `${Math.abs(one.peak).toFixed(1)} times as strong as usual`, null, wordAt(one.raw_index))}{/each}</div>
         {:else if loudest?.loading}<p class="note" in:fadeIn={{ delay: 200 }}>Looking through the last answer</p>
         {:else if canFind}<div class="rows"><h3>Look for</h3><div class="words">{#each ["ocean", "music", "doctor", "money", "winter", "Paris"] as word (word)}<button type="button" onclick={() => { finder.query = word; finder.search(canFind); }}>{word}</button>{/each}</div></div>{/if}
       {/if}

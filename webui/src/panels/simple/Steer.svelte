@@ -18,6 +18,7 @@
   import { canPush, isPoled, isTapped, UNIT_PUSH_MAX } from "../../lib/unitTerms";
   import { parseUnit } from "../../lib/units";
   import { capital } from "../../lib/simple/explore";
+  import { Named } from "../../lib/simple/named.svelte";
   import { Finder } from "../../lib/simple/finder.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { load, pressed, strengthOf } from "../../lib/simple/strengths";
@@ -61,6 +62,7 @@
   // ---- looking for one -------------------------------------------------------------------------------------
 
   const finder = new Finder(labels, ["writes"], 8);
+  const named = new Named(() => labels, () => shown.flatMap(({ rows }) => rows.flatMap((row) => { const unit = row.kind === "unit" ? parseUnit(row.key) : null; return unit ? [{ unit: row.key, kind: unit.kind }] : []; })));
   const word = $derived(finder.word);
   /** What was on when the panel was opened or the search changed stands first, each neuron by the side it was pushed to.
    *  (What is turned after that stays where the hand is.) */
@@ -172,9 +174,9 @@
               {:else if row.kind === "unit"}
                 {@const unit = parseUnit(row.key)!}
                 {@const side = isPoled(unit.kind) ? row.pole : null}
-                {@const label = labels.label(row.key, unit.kind, side)}
+                {@const name = named.of(row.key, unit.kind, side, true)}
                 {@const toward = side === "-" ? -1 : 1}
-                <UnitRow unit={row.key} kind={unit.kind} text={label ? capital(label.text) : unit.kind === "head" ? "A head without a label" : "A neuron without a label"} sure={label !== null && labels.rawRow(row.key, unit.kind, side)?.weak !== true} tint={tintOf(row.key)} amount={silenced(row.key) ? "silenced" : alphaOf(row.key) ? signed(alphaOf(row.key), 1) : null} onclick={() => { simpleUi.steerOpen = false; openNeuron(row.key, side); }} />
+                <UnitRow unit={row.key} kind={unit.kind} text={name.text} sure={name.sure} tint={tintOf(row.key)} amount={silenced(row.key) ? "silenced" : alphaOf(row.key) ? signed(alphaOf(row.key), 1) : null} onclick={() => { simpleUi.steerOpen = false; openNeuron(row.key, side); }} />
                 {#if isTapped(unit.kind)}<div class="hand">
                   {#if canPush(unit.kind) && !silenced(row.key)}<Dial snug value={toward * alphaOf(row.key)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={signed(alphaOf(row.key), 1)} tint={tintOf(row.key)} onset={(value) => setUnitTerm(row.key, value === 0 ? null : { ablate: false, alpha: toward * value })} />{/if}
                   <button type="button" aria-pressed={silenced(row.key)} onclick={() => setUnitTerm(row.key, silenced(row.key) ? null : { ablate: true, alpha: 1 })}>{silenced(row.key) ? "Silenced" : "Silence it"}</button>

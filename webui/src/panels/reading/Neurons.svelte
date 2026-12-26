@@ -3,7 +3,7 @@
   // The ones that pushed hardest leap out of the stream, up for the word and down against it, as far as they pushed. Take
   // one in hand and the next answer changes.
   import { expand, fadeIn, rise, stagger } from "@stdlogits/logprob";
-  import { pushes, type Anatomy, type Push } from "../../lib/simple/word";
+  import { looks, pushes, type Anatomy, type Push } from "../../lib/simple/word";
   import type { WordData } from "../../lib/simple/reading.svelte";
   import { clamp, told } from "../../lib/river/courses";
   import type { Scene, Spot } from "../../lib/river/stage.svelte";
@@ -11,7 +11,7 @@
   import { steerRack, setUnitTerm } from "../../lib/stores/steering.svelte";
   import { openNeuron } from "../../lib/stores/mode.svelte";
   import { canPush, UNIT_PUSH_MAX } from "../../lib/unitTerms";
-  import { capital } from "../../lib/simple/explore";
+  import { Named } from "../../lib/simple/named.svelte";
   import Dial from "../simple/Dial.svelte";
   import Scale from "../simple/Scale.svelte";
   import UnitRow from "../simple/UnitRow.svelte";
@@ -54,10 +54,12 @@
     scene?.fire(fired ? (layer, kind, index) => { const row = fired.layers[layer], v = Math.abs((kind === 0 ? row?.neurons : kind === 1 ? row?.ov : null)?.[index] ?? 0); return Math.sqrt(clamp((v - 0.5) / 22)); } : null);
   });
 
-  function name(one: Push): { text: string; named: boolean; weak?: boolean } {
-    const label = data.labels.label(one.unit, one.kind, one.pole);
-    if (label) return { text: label.text, named: true, weak: data.labels.rawRow(one.unit, one.kind, one.pole)?.weak === true };
-    return { text: one.kind === "head" ? "A head without a label" : one.kind === "ov" ? "An attention neuron without a label" : "A neuron without a label", named: false };
+  const named = new Named(() => data.labels, () => list);
+  /** (Of a head without a label it is known what it did here: the word it looked at most.) */
+  function name(one: Push): { text: string; sure: boolean } {
+    const pattern = one.kind === "head" && data.labels.without(one.unit, "head") ? anatomy?.patterns?.find(({ unit }) => unit === one.unit) : null;
+    const most = pattern ? looks(pattern, anatomy?.context ?? [], 1).list[0] : null;
+    return most && most.weight >= 0.12 ? { text: `Looked at “${most.text.trim()}”`, sure: true } : named.of(one.unit, one.kind, one.pole, true);
   }
   const term = (unit: string) => { const entry = steerRack.entries.get(unit); return entry?.mode === "unit" && entry.enabled ? entry : null; };
   function set(unit: string, alpha: number): void { setUnitTerm(unit, Math.abs(alpha) < 0.25 ? null : { ablate: false, alpha }); }
@@ -82,12 +84,12 @@
   {#if anatomy}<div class="foot" style:top="{high + 4}px"><Scale {n} {w} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
   <div class="list" bind:this={host} style:top="{high + (narrow ? 42 : 48)}px">
     {#each list as one, i (one.unit)}
-      {@const label = name(one)}
+      {@const what = name(one)}
       {@const now = term(one.unit)}
       {@const toward = one.pole === "-" ? -1 : 1}
       {#if one.by < 0 && (i === 0 || list[i - 1].by > 0)}<h4 in:fadeIn={{ delay: 300 }}>Against it</h4>{/if}
       <div class="row" class:dim={held !== null && held !== one.unit} style:--own={tint(one)} in:rise={{ delay: 120 + stagger(i) * 1.5, duration: 260 }}>
-        <UnitRow unit={one.unit} kind={one.kind} text={capital(label.text)} sure={label.named && !label.weak} tint={tint(one)} share={Math.abs(one.by) / peak} told="{Math.round((Math.abs(one.by) / peak) * 100)}% of the hardest push{one.by < 0 ? ', against it' : ''}" amount={now ? (now.ablate ? "silenced" : amount(now.alpha)) : null}
+        <UnitRow unit={one.unit} kind={one.kind} text={what.text} sure={what.sure} tint={tint(one)} share={Math.abs(one.by) / peak} told="{Math.round((Math.abs(one.by) / peak) * 100)}% of the hardest push{one.by < 0 ? ', against it' : ''}" amount={now ? (now.ablate ? "silenced" : amount(now.alpha)) : null}
           over={over === one.unit} held={held === one.unit} onover={(on) => { over = on ? one.unit : over === one.unit ? null : over; }} onclick={() => { held = held === one.unit ? null : one.unit; }} />
         {#if held === one.unit}
           <div class="hand" transition:expand>

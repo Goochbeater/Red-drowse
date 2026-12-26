@@ -20,6 +20,8 @@ export class UnitLabels {
   #rows = new SvelteMap<string, UnitLabelJSON | null>();
   #asked = new Set<string>();
   #unboundAt = -Infinity;
+  /** There is no catalog for this model. */
+  #none = $state(false);
 
   /** The label a row shows: a poled unit's by its pole (none when the pole is unknown), a head's or
    *  an expert's. */
@@ -34,6 +36,13 @@ export class UnitLabels {
     return this.#rows.get(keyOf(unit, isPoled(kind) ? pole : null)) ?? null;
   }
 
+  /** It was asked for, and has no label (on either side). */
+  without(unit: string, kind: UnitKind): boolean {
+    if (this.#none || !apiInstruments.unitLabels) return true;
+    const own = (isPoled(kind) ? ["+", "-"] as const : [null]).map((pole) => this.#rows.get(keyOf(unit, pole)));
+    return own.some((row) => row !== undefined) && own.every((row) => !labelText(row, kind));
+  }
+
   /** Ask for the units not asked yet (one request). */
   want(units: readonly { unit: string }[]): void {
     const read = apiInstruments.unitLabels;
@@ -45,11 +54,13 @@ export class UnitLabels {
       .then(answer => {
         if (!answer.catalog.bound) {
           this.credit = null;
+          this.#none = true;
           this.#unboundAt = Date.now();
           for (const unit of fresh) this.#asked.delete(unit);
           return;
         }
         this.credit = answer.catalog.credit;
+        this.#none = false;
         for (const row of answer.labels) this.#rows.set(keyOf(row.unit, row.pole), row.label);
       })
       .catch(() => {

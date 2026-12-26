@@ -64,6 +64,10 @@
   $effect(() => { if (simpleUi.steerOpen) untrack(closeWordReading); });
   $effect(() => { if (reading) untrack(() => { simpleUi.steerOpen = false; }); });
 
+  /** What the reading beside it is of. (While it goes, it still asks for what it showed.) */
+  let had: { spot: NonNullable<typeof simpleUi.reading>; turn: NonNullable<typeof readTurn> } | null = null;
+  const read = $derived(simpleUi.reading && readTurn ? (had = { spot: simpleUi.reading, turn: readTurn }) : had);
+
   // ---- a word taken for another ----------------------------------------------------------------------
 
   /** Another word is being looked at: the chat shows it in its place, with what would be written anew after it held back. */
@@ -186,8 +190,8 @@
     <div class="layer" inert={covered} out:fadeOut><Explorer {place} ontry={() => void tryIt()} /></div>
   {/if}
 
-  {#if reading && simpleUi.reading && readTurn && (chat || loom)}
-    <WordReading turn={readTurn} turnIdx={simpleUi.reading.turnIdx} tokenIdx={simpleUi.reading.tokenIdx} channel={simpleUi.reading.channel} {place} stands={(turnIdx, channel, token) => (chat ? chat.word(turnIdx, channel, token) != null : loom?.where(turnIdx, channel, token) != null)} onpick={pick} onwrite={write} onover={over} onlook={look} ontry={() => void tryIt()} />
+  {#if reading && simpleUi.reading && readTurn && read && (chat || loom)}
+    <WordReading turn={read.turn} turnIdx={read.spot.turnIdx} tokenIdx={read.spot.tokenIdx} channel={read.spot.channel} {place} stands={(turnIdx, channel, token) => (chat ? chat.word(turnIdx, channel, token) != null : loom?.where(turnIdx, channel, token) != null)} onpick={pick} onwrite={write} onover={over} onlook={look} ontry={() => void tryIt()} />
   {/if}
 
   {#if simpleUi.steerOpen}<Steer {place} replies={!empty} ontry={() => void tryIt()} />{/if}
