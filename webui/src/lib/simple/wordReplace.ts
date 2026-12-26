@@ -102,7 +102,7 @@ export function formatTokenDisplay(text: string): string {
 
 /** Three calm, deterministic follow-up prompts based on the latest reply. */
 export function suggestedFollowUps(replyText: string, promptText: string): string[] {
-  const combined = `${promptText} ${replyText}`.toLowerCase();
+  const combined = `${promptText} ${replyText}`.toLowerCase(), brief = replyText.trim().split(/\s+/).length < 25;
   if (/\b(poem|verse|stanza|haiku|story|bridge|lighthouse|night|sea|moon)\b/.test(combined)) {
     return [
       "Rewrite it in a quieter, sparser voice.",
@@ -113,7 +113,7 @@ export function suggestedFollowUps(replyText: string, promptText: string): strin
   if (/\b(why|explain|water|ice|sky|sunset|physics|science|how|molecule|light)\b/.test(combined)) {
     return [
       "Give a concrete everyday example.",
-      "Explain it in two short sentences.",
+      brief ? "Explain it in more detail." : "Explain it in two short sentences.",
       "What is a common misconception about this?",
     ];
   }
@@ -125,9 +125,9 @@ export function suggestedFollowUps(replyText: string, promptText: string): strin
     ];
   }
   return [
-    "Say that more briefly.",
+    brief ? "Tell me more about it." : "Say that more briefly.",
     "Give a concrete example.",
-    "Explain the part that matters most.",
+    brief ? "How do you know?" : "Explain the part that matters most.",
   ];
 }
 

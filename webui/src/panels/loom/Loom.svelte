@@ -331,8 +331,9 @@
     });
   });
   // The room changed: what was in its middle stays there. (Laid out the other way, that is somewhere else.)
-  let ranAs: Run | null = null, turning = 0;
-  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; cam.go({ fx, fy }); if (performance.now() < turning && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
+  // (And what is in hand stays in sight, if it was.)
+  let ranAs: Run | null = null, turning = 0, inSight = false;
+  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
 
   // ---- drawing it ----------------------------------------------------------------------------------------
 
@@ -442,6 +443,7 @@
       const [x, y] = spot(one), [left, top] = cam.screen(x, y), [right, bottom] = cam.screen(x + one.w, y + one.h);
       return right > -pad && left < place.w + pad && bottom > -pad && top < place.h + pad;
     }).map(({ key }) => shown.get(key)!);
+    if (inHand) { const { x, y, w, h } = inHand, [left, top] = cam.screen(x, y), [right, bottom] = cam.screen(x + w, y + h); inSight = left > -4 && top > -4 && right < place.w + 4 && bottom < place.h + 4; }
     if (inside.length !== seen.length || inside.some((one, i) => one !== seen[i])) seen = inside;
     moved += 1;
   }

@@ -98,6 +98,8 @@
     if (!results.length) return;
     const i = at < 0 ? (by < 0 ? results.length - 1 : 0) : (at + by + results.length) % results.length, { id } = results[i];
     foundId = id;
+    // (It may be in a part that is folded away.)
+    for (let up = loomTree.nodes.get(id)?.parent_id; up; up = loomTree.nodes.get(up)?.parent_id) folded.delete(up);
     show("map");
     await tick();
     map?.go(id, filterState.mode === "text" ? filterState.expr : "");

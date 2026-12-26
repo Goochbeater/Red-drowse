@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** A beginning that is being typed: it stays while the loom is seen another way. */
+  const start = $state({ text: "" });
+</script>
+
 <script lang="ts">
   import { Expander } from "@stdlogits/logprob";
   import Select from "../../lib/Select.svelte";
@@ -18,7 +23,6 @@
 
   let anchorId = $state<string | null>(null);
   let count = $state(3);
-  let prompt = $state("");
   let startingPrompt = $state<string | null>(null);
   const expandedTokens = new SvelteSet<string>();
   let dispatching = $state(false);
@@ -68,12 +72,12 @@
     error = "";
     try {
       if (empty) {
-        if (!prompt.trim()) {
+        if (!start.text.trim()) {
           error = "Enter some starting text before generating alternatives.";
           return;
         }
-        startingPrompt = prompt;
-        await sendSubmit(prompt, "user", "assistant", {
+        startingPrompt = start.text;
+        await sendSubmit(start.text, "user", "assistant", {
           parent_node_id: anchorId, n: count, raw: effectiveRawMode(),
         });
       } else {
@@ -113,7 +117,7 @@
   $effect(() => {
     if (startingPrompt === null) return;
     const first = choices.find(node => node.role === "user" && node.text === startingPrompt);
-    if (first) { anchorId = first.id; prompt = ""; startingPrompt = null; }
+    if (first) { anchorId = first.id; start.text = ""; startingPrompt = null; }
   });
 </script>
 
@@ -167,7 +171,7 @@
     <form onsubmit={generate}>
       {#if empty}
         <label class="sr-only" for="weave-prompt">Starting text</label>
-        <textarea id="weave-prompt" name="prompt" dir="auto" bind:value={prompt} required rows="5"
+        <textarea id="weave-prompt" name="prompt" dir="auto" bind:value={start.text} required rows="5"
           placeholder="Starting text" disabled={busy}
           onkeydown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
