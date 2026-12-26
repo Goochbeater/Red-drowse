@@ -90,7 +90,7 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     slug: "gemma-4-12b",
     build: "d66fa6079b21",
     repo: "stdlogits/neuron-lens-gemma-4",
-    revision: "3f1e3fb16a263e5c77180d7a76c7cfbaf91e8601",
+    revision: "9ded47a9a9e7c04607c663cc4c46e8cea6ab555d",
     layers: 48,
     labelledOn: null,
     kinds: ["mlp", "head"],
