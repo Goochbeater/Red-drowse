@@ -60,5 +60,6 @@
 </InstrumentRow>
 
 <style>
-  .label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .is-id { flex: none; }
+  .meta.label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 </style>

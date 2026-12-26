@@ -214,6 +214,7 @@
   .held .dw-term-name { max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A unit's chip names it by its ID, as every unit row does. */
   .is-unit .dw-term-name { font: 600 14px/20px var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .dw-recipe > .dw-add:first-child:not([aria-expanded="true"]) { margin-left: calc(-1 * var(--s3)); }
   .gone { padding: 0 var(--s2) 0 var(--s3); white-space: nowrap; }
   .undo { height: 36px; padding: 0 var(--s2); }
   .dw-span > i { transition: left var(--glide) var(--ease), width var(--glide) var(--ease); }

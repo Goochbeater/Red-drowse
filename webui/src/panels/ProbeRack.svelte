@@ -119,8 +119,10 @@
 
 <style>
   .rack { display: grid; gap: var(--s2); min-width: 0; }
-  .rows { display: grid; gap: 2px; }
+  /* (The names stand flush with the section's own; what lights up under a row reaches past them.) */
+  .rows { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s3)); }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+  .foot > :global(.dw-add) { margin-left: calc(-1 * var(--s3)); }
   .end { display: flex; align-items: center; gap: var(--s4); margin-left: auto; }
   .sort { font: var(--type-meta); }
   .live[inert] { opacity: 0.4; }

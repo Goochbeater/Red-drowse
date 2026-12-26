@@ -297,7 +297,7 @@
   .lnum { display: flex; align-items: center; gap: 6px; color: var(--ink3); font: var(--type-meta); cursor: default; }
   .dot { width: 8px; height: 8px; border-radius: 2px; background: var(--tint); transition: background-color var(--glide) var(--ease); }
 
-  .rows { display: grid; gap: 2px; }
+  .rows { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s3)); }
 
   /* The field: a wash well, then quiet text actions. */
   .ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }

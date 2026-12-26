@@ -122,6 +122,8 @@
     .workbench:not(.phone) .thread-fold { display: none; }
     .workbench:not(.phone) .dw-thread,
     .workbench:not(.phone) .dw-insp { overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s8); align-content: start; scrollbar-width: thin; }
+    /* (It is a little wider than its text, for what lights up under a row.) */
+    .workbench:not(.phone) .dw-insp { flex-basis: calc(360px + 2 * var(--s3)); margin-inline: calc(-1 * var(--s3)); padding-inline: var(--s3); }
     .workbench:not(.phone) .dw-page { height: auto; padding-bottom: var(--s5); }
   }
 
@@ -142,7 +144,7 @@
     .workbench:not(.phone) .dw-thread { grid-column: 1; grid-row: 2; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s3); }
     .workbench:not(.phone) .dw-thread.folded { display: none; }
     .workbench:not(.phone) .dw-page { grid-column: 1; grid-row: 3; height: auto; min-height: 0; max-width: 720px; padding-bottom: var(--s5); }
-    .workbench:not(.phone) .dw-insp { grid-column: 2; grid-row: 1 / -1; max-width: none; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s8); scrollbar-width: thin; }
+    .workbench:not(.phone) .dw-insp { grid-column: 2; grid-row: 1 / -1; max-width: none; min-height: 0; margin-inline: calc(-1 * var(--s3)); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s3) var(--s8); scrollbar-width: thin; }
     .workbench.loom-page:not(.phone) .dw-page { max-width: none; }
     .workbench.loom-page:not(.phone, .selecting) .dw-main { grid-template-columns: minmax(0, 1fr); }
     .workbench.loom-page:not(.phone, .selecting) .dw-insp { display: none; }

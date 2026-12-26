@@ -35,6 +35,7 @@
   .value { overflow: hidden; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
   .chev { display: grid; color: var(--ink3); transition: rotate var(--glide) var(--ease), color var(--fast) var(--ease); }
   .chev.open { rotate: 180deg; }
-  .body { padding: var(--s2) 0 var(--s5); }
+  /* (A little wider than its text: a row lights up past it.) */
+  .body { margin-inline: calc(-1 * var(--s3)); padding: var(--s2) var(--s3) var(--s5); }
   @media (max-width: 720px), (pointer: coarse) { button { min-height: 44px; } }
 </style>
