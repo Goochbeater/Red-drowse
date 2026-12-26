@@ -28,6 +28,8 @@ import { launchReleaseToolContext, releaseToolGpuArgs } from "./release-tool-sto
 import { readRuntimeLock } from "./runtime-lock-document.mjs";
 import { drowsePath, drowseVersion } from "./drowse-package.mjs";
 
+/** `build_hosted_packs.py` writes v2 for a hybrid model: its head tensors are per layer. */
+const STATISTICS_FORMATS = ["drowse-neutral-statistics-v1", "drowse-neutral-statistics-v2"];
 const options = parseArguments(process.argv.slice(2));
 if (options.help) {
   process.stdout.write(
@@ -493,9 +495,6 @@ function parseArguments(args) {
 async function readJson(path) {
   return JSON.parse(await readFile(path, "utf8"));
 }
-
-/** `build_hosted_packs.py` writes v2 for a hybrid model: its head tensors are per layer. */
-const STATISTICS_FORMATS = ["drowse-neutral-statistics-v1", "drowse-neutral-statistics-v2"];
 
 /** The core statistics `build_hosted_packs.py` wrote (`core/neutral-statistics.*`), checked
  *  against their own record; the record's runtime identity is checked against the build's. */

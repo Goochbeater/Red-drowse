@@ -780,6 +780,20 @@ try {
       "Some app files could not load. Reconnect, reload Drowse, then reopen the model. Your downloaded models and saved chats are kept.");
   }
 
+  test("says what can't be read here, and offers no second try for it", () => {
+    for (const message of [
+      "units are unavailable for Qwen/Qwen3.5-2B-Base: no neutral statistics",
+      "Qwen 3.5 2B Base ships no lens or units packs, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.",
+      "L12/qk440: the browser runtime reads and steers MLP neurons, OV attention neurons and attention heads; QK neurons are read-only or unavailable here",
+      "L3/ov133 can't be traced over a reply in the browser yet",
+    ]) {
+      const said = userErrors.unreadable(new Error(message));
+      assert.ok(said && !/runtime|packs|statistics|trace|again/u.test(said), message);
+      assert.equal(userErrors.userFacingError(Object.assign(new Error(message), { status: 422 })), said);
+    }
+    assert.equal(userErrors.unreadable(new Error("The download was cancelled.")), null);
+  });
+
   test("turns runtime failures into actionable interface copy", () => {
     assert.equal(
       userErrors.userFacingError(Object.assign(new Error("QuotaExceededError in OPFS"), {

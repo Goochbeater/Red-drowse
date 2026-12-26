@@ -240,7 +240,10 @@ try {
     const statistics = await compiler.neutralStatistics(new AbortController().signal);
     assert.equal(statistics === null, neutralStatistics === null);
     if (statistics !== null) {
+      // A hybrid (v2) pack keys its attention statistics by layer and flattens its head means.
+      const hybrid = statistics.tensors.has("layer_0.head_mean");
       for (const [name, tensor] of statistics.tensors) {
+        if (hybrid && /^(layer_|head_|attn_)/.test(name)) continue;
         assert.equal(tensor.shape[0], lock.layerMap.length, `${name} covers every layer`);
       }
       // Without the rows (a catalog or publish check), the whitener's centring mean must still be

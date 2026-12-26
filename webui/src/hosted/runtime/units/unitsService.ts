@@ -14,7 +14,7 @@ import {
   type BrowserBlockSitesBackend,
   type LensSite,
 } from "../modelBackend";
-import type { BlockSpec } from "./blockSpec";
+import { layerSpec, type BlockSpec } from "./blockSpec";
 import type { ReplayProgram } from "./replayProgram";
 import { checkAnatomyOptions, tokenAnatomy, warmAnatomy, type AnatomyForward } from "./anatomy";
 import { DEFAULT_LENS_BAND, LENS_CHUNK, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
@@ -61,6 +61,15 @@ export function isUnitsServiceMethod(method: string): method is UnitsServiceMeth
 /** Members that read the catalog alone, so they never wait for the model. */
 export function readsCatalogOnly(method: UnitsServiceMethod): boolean {
   return method === "unitCatalog" || method === "unitLabels" || method === "unitCatalogEntry";
+}
+
+/** A unit as the catalog names it. The catalog holds QK neurons too: only reading one is unavailable here. */
+function catalogRef(name: string, spec: BlockSpec, layers: number) {
+  const qk = /^L(\d+)\/qk(\d+)$/.exec(name);
+  const ref = qk && Number(qk[1]) < layers && layerSpec(spec, Number(qk[1])).deltanet
+    ? { kind: "qk" as const, layer: Number(qk[1]), index: Number(qk[2]) }
+    : parseUnit(name, spec, layers);
+  return { unit: unitName(ref), ...ref };
 }
 
 /** Units one `unitLabels` request may name (native `MAX_LABEL_UNITS`). */
@@ -640,17 +649,13 @@ export class BrowserUnitsService {
     if (names.length > MAX_LABEL_UNITS) throw badRequest(`units names at most ${MAX_LABEL_UNITS} units`);
     const { spec } = this.requireUnits();
     const layers = this.options.blockSites().capabilities()!.layerCount;
-    const refs = names.map((name) => {
-      const ref = parseUnit(name, spec, layers);
-      return { unit: unitName(ref), ...ref };
-    });
+    const refs = names.map((name) => catalogRef(name, spec, layers));
     return fetchNeuronLensLabels(this.options.modelId, refs, undefined, layers);
   }
 
   private async catalogEntry(value: unknown): Promise<unknown> {
     const { spec } = this.requireUnits(), layers = this.options.blockSites().capabilities()!.layerCount;
-    const ref = parseUnit(text(value, "unit"), spec, layers);
-    return fetchUnitCatalogEntry(this.options.modelId, { unit: unitName(ref), ...ref }, undefined, layers);
+    return fetchUnitCatalogEntry(this.options.modelId, catalogRef(text(value, "unit"), spec, layers), undefined, layers);
   }
 
   private async find(value: unknown): Promise<Record<string, unknown>> {

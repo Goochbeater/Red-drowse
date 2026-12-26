@@ -692,7 +692,7 @@
     padding: max(var(--s5), env(safe-area-inset-top)) max(var(--s5), env(safe-area-inset-right)) max(var(--s5), env(safe-area-inset-bottom)) max(var(--s5), env(safe-area-inset-left));
     overflow-y: auto;
     overscroll-behavior: contain;
-    background: color-mix(in oklab, var(--wash2) 88%, transparent);
+    background: var(--veil);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
   }

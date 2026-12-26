@@ -152,8 +152,8 @@ export function servedUnit(ref: {
   );
 }
 
-/** A served unit's name, as neuron-lens.com addresses it: `L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`. */
-export function unitName(ref: UnitRef): string {
+/** A unit's name, as neuron-lens.com addresses it: `L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`. */
+export function unitName(ref: Pick<UnitRef, "layer" | "index" | "deltanet"> & { readonly kind: UnitKind }): string {
   const token = ref.kind === "head" && ref.deltanet ? "V" : UNIT_TOKENS[ref.kind];
   return `L${ref.layer}/${token}${ref.index}`;
 }

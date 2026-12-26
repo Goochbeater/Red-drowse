@@ -106,6 +106,17 @@ try {
     });
     return { service, seen };
   };
+  // A hybrid model's catalog names the QK neurons that can't be read here: asking for one's label keeps the others'.
+  {
+    const cpu = cpuBlockSitesBackend(model, { contextTokens: 64 }), own = cpu.capabilities();
+    const uniform = { mixerKind: "attention", deltanet: false, mixerGated: true, dFF: own.blockSpec.dFF, nHeads: own.blockSpec.nHeads, nKvHeads: own.blockSpec.nKvHeads, headDim: own.blockSpec.headDim, keyDim: own.blockSpec.headDim };
+    const layers = Array.from({ length: own.layerCount }, (_, layer) => (layer === 0 ? { ...uniform, mixerKind: "deltanet", deltanet: true } : uniform));
+    const hybrid = new BrowserUnitsService({ modelId: "fixture", blockSites: () => ({ ...cpu, capabilities: () => ({ ...own, blockSpec: { ...own.blockSpec, layers, hasGatedMixer: true } }) }), packs: () => packs });
+    const asked = await hybrid.request("unitLabels", [["L1/ov0", "L0/qk1"]]);
+    assert.equal(asked.catalog.bound, false);
+    await assert.rejects(hybrid.request("unitLabels", [["L1/qk1"]]), /qk1/u, "only a DeltaNet layer has QK neurons");
+  }
+
   const matrices = ["R", "S"].flatMap((family) => {
     const lens = packs.lens(family);
     return lens.sites.flatMap((site) => lens.layers(site).map((layer) => `${family}:${site}:${layer}`));
