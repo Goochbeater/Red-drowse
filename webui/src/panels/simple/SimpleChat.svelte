@@ -102,10 +102,12 @@
 
   // Whenever the conversation is another one than a moment ago (another way, an edit, a new answer), what stays of it glides
   // to its new place. The words themselves are turned by each reply (Reply).
-  let path = "", tops: Map<string, number> | null = null;
+  let path = "", tops: Map<string, number> | null = null, other = true;
   $effect.pre(() => {
     const now = turns.map(({ nodeId }) => nodeId ?? "").join(" ");
-    if (path && now !== path && column) {
+    const old = new Set(path.split(" "));
+    if (now && !now.split(" ").some((id) => old.has(id))) other = true;
+    if (path && now !== path && !other && column) {
       tops = captureTurnTops(scroller);
       // (A new answer is written over the room of the one it takes the place of, so the page doesn't jump up.)
       if (untrack(() => genStatus.active)) kept = column.querySelector<HTMLElement>(`[data-turn-key="t${lastReply}"]`)?.offsetHeight ?? 0;
@@ -113,6 +115,17 @@
     path = now;
   });
   $effect(() => { void turns; if (tops) { const old = tops; tops = null; untrack(() => regroupTurns(scroller, old)); } });
+
+  // A chat that is opened is opened at its newest question.
+  $effect(() => {
+    if (!turns.length || !high || !other) return;
+    other = false;
+    untrack(() => void tick().then(tick).then(() => {
+      const question = column?.querySelector<HTMLElement>(`[data-turn-key="t${turns.findLastIndex(({ role }) => role === "user")}"]`);
+      if (!question || simpleUi.reading || genStatus.active) return;
+      scroller.scrollTop = Math.min(end(), question.offsetTop - parseFloat(getComputedStyle(column).paddingTop));
+    }));
+  });
 
   /** Go to the newest question, whatever was being read. */
   export function latest(): void { away = false; void tick().then(() => { asked = column.querySelector<HTMLElement>(`[data-turn-key="t${turns.findLastIndex(({ role }) => role === "user")}"]`)?.offsetHeight ?? 0; return tick(); }).then(() => glide(end())); }
