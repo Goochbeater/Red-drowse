@@ -8,7 +8,9 @@
   import { replayIndex } from "../../lib/tokenRows";
   import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
-  import { closeWordReading, openWordReading, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
+  import { closeWordReading, openWordReading, setAppMode, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
+  import { goto } from "../../lib/stores/rooms.svelte";
+  import { runtimeClient } from "../../lib/runtime/client";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { WordData } from "../../lib/simple/reading.svelte";
   import { options, percent, stretches, type Look, type Option } from "../../lib/simple/word";
@@ -65,6 +67,10 @@
   const chosen = $derived(odds?.list.find((option) => option.chosen) ?? null);
   /** No lens was fitted for this model, or this part of it has no statistics: there is nothing to draw. */
   const lensless = $derived(data.rungs.length > 0 && !data.rungs.some(({ top, read }) => top.length > 0 || read.length > 0));
+  /** The reading goes through a lens, and this model has none here: neither its layers nor what pushed for the word can be shown. */
+  const unfitted = $derived(own !== null && own.binding.sources.R === null && own.binding.sources.S === null);
+  /** A lens that reads only the ends of the layers says nothing about the attention inside them. */
+  const shallow = $derived(own !== null && own.patterns === null);
   const settled = $derived(data.rungs.length && !lensless ? stretches(data.rungs, token?.text ?? "").settled : null);
 
   /** What was written up to this word. */
@@ -89,6 +95,8 @@
 
   /** One line on the smallest phone, too: nothing under it moves from one view to the next. */
   const said = $derived.by(() => {
+    if (tab === "attention" && shallow && !unfitted) return "The lens in use doesn't reach the attention.";
+    if (tab !== "instead" && unfitted) return "There is no lens for this model here yet.";
     if (tab === "layers" && lensless) return "There is no lens to read this model's layers with yet.";
     if (tab === "neurons" && own && !own.units.length) return "Neurons and heads can't be read in this model yet.";
     if (tab === "layers") return settled !== null ? `It settled on this at layer ${settled}.` : data.rungs.length ? "Undecided up to the last layer." : "Where it settled on this word.";
@@ -116,6 +124,8 @@
       <div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {onpick} {onwrite} {onover} /></div>
     {:else if tab !== "instead" && needs}
       <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
+    {:else if (tab !== "instead" && unfitted) || (tab === "attention" && shallow)}
+      <div class="view need" in:fadeIn={{ duration: 160 }}><div class="get"><p>{unfitted ? "A lens turns what a layer holds into words. Looking inside a word goes through one." : "It reads what each layer ends with. Attention is read halfway through a layer, which only some lenses cover."}</p>{#if runtimeClient.mode === "http"}<button type="button" class="dw-button" onclick={() => { closeWordReading(); setAppMode("technical"); goto("artifacts", "lenses"); }}>{unfitted ? "Get a lens" : "Choose a lens"}</button>{/if}</div></div>
     {:else if tab === "layers"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}
@@ -133,5 +143,7 @@
   .full :global(.seg button) { flex: 1; padding: 0 4px; }
   .view { position: absolute; inset: 0; }
   .need { display: grid; align-content: center; padding: 0 26px 12%; }
+  .get { display: grid; justify-items: start; gap: var(--s4); max-width: 420px; }
+  .get p { margin: 0; color: var(--ink2); font: var(--type-body); text-wrap: pretty; }
   .error { margin: 0; color: var(--ink2); font: var(--type-body); }
 </style>
