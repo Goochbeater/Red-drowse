@@ -1082,7 +1082,7 @@
           <section class="model-storage" aria-labelledby="stored-title">
             <div class="stored-heading">
               <h3 id="stored-title">Stored on this device</h3>
-              <p>Remove model files to free storage. Your chats and analysis packs are kept.</p>
+              <p>Remove model files and their analysis packs to free storage. Your chats are kept.</p>
             </div>
             <ul class="stored-list">
               {#each installedModels as model (model.id)}
