@@ -328,7 +328,7 @@ export function createWorkspaceTools(): AppTool[] {
       if (input.format !== undefined) setGenUiMode(input.format as "chat" | "raw");
       await tick();
       return result({ sampling: copy(samplingState), format: genUiMode.mode, affects: "future generations" });
-    }, { surfaces: ["advanced_sampling", "SamplingStrip", "Thread"], services: ["sessions.patch"] }),
+    }, { surfaces: ["advanced_sampling", "Instruments", "Thread"], services: ["sessions.patch"] }),
     tool("drowse_set_system_prompt", "Set system instructions", IDENTITY_HELP.systemPrompt + " Use this for explicit behavior such as speaking like a pirate; steering provides an additional measurable control.", objectSchema({ text: string("Complete system prompt. Read current instructions before replacing; empty clears.", 1000000) }, ["text"]), async (input, context) => {
       assertWorkspaceIdle(context);
       const form = getSystemPromptController();
@@ -448,7 +448,7 @@ export function createWorkspaceTools(): AppTool[] {
     }, { surfaces: ["ThemeButton"] }),
     tool("drowse_reset_settings", "Restore model settings", "Reset sampling and system instructions to this model's opening defaults. With full=true also reset steering, role labels, format, probes, live instruments and auto-comparison. Conversation text and saved chats remain.", objectSchema({ full: boolean("Also reset controls, roles, probes, and instruments.") }), async (input, context) => {
       assertWorkspaceIdle(context); await resetSettings(input.full === true); await tick(); return readWorkspaceState();
-    }, { surfaces: ["health", "local_runtime", "SamplingStrip"] }),
+    }, { surfaces: ["health", "local_runtime", "Instruments"] }),
   ];
 }
 

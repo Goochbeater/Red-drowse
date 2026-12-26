@@ -337,7 +337,7 @@
                 {/if}
               </div>
               {#if steered && !pair}<button type="button" class="steered" onclick={() => unsteered(turn)}>{steered}</button>{/if}
-              {#if cut}<span class="note">Stopped at {((turn.tokens?.length ?? 0) + (turn.thinkingTokens?.length ?? 0)) || "its"} tokens</span>{/if}
+              {#if cut}<span class="note">Stopped at {((turn.tokens?.length ?? 0) + (turn.thinkingTokens?.length ?? 0)).toLocaleString("en-US")} tokens{turn.tokens?.length ? "" : ", still thinking"}</span>{/if}
             </div>
             {#if turnIdx === last && next.length}
               <div class="next" out:fadeOut>

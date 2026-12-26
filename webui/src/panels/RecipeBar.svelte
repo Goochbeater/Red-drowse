@@ -209,7 +209,8 @@
 </div>
 
 <style>
-  .recipe { display: grid; gap: var(--s2); min-width: 0; }
+  .recipe { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+  .dw-recipe { flex: none; }
   .held .dw-term-name { max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A unit's chip names it by its ID, as every unit row does. */
   .is-unit .dw-term-name { font: 600 14px/20px var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
@@ -217,8 +218,9 @@
   .undo { height: 36px; padding: 0 var(--s2); }
   .dw-span > i { transition: left var(--glide) var(--ease), width var(--glide) var(--ease); }
   /* (What is being steered stays in sight over it.) */
-  .editor { min-width: 0; max-height: max(300px, calc(100dvh - 460px)); margin-top: var(--s2); border-radius: var(--r-row); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-  .adding { min-width: 0; padding-top: var(--s2); }
+  .editor, .adding, .held-recipe { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .editor { min-width: 0; max-height: max(300px, calc(100dvh - 460px)); margin-top: var(--s2); border-radius: var(--r-row); }
+  .adding { min-width: 0; margin-top: var(--s2); border-radius: var(--r-row); }
   /* The read-only recipe, open: the term editor's surface, its expression on paper. */
   .held-recipe { display: grid; gap: var(--s3); min-width: 0; padding: var(--s5); border-radius: var(--r-row); background: var(--wash); }
   .held-recipe .meta { margin: 0; overflow-wrap: anywhere; }

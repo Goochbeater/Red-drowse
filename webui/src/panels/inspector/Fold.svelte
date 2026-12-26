@@ -27,12 +27,13 @@
 
 <style>
   .fold { min-width: 0; scroll-margin-top: var(--s4); }
-  h3 { margin: 0 calc(-1 * var(--s3)); }
-  button { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; gap: var(--s3); align-items: center; width: 100%; min-height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: var(--ink); font: var(--type-control); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
-  @media (hover: hover) { button:hover { background: var(--wash); } }
+  h3 { margin: 0; }
+  button { display: grid; grid-template-columns: auto minmax(0, 1fr) 16px; gap: var(--s3); align-items: center; width: 100%; min-height: 40px; padding: 0; border: 0; border-radius: var(--r-box); background: transparent; color: var(--ink); font: var(--type-control); text-align: left; cursor: pointer; }
+  @media (hover: hover) { button:hover :is(.value, .chev) { color: var(--ink); } }
   button:focus-visible { outline-offset: -2px; }
+  .value, .chev { transition: color var(--fast) var(--ease); }
   .value { overflow: hidden; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
-  .chev { display: grid; color: var(--ink3); transition: rotate var(--glide) var(--ease); }
+  .chev { display: grid; color: var(--ink3); transition: rotate var(--glide) var(--ease), color var(--fast) var(--ease); }
   .chev.open { rotate: 180deg; }
   .body { padding: var(--s2) 0 var(--s5); }
   @media (max-width: 720px), (pointer: coarse) { button { min-height: 44px; } }

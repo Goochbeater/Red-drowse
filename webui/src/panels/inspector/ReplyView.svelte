@@ -13,7 +13,9 @@
 
   const reply = $derived(tokenCursor.reply);
   const node = $derived(reply?.nodeId ? loomTree.nodes.get(reply.nodeId) ?? null : null);
-  const tokens = $derived(reply?.turn.tokens ?? []);
+  /** A reply that never got past its thinking is read by that. */
+  const seg = $derived(reply?.turn.tokens?.length ? "response" as const : "thinking" as const);
+  const tokens = $derived((seg === "response" ? reply?.turn.tokens : reply?.turn.thinkingTokens) ?? []);
   /** Bits: how much each token surprised the sampler that chose it (none where it was not kept). */
   const bits = $derived(tokens.map((t) => (typeof t.logprob === "number" && Number.isFinite(t.logprob) ? -t.logprob / Math.LN2 : null)));
   const known = $derived(bits.some((v) => v !== null));
@@ -23,12 +25,12 @@
   const seed = $derived(node?.recipe?.seed ?? sampling?.seed ?? null);
   const ENDS: Record<string, string> = { stop: "ended by itself", length: "reached its limit", cancelled: "stopped" };
   const steering = $derived(reply?.turn.appliedSteering ?? null);
-  const open = (i: number) => { if (reply) moveCursor({ turnIdx: reply.turnIdx, seg: "response", tokenIdx: i }); };
+  const open = (i: number) => { if (reply) moveCursor({ turnIdx: reply.turnIdx, seg, tokenIdx: i }); };
 </script>
 
 {#if reply && tokens.length > 0}
   <section class="dw-sec reply" aria-labelledby="reply-head">
-    <h2 class="dw-title" id="reply-head">This reply</h2>
+    <h2 class="dw-title" id="reply-head">{seg === "response" ? "This reply" : "Its thinking"}</h2>
     <div class="dw-facts">
       <span><b>{tokens.length.toLocaleString("en-US")}</b> {tokens.length === 1 ? "token" : "tokens"}</span>
       {#if mean !== null}<span data-tip="The mean surprise of its tokens; perplexity {(2 ** mean).toFixed(2)}"><b>{mean.toFixed(2)}</b> bits a token</span>{/if}
@@ -40,7 +42,7 @@
     {#if known}
       <div class="how">
         <div class="dw-sec-head"><h3 class="head">Surprise</h3><span class="meta">bits, by token</span></div>
-        <UnitTrace values={bits} tokens={tokens.map((t) => t.text)} onpick={open} label="How much each token of the reply surprised the sampler, in bits" />
+        <UnitTrace values={bits} tokens={tokens.map((t) => t.text)} onpick={open} label="How much each token surprised the sampler, in bits" />
       </div>
       {#if least.length > 0}
         <div class="how">

@@ -38,8 +38,7 @@
   // arbitrary strings. Analysis badges appear only when
   // their backing artifacts exist. System turns render as stage directions (a
   // note about the scene, not a speaker). The ``speaking as`` chips in
-  // the composer are the promoted SamplingStrip role boxes — same client
-  // state, same wire block.
+  // the composer hold the sticky role labels of ``samplingState``.
   //
   // Token rhythm: strip leading whitespace after </think>, with plain-text
   // fall-through when no probe is selected.
@@ -251,7 +250,7 @@
     return label;
   }
 
-  /** What the words are coloured by, for the key under a reply (the swatch and its name). */
+  /** What the words are colored by, for the key under a reply (the swatch and its name). */
   const tintKey = $derived.by(() => {
     const target = highlightState.target;
     if (!target) return null;
@@ -1170,7 +1169,7 @@
   }));
 </script>
 
-<!-- What the words are coloured by: under the composer in a chat, under the completion's head in
+<!-- What the words are colored by: under the composer in a chat, under the completion's head in
      raw completion (RawBuffer's Colors). -->
 {#snippet readingTools()}
   <div class="reading" id="chat-reading-tools" transition:expand>
@@ -1372,7 +1371,7 @@
         aria-label={`Compose as ${authoredLabel}`}
       ></textarea>
       <div class="dw-compose-row">
-        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={samplingSummary}>{phone ? samplingShort : samplingSummary}</button>
+        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={phone ? samplingSummary : "Sampling settings"}>{phone ? samplingShort : samplingSummary}</button>
         {#if phone}
           <button type="button" class="dw-text small more" aria-expanded={extrasOpen} aria-controls="composer-extras"
             onclick={() => (extrasOpen = !extrasOpen)}>More</button>
@@ -1503,6 +1502,11 @@
         <span role="status"><MorphText text={(turn.tokens?.length ?? 0) > 0 ? "Writing" : (turn.thinkingTokens?.length ?? 0) > 0 ? "Thinking" : "Preparing the reply"} numbers={false} /></span>
       {:else if turn.generated && (turn.tokens?.length ?? 0) > 0}
         <span>{turn.tokens?.length} tokens</span>
+      {:else if turn.generated && (turn.thinkingTokens?.length ?? 0) > 0}
+        <span>{turn.thinkingTokens!.length.toLocaleString("en-US")} tokens of thinking</span>
+      {/if}
+      {#if !generating && turn.finishReason === "length"}
+        <span class="dw-cut" data-tip="It wrote as many tokens as the sampling settings allow">reached its limit</span>
       {/if}
       {#if !generating && turn.finishReason === "cancelled"}
         <span class="dw-cut" data-tip="A Stop or a closed page ended this reply before the model finished">stopped early</span>
@@ -1515,7 +1519,7 @@
       {/if}
       {#if tintKey && turn.generated && (turn.tokens?.length ?? 0) > 0}
         <button type="button" class="dw-tintkey" aria-expanded={readingOpen} aria-controls="chat-reading-tools"
-          onclick={() => (readingOpen = !readingOpen)} data-tip="What the words are coloured by"><span class="dw-swatch" aria-hidden="true"></span>{tintKey}</button>
+          onclick={() => (readingOpen = !readingOpen)} data-tip="What the words are colored by"><span class="dw-swatch" aria-hidden="true"></span>{tintKey}</button>
       {/if}
       {#if turn.nodeId}
         <button type="button" class="dw-text small" onclick={() => regenMessage(turn)}
@@ -1592,7 +1596,10 @@
   .ab-cell { min-width: 0; }
   .pin-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 
-  .dock { display: grid; gap: var(--s2); flex: none; min-width: 0; padding-top: var(--s2); }
+  /* What is open over the field gives way (and scrolls) before the field leaves the window. */
+  .dock { display: flex; flex-direction: column; gap: var(--s2); flex: 0 1 auto; min-width: 0; min-height: 0; padding-top: var(--s2); }
+  .dock > :global(*) { flex: none; }
+  .dock > :global(.recipe) { flex: 0 1 auto; min-height: 0; }
   .reading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; }
   .ctl { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink2); font: var(--type-control); }
   .ctl-input { height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-small); }

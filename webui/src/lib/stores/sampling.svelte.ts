@@ -44,9 +44,8 @@ export interface SamplingState {
   /** Logit-pass: top-K alternatives to capture per token (``0`` = off,
    *  matches the engine's chosen-only mode).  When ``> 0`` the WS ``token``
    *  event carries ``top_alts`` and the drilldown's logits tab + the
-   *  inline ``surprise`` highlight mode populate.  Flipped via the
-   *  "show alts" toggle in ``SamplingStrip``; the canonical "on" value
-   *  is ``8``. */
+   *  inline ``surprise`` highlight mode populate.  Set in the
+   *  Sampling settings; the canonical "on" value is ``8``. */
   return_top_k: number;
   /** Active chat-template labels for the structural user/assistant roles. Sticky
    *  client state like ``seed`` — whatever's in the boxes rides the next
@@ -75,8 +74,7 @@ export const samplingState: SamplingState = $state({
   // meant the model thought even though the box was visually off.
   thinking: false,
   // Logit-pass: top-K alternatives on by default — the drilldown logits
-  // tab and the inline surprise highlight want them.  The SamplingStrip's
-  // "alts" toggle flips this between 0 and 8.
+  // tab and the inline surprise highlight want them.
   return_top_k: 8,
 });
 
