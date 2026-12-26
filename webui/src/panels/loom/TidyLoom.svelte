@@ -6,9 +6,10 @@
   // comparison with first-differing-word highlight, .tapestry import/export), keyboard nav,
   // and one-click jump to the 3D Immersive Globe or Chat.
   import { onDestroy, onMount, tick } from "svelte";
-  import { Icon, IconButton, Pane, Segmented, fadeIn, fadeOut, paneIn } from "@stdlogits/logprob";
+  import { Icon, IconButton, Pane, Segmented, Soft, fadeIn, fadeOut, paneIn } from "@stdlogits/logprob";
   import type { LoomTreeJSON } from "../../lib/types";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { containTab, focusOpener, returnFocus, tabStops } from "../../lib/focusTrap";
   import {
     currentLoomTreeSnapshot,
     loomNavigate,
@@ -43,6 +44,8 @@
 
   let stageEl: HTMLElement | null = $state(null);
   let fileInputEl: HTMLInputElement | null = $state(null);
+  let compareModalEl: HTMLElement | null = $state(null);
+  let bookmarksEl: HTMLElement | null = $state(null);
   let viewW = $state(1000);
   let viewH = $state(640);
   let run = $state<LoomRun>("across");
@@ -53,12 +56,16 @@
   let zoom = $state(0.92);
   let initializedView = false;
 
-  // Smooth camera animation
+  // Smooth dt-independent camera spring
   let camAnimRaf: number | null = null;
-  let camTarget: { x: number; y: number; z: number } | null = null;
+  let camLastTs = 0;
+  let camAnimating = false;
+  const camSpring = new Soft([120, 280, 0.92], 0.26);
 
   // Pointer drag / pinch state
   let dragging = $state(false);
+  let dragMovedDist = 0;
+  let capturedPointerId: number | null = null;
   let dragStart = { x: 0, y: 0, cx: 0, cy: 0 };
   let activePointers = new Map<number, { x: number; y: number }>();
   let pinchStartDist = 0;
@@ -205,36 +212,64 @@
     return depthTint(depth) ?? "var(--tint)";
   }
 
+  function stopCameraSpring(): void {
+    camAnimating = false;
+    if (camAnimRaf !== null) {
+      cancelAnimationFrame(camAnimRaf);
+      camAnimRaf = null;
+    }
+    camSpring.snap([camX, camY, zoom]);
+  }
+
   function animateCameraTo(x: number, y: number, z: number): void {
     const clampedZ = Math.max(0.18, Math.min(1.85, z));
     if (reducedMotion()) {
+      stopCameraSpring();
       camX = x;
       camY = y;
       zoom = clampedZ;
-      camTarget = null;
+      camSpring.snap([x, y, clampedZ]);
       return;
     }
-    camTarget = { x, y, z: clampedZ };
+    if (!camAnimating) camSpring.snap([camX, camY, zoom]);
+    camSpring.aim([x, y, clampedZ]);
+    camAnimating = true;
     if (camAnimRaf !== null) return;
-    const step = () => {
+    camLastTs = performance.now();
+    const step = (now: number) => {
       camAnimRaf = null;
-      if (!camTarget) return;
-      const dx = camTarget.x - camX;
-      const dy = camTarget.y - camY;
-      const dz = camTarget.z - zoom;
-      if (Math.abs(dx) < 0.6 && Math.abs(dy) < 0.6 && Math.abs(dz) < 0.004) {
-        camX = camTarget.x;
-        camY = camTarget.y;
-        zoom = camTarget.z;
-        camTarget = null;
+      if (!camAnimating) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - camLastTs) / 1000));
+      camLastTs = now;
+      const moving = camSpring.step(dt);
+      camX = camSpring.at[0];
+      camY = camSpring.at[1];
+      zoom = camSpring.at[2];
+      const settled =
+        !moving ||
+        (Math.abs(camSpring.to[0] - camX) < 0.5 &&
+          Math.abs(camSpring.to[1] - camY) < 0.5 &&
+          Math.abs(camSpring.to[2] - zoom) < 0.003);
+      if (settled) {
+        camX = camSpring.to[0];
+        camY = camSpring.to[1];
+        zoom = camSpring.to[2];
+        camSpring.snap([camX, camY, zoom]);
+        camAnimating = false;
         return;
       }
-      camX += dx * 0.22;
-      camY += dy * 0.22;
-      zoom += dz * 0.22;
       camAnimRaf = requestAnimationFrame(step);
     };
     camAnimRaf = requestAnimationFrame(step);
+  }
+
+  function stepZoom(factor: number): void {
+    const targetZ = Math.max(0.18, Math.min(1.85, zoom * factor));
+    const cx = viewW / 2;
+    const cy = viewH / 2;
+    const wx = (cx - camX) / zoom;
+    const wy = (cy - camY) / zoom;
+    animateCameraTo(cx - wx * targetZ, cy - wy * targetZ, targetZ);
   }
 
   function fitAll(immediate = false): void {
@@ -307,21 +342,45 @@
     }
   });
 
+  $effect(() => {
+    if (!compareOpen) return;
+    const opener = focusOpener();
+    void tick().then(() => {
+      if (compareModalEl) (tabStops(compareModalEl)[0] ?? compareModalEl).focus({ preventScroll: true });
+    });
+    return () => {
+      returnFocus(opener, null, compareModalEl);
+    };
+  });
+
+  $effect(() => {
+    if (!bookmarksOpen) return;
+    const opener = focusOpener();
+    void tick().then(() => {
+      if (bookmarksEl) (tabStops(bookmarksEl)[0] ?? bookmarksEl).focus({ preventScroll: true });
+    });
+    return () => {
+      returnFocus(opener, null, bookmarksEl);
+    };
+  });
+
   // ---- Pointer pan & zoom ----
   function onPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement | null;
-    if (target?.closest("button, input, a, .toolbar-area, .side-drawer, .compare-modal")) return;
-    camTarget = null;
+    if (target?.closest("button, input, a, .toolbar-area, .side-drawer, .compare-modal, .zoom-dock")) return;
+    stopCameraSpring();
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    stageEl?.setPointerCapture(e.pointerId);
     if (activePointers.size === 1) {
       dragging = true;
+      dragMovedDist = 0;
+      capturedPointerId = null;
       dragStart = { x: e.clientX, y: e.clientY, cx: camX, cy: camY };
     } else if (activePointers.size === 2) {
       dragging = false;
       const pts = [...activePointers.values()];
       pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
       pinchStartZoom = zoom;
+      try { stageEl?.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     }
   }
 
@@ -329,8 +388,17 @@
     if (!activePointers.has(e.pointerId)) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (activePointers.size === 1 && dragging) {
-      camX = dragStart.cx + (e.clientX - dragStart.x);
-      camY = dragStart.cy + (e.clientY - dragStart.y);
+      const dx = e.clientX - dragStart.x;
+      const dy = e.clientY - dragStart.y;
+      dragMovedDist = Math.max(dragMovedDist, Math.hypot(dx, dy));
+      if (dragMovedDist > 5 && capturedPointerId !== e.pointerId) {
+        capturedPointerId = e.pointerId;
+        try { stageEl?.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      if (dragMovedDist > 3) {
+        camX = dragStart.cx + dx;
+        camY = dragStart.cy + dy;
+      }
     } else if (activePointers.size === 2 && stageEl) {
       const pts = [...activePointers.values()];
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
@@ -343,8 +411,20 @@
 
   function onPointerUp(e: PointerEvent): void {
     activePointers.delete(e.pointerId);
+    if (capturedPointerId === e.pointerId) {
+      capturedPointerId = null;
+      try {
+        if (stageEl?.hasPointerCapture(e.pointerId)) stageEl.releasePointerCapture(e.pointerId);
+      } catch { /* ignore */ }
+    }
     if (activePointers.size < 2) pinchStartDist = 0;
-    if (activePointers.size === 0) dragging = false;
+    if (activePointers.size === 1) {
+      const [rem] = [...activePointers.values()];
+      dragging = true;
+      dragStart = { x: rem.x, y: rem.y, cx: camX, cy: camY };
+    } else if (activePointers.size === 0) {
+      dragging = false;
+    }
   }
 
   function zoomAt(screenX: number, screenY: number, nextZoom: number): void {
@@ -360,7 +440,7 @@
     const target = e.target as HTMLElement | null;
     if (target?.closest(".side-drawer, .compare-modal")) return;
     e.preventDefault();
-    camTarget = null;
+    stopCameraSpring();
     if (!stageEl) return;
     if (e.ctrlKey || e.metaKey) {
       const rect = stageEl.getBoundingClientRect();
@@ -374,6 +454,7 @@
 
   // ---- Node actions ----
   async function selectNode(item: TidyNode): Promise<void> {
+    if (dragMovedDist > 6) return;
     focusedId = item.id;
     simpleUi.loomFocusNodeId = item.id;
     if (loomTree.active_node_id !== item.id && !genStatus.active) {
@@ -382,13 +463,17 @@
   }
 
   async function openNodeInChat(item: TidyNode): Promise<void> {
+    dragMovedDist = 0;
     await selectNode(item);
     if (onopenchat) onopenchat();
     else setSimpleSurface("chat");
   }
 
   async function inspectFirstWord(item: TidyNode): Promise<void> {
+    dragMovedDist = 0;
     await selectNode(item);
+    if (onopenchat) onopenchat();
+    else setSimpleSurface("chat");
     await tick();
     const idx = chatLog.turns.findIndex((t) => t.nodeId === item.id);
     if (idx >= 0) {
@@ -477,6 +562,7 @@
 
   // ---- Keyboard navigation ----
   function onKeydown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
     if (e.key === "Escape") {
@@ -489,16 +575,19 @@
       }
       return;
     }
-    if (e.key === "f") { e.preventDefault(); fitAll(); return; }
+    if (e.key === "f" || e.key === "0") { e.preventDefault(); fitAll(); return; }
+    if (e.key === "+" || e.key === "=") { e.preventDefault(); stepZoom(1.22); return; }
+    if (e.key === "-") { e.preventDefault(); stepZoom(1 / 1.22); return; }
     if (!focusedNode) return;
     if (e.key === "b") { e.preventDefault(); void branchFromFocus(); return; }
     if (e.key === "s") { e.preventDefault(); void toggleStar(focusedNode); return; }
     if (e.key === "Enter") { e.preventDefault(); void openNodeInChat(focusedNode); return; }
 
-    const toParent = e.key === "ArrowLeft" || e.key === "h";
-    const toChild = e.key === "ArrowRight" || e.key === "l";
-    const prevSib = e.key === "ArrowUp" || e.key === "k";
-    const nextSib = e.key === "ArrowDown" || e.key === "j";
+    const vertical = run === "down";
+    const toParent = vertical ? (e.key === "ArrowUp" || e.key === "k") : (e.key === "ArrowLeft" || e.key === "h");
+    const toChild = vertical ? (e.key === "ArrowDown" || e.key === "j") : (e.key === "ArrowRight" || e.key === "l");
+    const prevSib = vertical ? (e.key === "ArrowLeft" || e.key === "h") : (e.key === "ArrowUp" || e.key === "k");
+    const nextSib = vertical ? (e.key === "ArrowRight" || e.key === "l") : (e.key === "ArrowDown" || e.key === "j");
     if (!toParent && !toChild && !prevSib && !nextSib) return;
     e.preventDefault();
 
@@ -516,6 +605,7 @@
       }
     }
     if (targetNode) {
+      dragMovedDist = 0;
       void selectNode(targetNode);
       centerOnNode(targetNode, zoom);
     }
@@ -617,6 +707,7 @@
         <button
           type="button"
           class="bar-btn"
+          aria-label={`Bookmarks (${starredNodes.length})`}
           aria-pressed={bookmarksOpen}
           onclick={() => { bookmarksOpen = !bookmarksOpen; compareOpen = false; }}
         >
@@ -716,6 +807,7 @@
             class:hovered={isHovered}
             class:user={item.node.role === "user"}
             class:mid={lod === "mid"}
+            class:expanded={isExpandedLong}
             style:left={`${item.x}px`}
             style:top={`${item.y}px`}
             style:width={`${item.w}px`}
@@ -792,16 +884,34 @@
       {/each}
     </div>
 
-    <!-- Bottom-left zoom & status indicator -->
-    <div class="zoom-readout" aria-hidden="true">
-      {layout.nodes.length} {layout.nodes.length === 1 ? "passage" : "passages"} · {Math.round(zoom * 100)}%
+    <!-- Bottom-left zoom controls & status -->
+    <div class="zoom-dock" role="group" aria-label="Zoom controls">
+      <button type="button" class="z-btn" aria-label="Zoom out" onclick={() => stepZoom(1 / 1.22)}>
+        <Icon name="minus" size={13} />
+      </button>
+      <button type="button" class="z-read" data-tip="Fit all branches (F)" onclick={() => fitAll()}>
+        {Math.round(zoom * 100)}%
+      </button>
+      <button type="button" class="z-btn" aria-label="Zoom in" onclick={() => stepZoom(1.22)}>
+        <Icon name="plus" size={13} />
+      </button>
+      <span class="z-count" aria-hidden="true">· {layout.nodes.length} {layout.nodes.length === 1 ? "passage" : "passages"}</span>
     </div>
   {/if}
 
   <!-- Bookmarks side drawer -->
   {#if bookmarksOpen}
-    <div class="side-drawer" in:paneIn={{ duration: 220 }} out:fadeOut>
-      <Pane class="drawer-pane" aria-label="Bookmarked passages">
+    <div
+      bind:this={bookmarksEl}
+      class="side-drawer"
+      role="dialog"
+      aria-label="Bookmarked passages"
+      tabindex="-1"
+      onkeydown={(e) => { if (bookmarksEl) containTab(e, bookmarksEl); }}
+      in:paneIn={{ duration: 220 }}
+      out:fadeOut
+    >
+      <Pane class="drawer-pane">
         <header class="drawer-head">
           <h3>Bookmarks</h3>
           <IconButton icon="close" label="Close bookmarks" onclick={() => { bookmarksOpen = false; }} />
@@ -815,6 +925,7 @@
                 type="button"
                 class="bm-row"
                 onclick={() => {
+                  dragMovedDist = 0;
                   void selectNode(item);
                   centerOnNode(item, 0.95);
                 }}
@@ -833,7 +944,17 @@
   {#if compareOpen && comparePeers.length >= 2}
     {@const refPeer = comparePeers[0]}
     <div class="compare-scrim" aria-hidden="true" onclick={() => { compareOpen = false; }} in:fadeIn out:fadeOut></div>
-    <div class="compare-modal" role="dialog" aria-modal="true" aria-label="Compare branches" in:paneIn={{ duration: 220 }} out:fadeOut>
+    <div
+      bind:this={compareModalEl}
+      class="compare-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Compare branches"
+      tabindex="-1"
+      onkeydown={(e) => { if (compareModalEl) containTab(e, compareModalEl); }}
+      in:paneIn={{ duration: 220 }}
+      out:fadeOut
+    >
       <Pane class="compare-pane">
         <header class="drawer-head">
           <h3>Compare {comparePeers.length} branches</h3>
@@ -1161,6 +1282,11 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  .node-card.expanded .card-text {
+    max-height: 360px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .fold-mid {
     color: var(--ink3);
   }
@@ -1196,16 +1322,51 @@
   .foot-text:hover { color: var(--ink); }
   .push-right { margin-left: auto; }
 
-  .zoom-readout {
+  .zoom-dock {
     position: absolute;
     left: var(--s4);
     bottom: var(--s3);
-    z-index: 12;
+    z-index: 16;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 32px;
+    padding: 0 var(--s2) 0 4px;
+    border-radius: var(--r-pill);
+    background: var(--pane-bg);
+    -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+    backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat));
+    border: 1px solid var(--pane-edge);
     color: var(--ink3);
     font: var(--type-meta);
     font-variant-numeric: tabular-nums;
-    pointer-events: none;
   }
+  .z-btn {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink2);
+    cursor: pointer;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .z-btn:hover { background: var(--wash); color: var(--ink); }
+  .z-read {
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--ink2);
+    font: inherit;
+    cursor: pointer;
+  }
+  .z-read:hover { color: var(--ink); }
+  .z-count { padding-left: 2px; }
+  .side-drawer:focus, .compare-modal:focus { outline: none; }
 
   /* ---- Bookmarks drawer ---- */
   .side-drawer {
@@ -1336,8 +1497,11 @@
     color: var(--ink);
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .bar-primary:active, .bar-btn:active { scale: none; }
+  }
   @media (max-width: 720px) {
     .toolbar-area { left: var(--s2); right: var(--s2); top: var(--s2); }
-    .zoom-readout { display: none; }
+    .zoom-dock { display: none; }
   }
 </style>

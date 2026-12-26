@@ -60,7 +60,7 @@ export function regroupTurns(
       {
         duration: 420,
         delay: delayMs,
-        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
         fill: "backwards",
       },
     );
@@ -76,6 +76,7 @@ export function glideReplacementWord(
   fromEl: HTMLElement | null,
   toEl: HTMLElement | null,
   label: string,
+  targetShiftX = 0,
 ): void {
   if (!fromEl || !toEl || reducedMotion()) return;
   const from = fromEl.getBoundingClientRect();
@@ -97,7 +98,7 @@ export function glideReplacementWord(
     willChange: "transform, opacity",
   });
   document.body.appendChild(ghost);
-  const dx = to.left - from.left;
+  const dx = to.left + targetShiftX - from.left;
   const dy = to.top - from.top;
   const anim = ghost.animate(
     [
@@ -105,7 +106,7 @@ export function glideReplacementWord(
       { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1, offset: 0.78 },
       { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 0 },
     ],
-    { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "forwards" },
+    { duration: 360, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" },
   );
   void anim.finished.finally(() => ghost.remove());
 }

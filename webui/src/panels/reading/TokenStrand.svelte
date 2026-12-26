@@ -3,6 +3,7 @@
   // The active token sits centered over a depth-ramp wash; dragging, horizontal wheeling, clicking,
   // or using arrow keys glides through the reply while keeping Word Reading live.
   import { onMount, untrack } from "svelte";
+  import { Soft } from "@stdlogits/logprob";
   import type { TokenScore } from "../../lib/types";
   import { reducedMotion } from "../../lib/simple/layout";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
@@ -23,9 +24,25 @@
   const itemEls: (HTMLElement | null)[] = $state([]);
   let half = 180;
 
+  const widthCache = new Map<string, number>();
+  let measureCtx: CanvasRenderingContext2D | null = null;
+  function measureLabelWidth(label: string): number {
+    const cached = widthCache.get(label);
+    if (cached !== undefined) return cached;
+    if (!measureCtx && typeof document !== "undefined") {
+      measureCtx = document.createElement("canvas").getContext("2d");
+      if (measureCtx) measureCtx.font = `500 14px "Wix Madefor Text", system-ui, sans-serif`;
+    }
+    const raw = measureCtx ? measureCtx.measureText(label).width : label.length * 8.6;
+    const width = Math.max(36, Math.min(168, Math.ceil(raw) + 22));
+    if (widthCache.size > 2048) widthCache.clear();
+    widthCache.set(label, width);
+    return width;
+  }
+
   const labels = $derived(tokens.map((t) => formatTokenDisplay(t.text)));
-  const widths = $derived(labels.map((label) => Math.max(36, Math.min(132, label.length * 9.5 + 22))));
-  const spread = $derived(widths.map((w) => Math.min(28, w * 0.24 + 8)));
+  const widths = $derived(labels.map(measureLabelWidth));
+  const spread = $derived(widths.map((w) => Math.min(32, w * 0.24 + 8)));
 
   let middles: number[] = [];
   function rebuildMiddles(w: readonly number[]): void {
@@ -35,8 +52,8 @@
   untrack(() => rebuildMiddles(widths));
 
   let pos = untrack(() => Math.max(0, Math.min(tokens.length - 1, at)));
+  const spring = new Soft([pos], 0.22);
   let aim = pos;
-  let goes = pos;
   let lastTs = 0;
   let rafId = 0;
   let hold: { x: number; from: number; moved: boolean; velocity: number; then: number; seen: number } | null = null;
@@ -90,18 +107,23 @@
 
   function step(now: number): void {
     rafId = 0;
-    const dt = Math.min(0.05, (now - lastTs) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
-    const calm = reducedMotion();
+    let moving = false;
     if (hold) {
-      goes = pos;
+      spring.snap([pos]);
     } else {
-      const blend = calm ? 1 : 1 - Math.exp(-dt / 0.055);
-      goes += (aim - goes) * blend;
-      pos = Math.abs(aim - pos) < 0.004 ? aim : pos + (goes - pos) * blend;
+      spring.aim([aim]);
+      moving = spring.step(dt);
+      pos = spring.at[0];
+      if (!moving || Math.abs(aim - pos) < 0.003) {
+        pos = aim;
+        spring.snap([aim]);
+        moving = false;
+      }
     }
     layout();
-    if (!hold && pos !== aim) startFrame();
+    if (!hold && moving) startFrame();
   }
 
   function clampIdx(i: number): number {
@@ -154,8 +176,10 @@
     const { moved, velocity, then } = hold;
     hold = null;
     if (moved) {
-      const coast = event.timeStamp - then < 80 ? velocity * 120 : 0;
+      const coast = !reducedMotion() && event.timeStamp - then < 80 ? velocity * 120 : 0;
       aim = clampIdx(pos - coast / Math.max(36, interp(widths, pos)));
+      spring.snap([pos]);
+      spring.aim([aim]);
     } else {
       const box = strandEl.getBoundingClientRect();
       const x = event.clientX - box.left - box.width / 2;
@@ -176,9 +200,10 @@
 
   let wheelAccum = 0;
   function onWheel(event: WheelEvent): void {
-    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    const delta = Math.abs(event.deltaX) >= Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    if (Math.abs(delta) < 0.5) return;
     event.preventDefault();
-    wheelAccum += event.deltaX / Math.max(36, interp(widths, pos));
+    wheelAccum += delta / Math.max(36, interp(widths, pos));
     const stepBy = Math.trunc(wheelAccum);
     if (stepBy !== 0) {
       wheelAccum -= stepBy;

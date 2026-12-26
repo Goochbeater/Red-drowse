@@ -4,7 +4,7 @@
   // edit branching, sibling pager with FLIP regrouping, Compare view highlighting the first
   // differing word, and critically-damped follow-scroll that yields on user scroll.
   import { onDestroy, onMount, tick } from "svelte";
-  import { Icon, fadeIn, paneIn } from "@stdlogits/logprob";
+  import { Icon, Soft, expand, fadeIn, fadeOut, paneIn } from "@stdlogits/logprob";
   import type { ChatTurn, LoomNodeJSON } from "../../lib/types";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import {
@@ -14,6 +14,7 @@
     loomTree,
   } from "../../lib/stores/loom.svelte";
   import { abState, sendShadowGenerate } from "../../lib/stores/ab.svelte";
+  import { safeLocalStorageGet, safeLocalStorageSet } from "../../lib/stores/persistence.svelte";
   import { samplingState } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
@@ -25,6 +26,7 @@
     simpleUi,
   } from "../../lib/stores/mode.svelte";
   import { reducedMotion } from "../../lib/simple/layout";
+  import { createTokenArrival } from "../../lib/tokenArrival";
   import {
     BASE_OPENING_PROMPTS,
     OPENING_PROMPTS,
@@ -54,10 +56,16 @@
   let expandedThinking = $state<Record<string, boolean>>({});
   let openMoreTurn = $state<number | null>(null);
   let copiedTurn = $state<number | null>(null);
+  const WORD_HINT_KEY = "drowse.simple.wordHintDismissed";
+  let wordHintDismissed = $state(safeLocalStorageGet(WORD_HINT_KEY) === "1");
 
-  // Critically-damped follow-scroll state
+  // Critically-damped follow-scroll state (Logprob Soft spring)
   let userAway = false;
   let followRaf: number | null = null;
+  let lastFollowTs = 0;
+  let wasStreaming = false;
+  const followSpring = new Soft([0], 0.24);
+  const arrival = createTokenArrival();
 
   const modelName = $derived((sessionState.info?.model_id ?? "Model").split("/").at(-1) ?? "Model");
   const isBase = $derived(effectiveRawMode());
@@ -76,12 +84,28 @@
   onMount(() => {
     const el = scrollEl;
     if (!el) return;
-    const onUserTouch = () => { userAway = true; };
-    el.addEventListener("touchstart", onUserTouch, { passive: true });
-    el.addEventListener("wheel", onUserTouch, { passive: true });
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY < 0) userAway = true;
+    };
+    const onWindowPointerDown = (event: PointerEvent) => {
+      if (openMoreTurn === null) return;
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".more-wrap")) openMoreTurn = null;
+    };
+    const onWindowKeydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && openMoreTurn !== null) {
+        event.preventDefault();
+        event.stopPropagation();
+        openMoreTurn = null;
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("pointerdown", onWindowPointerDown, true);
+    window.addEventListener("keydown", onWindowKeydown, true);
     return () => {
-      el.removeEventListener("touchstart", onUserTouch);
-      el.removeEventListener("wheel", onUserTouch);
+      el.removeEventListener("wheel", onWheel);
+      window.removeEventListener("pointerdown", onWindowPointerDown, true);
+      window.removeEventListener("keydown", onWindowKeydown, true);
     };
   });
 
@@ -100,24 +124,45 @@
     startEdit(lastUser);
   }
 
+  function focusTextarea(node: HTMLTextAreaElement): void {
+    node.focus();
+    node.selectionStart = node.selectionEnd = node.value.length;
+  }
+
+  function dismissWordHint(): void {
+    if (wordHintDismissed) return;
+    wordHintDismissed = true;
+    safeLocalStorageSet(WORD_HINT_KEY, "1");
+  }
+
   function scheduleFollow(): void {
     if (userAway || !scrollEl) return;
+    const target = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
     if (reducedMotion()) {
-      scrollEl.scrollTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+      scrollEl.scrollTop = target;
+      followSpring.snap([target]);
       return;
     }
+    followSpring.aim([target]);
     if (followRaf !== null) return;
-    const step = () => {
+    followSpring.snap([scrollEl.scrollTop]);
+    followSpring.aim([target]);
+    lastFollowTs = performance.now();
+    const step = (now: number) => {
       followRaf = null;
       if (userAway || !scrollEl) return;
-      const target = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
-      const diff = target - scrollEl.scrollTop;
-      if (Math.abs(diff) <= 1) {
-        scrollEl.scrollTop = target;
-        return;
+      const liveTarget = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+      followSpring.aim([liveTarget]);
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFollowTs) / 1000));
+      lastFollowTs = now;
+      const moving = followSpring.step(dt);
+      scrollEl.scrollTop = followSpring.at[0];
+      if (moving && Math.abs(liveTarget - scrollEl.scrollTop) > 0.75) {
+        followRaf = requestAnimationFrame(step);
+      } else {
+        scrollEl.scrollTop = liveTarget;
+        followSpring.snap([liveTarget]);
       }
-      scrollEl.scrollTop += diff * 0.2;
-      followRaf = requestAnimationFrame(step);
     };
     followRaf = requestAnimationFrame(step);
   }
@@ -133,16 +178,57 @@
     onscrollstate?.(scrollEl.scrollTop > 12);
   }
 
-  // Gently follow newly streamed tokens unless the user scrolled away.
+  // Gently follow newly streamed tokens (and reveal turn actions + follow-ups on completion),
+  // while feeding the token-arrival helper for silky 120ms streaming fades.
   $effect(() => {
     const count = turns.length;
     const tokCount = genStatus.tokensSoFar;
-    void count;
-    void tokCount;
-    if (genStatus.active && !userAway) {
-      scheduleFollow();
+    const active = genStatus.active;
+    const pendingIdx = chatLog.pendingIndex;
+    const pendingTurn = pendingIdx !== null ? turns[pendingIdx] : turns[count - 1];
+    if (pendingTurn?.tokens) {
+      arrival.track(pendingTurn.tokens, active, `resp:${pendingTurn.nodeId ?? pendingIdx ?? count}`);
     }
+    if (pendingTurn?.thinkingTokens) {
+      arrival.track(pendingTurn.thinkingTokens, active, `think:${pendingTurn.nodeId ?? pendingIdx ?? count}`);
+    }
+    void tokCount;
+    if (active && !userAway) {
+      scheduleFollow();
+    } else if (wasStreaming && !active && !userAway) {
+      void tick().then(() => scheduleFollow());
+    }
+    wasStreaming = active;
   });
+
+  function onTokenClick(turnIdx: number, tokenIdx: number, channel: "response" | "thinking"): void {
+    const sel = typeof window !== "undefined" ? window.getSelection() : null;
+    if (sel && !sel.isCollapsed) return;
+    dismissWordHint();
+    openWordReading(turnIdx, tokenIdx, { channel });
+  }
+
+  function onTokenKeydown(
+    event: KeyboardEvent,
+    turnIdx: number,
+    tokenIdx: number,
+    total: number,
+    channel: "response" | "thinking",
+  ): void {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      dismissWordHint();
+      openWordReading(turnIdx, tokenIdx, { channel });
+      return;
+    }
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      const next = event.key === "ArrowRight" ? tokenIdx + 1 : tokenIdx - 1;
+      if (next < 0 || next >= total) return;
+      event.preventDefault();
+      const target = scrollEl?.querySelector<HTMLElement>(`[data-simple-tok="${turnIdx}:${channel}:${next}"]`);
+      target?.focus();
+    }
+  }
 
   function siblingsOf(turn: ChatTurn): LoomNodeJSON[] {
     if (!turn.nodeId) return [];
@@ -293,7 +379,7 @@
     style:transform={`translateX(${columnOffsetX}px)`}
   >
     {#if isEmpty}
-      <section class="empty-stage" in:fadeIn>
+      <section class="empty-stage" in:fadeIn out:fadeOut>
         <SimpleAmbient />
         <h2 class="empty-title">{modelName}</h2>
         <p class="empty-sub">
@@ -317,10 +403,11 @@
         </div>
       </section>
     {:else}
-      <div class="thread">
+      {@const firstReplyIdx = turns.findIndex((t) => t.role === "assistant" && (t.tokens?.length ?? 0) > 0)}
+      <div class="thread" in:fadeIn>
         {#each turns as turn, turnIdx (turn.nodeId ?? `turn-${turnIdx}`)}
           {@const isStreaming = genStatus.active && chatLog.pendingIndex === turnIdx}
-          {@const turnKey = turn.nodeId ?? `turn-${turnIdx}`}
+          {@const turnKey = `slot-${turnIdx}`}
           {#if turn.role === "user"}
             <article class="turn user-turn" data-turn-key={turnKey}>
               {#if simpleUi.editingNodeId === turn.nodeId}
@@ -329,6 +416,7 @@
                   onsubmit={(e) => { e.preventDefault(); void saveEdit(turn); }}
                 >
                   <textarea
+                    use:focusTextarea
                     bind:value={editDraft}
                     rows="3"
                     aria-label="Edit message"
@@ -374,6 +462,7 @@
 
               {#if turn.thinkingTokens && turn.thinkingTokens.length > 0}
                 {@const open = isThinkingOpen(turn, turnIdx)}
+                {@const thinkLen = turn.thinkingTokens.length}
                 <div class="thinking-block">
                   <button
                     type="button"
@@ -381,32 +470,41 @@
                     aria-expanded={open}
                     onclick={() => toggleThinking(turn, turnIdx)}
                   >
-                    <Icon name={open ? "down" : "right"} size={14} />
-                    <span>Thinking ({turn.thinkingTokens.length} {turn.thinkingTokens.length === 1 ? "word" : "words"})</span>
+                    <span class="think-chev" class:open aria-hidden="true"><Icon name="right" size={14} /></span>
+                    <span>Thinking ({thinkLen} {thinkLen === 1 ? "word" : "words"})</span>
                   </button>
                   {#if open}
-                    <p class="thinking-prose">
-                      {#each turn.thinkingTokens as tok, ti (ti)}<button
-                        type="button"
-                        class="tok"
-                        class:picked={isTokenSelected(turnIdx, ti, "thinking")}
-                        data-simple-tok={`${turnIdx}:thinking:${ti}`}
-                        onclick={() => openWordReading(turnIdx, ti, { channel: "thinking" })}
-                      >{tok.text}</button>{/each}
-                    </p>
+                    <div class="thinking-collapse" transition:expand={{ duration: 220 }}>
+                      <p class="thinking-prose">
+                        {#each turn.thinkingTokens as tok, ti (ti)}{@const picked = isTokenSelected(turnIdx, ti, "thinking")}<span
+                          role="button"
+                          tabindex={picked || ti === 0 ? 0 : -1}
+                          class="tok"
+                          class:picked
+                          data-simple-tok={`${turnIdx}:thinking:${ti}`}
+                          use:arrival.reveal={tok}
+                          onclick={() => onTokenClick(turnIdx, ti, "thinking")}
+                          onkeydown={(e) => onTokenKeydown(e, turnIdx, ti, thinkLen, "thinking")}
+                        >{tok.text}</span>{/each}
+                      </p>
+                    </div>
                   {/if}
                 </div>
               {/if}
 
               <div class="prose" class:streaming={isStreaming}>
                 {#if turn.tokens && turn.tokens.length > 0}
-                  {#each turn.tokens as tok, ti (ti)}<button
-                    type="button"
+                  {@const respLen = turn.tokens.length}
+                  {#each turn.tokens as tok, ti (ti)}{@const picked = isTokenSelected(turnIdx, ti, "response")}<span
+                    role="button"
+                    tabindex={picked || ti === 0 ? 0 : -1}
                     class="tok"
-                    class:picked={isTokenSelected(turnIdx, ti, "response")}
+                    class:picked
                     data-simple-tok={`${turnIdx}:response:${ti}`}
-                    onclick={() => openWordReading(turnIdx, ti, { channel: "response" })}
-                  >{tok.text}</button>{/each}
+                    use:arrival.reveal={tok}
+                    onclick={() => onTokenClick(turnIdx, ti, "response")}
+                    onkeydown={(e) => onTokenKeydown(e, turnIdx, ti, respLen, "response")}
+                  >{tok.text}</span>{/each}
                 {:else if turn.text}
                   <span>{turn.text}</span>
                 {:else if isStreaming}
@@ -415,7 +513,7 @@
               </div>
 
               {#if compareOpen}
-                <div class="compare-card" in:paneIn={{ duration: 220 }}>
+                <div class="compare-card" in:paneIn={{ duration: 220 }} out:fadeOut>
                   <div class="compare-head">
                     <span class="compare-title">Compare replies</span>
                     <button
@@ -518,7 +616,7 @@
                       More
                     </button>
                     {#if openMoreTurn === turnIdx}
-                      <div class="more-menu" in:fadeIn>
+                      <div class="more-menu" in:fadeIn out:fadeOut>
                         <button type="button" class="more-item" onclick={() => void copyTurn(turnIdx, turn.text)}>
                           {copiedTurn === turnIdx ? "Copied" : "Copy text"}
                         </button>
@@ -552,6 +650,20 @@
                     {/if}
                   </div>
                 </div>
+
+                {#if !wordHintDismissed && !simpleUi.reading && turnIdx === firstReplyIdx}
+                  <div class="word-cue" in:fadeIn out:fadeOut>
+                    <span>Press any word above to see why the model chose it.</span>
+                    <button
+                      type="button"
+                      class="cue-dismiss"
+                      aria-label="Dismiss hint"
+                      onclick={dismissWordHint}
+                    >
+                      <Icon name="close" size={12} />
+                    </button>
+                  </div>
+                {/if}
               {/if}
             </article>
           {:else}
@@ -728,6 +840,11 @@
     padding: var(--s3);
     border-radius: var(--r-row);
     background: var(--wash);
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: box-shadow var(--fast) var(--ease);
+  }
+  .edit-box:focus-within {
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--tint) 55%, transparent);
   }
   .edit-box textarea {
     width: 100%;
@@ -783,6 +900,17 @@
     background: var(--wash);
     color: var(--ink2);
   }
+  .think-chev {
+    display: inline-grid;
+    place-items: center;
+    transition: transform var(--fast) var(--ease);
+  }
+  .think-chev.open {
+    transform: rotate(90deg);
+  }
+  .thinking-collapse {
+    overflow: hidden;
+  }
   .thinking-prose {
     margin: 0;
     padding: var(--s3) var(--s4);
@@ -804,20 +932,23 @@
     overflow-wrap: anywhere;
   }
   .tok {
-    appearance: none;
     display: inline;
     padding: 1px 1px;
     margin: 0 -1px;
-    border: 0;
     border-radius: 5px;
     background: transparent;
     color: inherit;
     font: inherit;
     line-height: 1.35;
     vertical-align: baseline;
-    text-align: inherit;
     cursor: pointer;
+    user-select: text;
+    -webkit-user-select: text;
     transition: background-color var(--fast) var(--ease);
+  }
+  .tok:focus-visible {
+    outline: 2px solid var(--tint);
+    outline-offset: 1px;
   }
   .tok:hover {
     background: color-mix(in oklch, var(--tint) 14%, transparent);
@@ -825,6 +956,34 @@
   .tok.picked {
     background: color-mix(in oklch, var(--tint) 26%, transparent);
     box-shadow: inset 0 -2px 0 var(--tint);
+  }
+  .word-cue {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    justify-self: start;
+    padding: 4px var(--s2) 4px var(--s3);
+    border-radius: var(--r-pill);
+    background: var(--wash);
+    color: var(--ink3);
+    font: var(--type-meta);
+  }
+  .cue-dismiss {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink3);
+    cursor: pointer;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .cue-dismiss:hover {
+    background: var(--wash2);
+    color: var(--ink);
   }
   .waiting-dot {
     color: var(--ink3);
@@ -993,6 +1152,9 @@
   @media (max-width: 600px) {
     .compare-grid { grid-template-columns: 1fr; }
     .edit-trigger { opacity: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .prompt-chip:active, .followup-chip:active { scale: none; }
   }
   @media (pointer: coarse) {
     .edit-trigger { opacity: 1; width: 40px; height: 40px; }

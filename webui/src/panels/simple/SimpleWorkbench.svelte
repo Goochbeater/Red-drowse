@@ -44,6 +44,9 @@
   let hostW = $state(1200);
   let hostH = $state(760);
   let upright = $state(false);
+  let pendingTryCompare = $state(false);
+  let tryPrevNodeId: string | null = null;
+  let trySawActive = false;
 
   function measure(): void {
     if (!hostEl) return;
@@ -114,6 +117,12 @@
   const hasAssistantReplies = $derived(
     chatLog.turns.some((t) => t.role === "assistant" && t.text.trim().length > 0),
   );
+  const overlayModalOpen = $derived(
+    simpleUi.chatsOpen || simpleUi.shareTurnIdx !== null || (readingOpen && !layoutGeom.canPair),
+  );
+  const readingShiftX = $derived(
+    layoutGeom.canPair ? Math.round((hostW - layoutGeom.columnWidth) / 2) - layoutGeom.columnOffsetX : 0,
+  );
 
   // In Loom surface, show which node the floating composer is replying from.
   const loomComposerContext = $derived.by((): string | null => {
@@ -127,6 +136,9 @@
 
   async function handleSend(text: string): Promise<void> {
     const raw = effectiveRawMode();
+    pendingTryCompare = false;
+    tryPrevNodeId = null;
+    trySawActive = false;
     closeWordReading();
     simpleUi.steerOpen = false;
     simpleUi.compareTurnIdx = null;
@@ -142,6 +154,41 @@
     chatRef?.scrollToLatest();
   }
 
+  function settleTryCompare(): void {
+    const prevId = tryPrevNodeId;
+    pendingTryCompare = false;
+    tryPrevNodeId = null;
+    trySawActive = false;
+    const nextIdx = chatLog.turns.findLastIndex((t) => t.role === "assistant" && t.nodeId);
+    if (nextIdx < 0) return;
+    const nextTurn = chatLog.turns[nextIdx];
+    if (!nextTurn?.nodeId || nextTurn.nodeId === prevId || !nextTurn.text.trim()) return;
+    simpleUi.compareTurnIdx = nextIdx;
+    const node = loomTree.nodes.get(nextTurn.nodeId);
+    const siblings = node?.parent_id ? (loomTree.children_of.get(node.parent_id) ?? []) : [];
+    const hasUnsteered = siblings.some((id) => {
+      const s = loomTree.nodes.get(id);
+      return s && s.id !== nextTurn.nodeId && !s.applied_steering?.trim() && s.text.trim().length > 0;
+    });
+    if (!hasUnsteered && !genStatus.active && nextTurn.generated) {
+      void sendShadowGenerate(nextIdx, "unsteered");
+    }
+    chatRef?.scrollToLatest();
+  }
+
+  $effect(() => {
+    if (!pendingTryCompare) return;
+    if (genStatus.active) {
+      trySawActive = true;
+      return;
+    }
+    const lastTurn = chatLog.turns.findLast((t) => t.role === "assistant" && t.nodeId);
+    const arrivedNew = Boolean(lastTurn?.nodeId && lastTurn.nodeId !== tryPrevNodeId && lastTurn.text.trim());
+    if (trySawActive || arrivedNew) {
+      settleTryCompare();
+    }
+  });
+
   async function handleTrySteering(): Promise<void> {
     if (genStatus.active) return;
     simpleUi.steerOpen = false;
@@ -155,24 +202,19 @@
     const target = chatLog.turns[lastIdx];
     if (!target?.nodeId) return;
     closeWordReading();
+    simpleUi.compareTurnIdx = null;
+    tryPrevNodeId = target.nodeId;
+    trySawActive = false;
+    pendingTryCompare = true;
     await loomRegenerateNode(target.nodeId, 1);
     await tick();
-    const nextIdx = chatLog.turns.findLastIndex((t) => t.role === "assistant" && t.nodeId);
-    if (nextIdx >= 0) {
-      simpleUi.compareTurnIdx = nextIdx;
-      const nextTurn = chatLog.turns[nextIdx];
-      // If no unsteered sibling exists, trigger shadow baseline after generation settles.
-      const node = nextTurn?.nodeId ? loomTree.nodes.get(nextTurn.nodeId) : null;
-      const siblings = node?.parent_id ? (loomTree.children_of.get(node.parent_id) ?? []) : [];
-      const hasUnsteered = siblings.some((id) => {
-        const s = loomTree.nodes.get(id);
-        return s && s.id !== nextTurn?.nodeId && !s.applied_steering?.trim();
-      });
-      if (!hasUnsteered && !genStatus.active && nextTurn?.generated) {
-        await sendShadowGenerate(nextIdx, "unsteered");
+    chatRef?.scrollToLatest();
+    if (!genStatus.active && pendingTryCompare) {
+      const latest = chatLog.turns.findLast((t) => t.role === "assistant" && t.nodeId);
+      if (latest?.nodeId && latest.nodeId !== tryPrevNodeId && latest.text.trim()) {
+        settleTryCompare();
       }
     }
-    chatRef?.scrollToLatest();
   }
 
   function onBeforeFork(): void {
@@ -202,25 +244,25 @@
 
 <div bind:this={hostEl} class="simple-shell" class:upright>
   {#if viewMode.surface === "chat"}
-    <div class="chat-layer">
+    <div class="chat-layer" inert={overlayModalOpen}>
       <SimpleChat
         bind:this={chatRef}
         columnWidth={layoutGeom.columnWidth}
         columnOffsetX={layoutGeom.columnOffsetX}
-        bottomInset={simpleUi.steerOpen ? 180 : 120}
+        bottomInset={simpleUi.steerOpen ? 300 : 136}
         onsendprompt={(p) => void handleSend(p)}
         {onscrollstate}
       />
     </div>
   {:else if viewMode.surface === "loom"}
-    <div class="surface-layer" in:fadeIn>
+    <div class="surface-layer" inert={overlayModalOpen} in:fadeIn out:fadeOut>
       <TidyLoom
         onopenchat={() => setSimpleSurface("chat")}
         onopenglob={() => setSimpleSurface("immersive")}
       />
     </div>
   {:else}
-    <div class="surface-layer" in:fadeIn>
+    <div class="surface-layer" inert={overlayModalOpen} in:fadeIn out:fadeOut>
       <ImmersiveGlobe
         onopenchat={() => setSimpleSurface("chat")}
         onopenloom={() => setSimpleSurface("loom")}
@@ -229,35 +271,36 @@
   {/if}
 
   <!-- Word Reading panel: zero-reflow side pane on desktop/landscape, frosted sheet on upright phones -->
-  {#if readingOpen && simpleUi.reading && readingTurn}
-    {#if layoutGeom.canPair}
-      <div
-        class="reading-dock"
-        style:left={`${layoutGeom.readingLeft}px`}
-        style:width={`${layoutGeom.readingWidth}px`}
-      >
-        <WordReading
-          turn={readingTurn}
-          turnIdx={simpleUi.reading.turnIdx}
-          tokenIdx={simpleUi.reading.tokenIdx}
-          channel={simpleUi.reading.channel}
-          sheet={false}
-          onbeforefork={onBeforeFork}
-        />
-      </div>
-    {:else}
-      <div class="sheet-scrim" aria-hidden="true" onclick={closeWordReading} in:fadeIn out:fadeOut></div>
-      <div class="reading-sheet">
-        <WordReading
-          turn={readingTurn}
-          turnIdx={simpleUi.reading.turnIdx}
-          tokenIdx={simpleUi.reading.tokenIdx}
-          channel={simpleUi.reading.channel}
-          sheet={true}
-          onbeforefork={onBeforeFork}
-        />
-      </div>
-    {/if}
+  {#if readingOpen && simpleUi.reading && readingTurn && layoutGeom.canPair}
+    <div
+      class="reading-dock"
+      inert={simpleUi.chatsOpen || simpleUi.shareTurnIdx !== null}
+      style:left={`${layoutGeom.readingLeft}px`}
+      style:width={`${layoutGeom.readingWidth}px`}
+    >
+      <WordReading
+        turn={readingTurn}
+        turnIdx={simpleUi.reading.turnIdx}
+        tokenIdx={simpleUi.reading.tokenIdx}
+        channel={simpleUi.reading.channel}
+        sheet={false}
+        shiftXOnClose={readingShiftX}
+        onbeforefork={onBeforeFork}
+      />
+    </div>
+  {:else if readingOpen && simpleUi.reading && readingTurn}
+    <div class="sheet-scrim" aria-hidden="true" onclick={closeWordReading} in:fadeIn out:fadeOut></div>
+    <div class="reading-sheet" inert={simpleUi.chatsOpen || simpleUi.shareTurnIdx !== null}>
+      <WordReading
+        turn={readingTurn}
+        turnIdx={simpleUi.reading.turnIdx}
+        tokenIdx={simpleUi.reading.tokenIdx}
+        channel={simpleUi.reading.channel}
+        sheet={true}
+        shiftXOnClose={0}
+        onbeforefork={onBeforeFork}
+      />
+    </div>
   {/if}
 
   <!-- Floating composer + anchored Steer panel (shown in Chat and Loom, hidden in Immersive Globe) -->
@@ -265,6 +308,7 @@
     <div
       class="composer-dock"
       class:centered={viewMode.surface === "loom"}
+      inert={overlayModalOpen}
       style:width={`${Math.min(layoutGeom.columnWidth, hostW - 24)}px`}
       style:transform={viewMode.surface === "chat"
         ? `translateX(${layoutGeom.columnOffsetX}px)`

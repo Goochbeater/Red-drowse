@@ -4,7 +4,7 @@
   // yaw/pitch inertia (GlobeSpin), subtle meridian wireframes, depth-ramp geodesic threads,
   // perspective-sorted frosted glass passage cards, and calm click-to-focus navigation.
   import { onDestroy, onMount } from "svelte";
-  import { Icon, Pane } from "@stdlogits/logprob";
+  import { Icon, Pane, Soft } from "@stdlogits/logprob";
   import type { LoomNodeJSON } from "../../lib/types";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { loomNavigate, loomTree } from "../../lib/stores/loom.svelte";
@@ -71,10 +71,12 @@
   let renderTick = $state(0);
 
   const spin = new GlobeSpin();
+  const zoomSpring = new Soft([1], 0.24);
   let previousPlaces = new Map<string, GlobePlace>();
   let rafId: number | null = null;
   let lastFrameMs = 0;
   let pointerId: number | null = null;
+  let pointerCaptured = false;
   let lastPointer = { x: 0, y: 0, t: 0 };
   let movedDist = 0;
 
@@ -124,7 +126,6 @@
     }));
     const radius = sized(items, heart);
     const places = arrangeGlobe(items, heart, radius, aspect, previousPlaces);
-    previousPlaces = places;
 
     const coords: V3[] = entries.map((e, i) => {
       const place = places.get(e.id);
@@ -133,7 +134,11 @@
       const a = (MIDDLE * items[i].long) / radius;
       return unit(sum(at, Math.cos(a), to, Math.sin(a)));
     });
-    return { radius, coords };
+    return { radius, coords, places };
+  });
+
+  $effect(() => {
+    previousPlaces = globeModel.places;
   });
 
   const sphereRadiusPx = $derived(Math.min(width, height) * 0.38 * zoomScale);
@@ -230,8 +235,7 @@
       });
     }
 
-    // Back-to-front painter sort
-    cards.sort((a, b) => a.z - b.z);
+    // Keep stable DOM order; z-index handles back-to-front painter layering without 60fps DOM thrashing.
     return { cards, threads };
   });
 
@@ -243,10 +247,13 @@
       const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
       lastFrameMs = now;
       const calm = reducedMotion();
-      spin.idleDrift = calm ? 0 : 0.055;
-      const moving = spin.step(dt, calm);
+      // Nothing loops when idle: zero perpetual drift; only animate during drag, inertia, focus, or zoom.
+      spin.idleDrift = 0;
+      const spinning = spin.step(dt, calm);
+      const zooming = zoomSpring.step(dt);
+      zoomScale = zoomSpring.at[0];
       renderTick += 1;
-      if (moving || dragging) {
+      if (spinning || zooming || dragging) {
         rafId = requestAnimationFrame(tickFrame);
       }
     };
@@ -286,14 +293,13 @@
 
   function onPointerDown(e: PointerEvent): void {
     const target = e.target as HTMLElement | null;
-    if (target?.closest(".globe-controls")) return;
+    if (target?.closest(".globe-controls, .g-open")) return;
     pointerId = e.pointerId;
+    pointerCaptured = false;
     dragging = true;
     movedDist = 0;
     spin.hold();
     lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() };
-    stageEl?.setPointerCapture(e.pointerId);
-    startLoop();
   }
 
   function onPointerMove(e: PointerEvent): void {
@@ -303,23 +309,46 @@
     const dy = e.clientY - lastPointer.y;
     const dt = Math.max(0.004, (now - lastPointer.t) / 1000);
     movedDist += Math.hypot(dx, dy);
-    const scale = Math.max(180, sphereRadiusPx);
-    spin.drag((dx / scale) * 1.45, (dy / scale) * 1.45, dt);
-    lastPointer = { x: e.clientX, y: e.clientY, t: now };
-    renderTick += 1;
+    if (!pointerCaptured && movedDist > 5) {
+      pointerCaptured = true;
+      try { stageEl?.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    }
+    if (movedDist > 3) {
+      const scale = Math.max(180, sphereRadiusPx);
+      spin.drag((dx / scale) * 1.45, (dy / scale) * 1.45, dt);
+      lastPointer = { x: e.clientX, y: e.clientY, t: now };
+      renderTick += 1;
+    }
   }
 
   function onPointerUp(e: PointerEvent): void {
     if (e.pointerId !== pointerId) return;
+    if (pointerCaptured) {
+      try {
+        if (stageEl?.hasPointerCapture(e.pointerId)) stageEl.releasePointerCapture(e.pointerId);
+      } catch { /* ignore */ }
+    }
     dragging = false;
     pointerId = null;
+    pointerCaptured = false;
+    if (movedDist > 4) startLoop();
+  }
+
+  function aimZoom(next: number): void {
+    const clamped = Math.max(0.65, Math.min(1.65, next));
+    if (reducedMotion()) {
+      zoomSpring.snap([clamped]);
+      zoomScale = clamped;
+      renderTick += 1;
+      return;
+    }
+    zoomSpring.aim([clamped]);
     startLoop();
   }
 
   function onWheel(e: WheelEvent): void {
     e.preventDefault();
-    zoomScale = Math.max(0.65, Math.min(1.65, zoomScale * Math.exp(-e.deltaY * 0.0014)));
-    renderTick += 1;
+    aimZoom(zoomSpring.to[0] * Math.exp(-e.deltaY * 0.0014));
   }
 
   async function focusCard(card: ProjectedCard): Promise<void> {
@@ -354,14 +383,23 @@
   }
 
   function onKeydown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
     if (e.key === "Escape") {
       e.preventDefault();
       if (onopenloom) onopenloom();
       else setSimpleSurface("loom");
-    } else if (e.key === "r") {
+    } else if (e.key === "r" || e.key === "0") {
+      e.preventDefault();
       spin.reset(false);
-      zoomScale = 1;
-      startLoop();
+      aimZoom(1);
+    } else if (e.key === "+" || e.key === "=") {
+      e.preventDefault();
+      aimZoom(zoomSpring.to[0] * 1.18);
+    } else if (e.key === "-") {
+      e.preventDefault();
+      aimZoom(zoomSpring.to[0] / 1.18);
     }
   }
 </script>
@@ -402,30 +440,48 @@
     {/each}
   </svg>
 
-  <!-- Perspective-sorted frosted glass passage cards -->
+  <!-- Perspective-layered frosted glass passage cards (stable DOM order, z-index painter layering) -->
   {#each projected.cards as card (card.entry.id)}
     {@const isFocused = card.entry.id === (focusedId ?? loomTree.active_node_id)}
-    <button
-      type="button"
+    {@const isBack = card.z < -0.18}
+    <div
       class="g-card"
       class:on={card.entry.onPath}
       class:focused={isFocused}
+      class:back={isBack}
       class:user={card.entry.node.role === "user"}
       style:transform={`translate3d(${card.sx.toFixed(1)}px, ${card.sy.toFixed(1)}px, 0) translate(-50%, -50%) scale(${card.scale.toFixed(3)})`}
       style:opacity={card.opacity.toFixed(3)}
+      style:z-index={Math.round((card.z + 1) * 100)}
       style:--c-tint={card.tint}
-      onclick={() => void focusCard(card)}
-      ondblclick={() => void openCardInChat(card)}
     >
-      <span class="g-meta">
-        <span class="g-dot"></span>
-        <span>{card.entry.node.role === "user" ? "You" : "Model"}</span>
-        {#if card.entry.node.applied_steering?.trim()}
-          <span class="g-steer">{card.entry.node.applied_steering.trim()}</span>
-        {/if}
-      </span>
-      <span class="g-text">{card.entry.snippet}</span>
-    </button>
+      <button
+        type="button"
+        class="g-hit"
+        tabindex={isBack ? -1 : 0}
+        aria-pressed={isFocused}
+        onclick={() => void focusCard(card)}
+        ondblclick={() => void openCardInChat(card)}
+      >
+        <span class="g-meta">
+          <span class="g-dot"></span>
+          <span>{card.entry.node.role === "user" ? "You" : "Model"}</span>
+          {#if card.entry.node.applied_steering?.trim()}
+            <span class="g-steer">{card.entry.node.applied_steering.trim()}</span>
+          {/if}
+        </span>
+        <span class="g-text">{card.entry.snippet}</span>
+      </button>
+      {#if isFocused && !isBack}
+        <button
+          type="button"
+          class="g-open"
+          onclick={() => void openCardInChat(card)}
+        >
+          Open
+        </button>
+      {/if}
+    </div>
   {/each}
 
   {#if entries.length === 0}
@@ -440,7 +496,7 @@
       <button
         type="button"
         class="ctrl-btn"
-        onclick={() => { spin.reset(false); zoomScale = 1; startLoop(); }}
+        onclick={() => { spin.reset(false); aimZoom(1); }}
       >
         <Icon name="focus" size={14} />
         <span>Reset<span class="wide-only"> view</span></span>
@@ -516,18 +572,16 @@
     left: 0;
     top: 0;
     width: 212px;
-    display: grid;
-    gap: 4px;
-    padding: 10px 12px;
     border: 1px solid var(--pane-edge);
     border-radius: var(--r-row);
     background: var(--pane-bg);
     -webkit-backdrop-filter: blur(12px) saturate(1.4);
     backdrop-filter: blur(12px) saturate(1.4);
-    text-align: left;
-    cursor: pointer;
     will-change: transform, opacity;
     transition: border-color var(--fast) var(--ease);
+  }
+  .g-card.back {
+    pointer-events: none;
   }
   .g-card.on {
     border-color: color-mix(in oklch, var(--c-tint) 68%, var(--pane-edge));
@@ -539,6 +593,32 @@
   .g-card.user {
     width: 184px;
   }
+  .g-hit {
+    width: 100%;
+    display: grid;
+    gap: 4px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+  .g-open {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--ink);
+    color: var(--paper);
+    font: var(--type-meta);
+    cursor: pointer;
+    transition: opacity var(--fast) var(--ease);
+  }
+  .g-open:hover { opacity: 0.88; }
 
   .g-meta {
     display: flex;
@@ -588,7 +668,7 @@
     left: 50%;
     bottom: var(--s4);
     translate: -50% 0;
-    z-index: 20;
+    z-index: 250;
     max-width: calc(100vw - var(--s4) * 2);
   }
   .globe-controls :global(.ctrl-pane) {
@@ -641,4 +721,7 @@
   }
   .ctrl-primary:hover { opacity: 0.88; }
   .ctrl-btn:active, .ctrl-primary:active { scale: 0.97; }
+  @media (prefers-reduced-motion: reduce) {
+    .ctrl-btn:active, .ctrl-primary:active { scale: none; }
+  }
 </style>

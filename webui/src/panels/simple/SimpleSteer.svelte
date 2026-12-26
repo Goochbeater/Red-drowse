@@ -3,7 +3,8 @@
   // Exposes fitted concepts on safe ranges, unified word and neuron search (MLP, OV, heads),
   // active recipe pills, and a "Try it" button that tests the active recipe on the conversation.
   import { onDestroy } from "svelte";
-  import { Icon, IconButton, Pane, paneIn } from "@stdlogits/logprob";
+  import { Icon, IconButton, Pane, ease, expand, paneIn, reducedMotion } from "@stdlogits/logprob";
+  import type { TransitionConfig } from "svelte/transition";
   import type { ManifoldInfo, UnitReadJSON, UnitTopHitJSON } from "../../lib/types";
   import { depthTint, depthTint2, layerDepth } from "../../lib/charts/depth";
   import { apiInstruments } from "../../lib/runtime/services";
@@ -36,6 +37,21 @@
 
   const layerCount = $derived(sessionState.info?.architecture?.layers ?? 24);
   const supportsUnits = $derived(unitReadsAvailable(runtimeClient));
+  const modelLooksGated = $derived(/qwen3[._-]?5/i.test(sessionState.info?.model_id ?? ""));
+  const searchPlaceholder = $derived(
+    modelLooksGated
+      ? "Search a word or neuron (e.g. ocean, L14 mlp392, L3 ov165)"
+      : "Search a word or neuron (e.g. ocean, L14 mlp392)",
+  );
+
+  function paneOut(_node: Element): TransitionConfig {
+    if (reducedMotion()) return { duration: 0 };
+    return {
+      duration: 160,
+      easing: ease,
+      css: (t, u) => `opacity: ${t}; transform: translateY(${u * 6}px) scale(${0.98 + 0.02 * t})`,
+    };
+  }
 
   let queryText = $state("");
   let searching = $state(false);
@@ -148,10 +164,10 @@
     return 0;
   }
 
-  function setConceptStrength(m: ManifoldInfo, value: number): void {
+  function setConceptStrength(m: ManifoldInfo, value: number, commit = false): void {
     const key = catalogKey(m);
     const clamped = Math.max(0, Math.min(1.5, value));
-    if (clamped < 0.02) {
+    if (commit && clamped < 0.02) {
       removeSteerEntry(key);
       return;
     }
@@ -264,7 +280,7 @@
   });
 </script>
 
-<div class="steer-wrap" in:paneIn={{ duration: 240 }}>
+<div class="steer-wrap" in:paneIn={{ duration: 240 }} out:paneOut>
   <Pane class="steer-pane" aria-label="Steer the next reply" role="region">
     <header class="steer-head">
       <div class="head-copy">
@@ -346,7 +362,7 @@
                   {/each}
                 </div>
                 {#if entry}
-                  <div class="slider-row">
+                  <div class="slider-row" transition:expand={{ duration: 180 }}>
                     <span class="s-end">Subtle</span>
                     <input
                       type="range"
@@ -355,7 +371,8 @@
                       step="0.05"
                       value={strength}
                       aria-label={`Strength for ${concept.name}`}
-                      oninput={(e) => setConceptStrength(concept, Number((e.currentTarget as HTMLInputElement).value))}
+                      oninput={(e) => setConceptStrength(concept, Number((e.currentTarget as HTMLInputElement).value), false)}
+                      onchange={(e) => setConceptStrength(concept, Number((e.currentTarget as HTMLInputElement).value), true)}
                     />
                     <span class="s-end">Strong</span>
                   </div>
@@ -375,7 +392,7 @@
           <input
             type="search"
             bind:value={queryText}
-            placeholder="Search a word or neuron (e.g. ocean, L14 mlp392, L3 ov165)"
+            placeholder={searchPlaceholder}
             aria-label="Search a word or neuron"
           />
           {#if queryText}
@@ -425,6 +442,7 @@
                   aria-label={`Steer ${unitTitle(d.id)}`}
                   oninput={(e) => adjustUnit(d.id, Number((e.currentTarget as HTMLInputElement).value))}
                 />
+                <span class="s-val">{steer && !steer.ablate ? `${steer.alpha > 0 ? "+" : "−"}${Math.abs(steer.alpha).toFixed(1)}` : "0"}</span>
                 <span class="s-end">Higher</span>
               {/if}
               <button
@@ -441,8 +459,13 @@
           <div class="hit-list">
             {#each wordHits.slice(0, 6) as hit (`${hit.unit}:${hit.pole}`)}
               {@const steer = unitSteering(hit.unit)}
+              {@const parsedHit = parseUnit(hit.unit)}
+              {@const hitKind = parsedHit?.kind ?? "mlp"}
+              {@const hitPushable = canPush(hitKind)}
               {@const depth = layerDepth(hit.layer, layerCount)}
-              {@const tint = depthTint(depth) ?? "var(--tint)"}
+              {@const tint = hitKind === "ov" || hitKind === "head"
+                ? (depthTint2(depth) ?? "var(--tint2)")
+                : (depthTint(depth) ?? "var(--tint)")}
               {@const lbl = labelText(hit.label)}
               <div class="unit-card" style:--u-tint={tint}>
                 <div class="unit-top">
@@ -452,17 +475,20 @@
                   </span>
                 </div>
                 <div class="unit-controls">
-                  <span class="s-end">Lower</span>
-                  <input
-                    type="range"
-                    min={-UNIT_PUSH_MAX}
-                    max={UNIT_PUSH_MAX}
-                    step="0.5"
-                    value={steer && !steer.ablate ? steer.alpha : 0}
-                    aria-label={`Steer ${unitTitle(hit.unit)}`}
-                    oninput={(e) => adjustUnit(hit.unit, Number((e.currentTarget as HTMLInputElement).value))}
-                  />
-                  <span class="s-end">Higher</span>
+                  {#if hitPushable}
+                    <span class="s-end">Lower</span>
+                    <input
+                      type="range"
+                      min={-UNIT_PUSH_MAX}
+                      max={UNIT_PUSH_MAX}
+                      step="0.5"
+                      value={steer && !steer.ablate ? steer.alpha : 0}
+                      aria-label={`Steer ${unitTitle(hit.unit)}`}
+                      oninput={(e) => adjustUnit(hit.unit, Number((e.currentTarget as HTMLInputElement).value))}
+                    />
+                    <span class="s-val">{steer && !steer.ablate ? `${steer.alpha > 0 ? "+" : "−"}${Math.abs(steer.alpha).toFixed(1)}` : "0"}</span>
+                    <span class="s-end">Higher</span>
+                  {/if}
                   <button
                     type="button"
                     class="silence-btn"
@@ -670,6 +696,11 @@
     border-radius: var(--r-in, var(--r-box));
     background: var(--wash);
     color: var(--ink3);
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: box-shadow var(--fast) var(--ease);
+  }
+  .search-box:focus-within {
+    box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--tint) 50%, transparent);
   }
   .search-box input {
     flex: 1 1 auto;
@@ -745,6 +776,14 @@
     color: var(--ink3);
     font: var(--type-meta);
   }
+  .s-val {
+    flex: none;
+    min-width: 30px;
+    text-align: center;
+    color: var(--ink2);
+    font: var(--type-meta);
+    font-variant-numeric: tabular-nums;
+  }
   .silence-btn {
     flex: none;
     height: 30px;
@@ -763,6 +802,9 @@
     color: var(--paper);
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .try-btn:active { scale: none; }
+  }
   @media (max-width: 720px), (pointer: coarse) {
     .search-box input { font-size: 16px; }
     .pole, .silence-btn { height: 38px; }

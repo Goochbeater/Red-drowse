@@ -6,8 +6,9 @@
   //      Neuron Lens labels and inline continuous steering.
   //   4. Attention: cubic Bezier sweep diagram + gated channel lanes.
   // Holds the previous reading rendered while the next token's anatomy replays (zero skeleton flash).
-  import { onDestroy } from "svelte";
-  import { Icon, IconButton, Pane, Tabs, paneIn, sheetIn } from "@stdlogits/logprob";
+  import { onDestroy, onMount } from "svelte";
+  import { Icon, IconButton, Pane, Tabs, ease, expand, paneIn, reducedMotion, sheetIn } from "@stdlogits/logprob";
+  import type { TransitionConfig } from "svelte/transition";
   import type {
     AnatomyLayer,
     AnatomyUnit,
@@ -17,6 +18,7 @@
     UnitLabelJSON,
   } from "../../lib/types";
   import { depthTint, depthTint2, layerDepth } from "../../lib/charts/depth";
+  import { containTab, focusOpener, returnFocus, tabStops } from "../../lib/focusTrap";
   import { UNIT_PUSH_MAX, canPush, type UnitKind } from "../../lib/unitTerms";
   import {
     formatContribution,
@@ -28,8 +30,10 @@
   import { cachedTokenAnatomy, cachedTokenReadout } from "../../lib/runtime/tokenReadoutCache";
   import { unitReadsAvailable } from "../../lib/runtime/contracts";
   import { runtimeClient } from "../../lib/runtime/client";
+  import { userFacingError } from "../../lib/runtime/userFacingError";
   import { replayIndex } from "../../lib/tokenRows";
   import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
+  import { samplingState } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
   import { loomRegenerateNode } from "../../lib/stores/loom.svelte";
@@ -62,6 +66,7 @@
     tokenIdx,
     channel = "response",
     sheet = false,
+    shiftXOnClose = 0,
     onbeforefork,
   }: {
     turn: ChatTurn;
@@ -69,8 +74,12 @@
     tokenIdx: number;
     channel?: "response" | "thinking";
     sheet?: boolean;
+    shiftXOnClose?: number;
     onbeforefork?: () => void;
   } = $props();
+
+  let wrapEl: HTMLElement | null = $state(null);
+  let customInputEl: HTMLInputElement | null = $state(null);
 
   const tokens = $derived<readonly TokenScore[]>(
     channel === "thinking" ? (turn?.thinkingTokens ?? []) : (turn?.tokens ?? []),
@@ -96,6 +105,8 @@
   let loadError = $state<string | null>(null);
   let fetchSerial = 0;
   let fetchedKey = "";
+  let fetchDebounce: ReturnType<typeof setTimeout> | null = null;
+  let lastFetchStartedMs = 0;
 
   let customWord = $state("");
   let earlyExpanded = $state(false);
@@ -104,15 +115,27 @@
   let unitFilter = $state<"all" | "mlp" | "ov" | "head">("all");
 
   const unitLabels = new UnitLabels();
+  const sparseAlts = $derived((token?.topAlts?.length ?? 0) <= 1);
 
-  // Trigger anatomy (or fallback lens readout) once per token when on Layers, Neurons, or Attention.
-  // Switching tabs on the same token keeps the in-flight or resolved anatomy without restarting it.
+  onMount(() => {
+    if (!sheet) return;
+    const opener = focusOpener();
+    if (wrapEl) (tabStops(wrapEl)[0] ?? wrapEl).focus({ preventScroll: true });
+    return () => {
+      returnFocus(opener, null, wrapEl);
+    };
+  });
+
+  // Trigger anatomy (or fallback lens readout) once per token when on Layers, Neurons, Attention,
+  // or when Instead has <= 1 saved top-p candidate so full-vocabulary runner-ups can populate.
+  // Rapidly scrubbing the TokenStrand debounces by 110ms so only the settled token replays on GPU.
   $effect(() => {
     const tab = simpleUi.readingTab;
     const nid = nodeId;
     const ridx = rawIndex;
     const raw = effectiveRawMode();
-    if (tab === "instead" || !nid || ridx === null) return;
+    const needRunnerUps = tab === "instead" && sparseAlts && supportsUnits;
+    if ((tab === "instead" && !needRunnerUps) || !nid || ridx === null) return;
     const modeTag = supportsUnits ? "anatomy" : (tab === "layers" ? "lens" : "none");
     if (modeTag === "none") {
       loading = false;
@@ -120,55 +143,72 @@
     }
     const key = `${modeTag}:${nid}:${ridx}:${raw ? 1 : 0}`;
     if (key === fetchedKey) return;
-    fetchedKey = key;
-    const serial = ++fetchSerial;
-    loading = true;
-    loadError = null;
-    if (supportsUnits) {
-      cachedTokenAnatomy(nid, ridx, { k: 8, units: 12, patterns: 6, steered: true, raw })
-        .then((res) => {
-          if (serial !== fetchSerial) return;
-          const next = (res.measurements.anatomy ?? null) as ExtendedAnatomy | null;
-          if (next) {
-            anatomy = next;
-            const wantUnits: { unit: string }[] = [...next.units];
-            for (const l of next.layers) {
-              for (const u of l.ov ?? []) wantUnits.push(u);
+
+    if (fetchDebounce !== null) {
+      clearTimeout(fetchDebounce);
+      fetchDebounce = null;
+    }
+
+    const startFetch = () => {
+      fetchedKey = key;
+      const serial = ++fetchSerial;
+      lastFetchStartedMs = performance.now();
+      loading = true;
+      loadError = null;
+      if (supportsUnits) {
+        cachedTokenAnatomy(nid, ridx, { k: 8, units: 12, patterns: 6, steered: true, raw })
+          .then((res) => {
+            if (serial !== fetchSerial) return;
+            const next = (res.measurements.anatomy ?? null) as ExtendedAnatomy | null;
+            if (next) {
+              anatomy = next;
+              const wantUnits: { unit: string }[] = [...next.units];
+              for (const l of next.layers) {
+                for (const u of l.ov ?? []) wantUnits.push(u);
+              }
+              unitLabels.want(wantUnits);
             }
-            unitLabels.want(wantUnits);
-          }
-          loading = false;
-        })
-        .catch((err) => {
-          if (serial !== fetchSerial) return;
-          fetchedKey = "";
-          loading = false;
-          loadError = err instanceof Error ? err.message : "Could not read this word right now.";
-        });
-    } else if (tab === "layers") {
-      cachedTokenReadout("lens", nid, ridx, { topK: 8, steered: true, raw, layers: "all" })
-        .then((res) => {
-          if (serial !== fetchSerial) return;
-          const rows = res.measurements.instruments.lens?.readout?.layers ?? [];
-          fallbackLens = rows.map((row) => ({
-            layer: row.layer,
-            depth: layerDepth(row.layer, Math.max(1, layerCount - 1)) ?? 0,
-            topToken: row.tokens[0]?.token ?? "",
-            p: row.tokens[0] ? Math.exp(row.tokens[0].logprob) : 0,
-          }));
-          loading = false;
-        })
-        .catch((err) => {
-          if (serial !== fetchSerial) return;
-          fetchedKey = "";
-          loading = false;
-          loadError = err instanceof Error ? err.message : "Layer readings are not installed for this model.";
-        });
+            loading = false;
+          })
+          .catch((err) => {
+            if (serial !== fetchSerial) return;
+            fetchedKey = "";
+            loading = false;
+            loadError = userFacingError(err, "Could not read this word right now.");
+          });
+      } else if (tab === "layers") {
+        cachedTokenReadout("lens", nid, ridx, { topK: 8, steered: true, raw, layers: "all" })
+          .then((res) => {
+            if (serial !== fetchSerial) return;
+            const rows = res.measurements.instruments.lens?.readout?.layers ?? [];
+            fallbackLens = rows.map((row) => ({
+              layer: row.layer,
+              depth: layerDepth(row.layer, Math.max(1, layerCount - 1)) ?? 0,
+              topToken: row.tokens[0]?.token ?? "",
+              p: row.tokens[0] ? Math.exp(row.tokens[0].logprob) : 0,
+            }));
+            loading = false;
+          })
+          .catch((err) => {
+            if (serial !== fetchSerial) return;
+            fetchedKey = "";
+            loading = false;
+            loadError = userFacingError(err, "Layer readings are not installed for this model.");
+          });
+      }
+    };
+
+    const rapidStep = performance.now() - lastFetchStartedMs < 240;
+    if (rapidStep) {
+      fetchDebounce = setTimeout(startFetch, 110);
+    } else {
+      startFetch();
     }
   });
 
   onDestroy(() => {
     fetchSerial += 1;
+    if (fetchDebounce !== null) clearTimeout(fetchDebounce);
   });
 
   // ---- Instead (Logits) candidates ------------------------------------------------------------
@@ -185,8 +225,8 @@
     return null;
   });
 
-  const candidates = $derived.by((): Candidate[] => {
-    if (!token) return [];
+  const candidateData = $derived.by((): { items: Candidate[]; fromFullVocab: boolean } => {
+    if (!token) return { items: [], fromFullVocab: false };
     const list: Candidate[] = [];
     const seen = new Set<string>();
     if (token.topAlts && token.topAlts.length > 0) {
@@ -199,14 +239,36 @@
         list.push({ id: alt.id ?? null, text: alt.text, p, chosen });
       }
     }
+    let fromFullVocab = false;
+    if (list.length <= 1 && anatomy && anatomy.token.raw_index === rawIndex) {
+      const finalR = anatomy.layers.at(-1)?.reads_as?.r;
+      if (finalR && finalR.absent === null && finalR.tokens.length > 1) {
+        for (const t of finalR.tokens) {
+          const idKey = `id:${t.token_id}`;
+          const txtKey = `txt:${t.token}`;
+          if (seen.has(idKey) || seen.has(txtKey)) continue;
+          const chosen =
+            (token.tokenId != null && t.token_id === token.tokenId) ||
+            (token.tokenId == null && t.token === token.text);
+          seen.add(idKey);
+          seen.add(txtKey);
+          list.push({ id: t.token_id, text: t.token, p: t.value, chosen });
+          fromFullVocab = true;
+        }
+      }
+    }
     const hasChosen = list.some((c) => c.chosen);
     if (!hasChosen) {
       const p = chosenProb ?? 0;
       list.unshift({ id: token.tokenId ?? null, text: token.text, p, chosen: true });
     }
-    return list.sort((a, b) => b.p - a.p).slice(0, 10);
+    return {
+      items: list.sort((a, b) => b.p - a.p).slice(0, 10),
+      fromFullVocab,
+    };
   });
 
+  const candidates = $derived(candidateData.items);
   const maxCandP = $derived(Math.max(0.05, ...candidates.map((c) => c.p)));
 
   async function pickAlternative(cand: Candidate, fromEl: HTMLElement): Promise<void> {
@@ -216,7 +278,8 @@
     const targetEl = document.querySelector<HTMLElement>(
       `[data-simple-tok="${turnIdx}:${channel}:${clampedIdx}"]`,
     );
-    glideReplacementWord(fromEl, targetEl, cand.text);
+    const labelEl = fromEl.querySelector<HTMLElement>(".cand-text") ?? fromEl;
+    glideReplacementWord(labelEl, targetEl, cand.text, shiftXOnClose);
     onbeforefork?.();
     if (cand.id !== null) {
       await sendFork(targetNodeId, targetRawIndex, cand.id);
@@ -237,6 +300,10 @@
       origText.startsWith(" ") && !rawWord.startsWith(" ") && !/^[.,!?;:)'"\]]/.test(rawWord)
         ? ` ${rawWord}`
         : rawWord;
+    const targetEl = document.querySelector<HTMLElement>(
+      `[data-simple-tok="${turnIdx}:${channel}:${clampedIdx}"]`,
+    );
+    glideReplacementWord(customInputEl, targetEl, word, shiftXOnClose);
     customWord = "";
     onbeforefork?.();
     await sendTextFork(targetNodeId, targetRawIndex, word);
@@ -336,10 +403,16 @@
 
   // ---- Neurons view (MLP + OV on gated models, Heads on ungated models) ----------------------
   const hasGatedMixer = $derived(
-    Boolean(anatomy?.layers.some((l) => l.gated_mixer || (l.ov && l.ov.length > 0))),
+    Boolean(
+      anatomy?.layers.some((l) => l.gated_mixer || (l.ov && l.ov.length > 0)) ||
+        anatomy?.units.some((u) => /^L\d+\/ov\d+$/.test(u.unit)),
+    ),
   );
   const hasDeltaNet = $derived(
-    Boolean(anatomy?.layers.some((l) => l.mixer === "deltanet")),
+    Boolean(
+      anatomy?.layers.some((l) => l.mixer === "deltanet" || l.heads?.some((h) => /^L\d+\/V\d+$/.test(h.unit))) ||
+        anatomy?.units.some((u) => /^L\d+\/V\d+$/.test(u.unit)),
+    ),
   );
 
   interface NeuronDisplayRow {
@@ -477,14 +550,56 @@
   function enterReading(node: Element) {
     return sheet ? sheetIn(node, { duration: 280 }) : paneIn(node, { duration: 280 });
   }
+
+  function leaveReading(_node: Element): TransitionConfig {
+    if (reducedMotion()) return { duration: 0 };
+    if (sheet) {
+      return {
+        duration: 180,
+        easing: ease,
+        css: (t, u) => `opacity: ${t}; transform: translateY(${u * 26}px)`,
+      };
+    }
+    return {
+      duration: 160,
+      easing: ease,
+      css: (t, u) => `opacity: ${t}; transform: translateY(${u * 6}px) scale(${0.98 + 0.02 * t})`,
+    };
+  }
+
+  function onPanelKeydown(event: KeyboardEvent): void {
+    if (sheet && wrapEl) containTab(event, wrapEl);
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.closest(".strand"))) return;
+    if (event.key === "ArrowLeft" && clampedIdx > 0) {
+      event.preventDefault();
+      openWordReading(turnIdx, clampedIdx - 1, { channel, tab: simpleUi.readingTab, step: true });
+    } else if (event.key === "ArrowRight" && clampedIdx < tokens.length - 1) {
+      event.preventDefault();
+      openWordReading(turnIdx, clampedIdx + 1, { channel, tab: simpleUi.readingTab, step: true });
+    }
+  }
+
+  function jumpToOvNeuron(unit: string): void {
+    simpleUi.readingTab = "neurons";
+    unitFilter = "ov";
+    expandedUnit = unit;
+  }
 </script>
 
 <div
+  bind:this={wrapEl}
   class="reading-wrap"
   class:is-sheet={sheet}
+  role={sheet ? "dialog" : "region"}
+  aria-modal={sheet ? "true" : undefined}
+  aria-label="How this word was chosen"
+  tabindex="-1"
+  onkeydown={onPanelKeydown}
   in:enterReading
+  out:leaveReading
 >
-  <Pane class="reading-pane" aria-label="How this word was chosen" role="complementary">
+  <Pane class="reading-pane" aria-busy={loading}>
     <div class="progress-bar" class:active={loading} aria-hidden="true"></div>
 
     <header class="head">
@@ -527,9 +642,15 @@
     <div class="body">
       {#if simpleUi.readingTab === "instead"}
         <p class="explain">
-          {candidates.length === 1 && (chosenProb ?? 0) >= 0.85
-            ? "The model was very sure about this word. Write any other word below to try a different direction."
-            : "Other words the model considered here. Press any word to try it instead."}
+          {#if candidateData.fromFullVocab}
+            {(samplingState.temperature ?? 0) === 0
+              ? "Next choices before greedy cutoff. Press any word to try it instead."
+              : "Next choices before top-p cutoff. Press any word to try it instead."}
+          {:else if candidates.length === 1 && (chosenProb ?? 0) >= 0.85}
+            The model was very sure about this word. Write any other word below to try a different direction.
+          {:else}
+            Other words the model considered here. Press any word to try it instead.
+          {/if}
         </p>
         {#if candidates.length > 0}
           <div class="cand-list">
@@ -554,9 +675,10 @@
         {#if nodeId && rawIndex !== null}
           <form class="custom-fork" onsubmit={submitCustomWord}>
             <input
+              bind:this={customInputEl}
               type="text"
               bind:value={customWord}
-              placeholder="Write another word..."
+              placeholder="Write another word…"
               aria-label="Replace this word with custom text"
               disabled={genStatus.active}
             />
@@ -574,14 +696,15 @@
           <p class="empty">No layer lens is available for this model yet.</p>
         {:else}
           <div class="layer-col">
-            {#if earlyFoldCount > 0 && !earlyExpanded}
+            {#if earlyFoldCount > 0}
               <button
                 type="button"
                 class="fold-early"
-                onclick={() => { earlyExpanded = true; }}
+                aria-expanded={earlyExpanded}
+                onclick={() => { earlyExpanded = !earlyExpanded; }}
               >
                 <span>Layers 0 to {earlyFoldCount - 1} (early representations forming)</span>
-                <Icon name="down" size={14} />
+                <span class="fold-chev" class:open={earlyExpanded} aria-hidden="true"><Icon name="right" size={14} /></span>
               </button>
             {/if}
             {#each layerRows as row, idx (row.layer)}
@@ -609,10 +732,10 @@
                         <span class="l-tok faint">forming</span>
                       {/if}
                     </span>
-                    <span class="l-score">{row.scoreLabel}</span>
+                    <span class="l-score" data-tip={row.scoreLabel.startsWith("z ") ? "Standard deviations above typical activation" : "Predicted probability"}>{row.scoreLabel}</span>
                   </button>
                   {#if isOpen && (row.attnToken || row.mlpToken)}
-                    <div class="layer-detail">
+                    <div class="layer-detail" transition:expand={{ duration: 180 }}>
                       {#if row.attnToken}<span>Attention added <b>{row.attnToken}</b></span>{/if}
                       {#if row.mlpToken}<span>MLP added <b>{row.mlpToken}</b></span>{/if}
                     </div>
@@ -622,7 +745,7 @@
             {/each}
           </div>
           {#if lensProvenance}
-            <p class="foot-note">{lensProvenance}</p>
+            <p class="foot-note" data-tip="S-lens tracks how early states align with later vocabulary; R-lens translates hidden states into next-word probabilities">{lensProvenance}</p>
           {/if}
         {/if}
 
@@ -634,9 +757,8 @@
             <button type="button" class="k-pill" aria-pressed={unitFilter === "mlp"} onclick={() => { unitFilter = "mlp"; }}>MLP</button>
             {#if hasGatedMixer}
               <button type="button" class="k-pill is-ov" aria-pressed={unitFilter === "ov"} onclick={() => { unitFilter = "ov"; }}>OV attention</button>
-            {:else}
-              <button type="button" class="k-pill" aria-pressed={unitFilter === "head"} onclick={() => { unitFilter = "head"; }}>Heads</button>
             {/if}
+            <button type="button" class="k-pill" aria-pressed={unitFilter === "head"} onclick={() => { unitFilter = "head"; }}>Heads</button>
           </div>
         </div>
 
@@ -679,12 +801,12 @@
                 </button>
 
                 {#if open}
-                  <div class="unit-controls">
+                  <div class="unit-controls" transition:expand={{ duration: 180 }}>
                     {#if pushable}
                       <label class="dial-row">
                         <span class="dial-ends">
                           <span>Lower</span>
-                          <span>{steer.active && !steer.ablate ? `${steer.alpha > 0 ? "+" : ""}${steer.alpha.toFixed(1)}` : "Neutral"}</span>
+                          <span>{steer.active && !steer.ablate ? `${steer.alpha > 0 ? "+" : "−"}${Math.abs(steer.alpha).toFixed(1)}` : "Neutral"}</span>
                           <span>Higher</span>
                         </span>
                         <input
@@ -704,7 +826,7 @@
                         aria-pressed={steer.active && steer.ablate}
                         onclick={() => toggleSilenceUnit(row.unit)}
                       >
-                        {steer.active && steer.ablate ? "Unsilence" : "Silence"}
+                        {steer.active && steer.ablate ? "Silenced" : "Silence"}
                       </button>
                       {#if steer.active}
                         <button type="button" class="u-act primary" disabled={genStatus.active} onclick={tryOnReply}>
@@ -740,6 +862,7 @@
           {gatedChannels}
           {hasDeltaNet}
           {loading}
+          onpickunit={jumpToOvNeuron}
         />
       {/if}
     </div>
@@ -785,10 +908,15 @@
     background: linear-gradient(90deg, var(--deep), var(--late));
     opacity: 0;
     transform-origin: left;
-    transition: opacity var(--fast) var(--ease);
+    transform: scaleX(0.08);
+    transition: opacity var(--fast) var(--ease), transform var(--shift) var(--ease-soft);
     pointer-events: none;
   }
-  .progress-bar.active { opacity: 0.72; }
+  .progress-bar.active {
+    opacity: 0.78;
+    transform: scaleX(0.84);
+  }
+  .reading-wrap:focus { outline: none; }
 
   .head {
     flex: none;
@@ -950,6 +1078,12 @@
     transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
   }
   .fold-early:hover { background: var(--wash2); color: var(--ink); }
+  .fold-chev {
+    display: inline-grid;
+    place-items: center;
+    transition: transform var(--fast) var(--ease);
+  }
+  .fold-chev.open { transform: rotate(90deg); }
   .layer-item { display: grid; gap: 2px; }
   .layer-row {
     display: grid;
@@ -1158,4 +1292,8 @@
     text-underline-offset: 3px;
   }
   .u-link:hover { color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) {
+    .cand:active { scale: none; }
+    .progress-bar { transition: opacity var(--fast) var(--ease); transform: scaleX(1); }
+  }
 </style>

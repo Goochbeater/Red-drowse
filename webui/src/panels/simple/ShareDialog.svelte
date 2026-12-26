@@ -21,15 +21,36 @@
 
   let dialogEl: HTMLElement | null = $state(null);
   let canvasEl: HTMLCanvasElement | null = $state(null);
-  let copiedKind = $state<"text" | "md" | null>(null);
+  let copiedKind = $state<"text" | "md" | "img" | null>(null);
+  let themeRev = $state(0);
+
+  const canCopyImage = typeof window !== "undefined" && typeof ClipboardItem !== "undefined" && Boolean(navigator.clipboard?.write);
 
   const modelName = $derived((sessionState.info?.model_id ?? "Model").split("/").at(-1) ?? "Model");
   const steeringSummary = $derived(turn.appliedSteering?.trim() || null);
 
-  function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+  function breakLongToken(ctx: CanvasRenderingContext2D, token: string, maxWidth: number): string[] {
+    if (ctx.measureText(token).width <= maxWidth) return [token];
+    const pieces: string[] = [];
+    let chunk = "";
+    for (const ch of token) {
+      if (chunk && ctx.measureText(chunk + ch).width > maxWidth) {
+        pieces.push(chunk);
+        chunk = ch;
+      } else {
+        chunk += ch;
+      }
+    }
+    if (chunk) pieces.push(chunk);
+    return pieces;
+  }
+
+  function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): { lines: string[]; truncated: boolean } {
     const out: string[] = [];
-    for (const paragraph of text.split(/\n/)) {
-      const words = paragraph.trim().split(/\s+/).filter(Boolean);
+    let truncated = false;
+    outer: for (const paragraph of text.split(/\n/)) {
+      const rawWords = paragraph.trim().split(/\s+/).filter(Boolean);
+      const words = rawWords.flatMap((w) => breakLongToken(ctx, w, maxWidth));
       if (words.length === 0) {
         if (out.length > 0 && out.length < maxLines) out.push("");
         continue;
@@ -42,16 +63,27 @@
         } else {
           out.push(line);
           line = words[i];
-          if (out.length >= maxLines) break;
+          if (out.length >= maxLines) {
+            truncated = true;
+            break outer;
+          }
         }
       }
-      if (out.length < maxLines) out.push(line);
-      if (out.length >= maxLines) break;
+      if (out.length < maxLines) {
+        out.push(line);
+      } else {
+        truncated = true;
+        break;
+      }
     }
-    if (out.length === maxLines && text.length > out.join(" ").length + 8) {
-      out[maxLines - 1] = `${out[maxLines - 1].replace(/[.,;:\s]+$/, "")}…`;
+    if (truncated && out.length > 0) {
+      let last = out[out.length - 1].replace(/[.,;:\s]+$/, "");
+      while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
+        last = last.slice(0, -1);
+      }
+      out[out.length - 1] = `${last}…`;
     }
-    return out;
+    return { lines: out, truncated };
   }
 
   function drawCard(): void {
@@ -74,21 +106,25 @@
     const displayFont = `"Wix Madefor Display", system-ui, sans-serif`;
     const textFont = `"Wix Madefor Text", system-ui, sans-serif`;
 
-    // Measure first so the card height fits comfortably.
-    ctx.font = `500 24px ${textFont}`;
-    const promptLines = promptText.trim() ? wrapLines(ctx, promptText.trim(), contentW - 44, 4) : [];
+    // Measure using the exact draw fonts so line heights and footer clearance never collide.
+    ctx.font = `500 22px ${textFont}`;
+    const promptLines = promptText.trim() ? wrapLines(ctx, promptText.trim(), contentW - 44, 4).lines : [];
+    ctx.font = `500 18px ${textFont}`;
+    const steerLines = steeringSummary ? wrapLines(ctx, `Steered: ${steeringSummary}`, contentW, 2).lines : [];
     ctx.font = `400 26px ${textFont}`;
-    const replyLines = wrapLines(ctx, turn.text.trim(), contentW, 14);
+    const replyLines = wrapLines(ctx, turn.text.trim(), contentW, 14).lines;
 
-    const promptBlockH = promptLines.length > 0 ? promptLines.length * 34 + 36 : 0;
-    const steerH = steeringSummary ? 42 : 0;
-    const replyH = Math.max(1, replyLines.length) * 40;
-    const H = Math.max(460, Math.min(920, 140 + promptBlockH + steerH + replyH + 110));
+    const promptBoxH = promptLines.length > 0 ? promptLines.length * 32 + 28 : 0;
+    let totalY = 112;
+    if (promptLines.length > 0) totalY += promptBoxH + 26;
+    if (steerLines.length > 0) totalY += steerLines.length * 26 + 18;
+    const replyH = Math.max(1, replyLines.length) * 38;
+    const H = Math.max(460, totalY + replyH + 84);
 
     const dpr = 2;
     canvasEl.width = W * dpr;
     canvasEl.height = H * dpr;
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Paper background
     ctx.fillStyle = paper;
@@ -115,49 +151,78 @@
 
     // Prompt pill block
     if (promptLines.length > 0) {
-      const boxH = promptLines.length * 34 + 28;
       ctx.fillStyle = wash;
       ctx.beginPath();
-      ctx.roundRect(padX, y, contentW, boxH, 16);
+      ctx.roundRect(padX, y, contentW, promptBoxH, 16);
       ctx.fill();
 
       ctx.fillStyle = ink2;
       ctx.font = `500 22px ${textFont}`;
       promptLines.forEach((line, i) => {
-        ctx.fillText(line, padX + 22, y + 34 + i * 34);
+        ctx.fillText(line, padX + 22, y + 34 + i * 32);
       });
-      y += boxH + 26;
+      y += promptBoxH + 26;
     }
 
     // Steering line
-    if (steeringSummary) {
+    if (steerLines.length > 0) {
       ctx.fillStyle = ink3;
       ctx.font = `500 18px ${textFont}`;
-      ctx.fillText(`Steered: ${steeringSummary}`, padX, y + 18);
-      y += 40;
+      steerLines.forEach((line, i) => {
+        ctx.fillText(line, padX, y + 18 + i * 26);
+      });
+      y += steerLines.length * 26 + 18;
     }
 
     // Reply body
     ctx.fillStyle = ink;
     ctx.font = `400 26px ${textFont}`;
     replyLines.forEach((line, i) => {
-      ctx.fillText(line, padX, y + 28 + i * 40);
+      ctx.fillText(line, padX, y + 28 + i * 38);
     });
 
     // Footer
     ctx.fillStyle = ink3;
     ctx.font = `400 18px ${textFont}`;
-    ctx.fillText("drowse.ai", padX, H - 36);
+    ctx.fillText("drowse.ai", padX, H - 32);
   }
+
+  $effect(() => {
+    void themeRev;
+    void promptText;
+    void turn.text;
+    void modelName;
+    void steeringSummary;
+    if (canvasEl) drawCard();
+  });
 
   onMount(() => {
     const opener = focusOpener();
     drawCard();
+    if (document.fonts?.ready) {
+      void document.fonts.ready.then(() => { themeRev += 1; });
+    }
+    const mo = new MutationObserver(() => { themeRev += 1; });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
     if (dialogEl) (tabStops(dialogEl)[0] ?? dialogEl).focus({ preventScroll: true });
     return () => {
+      mo.disconnect();
       returnFocus(opener, null, dialogEl);
     };
   });
+
+  async function copyImage(): Promise<void> {
+    if (!canvasEl || !canCopyImage) return;
+    try {
+      const blob = await new Promise<Blob | null>((resolve) => canvasEl?.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("blob failed");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      copiedKind = "img";
+      setTimeout(() => { if (copiedKind === "img") copiedKind = null; }, 1600);
+    } catch {
+      pushToast("Could not copy the image to the clipboard.", { kind: "error" });
+    }
+  }
 
   function downloadPng(): void {
     if (!canvasEl) return;
@@ -228,6 +293,12 @@
         <Icon name="share" size={15} />
         <span>Download PNG</span>
       </button>
+      {#if canCopyImage}
+        <button type="button" class="secondary" onclick={() => void copyImage()}>
+          <Icon name={copiedKind === "img" ? "check" : "copy"} size={15} />
+          <span>{copiedKind === "img" ? "Copied" : "Copy image"}</span>
+        </button>
+      {/if}
       <button type="button" class="secondary" onclick={copyPlain}>
         <Icon name={copiedKind === "text" ? "check" : "copy"} size={15} />
         <span>{copiedKind === "text" ? "Copied" : "Copy text"}</span>
@@ -314,4 +385,7 @@
   }
   .secondary:hover { background: var(--wash2); }
   .primary:active, .secondary:active { scale: 0.97; }
+  @media (prefers-reduced-motion: reduce) {
+    .primary:active, .secondary:active { scale: none; }
+  }
 </style>

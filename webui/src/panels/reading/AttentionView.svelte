@@ -27,6 +27,7 @@
     gatedChannels = [],
     hasDeltaNet = false,
     loading = false,
+    onpickunit,
   }: {
     patterns: readonly AnatomyPattern[] | null;
     context: readonly string[] | null;
@@ -35,6 +36,7 @@
     gatedChannels?: readonly GatedChannelRow[];
     hasDeltaNet?: boolean;
     loading?: boolean;
+    onpickunit?: (unit: string) => void;
   } = $props();
 
   let selectedHeadIdx = $state(0);
@@ -227,7 +229,6 @@
       </svg>
 
       <div class="target-foot">
-        <span class="target-word">{formatTokenDisplay(activeWord)}</span>
         <span class="target-meta">
           {#if hoveredSlot}
             {Math.round(hoveredSlot.weight * 100)}% from "{hoveredSlot.text}"
@@ -237,6 +238,7 @@
             Hover a word to inspect its weight
           {/if}
         </span>
+        <span class="target-word">{formatTokenDisplay(activeWord)}</span>
       </div>
     </div>
   {:else if !loading}
@@ -257,22 +259,28 @@
         {#each gatedChannels.slice(0, 6) as ch (ch.unit)}
           {@const laneTint = depthTint2(layerDepth(ch.layer, Math.max(1, layerCount - 1))) ?? "var(--late2)"}
           {@const mag = Math.min(1, Math.abs(ch.contribution) / gatedPeak)}
-          <div class="lane" style:--lane-tint={laneTint}>
+          <button
+            type="button"
+            class="lane"
+            style:--lane-tint={laneTint}
+            onclick={() => onpickunit?.(ch.unit)}
+          >
             <span class="lane-id">{unitShort(ch.unit)}</span>
             <div class="lane-track" aria-hidden="true">
               <span class="lane-fill" style:width={`${Math.max(10, Math.round(mag * 100))}%`}></span>
               <span class="gate-capsule" style:left={`${Math.min(92, Math.max(12, Math.round(mag * 88)))}%`}></span>
             </div>
             <span class="lane-val">{formatContribution(ch.contribution)}</span>
-          </div>
+          </button>
         {/each}
       </div>
-      {#if hasDeltaNet}
-        <p class="delta-note">
-          DeltaNet layers keep a running state across earlier words. QK memory slots are read-only here; OV channels can be steered under Neurons.
-        </p>
-      {/if}
     </div>
+  {/if}
+
+  {#if hasDeltaNet}
+    <p class="delta-note">
+      DeltaNet layers keep a running state across earlier words rather than softmax attention weights. QK memory slots are read-only here; gated OV channels can be inspected and steered under Neurons.
+    </p>
   {/if}
 </div>
 
@@ -450,9 +458,18 @@
     grid-template-columns: 76px minmax(0, 1fr) 44px;
     align-items: center;
     gap: var(--s2);
+    width: 100%;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: var(--r-col);
+    background: transparent;
+    text-align: left;
     font: var(--type-meta);
     font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: background-color var(--fast) var(--ease);
   }
+  .lane:hover { background: var(--wash); }
   .lane-id { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lane-track {
     position: relative;

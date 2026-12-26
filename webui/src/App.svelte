@@ -187,6 +187,7 @@
         savedConversationState.avatarSeed = record.avatarSeed;
         savedConversationState.accent = record.accent ?? "purple";
         clearConversationOpen();
+        try { sessionStorage.removeItem("drowse.pendingPrompt.v1"); } catch { /* ignore */ }
       } else if (runtimeClient.mode === "browser" && sessionState.info) {
         const tree = currentLoomTreeSnapshot();
         const record = tree && await conversationLibrary.findForTree(sessionState.info.model_id, tree.root_id);
@@ -445,6 +446,11 @@
     }
   }
 
+  function focusSelect(node: HTMLInputElement): void {
+    node.focus();
+    node.select();
+  }
+
   function startTitleEdit(): void {
     if (!savedConversationState.activeId) return;
     titleDraft = savedConversationState.activeName ?? "";
@@ -497,6 +503,7 @@
         <button
           type="button"
           class="top-pill"
+          aria-label="Chats"
           aria-expanded={simpleUi.chatsOpen}
           onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}
         >
@@ -509,6 +516,7 @@
             <form class="title-form" onsubmit={(e) => { e.preventDefault(); void saveTitleEdit(); }}>
               <input
                 type="text"
+                use:focusSelect
                 bind:value={titleDraft}
                 aria-label="Rename chat"
                 maxlength="120"
@@ -538,6 +546,7 @@
           <button
             type="button"
             class="top-pill"
+            aria-label={viewMode.surface === "chat" ? "Open Loom" : "Back to chat"}
             aria-pressed={viewMode.surface !== "chat"}
             onclick={toggleLoomSurface}
           >
@@ -585,7 +594,7 @@
 
     <div class="notices" inert={dialogOpen || paletteState.open}>
       {#if !isSimple && viewMode.migratedNote && bootStatus === "ready"}
-        <div class="mode-note" role="status">
+        <div class="mode-note" role="status" in:rise out:fadeOut>
           <span>Simple mode is ready for reading words, steering, and branching in a calmer layout.</span>
           <div class="mode-note-actions">
             <button type="button" class="dw-quiet" onclick={() => setAppMode("simple")}>Try Simple</button>
@@ -771,6 +780,9 @@
     .dw-model { min-width: 0; max-width: 42vw; }
     .dialog, .dialog.narrow { inset: var(--s4) 0 0; width: 100%; border-radius: var(--r-row) var(--r-row) 0 0; }
     .booting { inset: 80px var(--s4) auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .top-pill:active { scale: none; }
   }
   @media (max-width: 375px) {
     .is-simple .dw-top { padding-inline: var(--s3); gap: var(--s1); }

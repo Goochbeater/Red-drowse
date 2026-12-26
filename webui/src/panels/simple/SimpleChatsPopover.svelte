@@ -2,7 +2,8 @@
   // Frosted slide-over list of saved chats for Simple mode: switch chats, create a new chat,
   // rename inline, or delete with a calm two-step confirmation.
   import { onMount } from "svelte";
-  import { Icon, IconButton, Pane, fadeIn, fadeOut, paneIn } from "@stdlogits/logprob";
+  import { Icon, IconButton, Pane, ease, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
+  import type { TransitionConfig } from "svelte/transition";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import { restoreConversationSnapshot } from "../../lib/conversationWorkspace";
   import { containTab, focusOpener, returnFocus, tabStops } from "../../lib/focusTrap";
@@ -134,6 +135,20 @@
     }
   }
 
+  function focusSelect(node: HTMLInputElement): void {
+    node.focus();
+    node.select();
+  }
+
+  function slideFromLeft(_node: Element, { duration = 240 }: { duration?: number } = {}): TransitionConfig {
+    if (reducedMotion()) return { duration: 120, css: (t) => `opacity: ${t}` };
+    return {
+      duration,
+      easing: ease,
+      css: (t, u) => `opacity: ${t}; transform: translateX(${-u * 18}px)`,
+    };
+  }
+
   function formatDate(ts: number): string {
     const d = new Date(ts);
     const now = new Date();
@@ -156,8 +171,8 @@
     if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
     if (panelEl) containTab(e, panelEl);
   }}
-  in:paneIn={{ duration: 240 }}
-  out:fadeOut
+  in:slideFromLeft={{ duration: 240 }}
+  out:slideFromLeft={{ duration: 160 }}
 >
   <Pane class="chats-pane">
     <header class="chats-head">
@@ -189,6 +204,7 @@
                 >
                   <input
                     type="text"
+                    use:focusSelect
                     bind:value={renameDraft}
                     aria-label="Chat title"
                     maxlength="120"
@@ -438,4 +454,11 @@
     transition: color var(--fast) var(--ease);
   }
   .foot-link:hover { color: var(--ink); }
+  .rename-form input:focus-visible {
+    outline: 2px solid var(--tint);
+    outline-offset: -1px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .new-btn:active { scale: none; }
+  }
 </style>
