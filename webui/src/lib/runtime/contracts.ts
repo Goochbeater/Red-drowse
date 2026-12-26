@@ -7,10 +7,13 @@ import type {
   FilterMatchesJSON,
   FitManifoldRequest,
   GenerateManifoldRequest,
+  HeadPatternJSON,
   InstallManifoldRequest,
   InstrumentFamily,
   InstrumentLiveState,
   LensTokenValidationJSON,
+  LensGridJSON,
+  LensGridTrack,
   LoomNodeJSON,
   LoomTreeJSON,
   ManifoldInfo,
@@ -39,6 +42,7 @@ import type {
   UnitActivityJSON,
   UnitCatalogJSON,
   UnitFindJSON,
+  UnitLabelJSON,
   UnitLabelsJSON,
   UnitTopJSON,
   VectorInfo,
@@ -653,6 +657,26 @@ export interface RuntimeInstrumentsService {
     id?: string,
   ): Promise<UnitActivityJSON>;
   /**
+   * The lens at every layer of a run of positions: the grid a J-space is read as.
+   * Columns are positions of the node's own forward (its prompt, then its
+   * tokens), rows the layers the family reads. The last layer of the R family
+   * is what the model put out there. Optional, as `tokenAnatomy`; `onProgress`
+   * as there.
+   */
+  lensGrid?(
+    nodeId: string,
+    options?: LensGridOptions,
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<LensGridJSON>;
+  /** One attention head's whole pattern over a node's positions. Optional, as `tokenAnatomy`. */
+  headPattern?(
+    nodeId: string,
+    unit: string,
+    options?: { steered?: boolean; raw?: boolean },
+    id?: string,
+  ): Promise<HeadPatternJSON>;
+  /**
    * Unit reads (optional: a runtime without them omits these members, and
    * `unitReadsAvailable` hides the unit views). `unitRead` is one unit from
    * its weights: per neuron pole its writes and what it fires on, per head
@@ -677,6 +701,28 @@ export interface RuntimeInstrumentsService {
   unitCatalog?(id?: string): Promise<UnitCatalogJSON>;
   /** The catalog's labels for some units (both poles of a neuron, a head once; disk only). Optional, as the reads. */
   unitLabels?(units: string[], id?: string): Promise<UnitLabelsJSON>;
+  /** One unit's whole entry in the model's neuron-lens catalog: every label, how often and how hard it fires in real text,
+   *  and its top firings there. Null without a catalog, or without an entry. Optional, as the reads. */
+  unitCatalogEntry?(unit: string, id?: string): Promise<UnitCatalogEntryJSON | null>;
+}
+
+export interface UnitCatalogEntryJSON {
+  unit: string;
+  url: string;
+  credit: string;
+  /** A neuron's two poles, a head's one row (`pole` null). */
+  poles: {
+    pole: "+" | "-" | null;
+    label: UnitLabelJSON | null;
+    /** The share of tokens it fires on in real text, over all of it and by kind (`web`, `chinese`, `code`, `chat`). */
+    rate: number | null;
+    slices: Record<string, number>;
+    /** Its typical and its largest firing there. */
+    top: number | null;
+    max: number | null;
+    /** Its top firings: the text around, the token marked ⟦ ⟧, where a head looked ⟪ ⟫. */
+    contexts: string[];
+  }[];
 }
 
 export interface TokenAnatomyOptions {
@@ -689,6 +735,24 @@ export interface TokenAnatomyOptions {
   steered?: boolean;
   raw?: boolean;
 }
+
+export interface LensGridOptions {
+  /** `R`: what the state is disposed to say (default). `S`: what it has read. */
+  family?: "R" | "S";
+  /** `out`: a block's output (default). `mid`: after its attention, before its MLP. */
+  site?: "out" | "mid";
+  /** The positions `[start, stop)` read, at most 64 a call (default: the last 32); a `stop` past the end is the end. */
+  start?: number;
+  stop?: number;
+  /** Tokens a cell (1-16, default 4). */
+  k?: number;
+  /** Vocabulary ids whose value and rank every cell reads as well (at most 8). */
+  watch?: number[];
+  steered?: boolean;
+  raw?: boolean;
+}
+
+export type { HeadPatternJSON, LensGridJSON, LensGridTrack };
 
 export interface UnitActivityOptions {
   /** Units across the node by peak |value| (1-1024, default 32). */
@@ -707,6 +771,8 @@ export interface UnitActivityOptions {
 export interface RuntimeReplayCapabilities {
   tokenAnatomy: boolean;
   unitActivity: boolean;
+  lensGrid: boolean;
+  headPattern: boolean;
 }
 
 export function replayCapabilities(
@@ -715,6 +781,8 @@ export function replayCapabilities(
   return {
     tokenAnatomy: typeof instruments.tokenAnatomy === "function",
     unitActivity: typeof instruments.unitActivity === "function",
+    lensGrid: typeof instruments.lensGrid === "function",
+    headPattern: typeof instruments.headPattern === "function",
   };
 }
 
@@ -850,11 +918,14 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
     saeFeaturesMetadata: true,
     tokenAnatomy: true,
     unitActivity: true,
+    lensGrid: true,
+    headPattern: true,
     unitRead: true,
     unitTop: true,
     unitFind: true,
     unitCatalog: true,
     unitLabels: true,
+    unitCatalogEntry: true,
   }),
 }) satisfies {
   [Service in RuntimeServiceName]: Readonly<
