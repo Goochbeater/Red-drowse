@@ -215,8 +215,8 @@
     .whole { height: 44px; }
     .line { height: 48px; }
     .t { height: 44px; padding: 0 3px; }
-    .track { height: 28px; }
-    .track > i { top: 12px; }
-    .track > b { top: 8px; }
+    .track { height: 36px; }
+    .track > i { top: 16px; }
+    .track > b { top: 12px; }
   }
 </style>

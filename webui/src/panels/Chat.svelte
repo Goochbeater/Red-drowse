@@ -229,6 +229,8 @@
     `top-p ${shown(samplingState.top_p ?? sessionState.info?.config.top_p)}`,
     `${samplingState.max_tokens ?? sessionState.info?.config.max_tokens ?? "default"} tokens`,
   ].join(" · "));
+  /** The same in the letters it is written in, where there is no room. */
+  const samplingShort = $derived(samplingSummary.replace("temperature", "T").replace("top-p", "p").replace(" tokens", ""));
 
   /** The sampling line opens the instruments: their Sampling section, or the phone's sheet. */
   function openSampling(): void {
@@ -1369,7 +1371,7 @@
         aria-label={`Compose as ${authoredLabel}`}
       ></textarea>
       <div class="dw-compose-row">
-        <button type="button" class="dw-sampling" onclick={openSampling} data-tip="Sampling">{samplingSummary}</button>
+        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={samplingSummary}>{phone ? samplingShort : samplingSummary}</button>
         {#if phone}
           <button type="button" class="dw-text small more" aria-expanded={extrasOpen} aria-controls="composer-extras"
             onclick={() => (extrasOpen = !extrasOpen)}>More</button>

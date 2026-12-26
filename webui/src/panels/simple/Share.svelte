@@ -71,9 +71,9 @@
   canvas { display: block; width: 100%; height: auto; opacity: 0; transition: opacity var(--settle) var(--ease); }
   canvas.ready { opacity: 1; }
   .ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0; border: 0; border-radius: 23px; background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 46px; padding: 0; border: 0; border-radius: 23px; background: var(--wash2); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   button:active { scale: 0.97; }
-  @media (hover: hover) { .ways button:hover { background: color-mix(in oklab, var(--ink) 13%, transparent); } }
+  @media (hover: hover) { .ways button:hover { background: color-mix(in oklab, var(--ink) 8%, var(--wash2)); } }
   .ways .first { background: var(--ink); color: var(--paper); }
   @media (hover: hover) { .ways .first:hover { background: color-mix(in oklab, var(--ink) 88%, var(--paper)); } }
   .save { display: grid; rotate: 180deg; }

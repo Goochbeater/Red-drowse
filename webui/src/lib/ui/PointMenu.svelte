@@ -48,14 +48,14 @@
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: 98; padding: 0; border: 0; background: transparent; cursor: default; }
-  .menu { position: fixed; z-index: 99; display: grid; gap: var(--s2); width: min(264px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--s1); border-radius: var(--r-box); background: var(--wash2); box-shadow: var(--float); }
+  .menu { position: fixed; z-index: 99; display: grid; gap: var(--s2); width: min(264px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--s1); border-radius: 20px; background: var(--sheet); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
   .menu:focus { outline: none; }
   p { margin: 0; overflow: hidden; padding: var(--s2) var(--s3) 0; color: var(--ink); font: 500 14px/20px var(--text); text-overflow: ellipsis; white-space: nowrap; }
   .group { display: grid; }
-  .item { display: flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-col); background: transparent; color: var(--ink2); font: var(--type-control); text-align: start; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .item { display: flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: 16px; background: transparent; color: var(--ink2); font: var(--type-control); text-align: start; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .item:active:not(:disabled) { scale: 0.97; }
   .item:disabled { opacity: 0.4; cursor: default; }
   .item:focus-visible { outline-offset: -2px; }
-  @media (hover: hover) { .item:hover:not(:disabled) { background: var(--paper); color: var(--ink); } }
+  @media (hover: hover) { .item:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink); } }
   @media (pointer: coarse) { .item { min-height: 44px; } }
 </style>

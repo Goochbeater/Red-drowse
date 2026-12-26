@@ -386,7 +386,7 @@
   .acts .steered { max-width: 100%; margin-left: 6px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; background: color-mix(in oklab, var(--tint) 12%, transparent); color: var(--ink2); }
   .note { padding: 0 10px; }
   .more { position: relative; }
-  .menu { position: absolute; z-index: 6; left: 0; bottom: calc(100% + 6px); display: grid; min-width: 232px; padding: 6px; border-radius: 18px; background: var(--wash2); }
+  .menu { position: absolute; z-index: 6; left: 0; bottom: calc(100% + 6px); display: grid; min-width: 232px; padding: 6px; border-radius: 20px; background: var(--sheet); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
   .acts .menu button { height: 40px; padding: 0 12px; border-radius: 12px; color: var(--ink); font: var(--type-control); text-align: left; }
   @media (hover: hover) {
     .acts button:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); }

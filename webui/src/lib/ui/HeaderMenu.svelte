@@ -123,13 +123,15 @@
     z-index: 41;
     display: grid;
     gap: var(--s2);
-    width: 248px;
+    width: max-content;
+    min-width: 248px;
     max-width: calc(100vw - var(--s4) * 2);
     max-height: calc(100dvh - 96px);
     overflow-y: auto;
     padding: var(--s1);
-    border-radius: var(--r-box);
-    background: var(--wash2);
+    border-radius: 20px;
+    background: var(--sheet);
+    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
   }
   .menu:focus { outline: none; }
   .group { display: grid; }
@@ -142,7 +144,7 @@
     min-height: 40px;
     padding: 0 var(--s3);
     border: 0;
-    border-radius: var(--r-col);
+    border-radius: 16px;
     background: transparent;
     color: var(--ink2);
     font: var(--type-control);
@@ -154,7 +156,7 @@
   .item:active:not(:disabled) { scale: 0.97; }
   .item:disabled { opacity: 0.4; cursor: default; }
   .item:focus-visible { outline-offset: -2px; }
-  @media (hover: hover) { .item:hover:not(:disabled) { color: var(--ink); background: var(--paper); } }
+  @media (hover: hover) { .item:hover:not(:disabled) { color: var(--ink); background: color-mix(in oklab, var(--ink) 6%, transparent); } }
   .extra { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1); padding: var(--s1) var(--s1) var(--s1) var(--s3); color: var(--ink2); font: var(--type-control); }
   .extra > :global(:nth-child(even)) { justify-self: end; }
   .extra :global(.seg button) { padding: 0 var(--s3); }

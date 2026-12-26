@@ -48,7 +48,7 @@
   let last: { tokens: readonly TokenScore[]; at: number; node: string | null } | null = null;
   const here = $derived.by(() => {
     const list = (channel === "thinking" ? turn.thinkingTokens : turn.tokens) ?? [];
-    return last && genStatus.active && tokenIdx >= list.length ? last : (last = { tokens: list, at: Math.max(0, Math.min(list.length - 1, tokenIdx)), node: turn.nodeId });
+    return last && genStatus.active && tokenIdx >= list.length ? last : (last = { tokens: list, at: Math.max(0, Math.min(list.length - 1, tokenIdx)), node: turn.nodeId ?? null });
   });
   const tokens = $derived(here.tokens), at = $derived(here.at), node = $derived(here.node);
   const token = $derived<TokenScore | null>(tokens[at] ?? null);
