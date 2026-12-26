@@ -54,6 +54,8 @@
   nav a[aria-current="page"] { color: var(--ink); }
   .header-end { grid-area: end; display: flex; align-items: center; gap: var(--s2); }
   .open-action { display: inline-flex; align-items: center; height: 36px; padding: 0 var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); white-space: nowrap; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  /* (A finger needs more room than their letters take.) */
+  @media (pointer: coarse) { .page-brand, nav a { padding-block: 12px; } }
   .open-action:active { scale: 0.97; }
   @media (hover: hover) {
     nav a:hover { color: var(--ink); }

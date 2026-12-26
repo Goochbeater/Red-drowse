@@ -194,5 +194,6 @@
     .down { order: 3; margin-bottom: 0; }
   }
   @media (max-width: 480px) { .down button { padding: 0 8px 0 12px; font-size: 14.5px; } .open { grid-template-columns: minmax(0, 1fr); } .open .opening:nth-child(n + 4) { display: none; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
+  @media (max-width: 345px) { .go { gap: 8px; padding-inline: 16px; font-size: 14.5px; white-space: nowrap; } }
   @media (max-height: 520px) { h1 { font-size: 30px; } .open { display: none; } .room { min-height: 60px; } }
 </style>

@@ -298,7 +298,7 @@
               {:else if coloring === chat.id}
                 <div class="ask colors" role="group" aria-label="A color for this chat" in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => void color(chat, accent)}><i></i></button>{/each}<button type="button" class="dw-quiet" onclick={() => { coloring = null; }}>Done</button></div>
               {:else}
-                <button type="button" class="open" disabled={checking || opening !== null} onclick={() => void open(chat)}><i aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{[nameOf(chat), ways(chat), missing ? own && own.fit !== "blocked" ? `fetches the model first, ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}</small><time datetime={new Date(chat.updatedAt).toISOString()}>{when(sort === "created" ? chat.createdAt : chat.updatedAt)}</time></button>
+                <button type="button" class="open" disabled={checking || opening !== null} onclick={() => void open(chat)}><i aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{[nameOf(chat), ways(chat), missing ? own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}</small><time datetime={new Date(chat.updatedAt).toISOString()}>{when(sort === "created" ? chat.createdAt : chat.updatedAt)}</time></button>
                 <span class="ends"><HeaderMenu groups={chatGroups(chat)} label="More for “{chat.name}”" icon="more" bare /></span>
               {/if}
             </li>
@@ -378,6 +378,7 @@
   .undo > span { max-width: 52vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .undo button { height: 40px; padding: 0 14px; font-weight: 600; color: var(--ink); }
   @media (hover: hover) { li:hover { background: var(--wash); } .send:hover { opacity: 0.88; } }
+  @media (max-width: 345px) { .find :global(.sk-select-trigger) { gap: 4px; padding: 0 8px 0 12px; font-size: 14px; } }
   @media (max-width: 560px) {
     .find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
     .find label { grid-area: 1 / 1 / 2 / 3; height: 44px; border-radius: 22px; }

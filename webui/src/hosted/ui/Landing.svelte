@@ -436,6 +436,7 @@
   .python-band { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 40px; }
   .python-band p { max-width: 38em; color: var(--ink2); font: 500 17px/27px var(--text); text-wrap: pretty; }
   .text-link { font: 600 17px/27px var(--text); white-space: nowrap; }
+  @media (pointer: coarse) { .text-link { padding-block: 9px; } }
 
   .closing { position: relative; display: grid; place-items: center; min-height: clamp(460px, 74vh, 760px); }
   .closing > :global(div:first-child:not(.closing-action)) { position: absolute; inset: 120px 0 0; }

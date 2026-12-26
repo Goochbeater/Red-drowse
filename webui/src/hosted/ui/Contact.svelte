@@ -70,6 +70,7 @@
   .intro { color: var(--ink2); font: var(--type-lead); }
   .email-option { display: flex; flex-wrap: wrap; gap: var(--s2); color: var(--ink3); font: var(--type-small); }
   .email-option a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; overflow-wrap: anywhere; transition: color var(--fast) var(--ease); }
+  @media (pointer: coarse) { .email-option a { padding-block: 12px; } }
   @media (hover: hover) { .email-option a:hover { color: var(--ink); } }
   .form-surface { --field: var(--wash2); --field-hover: var(--paper); min-width: 0; padding: var(--s6); border-radius: var(--r-row); background: var(--wash); }
   @media (max-width: 900px) {
