@@ -63,7 +63,7 @@
   .beside { --under: var(--paper); position: fixed; z-index: 26; outline: 0; }
   .over { --under: var(--sheet, var(--wash)); --ground: var(--wash2); z-index: 47; transition: translate var(--glide) var(--ease); }
   /* (It is as wide as the window, on a tablet too, where what is on it keeps to its column. And it goes on below, for when it is pulled up.) */
-  .over::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--past, 0px)) -40vh; border-radius: 28px 28px 0 0; background: var(--sheet, color-mix(in oklab, var(--wash) 94%, transparent)); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+  .over::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--past, 0px)) -40vh; border-radius: 28px 28px 0 0; background: var(--sheet, color-mix(in oklab, var(--wash) 97%, transparent)); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
   .pulling { transition: none; }
   .grab { position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: color-mix(in oklab, var(--ink3) 45%, transparent); }
   header { position: relative; z-index: 1; display: grid; gap: 4px; }

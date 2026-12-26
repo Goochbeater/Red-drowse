@@ -30,7 +30,7 @@
   .held { position: absolute; z-index: 3; display: flex; pointer-events: none; }
   .left { justify-content: flex-end; }
   .mid { justify-content: center; text-align: center; }
-  span { display: grid; gap: 1px; max-width: 100%; padding: 9px 14px 10px; border-radius: 16px; background: color-mix(in oklab, var(--paper) 74%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 0 0 1px var(--pane-edge); }
+  span { display: grid; gap: 1px; max-width: 100%; padding: 9px 14px 10px; border-radius: 16px; background: color-mix(in oklab, var(--paper) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 0 0 1px var(--pane-edge); }
   b { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; color: var(--ink); font: 600 16px/21px var(--text); }
   .quiet { font-weight: 500; }
   small { color: var(--ink2); font: 500 13.5px/19px var(--text); font-variant-numeric: tabular-nums; }

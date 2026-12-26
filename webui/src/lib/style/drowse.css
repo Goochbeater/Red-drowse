@@ -159,7 +159,8 @@
   --wash2: #e8eaf7;
   --ink3: #5d6577;
   --float: 0 18px 48px -14px rgb(50 54 130 / 0.24), 0 2px 8px rgb(50 54 130 / 0.07);
-  --pane-bg: color-mix(in oklab, var(--paper) 82%, transparent);
+  /* (Nearly solid: what is behind must not be read through it where the blur isn't drawn.) */
+  --pane-bg: color-mix(in oklab, var(--paper) 97%, transparent);
   --pane-edge: color-mix(in oklab, #5a60c8 13%, transparent);
   /* A menu: paper that lies over the page. */
   --menu: var(--paper);
@@ -167,8 +168,8 @@
   --solid: #edf0fb;
   --solid2: #e0e4f6;
 }
-:root[data-theme="dark"] { --menu: var(--wash); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 80%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --menu: var(--wash); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 80%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
+:root[data-theme="dark"] { --menu: var(--wash); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --menu: var(--wash); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
 
 /* ---------- plain: for whoever sees better without light, glass and fine print. The inks are darker (lighter in the
  * dark), the small sizes larger, a control stands on a fill that can be told from the page, a little in the color of what

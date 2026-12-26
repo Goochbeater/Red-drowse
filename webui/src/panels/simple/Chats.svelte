@@ -121,7 +121,7 @@
 
 <style>
   .behind { position: fixed; inset: 0; z-index: 48; background: color-mix(in oklab, var(--paper) 52%, transparent); }
-  .chats { position: fixed; top: calc(var(--top) - 4px); bottom: 16px; left: 16px; z-index: 49; display: flex; flex-direction: column; width: 372px; border-radius: 28px; background: color-mix(in oklab, var(--wash) 88%, transparent); box-shadow: 0 0 0 1px var(--pane-edge), 0 30px 90px -30px rgb(0 0 0 / 0.4); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); outline: 0; }
+  .chats { position: fixed; top: calc(var(--top) - 4px); bottom: 16px; left: 16px; z-index: 49; display: flex; flex-direction: column; width: 372px; border-radius: 28px; background: color-mix(in oklab, var(--wash) 98%, transparent); box-shadow: 0 0 0 1px var(--pane-edge), 0 30px 90px -30px rgb(0 0 0 / 0.4); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); outline: 0; }
   .narrow { top: 14%; right: 0; bottom: 0; left: 0; width: auto; max-width: 660px; margin: 0 auto; border-radius: 28px 28px 0 0; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 6px 22px; }
   h2 { margin: 0; color: var(--ink); font: 600 28px/1.2 var(--display); letter-spacing: -0.015em; }
@@ -134,7 +134,7 @@
   h3 { margin: 18px 10px 4px; color: var(--ink3); font: var(--type-control); }
   ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
   li { position: relative; border-radius: 16px; transition: background-color var(--fast) var(--ease); }
-  li.now { background: color-mix(in oklab, var(--ink) 8%, transparent); }
+  li.now { background: var(--wash2); }
   .open { display: grid; grid-template-columns: 9px minmax(0, 1fr); align-items: center; gap: 1px 12px; width: 100%; padding: 10px 14px; border: 0; border-radius: 16px; background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .open i { grid-row: 1 / 3; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
   .open small { grid-column: 2; }
@@ -148,10 +148,10 @@
   @media (hover: hover) { li:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); } li:hover .ends { opacity: 1; } li:hover .open { padding-right: 92px; } .ends button:hover { background: color-mix(in oklab, var(--ink) 9%, transparent); color: var(--ink); } }
   @media (hover: none) { .ends { opacity: 1; } .open { padding-right: 92px; } }
   form, .ask { padding: 9px; }
-  form input { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); font: 500 16px/24px var(--text); }
+  form input { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--wash2); color: var(--ink); font: 500 16px/24px var(--text); }
   .ask { display: flex; align-items: center; gap: 6px; padding-left: 14px; color: var(--ink); font: 500 15px/22px var(--text); }
   .ask span { flex: 1; }
-  .ask button, footer button { height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); font: var(--type-control); cursor: pointer; }
+  .ask button, footer button { height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--wash2); color: var(--ink); font: var(--type-control); cursor: pointer; }
   .ask .yes { background: var(--ink); color: var(--paper); }
   p { margin: 14px 10px; color: var(--ink2); font: var(--type-body); text-wrap: pretty; }
   footer { display: flex; gap: 8px; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); }

@@ -63,7 +63,7 @@
 </div>
 
 <style>
-  .behind { position: fixed; inset: 0; z-index: 60; background: color-mix(in oklab, var(--paper) 60%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .behind { position: fixed; inset: 0; z-index: 60; background: color-mix(in oklab, var(--paper) 82%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
   .share { position: fixed; inset: 50% auto auto 50%; z-index: 61; display: flex; flex-direction: column; gap: 14px; width: min(560px, 100vw - 32px); max-height: calc(100dvh - 48px); padding: 16px; border-radius: 32px; background: var(--sheet, color-mix(in oklab, var(--wash) 92%, transparent)); box-shadow: 0 0 0 1px var(--pane-edge), 0 40px 120px -40px rgb(0 0 0 / 0.5); translate: -50% -50%; outline: 0; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 8px; }
   h2 { margin: 0; color: var(--ink); font: 600 24px/1.2 var(--display); letter-spacing: -0.012em; }
