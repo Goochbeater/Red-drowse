@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
-  composer, devUrl, openFixtureWorkbench, openLayoutWorkbench, openMenuItem, returnToChats, selectRoom, sendMessage,
+  chatsHeading, composer, devUrl, openFixtureWorkbench, openLayoutWorkbench, openMenuItem, returnToChats, selectRoom, sendMessage,
   toolDialog,
 } from "./workbench-navigation";
 
-// drowse 6.0's rooms under the hosted shell: the header's tabs (the Menu on a phone), the model
+// drowse's rooms under the hosted shell: the header's tabs (a row of their own on a narrow screen), the model
 // pill, and the address bar (rooms are hash routes, #/lens).
 
 test.beforeEach(async ({ page }) => {
@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("room tabs, the model pill and the drowse mark move between rooms", async ({ page, isMobile }) => {
-  test.skip(isMobile, "A phone keeps the rooms in the Menu (the next test).");
+  test.skip(isMobile, "A phone has the rooms in a row of their own (the next test).");
   await openLayoutWorkbench(page);
   const tabs = page.getByRole("navigation", { name: "Rooms", exact: true });
   // The layout fixture reads units (units/fixtureUnits.ts), so the Units room is there.
@@ -29,11 +29,17 @@ test("room tabs, the model pill and the drowse mark move between rooms", async (
   await expect(composer(page)).toBeVisible();
 });
 
-test("a phone reaches every room from the Menu", async ({ page }) => {
+test("a phone reaches every room from the row under the header", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openLayoutWorkbench(page);
-  await expect(page.getByRole("navigation", { name: "Rooms", exact: true })).toHaveCount(0);
-  for (const room of ["Units", "Lens", "Artifacts", "Workbench"]) await selectRoom(page, room);
+  const rooms = page.getByRole("navigation", { name: "Rooms", exact: true });
+  await expect(rooms).toHaveCount(1);
+  expect((await rooms.boundingBox())!.y).toBeGreaterThanOrEqual((await page.getByRole("banner").boundingBox())!.height - 1);
+  for (const room of ["Units", "Lens", "Probes", "Artifacts", "Workbench"]) {
+    await selectRoom(page, room);
+    // The chosen room's tab is brought into the row's view.
+    await expect(rooms.getByRole("button", { name: room, exact: true })).toBeInViewport({ ratio: 1 });
+  }
   await expect(composer(page)).toBeVisible();
 });
 
@@ -79,15 +85,15 @@ test("the landing and workbench mirror without clipping in RTL", async ({ page }
 
 test("the workbench's tab title names the app, not the last shell view", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "The worker fixture needs OPFS, which headless WebKit rejects.");
-  // The chooser's "Models · Drowse" and Continue's "Opening your chat… · Drowse" give way to the app.
+  // The chooser's "Models · Drowse" and the chats page's title give way to the app.
   await openFixtureWorkbench(page);
   await expect(page).toHaveTitle("Drowse");
   await page.reload();
   await expect(composer(page)).toBeVisible();
   await expect(page).toHaveTitle("Drowse");
   await returnToChats(page);
-  await expect(page).toHaveTitle("Your chats · Drowse");
-  await page.getByRole("button", { name: /^Continue with / }).click();
+  await expect(page).toHaveTitle("Chats · Drowse");
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(composer(page)).toBeVisible();
   await expect(page).toHaveTitle("Drowse");
 });
@@ -104,7 +110,7 @@ test("Back and Forward move between rooms without leaving the workbench", async 
   await expect(page.locator("main h1")).toHaveText("Lens");
 });
 
-test("Your chats from a room leaves the room behind, and Continue opens on the Workbench", async ({ page, browserName }) => {
+test("Your chats from a room leaves the room behind, and a new chat opens on the Workbench", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "The worker fixture needs OPFS, which headless WebKit rejects.");
   // The shell's views carry no room hash, so the next open starts where drowse starts.
   await openFixtureWorkbench(page);
@@ -112,7 +118,7 @@ test("Your chats from a room leaves the room behind, and Continue opens on the W
   await expect(page).toHaveURL(/#\/lens$/);
   await returnToChats(page);
   expect(new URL(page.url()).hash).toBe("");
-  await page.getByRole("button", { name: /^Continue with / }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(composer(page)).toBeVisible();
   await expect(page.locator("main h1")).toHaveText("Workbench");
   expect(new URL(page.url()).hash).toBe("");
@@ -122,14 +128,14 @@ test("Back from the workbench's first room returns to the shell view before it",
   test.skip(browserName === "webkit", "The worker fixture needs OPFS, which headless WebKit rejects.");
   await openFixtureWorkbench(page);
   await returnToChats(page);
-  // Your chats > Models adds a history entry; opening the workbench from it replaces that one.
+  // Chats > Models adds a history entry; opening the workbench from it replaces that one.
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Models", exact: true }).click();
-  await page.getByRole("button", { name: "Open workbench", exact: true }).click();
+  await page.getByRole("list", { name: "Chat models" }).getByRole("button", { name: "Open", exact: true }).click();
   await expect(composer(page)).toBeVisible();
   await selectRoom(page, "Lens");
   await page.goBack();
   await expect(page.locator("main h1")).toHaveText("Workbench");
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
+  await expect(chatsHeading(page)).toHaveText("Chats");
   await expect(composer(page)).toHaveCount(0);
 });

@@ -14,39 +14,58 @@ for (const path of ["/", "/credits", "/app?layoutFixture=setup", "compact"]) {
       const [{ default: Header }, { mount }] = await Promise.all([import(url), import("/e2e/svelte-runtime.ts")]);
       document.body.replaceChildren();
       mount(Header, { target: document.body, props: { current: "chats" } });
-    }, `/@fs${resolve("src/hosted/ui/SiteHeader.svelte")}`);
+    }, `/@fs${resolve("src/hosted/ui/DoorHeader.svelte")}`);
     await page.evaluate(() => document.fonts.ready);
-    const header = page.locator(".page-header");
-    const brand = header.locator(".page-brand");
-    const nav = header.getByRole("navigation", { name: "Primary navigation" });
+    // The public pages have the site's header; the way into the app has the app's own.
     const site = path === "/" || path === "/credits";
-    const destinations = site ? ["Learn", "Models", "Credits", "Contribute"] : ["Chats", "Models"];
-    for (const width of [1440, 800, 761, 760, 600, 481, 480, 468, 431, 390, 375, 320, 390, 600, 1440]) {
+    const header = page.locator(site ? ".page-header" : ".door-top");
+    const brand = header.getByRole("link", { name: "Drowse home" });
+    const nav = header.getByRole("navigation", { name: "Primary navigation" });
+    // A first visit has no chats or models to go between, so its header has no places.
+    const destinations = site ? ["Learn", "Models", "Credits", "Contribute"] : path === "compact" ? ["Chats", "Models"] : [];
+    const menu = header.getByRole("button", { name: "Menu", exact: true });
+    for (const width of [1440, 800, 761, 721, 600, 481, 480, 468, 431, 390, 375, 320, 390, 600, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(brand).toBeVisible();
       await expect.poll(() => header.evaluate(h => {
         // The header can re-render mid-resize; a missing part is "not yet", polled again.
-        const nav = h.querySelector("nav");
-        const headerEnd = h.querySelector(".header-end");
-        if (!nav || !headerEnd) return false;
-        const box = nav.getBoundingClientRect();
-        const end = headerEnd.getBoundingClientRect();
-        // Public pages put their links on a row of their own on a phone; the app keeps one row.
-        const separateRow = innerWidth <= 720 && !h.classList.contains("app");
-        return h.scrollWidth <= h.clientWidth + 1 && nav.scrollWidth <= nav.clientWidth + 1
-          && [...nav.children].every(link => {
-            const bounds = link.getBoundingClientRect();
-            return bounds.left >= box.left - 1 && bounds.right <= box.right + 1
-              && (separateRow ? bounds.top >= end.bottom - 1 : bounds.right <= end.left + 1);
-          });
+        const brand = h.querySelector('a[aria-label="Drowse home"]');
+        const end = h.querySelector(".header-end, .end");
+        if (!brand || !end) return false;
+        const parts = [brand, ...[...h.querySelectorAll("nav a")].filter(link => link.getClientRects().length), end]
+          .map(part => part.getBoundingClientRect());
+        return h.scrollWidth <= h.clientWidth + 1 && parts.every((box, index) =>
+          box.left >= -1 && box.right <= innerWidth + 1 && (!index || parts[index - 1].right <= box.left + 1));
       })).toBe(true);
-      await expect(nav.getByRole("link")).toHaveText(destinations);
+      // On a phone the public pages' links are in the menu.
+      if (site && width <= 720) {
+        await expect(nav).toBeHidden();
+        await menu.click();
+        await expect(header.getByRole("menuitem")).toHaveText(destinations);
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeFocused();
+      } else if (destinations.length) await expect(nav.getByRole("link")).toHaveText(destinations);
+      else {
+        await expect(nav).toHaveCount(0);
+        await expect(menu).toBeVisible();
+      }
       if (width === 320) {
-        await expect(header.getByRole("link", { name: "Drowse home" })).toHaveAttribute("href", "/");
-        await nav.getByRole("link", { name: destinations[0], exact: true }).focus();
-        for (const name of destinations.slice(1)) {
-          await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
-          await expect(nav.getByRole("link", { name, exact: true })).toBeFocused();
+        await expect(brand).toHaveAttribute("href", "/");
+        if (site) {
+          await menu.press("Enter");
+          await expect(header.getByRole("menuitem").first()).toBeFocused();
+          // The page you are on is in the list but can't be chosen, so the arrows pass it.
+          for (const name of destinations.slice(1).filter(name => path !== "/credits" || name !== "Credits")) {
+            await page.keyboard.press("ArrowDown");
+            await expect(header.getByRole("menuitem", { name, exact: true })).toBeFocused();
+          }
+          await page.keyboard.press("Escape");
+        } else if (destinations.length) {
+          await nav.getByRole("link", { name: destinations[0], exact: true }).focus();
+          for (const name of destinations.slice(1)) {
+            await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+            await expect(nav.getByRole("link", { name, exact: true })).toBeFocused();
+          }
         }
       }
       if ([320, 390, 1440].includes(width)) await header.screenshot({ path: testInfo.outputPath(`header-${width}.png`) });
@@ -55,7 +74,17 @@ for (const path of ["/", "/credits", "/app?layoutFixture=setup", "compact"]) {
   });
 }
 
-test("the theme button closes the header on its inline end in both directions", async ({ page }, testInfo) => {
+test("the public pages' links are reachable at the width where the header turns into a phone's", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 720, height: 900 });
+  await page.goto(`${devUrl}/credits`);
+  const header = page.locator(".page-header");
+  if (await header.getByRole("navigation", { name: "Primary navigation" }).isVisible()) return;
+  await header.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(header.getByRole("menuitem")).toHaveText(["Learn", "Models", "Credits", "Contribute"]);
+});
+
+test("the menu closes the header on its inline end in both directions", async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${devUrl}/credits`);
   await page.evaluate(() => document.fonts.ready);
@@ -102,15 +131,16 @@ test("page navigation and footer links reflow at narrow widths and enlarged text
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(size => document.documentElement.style.fontSize = size, fontSize);
       await expect.poll(() => page.evaluate(() => {
-        const regions = [...document.querySelectorAll<HTMLElement>(".page-header, .page-footer")];
+        const regions = [...document.querySelectorAll<HTMLElement>(".page-header, .door-top, .page-footer")];
         return regions.length === 2 && regions.every(region =>
           region.scrollWidth <= region.clientWidth + 1
-          && [...region.querySelectorAll("a, button")].every(control => {
+          && [...region.querySelectorAll("a, button")].filter(control => control.getClientRects().length).every(control => {
             const box = control.getBoundingClientRect();
             return box.width > 0 && box.left >= -1 && box.right <= innerWidth + 1;
           }));
       })).toBe(true);
-      await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
+      // The public pages' links move into the menu on a phone; the foot of the page keeps them in sight.
+      await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
       await expect(page.getByRole("navigation", { name: "Footer", exact: true })).toBeVisible();
     }
   }

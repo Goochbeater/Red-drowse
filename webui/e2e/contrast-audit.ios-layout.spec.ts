@@ -172,7 +172,7 @@ for (const theme of ["dark", "light"]) {
     test(`public text retains contrast in ${theme}: ${path}`, async ({ page }, testInfo) => {
       await openPage(page, path);
       await expect(page.locator("main")).toBeVisible();
-      if (path.includes("layoutFixture=setup")) await expect(page.locator(".model-grid > button").first()).toBeVisible();
+      if (path.includes("layoutFixture=setup")) await expect(page.getByRole("list", { name: "Chat models" }).getByRole("listitem").first()).toBeVisible();
       await setTheme(page, theme);
       await page.evaluate(() => document.fonts.ready);
       for (const width of [390, 1440]) {
@@ -192,7 +192,7 @@ for (const theme of ["dark", "light"]) {
       await auditSurface(page, testInfo, theme, `${room} 1440`, "main");
     }
     await page.getByRole("complementary", { name: "Thread", exact: true }).getByRole("button", { name: "Map", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Loom", exact: true })).toBeVisible();
+    await expect(page.locator(".loom-page .loom")).toBeVisible();
     await auditSurface(page, testInfo, theme, "Loom map", "main");
   });
   test(`Menu dialogs retain contrast in ${theme}`, async ({ page }, testInfo) => {

@@ -48,8 +48,17 @@ async function mountHome(page: Page) {
 }
 
 const firstCard = (page: Page) => page.locator('[data-saved-conversation="chat-0"]');
-const trigger = (page: Page) => firstCard(page).getByRole("button", { name: "More options for Chat 9", exact: true });
-const menu = (page: Page) => page.getByRole("menu", { name: "Options for Chat 9", exact: true });
+const trigger = (page: Page) => page.getByRole("button", { name: "More for “Chat 9”", exact: true });
+const menu = (page: Page) => page.getByRole("menu", { name: "More for “Chat 9”", exact: true });
+const item = (page: Page, name: string) => menu(page).getByRole("menuitem", { name, exact: true });
+const ITEMS = ["Rename", "Color", "Make a copy", "Download", "Delete"];
+const pick = async (page: Page, name: string) => { await trigger(page).click(); await item(page, name).click(); };
+const confirm = (page: Page) => firstCard(page).getByRole("button", { name: "Delete", exact: true });
+const deletions = (page: Page) => page.evaluate(() => (window as any).__chatMenu.deletions);
+const inside = async (page: Page, width: number, height: number) => expect.poll(async () => {
+  const box = (await menu(page).boundingBox())!;
+  return box.x >= 7 && box.x + box.width <= width - 7 && box.y >= 7 && box.y + box.height <= height - 7;
+}).toBe(true);
 
 test("chat options fit phone, desktop, and enlarged text layouts", async ({ page }) => {
   const errors: string[] = [];
@@ -61,20 +70,11 @@ test("chat options fit phone, desktop, and enlarged text layouts", async ({ page
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await trigger(page).scrollIntoViewIfNeeded();
-      await expect(firstCard(page).getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
-      await expect(firstCard(page).getByRole("button", { name: "Duplicate Chat 9" })).toHaveCount(0);
+      await expect(confirm(page)).toHaveCount(0);
       expect(await firstCard(page).evaluate(card => card.scrollWidth <= card.clientWidth)).toBe(true);
       await trigger(page).click();
-      await expect(menu(page).getByRole("menuitem")).toHaveText(["Duplicate", "Delete"]);
-      await expect.poll(async () => {
-        const bounds = (await menu(page).boundingBox())!;
-        return bounds.x >= 7 && bounds.x + bounds.width <= width - 7 && bounds.y >= 7 && bounds.y + bounds.height <= 893;
-      }).toBe(true);
-      const bounds = (await menu(page).boundingBox())!;
-      expect(bounds.x).toBeGreaterThanOrEqual(7);
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 7);
-      expect(bounds.y).toBeGreaterThanOrEqual(7);
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(893);
+      await expect(menu(page).getByRole("menuitem")).toHaveText(ITEMS);
+      await inside(page, width, 900);
       await page.keyboard.press("Escape");
       await expect(trigger(page)).toBeFocused();
     }
@@ -82,59 +82,50 @@ test("chat options fit phone, desktop, and enlarged text layouts", async ({ page
   await page.setViewportSize({ width: 390, height: 900 });
   await page.evaluate(() => document.documentElement.style.fontSize = "200%");
   await trigger(page).click();
-  await expect(menu(page).getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
+  await expect(item(page, "Delete")).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await settle(page);
-  expect((await new AxeBuilder({ page }).include(".chat-card").analyze()).violations).toEqual([]);
+  expect((await new AxeBuilder({ page }).include("#saved-chats").analyze()).violations).toEqual([]);
   expect(errors).toEqual([]);
 });
 
 test("options support keyboard, outside dismissal, one open menu, and viewport-edge placement", async ({ page, isMobile, browserName }) => {
   await mountHome(page);
   await trigger(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(item(page, "Rename")).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(menu(page).getByRole("menuitem", { name: "Duplicate Chat 9" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(menu(page).getByRole("menuitem", { name: "Delete", exact: true })).toBeFocused();
+  await expect(item(page, "Color")).toBeFocused();
   await page.keyboard.press("Home");
-  await expect(menu(page).getByRole("menuitem", { name: "Duplicate Chat 9" })).toBeFocused();
+  await expect(item(page, "Rename")).toBeFocused();
   await page.keyboard.press("End");
-  await expect(menu(page).getByRole("menuitem", { name: "Delete", exact: true })).toBeFocused();
-  await page.keyboard.press("d");
-  await expect(menu(page).getByRole("menuitem", { name: "Duplicate Chat 9" })).toBeFocused();
-  expect(await menu(page).evaluate(el => el.dispatchEvent(new KeyboardEvent("keydown", { key: "d", ctrlKey: true, bubbles: true, cancelable: true })))).toBe(true);
+  await expect(item(page, "Delete")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(item(page, "Rename")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(trigger(page)).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(menu(page).getByRole("menuitem", { name: "Delete", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
-  await expect(firstCard(page).getByRole("button", { name: "Open chat", exact: true })).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
   if (isMobile) await trigger(page).tap();
   else await trigger(page).click();
-  await page.getByRole("heading", { name: "Your chats", exact: true }).click();
+  await page.mouse.click(5, 400);
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+  // A press on another row's button first puts this menu away, so there is only ever one.
+  const second = page.locator('[data-saved-conversation="chat-1"]').getByRole("button", { name: /^More for / });
+  const at = (await second.boundingBox())!;
   await trigger(page).click();
-  const second = page.locator('[data-saved-conversation="chat-1"] .chat-menu-trigger');
-  await second.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("menu")).toHaveCount(1);
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  await expect.poll(() => page.getByRole("menu").count()).toBeLessThanOrEqual(1);
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
   await page.keyboard.press("Escape");
-  await page.setViewportSize({ width: 390, height: 900 });
-  await trigger(page).evaluate(button => {
-    button.style.position = "fixed";
-    button.style.top = "calc(100vh - 56px)";
-    button.style.right = "8px";
-    button.style.zIndex = "10";
-  });
-  await trigger(page).click();
-  await expect(menu(page)).toHaveAttribute("data-origin", "bottom-right");
+  // A row at the foot of a small window still gets its whole menu on screen.
   await page.setViewportSize({ width: 320, height: 640 });
-  await expect.poll(async () => {
-    const box = (await menu(page).boundingBox())!;
-    return box.x >= 7 && box.x + box.width <= 313 && box.y + box.height <= 633;
-  }).toBe(true);
+  await trigger(page).evaluate(button => window.scrollBy(0, button.getBoundingClientRect().bottom - (innerHeight - 8)));
+  await trigger(page).click();
+  await settle(page);
+  await inside(page, 320, 640);
 });
 
 test("duplicate stays single-flight and delete requires a separate confirmation", async ({ page }) => {
@@ -142,40 +133,48 @@ test("duplicate stays single-flight and delete requires a separate confirmation"
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mountHome(page);
   await page.evaluate(() => (window as any).__chatMenu.holdDuplicate = true);
-  await trigger(page).click();
-  await menu(page).getByRole("menuitem", { name: "Duplicate Chat 9" }).click();
-  await expect(trigger(page)).toBeDisabled();
-  await expect(trigger(page)).toHaveAttribute("aria-busy", "true");
+  await pick(page, "Make a copy");
   await expect(page.getByRole("menu")).toHaveCount(0);
+  await pick(page, "Make a copy");
   expect(await page.evaluate(() => (window as any).__chatMenu.duplicates)).toEqual(["chat-0"]);
   await page.evaluate(() => (window as any).__chatMenu.release());
   await expect(page.locator("[data-saved-conversation]")).toHaveCount(3);
-  await expect(page.getByRole("status").filter({ hasText: "original chat is unchanged" })).toBeVisible();
-  await expect(trigger(page)).toBeEnabled();
-  await trigger(page).click();
-  await menu(page).getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await expect(firstCard(page).getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-  expect(await page.evaluate(() => (window as any).__chatMenu.deletions)).toEqual([]);
-  await firstCard(page).getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(trigger(page)).toBeFocused();
-  await trigger(page).click();
-  await menu(page).getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await firstCard(page).getByRole("button", { name: "Delete chat", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "The first one is as it was." })).toBeVisible();
+  await pick(page, "Delete");
+  await expect(firstCard(page)).toContainText("Delete “Chat 9”?");
+  expect(await deletions(page)).toEqual([]);
+  await firstCard(page).getByRole("button", { name: "Keep it", exact: true }).click();
+  await expect(trigger(page)).toBeVisible();
+  await pick(page, "Delete");
+  await confirm(page).click();
   await expect(firstCard(page)).toHaveCount(0);
-  expect(await page.evaluate(() => (window as any).__chatMenu.deletions)).toEqual([]);
-  await expect(page.locator('[data-saved-conversation="chat-1"] .chat-menu-trigger')).toBeFocused();
+  expect(await deletions(page)).toEqual([]);
+  await expect(page.locator("#home-title")).toBeFocused();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(firstCard(page)).toBeVisible();
   await page.clock.fastForward(10_001);
-  expect(await page.evaluate(() => (window as any).__chatMenu.deletions)).toEqual([]);
-  await trigger(page).click();
-  await menu(page).getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await firstCard(page).getByRole("button", { name: "Delete chat", exact: true }).click();
+  expect(await deletions(page)).toEqual([]);
+  await pick(page, "Delete");
+  await confirm(page).click();
   await expect(firstCard(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
   await page.clock.fastForward(10_001);
-  await expect.poll(() => page.evaluate(() => (window as any).__chatMenu.deletions)).toEqual(["chat-0"]);
+  await expect.poll(() => deletions(page)).toEqual(["chat-0"]);
   await expect(firstCard(page)).toHaveCount(0);
+});
+
+test("a row's questions take the keyboard with them and give it back", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mountHome(page);
+  const choose = async (name: string) => { await trigger(page).focus(); await page.keyboard.press("Enter"); await item(page, name).press("Enter"); };
+  await choose("Delete");
+  await expect(firstCard(page).getByRole("button", { name: "Keep it", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(trigger(page)).toBeFocused();
+  await choose("Rename");
+  await expect(firstCard(page).getByRole("textbox", { name: "A name for this chat" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger(page)).toBeFocused();
 });
 
 test("failed duplicate and delete retain the chat and allow retry", async ({ page }) => {
@@ -183,25 +182,22 @@ test("failed duplicate and delete retain the chat and allow retry", async ({ pag
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mountHome(page);
   await page.evaluate(() => (window as any).__chatMenu.failDuplicate = true);
-  await trigger(page).click();
-  await menu(page).getByRole("menuitem", { name: "Duplicate Chat 9" }).click();
+  await pick(page, "Make a copy");
   await expect(page.getByRole("alert").filter({ hasText: "Duplicate unavailable" })).toBeVisible();
   await expect(page.locator("[data-saved-conversation]")).toHaveCount(2);
   await expect(trigger(page)).toBeEnabled();
   await page.evaluate(() => (window as any).__chatMenu.failDelete = true);
-  await trigger(page).click();
-  await menu(page).getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await firstCard(page).getByRole("button", { name: "Delete chat", exact: true }).click();
+  await pick(page, "Delete");
+  await confirm(page).click();
   await expect(firstCard(page)).toHaveCount(0);
   await page.clock.fastForward(10_001);
   await expect(page.getByRole("alert").filter({ hasText: "Delete unavailable" })).toBeVisible();
   await expect(trigger(page)).toBeEnabled();
   await expect(page.locator("[data-saved-conversation]")).toHaveCount(2);
   await page.evaluate(() => (window as any).__chatMenu.failDelete = false);
-  await trigger(page).click();
-  await menu(page).getByRole("menuitem", { name: "Delete", exact: true }).click();
-  await firstCard(page).getByRole("button", { name: "Delete chat", exact: true }).click();
+  await pick(page, "Delete");
+  await confirm(page).click();
   await page.clock.fastForward(10_001);
-  await expect.poll(() => page.evaluate(() => (window as any).__chatMenu.deletions)).toEqual(["chat-0", "chat-0"]);
+  await expect.poll(() => deletions(page)).toEqual(["chat-0", "chat-0"]);
   await expect(firstCard(page)).toHaveCount(0);
 });

@@ -29,7 +29,8 @@ test("a selected token docks in the Inspector, follows the cursor and selection,
   await expect(composer(page)).toHaveValue("Still typing while a token is open");
   await inspector(page).getByRole("button", { name: "Close", exact: true }).click();
   await expect(token).toHaveCount(0);
-  await expect(inspector(page).getByRole("region", { name: "Lens", exact: true })).toBeVisible();
+  // The instruments are back: the lens stands folded to its line.
+  await expect(inspector(page).getByRole("region", { name: /^Lens / })).toBeVisible();
 });
 
 test("a token opens from the keyboard and Escape closes it before anything else", async ({ page }) => {

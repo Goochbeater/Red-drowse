@@ -2,8 +2,8 @@ import { resolve } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
 
-// Shared steps for drowse 6.0's workbench under the hosted shell. The dashboard is drowse's
-// (@stdlogits/drowse/webui): a header with the rooms as tabs (in the Menu on a phone), the workbench
+// Shared steps for drowse's workbench (the Technical view) under the hosted shell. The dashboard is drowse's
+// (@stdlogits/drowse/webui): a header with the rooms as tabs (their own row on a narrow screen), the workbench
 // (Thread | Conversation | Inspector), and tools that open as one dialog over the page.
 
 export const devUrl = "http://127.0.0.1:4176";
@@ -17,22 +17,20 @@ export const composer = (page: Page): Locator => page.getByRole("textbox", { nam
 /** The chat's live region: it names lifecycle changes only (Chat.svelte's streamAnnouncement). */
 export const chatStatus = (page: Page): Locator => page.locator('.chat > [role="status"]');
 
-export async function chooseFixtureModel(page: Page): Promise<void> {
-  await expect(page.locator(".model-grid > button").first()).toBeVisible();
-  const available = page.locator('.model-grid > button:not(:disabled):not([aria-disabled="true"])');
-  if (await page.locator('.model-grid > button[aria-pressed="true"]').count() === 0
-    && await available.count() > 0) {
-    await available.first().click();
-  }
+/** Keeps the choice of view, as someone who had made it: the workbench's tests drive Technical unless they say otherwise. */
+export async function preferView(page: Page, view: "simple" | "technical" = "technical"): Promise<void> {
+  await page.addInitScript((own) => { try { if (!localStorage.getItem("drowse.mode")) localStorage.setItem("drowse.mode", own); } catch { /* (A page without storage.) */ } }, view);
 }
 
-/** Opens the worker fixture runtime's chooser, installs the fixture model and waits for the
+/** The first visit's one button: it downloads the model that suits the device, and the app opens when it is ready. */
+export const downloadButton = (page: Page): Locator => page.getByRole("main").getByRole("button", { name: /^Download \d/ });
+
+/** Opens the worker fixture runtime's first page, installs the fixture model and waits for the
  *  workbench's composer. `query` is appended to `/app?fixture=1`. */
-export async function openFixtureWorkbench(page: Page, query = ""): Promise<void> {
+export async function openFixtureWorkbench(page: Page, query = "", view: "simple" | "technical" = "technical"): Promise<void> {
+  await preferView(page, view);
   await page.goto(`${devUrl}/app?fixture=1${query}`);
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
+  await downloadButton(page).click();
   await expect(composer(page)).toBeVisible({ timeout: 30_000 });
 }
 
@@ -57,6 +55,7 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
 /** Opens the workbench on the deterministic in-page runtime (`?layoutFixture=1`, dev only). It
  *  needs no OPFS, so it also runs in headless WebKit, where the worker fixture cannot. */
 export async function openLayoutWorkbench(page: Page, fixture = "1"): Promise<void> {
+  await preferView(page);
   await page.goto(`${devUrl}/app?layoutFixture=${fixture}`);
   await expect(composer(page)).toBeVisible({ timeout: 30_000 });
 }
@@ -72,25 +71,18 @@ export async function composerAction(page: Page, name: string): Promise<Locator>
   return action;
 }
 
-/** Opens the Loom page on a view from the Thread (folded under its toggle on a phone). */
+/** Opens the Loom page on a view from the Thread (folded under its toggle on a narrower screen). */
 export async function openLoom(page: Page, view: "Map" | "Weave"): Promise<void> {
   const entry = page.getByRole("complementary", { name: "Thread", exact: true }).getByRole("button", { name: view, exact: true });
   if (!await entry.isVisible()) await page.getByRole("button", { name: "Thread", exact: true }).click();
   await entry.click();
-  await expect(page.getByRole("region", { name: "Loom", exact: true })).toBeVisible();
+  await expect(page.locator("section.loom-page")).toBeVisible();
 }
 
-/** Opens a room: the header's room tabs on a wide screen, the Menu's Rooms group on a phone. */
+/** Opens a room from the header's room tabs (a row of their own under the header on a narrow screen). */
 export async function selectRoom(page: Page, name: string): Promise<void> {
-  const tabs = page.getByRole("navigation", { name: "Rooms", exact: true });
-  // App.svelte's phone layout (rooms in the Menu): narrow or short screens (drowse PR 71).
-  const phone = await page.evaluate(() => matchMedia("(max-width: 720px), (max-height: 520px)").matches);
-  if (!phone) {
-    await expect(tabs).toBeVisible();
-    await tabs.getByRole("button", { name, exact: true }).click();
-  } else {
-    await openMenuItem(page, name);
-  }
+  const rooms = page.getByRole("navigation", { name: "Rooms", exact: true });
+  await rooms.getByRole("button", { name, exact: true }).click();
   await expect(page.locator("main h1")).toHaveText(name);
 }
 
@@ -102,10 +94,13 @@ export async function openMenuItem(page: Page, name: string): Promise<void> {
   await menu.getByRole("menuitem", { name, exact: true }).click();
 }
 
+/** The page of chats: its heading, whatever stands on it. */
+export const chatsHeading = (page: Page): Locator => page.locator("#home-title");
+
 /** Leaves the workbench for the hosted shell's Your chats (the Menu's Settings group). */
 export async function returnToChats(page: Page): Promise<void> {
   await openMenuItem(page, "Your chats");
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
+  await expect(chatsHeading(page)).toBeVisible();
 }
 
 /** The one dialog tools open in, by its label (App.svelte's DIALOG_LABELS). */
@@ -142,20 +137,22 @@ export async function settle(page: Page): Promise<void> {
   });
 }
 
-/** Sets an explicit light or dark theme through Logprob's ThemeButton, which steps auto, the
- *  system's opposite, then its own look (theme-default.spec covers that order). Where no button
- *  is on screen (a phone's workbench keeps it in the header menu) the dev server's theme module
- *  sets it directly. */
+/** Sets an explicit light or dark theme through Logprob's ThemeButton in the header's menu, which steps
+ *  auto, the system's opposite, then its own look (theme-default.spec covers that order). */
 export async function setAppearance(page: Page, name: string): Promise<void> {
   const choice = name.toLowerCase();
   const html = page.locator("html");
   const button = page.getByRole("button", { name: /^(Use the (light|dark) theme|Follow the system's theme)$/ }).first();
+  const trigger = page.getByRole("button", { name: "Menu", exact: true }).first();
   for (let step = 0; step < 3 && await html.getAttribute("data-theme") !== choice; step += 1) {
-    if (await button.isVisible()) await button.click();
-    else await page.evaluate(async ({ url, choice }) => (await import(url)).setTheme(choice),
-      { url: sourceUrl("lib/theme.ts"), choice });
+    // (A page set before its script has run doesn't answer yet.)
+    await expect(async () => {
+      if (!await button.isVisible()) await trigger.click();
+      await button.click({ timeout: 1_500 });
+    }).toPass();
   }
   await expect(html).toHaveAttribute("data-theme", choice);
+  if (await trigger.isVisible() && await trigger.getAttribute("aria-expanded") === "true") await page.keyboard.press("Escape");
   // Leave nothing transient behind: a focused button keeps its tip up.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.mouse.move(0, 0);

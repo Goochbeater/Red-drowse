@@ -81,7 +81,9 @@ test("Credits lists the team and thanks, reflows, and links to ways to contribut
   await page.reload();
   await expect(page.getByRole("heading", { name: "Credits.", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Drowse home", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
+  // Still at a phone's width: the pages are in the menu.
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Contribute", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

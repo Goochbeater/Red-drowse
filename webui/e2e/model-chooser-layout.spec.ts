@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 
-test("new chat separates all model types without clipping and keeps downloads inline", async ({ page }) => {
+test("the Models page separates all model types without clipping and downloads in place", async ({ page }) => {
   test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("http://127.0.0.1:4176/outside-the-workbench");
   await expect(page.getByRole("region", { name: "Page not found", exact: true })).toBeVisible();
   await page.evaluate(async moduleUrl => {
-    const [{ default: HostedHome }, { mount }] = await Promise.all([
+    const [{ default: HostedApp }, { mount }] = await Promise.all([
       import(moduleUrl), import("/e2e/svelte-runtime.ts"),
     ]);
     document.body.replaceChildren();
@@ -23,67 +23,53 @@ test("new chat separates all model types without clipping and keeps downloads in
       ["gpt-base", "GPT-2 Base (124M)", "base", true],
       ["qwen-base", "Qwen 3.5 2B Base", "base", true],
     ].map(([id, name, modelType, setupComplete]) => ({
-      id, modelId: id, name, modelType, setupComplete, fit: "eligible", tier: "fastest",
+      id, modelId: id, name, modelType, setupComplete, installed: setupComplete, catalogAvailable: true, fit: "eligible", tier: "fastest",
+      sourceUrl: "https://example.com", contextTokens: 4096, language: "English", license: { name: "Apache-2.0", url: "https://example.com/license" },
+      reason: "Ready", requiresOomRetry: false, updateAvailable: false,
       firstRunPacks: [], firstRunBytes: 1_000_000_000, remainingDownloadBytes: setupComplete ? 0 : 1_000_000_000,
     }));
-    mount(HostedHome, { target, props: {
-      controller: {
-        current: () => ({ models, runtime: { available: true } }),
-        capabilities: () => ({ signals: { appleMobile: false } }),
-        retryPersistence: async () => false,
-        check: async () => {},
-        download: async id => { document.body.dataset.downloaded = id; },
-        open: async (id, options) => { document.body.dataset.opened = JSON.stringify({ id, options }); },
-      },
-      snapshot: {
-        phase: "supported", headline: "Ready", detail: "Ready", checks: [], models,
-        download: { available: true, phase: "idle", reason: "Ready" },
-        runtime: { available: true, phase: "unloaded", reason: "Ready" },
-        storage: { availableBytes: 2_000_000_000, persisted: false },
-      },
-      onChooseModels(id) { document.body.dataset.chosen = id; },
-    } });
-  }, `/@fs/${resolve("src/hosted/ui/HostedHome.svelte")}`);
-  await page.getByRole("region", { name: "Your chats", exact: true }).getByRole("button", { name: "New chat", exact: true }).click();
-  const chooser = page.getByRole("region", { name: "Choose a model", exact: true });
-  await expect(chooser.getByRole("region", { name: "Chat models", exact: true }).getByRole("button")).toHaveCount(4);
-  await expect(chooser.getByRole("region", { name: "Base models", exact: true }).locator(".model-choices button")).toHaveCount(4);
+    const snapshot = {
+      phase: "supported", headline: "Ready", detail: "Ready", checks: [], models,
+      download: { available: true, phase: "idle", reason: "Ready" },
+      runtime: { available: true, phase: "unloaded", reason: "Ready" },
+      storage: { availableBytes: 2_000_000_000, persisted: false },
+    };
+    mount(HostedApp, { target, props: { firstRun: false, controller: {
+      current: () => snapshot,
+      subscribe(listener: (value: unknown) => void) { listener(snapshot); return () => {}; },
+      capabilities: () => ({ signals: { appleMobile: false } }),
+      setOptionalPackSelected() {}, cancelDownload: async () => {}, deleteModel: async () => {},
+      retryPersistence: async () => false,
+      check: async () => {},
+      download: async (id: string) => { document.body.dataset.downloaded = id; await new Promise(() => {}); },
+      open: async (id: string, options: unknown) => { document.body.dataset.opened = JSON.stringify({ id, options }); },
+    } } });
+  }, `/@fs/${resolve("src/hosted/ui/HostedApp.svelte")}`);
+  const chat = page.getByRole("list", { name: "Chat models", exact: true });
+  const base = page.getByRole("list", { name: "Base models", exact: true });
+  await expect(chat.getByRole("listitem")).toHaveCount(4);
+  await expect(base.getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("heading", { name: /^Base models/ })).toContainText("They go on with a text and don't answer questions.");
   for (const theme of ["dark", "light"]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     for (const width of [320, 390, 760, 960, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expect.poll(() => page.evaluate(() => {
-        const clipped = Array.from(document.querySelectorAll(".model-choices button, .model-choice-copy, .notice, .chooser-heading, .hero-actions"))
+        const clipped = Array.from(document.querySelectorAll('section[aria-labelledby="models-title"] :is(li, .line, .name, .about, .size, .does button, h2, h3)'))
           .filter(el => el.scrollWidth > el.clientWidth + 1)
-          .map(el => el.className);
-        const heading = document.querySelector("#new-chat-title").getBoundingClientRect();
-        const firstGroup = document.querySelector(".model-choice-group").getBoundingClientRect();
-        return { clipped, overflow: document.documentElement.scrollWidth > innerWidth + 1, headingAboveChoices: heading.bottom <= firstGroup.top };
-      })).toEqual({ clipped: [], overflow: false, headingAboveChoices: true });
+          .map(el => el.className || el.tagName);
+        const [chatList, baseList] = Array.from(document.querySelectorAll("ul.models"));
+        const heading = document.querySelector("#models-title")!.getBoundingClientRect();
+        const baseHeading = document.querySelector('section[aria-labelledby="models-title"] h2')!.getBoundingClientRect();
+        return { clipped, overflow: document.documentElement.scrollWidth > innerWidth + 1,
+          headingsAboveChoices: heading.bottom <= chatList.getBoundingClientRect().top && baseHeading.bottom <= baseList.getBoundingClientRect().top };
+      })).toEqual({ clipped: [], overflow: false, headingsAboveChoices: true });
     }
   }
-  // The base-model note is a Logprob tip: it shows on hover and on keyboard focus.
-  const help = chooser.getByRole("note").filter({ hasText: "What are base models?" });
-  const tip = page.locator("#tip.shown");
-  await help.hover();
-  await expect(tip).toContainText("Base models predict what comes next");
-  await page.mouse.move(0, 0);
-  await expect(tip).toHaveCount(0);
-  await chooser.getByRole("button", { name: "Qwen3 4B", exact: true }).focus();
-  await page.keyboard.press("Tab");
-  await expect(help).toBeFocused();
-  await expect(tip).toContainText("Base models predict what comes next");
-  await help.blur();
-  await expect(tip).toHaveCount(0);
-  const download = chooser.locator('[data-model-id="gemma-chat"] .model-choice-button');
-  await download.click();
-  await expect(download).toContainText("Select again to confirm");
   expect(await page.locator("body").getAttribute("data-downloaded")).toBeNull();
-  await download.click();
+  await chat.getByRole("listitem").filter({ hasText: "Gemma 3 1B" }).getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-downloaded", "gemma-chat");
-  expect(await page.locator("body").getAttribute("data-chosen")).toBeNull();
-  await chooser.getByRole("button", { name: "Gemma 3 1B PT", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Start a new chat with Gemma 3 1B PT?" })).toBeVisible();
-  await page.getByRole("button", { name: "Start new chat", exact: true }).click();
+  await base.getByRole("button", { name: "Gemma 3 1B PT: more about it", exact: true }).click();
+  await base.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-opened", JSON.stringify({ id: "gemma-base", options: { resetSession: true } }));
 });

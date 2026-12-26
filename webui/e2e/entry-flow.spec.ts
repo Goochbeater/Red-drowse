@@ -1,32 +1,30 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { chooseFixtureModel, composer, devUrl, returnToChats } from "./workbench-navigation";
+import { chatsHeading, downloadButton, composer, devUrl, returnToChats } from "./workbench-navigation";
+import { dashboardSource } from "../scripts/drowse-package.mjs";
 
 const hostedHomeModule = `/@fs/${resolve("src/hosted/ui/HostedHome.svelte")}`;
 
 test("first use chooses a model and later visits open the chat home", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1`);
 
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "This device is ready" })).toHaveCount(0);
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
+  await downloadButton(page).click();
   await expect(composer(page)).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get("reopen")).toBe("1");
 
   await returnToChats(page);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
 
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "New chat", exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Continue with / })).toBeVisible();
+  await expect(chatsHeading(page)).toHaveText("Chats");
+  await expect(page.getByRole("button", { name: "New chat", exact: true })).toBeEnabled();
+  await expect(page.getByRole("main")).toContainText("Qwen3 1.7B fixture");
   await expect(page.getByRole("heading", { name: "This device is ready" })).toHaveCount(0);
 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Models", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
   await page.locator('.page-route[data-route="models"]').getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Chats", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
+  await expect(chatsHeading(page)).toHaveText("Chats");
 });
 
 test("missing model files preserve saved chats and offer a matching re-download", async ({ page }) => {
@@ -119,13 +117,15 @@ test("missing model files preserve saved chats and offer a matching re-download"
   });
 
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "A model needs to be downloaded again" })).toBeVisible();
-  await expect(page.getByText("Your saved chats are safe.")).toBeVisible();
+  await expect(chatsHeading(page)).toHaveText("Chats");
+  await expect(page.getByText("There is no model on this device.")).toBeVisible();
+  await expect(page.getByText("Your chats are kept either way.")).toBeVisible();
   const card = page.locator('[data-saved-conversation="saved-chat"]');
   await expect(card).toContainText("Still here");
-  await expect(card).toContainText("Download required");
-  await card.getByRole("button", { name: "Download model", exact: true }).click();
+  await expect(card).toContainText(/needs \d/);
+  await card.locator("button").filter({ hasText: "Still here" }).click();
+  await expect(page.getByText("“Still here” opens as soon as it's here.")).toBeVisible();
+  await downloadButton(page).click();
   await expect(composer(page)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toHaveCount(0);
   await expect(page.locator(".msg").filter({ hasText: "Saved prompt" })).toBeVisible();
@@ -133,11 +133,17 @@ test("missing model files preserve saved chats and offer a matching re-download"
 
 test("returning home explains unprotected storage with an actionable control", async ({ page }) => {
   await page.goto(`${devUrl}/outside-the-workbench`);
-  await page.evaluate(async ({ hostedHomeModule }) => {
-    const [{ default: HostedHome }, { mount }] = await Promise.all([
+  await page.evaluate(async ({ hostedHomeModule, libraryModule }) => {
+    const [{ default: HostedHome }, { mount }, { conversationLibrary }] = await Promise.all([
       import(hostedHomeModule),
       import("/e2e/svelte-runtime.ts"),
+      import(libraryModule),
     ]);
+    // The page speaks of storage once there is a chat to lose.
+    conversationLibrary.listSummaries = async () => ({ conversations: [{
+      id: "kept-chat", name: "Kept chat", avatarSeed: "kept", modelId: "kept-model", messageCount: 2, threadCount: 1,
+      createdAt: Date.now(), updatedAt: Date.now(),
+    }], issues: [] });
     const snapshot = {
       phase: "supported",
       headline: "This device is ready",
@@ -150,7 +156,7 @@ test("returning home explains unprotected storage with an actionable control", a
     };
     const controller = {
       capabilities: () => ({ signals: { appleMobile: false } }),
-      retryPersistence: async () => false,
+      retryPersistence: async () => { document.body.dataset.protect = "asked"; return false; },
       check: async () => {},
       open: async () => {},
     };
@@ -165,11 +171,14 @@ test("returning home explains unprotected storage with an actionable control", a
         onChooseModels() {},
       },
     });
-  }, { hostedHomeModule });
+  }, { hostedHomeModule, libraryModule: `/@fs${dashboardSource}/lib/stores/savedConversations.svelte.ts` });
 
-  await expect(page.getByRole("heading", { name: "Keep your chats and models" })).toBeVisible();
-  await expect(page.getByText(/Ask it to keep them during automatic cleanup/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Protect storage" })).toBeVisible();
+  await expect(page.getByText(/Your chats are only in this browser, which may clear them/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back up now", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More for all chats", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Protect storage", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-protect", "asked");
+  await expect(page.getByText(/It said no to protecting them for now/)).toBeVisible();
 });
 
 test("returning home remains usable at narrow phone widths", async ({ page }) => {
@@ -185,8 +194,8 @@ test("returning home remains usable at narrow phone widths", async ({ page }) =>
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(`${devUrl}/app?fixture=1`);
-    await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download a model", exact: true })).toBeVisible();
+    await expect(chatsHeading(page)).toHaveText("Chats");
+    await expect(page.getByRole("button", { name: "Choose a model", exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name: "Models", exact: true })).toBeVisible();
     expect(await page.evaluate(() =>
       document.documentElement.scrollWidth <= window.innerWidth + 1

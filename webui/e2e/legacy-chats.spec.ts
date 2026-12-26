@@ -53,6 +53,9 @@ async function mountHome(page: Page) {
   }, modules);
 }
 
+/** The one notice about them, also while it asks before deleting. */
+const oldNotice = (page: Page) => page.locator("main .say").filter({ hasText: /before Drowse 6\.0|Delete them from this browser\?/ });
+
 const stashed = (page: Page) => page.evaluate(async stashUrl => {
   const { BrowserHostedAutosaveStash } = await import(stashUrl);
   const stash = new BrowserHostedAutosaveStash();
@@ -78,9 +81,9 @@ test.beforeEach(async ({ page }) => {
 test("old chats get one notice, download as one file and stay stored", async ({ page }) => {
   await seed(page);
   await mountHome(page);
-  const notice = page.locator("section.legacy-chats");
-  await expect(notice.getByRole("heading", { level: 2 })).toHaveText("2 chats from before Drowse 6.0 can’t be opened here");
-  await expect(page.getByText("This chat could not be read")).toHaveCount(0);
+  const notice = oldNotice(page);
+  await expect(notice).toContainText("2 chats from before Drowse 6.0 can’t be opened here");
+  await expect(page.getByRole("heading", { name: "Can't be read" })).toHaveCount(0);
   await expect(page.getByText("Before the upgrade")).toHaveCount(0);
 
   const [download] = await Promise.all([page.waitForEvent("download"), notice.getByRole("button", { name: "Download" }).click()]);
@@ -89,52 +92,52 @@ test("old chats get one notice, download as one file and stay stored", async ({ 
   expect(file.format).toBe("drowse-legacy-conversations");
   expect(file.conversations).toEqual([{ id: "old-chat", record: oldChat }]);
   expect(file.autosaves.map((entry: { model_variant_id: string }) => entry.model_variant_id)).toEqual(["test-model"]);
-  await expect(notice.getByRole("status")).toHaveText(`Downloaded ${download.suggestedFilename()}.`);
+  await expect(page.getByRole("status").filter({ hasText: download.suggestedFilename() })).toHaveText(`They are in ${download.suggestedFilename()}.`);
   expect(await stashed(page)).toEqual(["test-model@500"]);
 });
 
 test("dismissing hides the notice on this device until another old chat appears", async ({ page }) => {
   await seed(page);
   await mountHome(page);
-  const notice = page.locator("section.legacy-chats");
+  const notice = oldNotice(page);
   await expect(notice).toBeVisible();
-  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await notice.getByRole("button", { name: "Not now" }).click();
   await expect(notice).toHaveCount(0);
   expect(await stashed(page)).toEqual(["test-model@500"]);
 
   await mountHome(page);
-  await expect(page.getByRole("heading", { name: "Saved chats" })).toBeVisible();
-  await expect(page.locator("section.legacy-chats")).toHaveCount(0);
-  await expect(page.getByText("This chat could not be read")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import chats", exact: true })).toBeVisible();
+  await expect(oldNotice(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Can't be read" })).toHaveCount(0);
 
   await seed(page, [{ ...oldAutosave, key: "test-model@900", stashedAt: 900 }]);
   await mountHome(page);
-  await expect(page.locator("section.legacy-chats").getByRole("heading", { level: 2 })).toHaveText("3 chats from before Drowse 6.0 can’t be opened here");
+  await expect(oldNotice(page)).toContainText("3 chats from before Drowse 6.0 can’t be opened here");
 });
 
 test("deleting asks first, then removes the old chats and empties the stash", async ({ page }) => {
   await seed(page);
   await mountHome(page);
-  const notice = page.locator("section.legacy-chats");
+  const notice = oldNotice(page);
   await notice.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(notice).toContainText("This can’t be undone.");
-  await notice.getByRole("button", { name: "Cancel" }).click();
+  await expect(notice).toContainText("This can't be taken back.");
+  await notice.getByRole("button", { name: "Keep them" }).click();
   await expect(notice.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
   expect(await stashed(page)).toEqual(["test-model@500"]);
   expect(await savedIds(page)).toEqual(["old-chat"]);
 
   await notice.getByRole("button", { name: "Delete", exact: true }).click();
-  await notice.getByRole("button", { name: "Delete old chats" }).click();
+  await notice.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(notice).toHaveCount(0);
   expect(await stashed(page)).toEqual([]);
   expect(await savedIds(page)).toEqual([]);
-  await expect(page.getByText("This chat could not be read")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Can't be read" })).toHaveCount(0);
 });
 
 test("the notice fits a phone and a wide screen in both themes", async ({ page }) => {
   await seed(page);
   await mountHome(page);
-  const notice = page.locator("section.legacy-chats");
+  const notice = oldNotice(page);
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
     for (const width of [375, 1440]) {

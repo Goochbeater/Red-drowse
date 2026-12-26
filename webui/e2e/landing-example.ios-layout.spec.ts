@@ -9,6 +9,14 @@ async function readableText(locator: Locator) {
   });
 }
 
+// A reply is drawn a word at a time, so its spacing is the page's own.
+const oneLine = (text: string) => text.trim().replace(/\s+/g, " ");
+
+// Nothing drawn runs out of the panel. (The slider's own input, which isn't drawn, overhangs a pixel so
+// that its ends meet the line's.)
+const fits = (panel: Element) => [...panel.querySelectorAll("*")].every(el => el.matches('input[type="range"]') || el.closest("svg")
+  || el.getBoundingClientRect().right <= panel.getBoundingClientRect().right + 0.5);
+
 test("home example labels remain clear of the slider and its value bubble", async ({ page }, testInfo) => {
   await page.goto("http://127.0.0.1:4176/");
   const demo = page.getByRole("region", { name: "Recorded Drowse example" });
@@ -26,7 +34,7 @@ test("home example labels remain clear of the slider and its value bubble", asyn
         await expect.poll(() => demo.evaluate(element => {
           const label = element.querySelector(".alpha")!;
           const labelBox = label.getBoundingClientRect();
-          const slider = element.querySelector(".sk-slider")!;
+          const slider = element.querySelector(".dial")!;
           const clipped = [...label.querySelectorAll("[torph-item]")].some(item => {
             const rect = item.getBoundingClientRect();
             for (let parent = item.parentElement; parent && label.contains(parent); parent = parent.parentElement) {
@@ -59,7 +67,7 @@ test("the home example inspects tokens inside the viewport in both themes", asyn
     for (const theme of ["dark", "light"]) {
       await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
       await panel.scrollIntoViewIfNeeded();
-      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await panel.evaluate(fits)).toBe(true);
       await example.getByRole("button", { name: "Inspect", exact: true }).click();
       await expect.poll(() => readableText(example.locator(".recorded-tokens"))).toBe(recording.runs[3].text);
       await expect(example.getByRole("group", { name: "Example capability" }).getByRole("button")).toHaveText(["Steer", "Inspect"]);
@@ -67,7 +75,7 @@ test("the home example inspects tokens inside the viewport in both themes", asyn
       for (const coloring of ["Surprisal", "Probability"]) {
         await example.getByRole("button", { name: coloring, exact: true }).click();
         await expect(example.getByRole("button", { name: coloring, exact: true })).toHaveAttribute("aria-pressed", "true");
-        expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(await panel.evaluate(fits)).toBe(true);
         await example.locator(".recorded-token").nth(9).click();
         const popover = example.getByRole("dialog");
         await expect(popover).toBeVisible();
@@ -94,7 +102,7 @@ test("saved settings and every inspected step retain the actual recording", asyn
   await slider.focus();
   await slider.press("Home");
   for (const [index, run] of recording.runs.entries()) {
-    await expect.poll(() => readableText(demo.locator(".result"))).toBe(run.text);
+    await expect.poll(() => readableText(demo.locator(".result:not(.room)"))).toBe(oneLine(run.text));
     if (index < recording.runs.length - 1) await slider.press("ArrowRight");
   }
   await demo.getByRole("button", { name: "Inspect", exact: true }).click();
@@ -177,8 +185,7 @@ test("home token popovers support hover, pinning, keyboard, and setting changes"
   await expect(panel).toHaveCount(0);
 });
 
-test("Inspect morphs token text when steering changes and honors reduced motion", async ({ page }) => {
-  await page.clock.install();
+test("Inspect follows the steering setting and stays still under reduced motion", async ({ page }) => {
   await page.goto("http://127.0.0.1:4176/");
   await page.setViewportSize({ width: 600, height: 1000 });
   const demo = page.getByRole("region", { name: "Recorded Drowse example" });
@@ -186,42 +193,8 @@ test("Inspect morphs token text when steering changes and honors reduced motion"
   await expect(demo.locator(".mode-content")).toHaveCount(1);
   const reply = demo.locator(".recorded-tokens");
   await reply.scrollIntoViewIfNeeded();
-  await expect(reply.locator("[data-morph-active]")).toHaveCount(0);
-  // Hold the cleanup timer while inspecting the deliberately paused midpoint.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  const first = await reply.locator(".recorded-token").first().elementHandle();
-  const motion = await reply.evaluateHandle(reply => {
-    const animate = Element.prototype.animate;
-    const animations: Animation[] = [];
-    const started: string[] = [];
-    Element.prototype.animate = function(...args) {
-      const animation = animate.apply(this, args);
-      if (reply.contains(this) && this.closest(".morph-paint")) {
-        started.push(animation.playState);
-        animation.pause();
-        animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
-        animations.push(animation);
-      }
-      return animation;
-    };
-    return { animations, started, finish() {
-      Element.prototype.animate = animate;
-      animations.forEach(animation => animation.finish());
-    } };
-  });
-  await demo.getByRole("slider").fill("5");
-  await page.clock.runFor(32);
+  await demo.getByRole("slider").fill(String(recording.runs[5].alpha));
   await expect.poll(() => readableText(reply)).toBe(recording.runs[5].text);
-  expect(await first!.evaluate(element => element.isConnected)).toBe(true);
-  await expect.poll(() => motion.evaluate(({ started }) => started.filter(state => state === "running").length)).toBeGreaterThan(0);
-  expect(await motion.evaluate(({ animations }) => animations.some(animation => {
-    const progress = animation.effect!.getComputedTiming().progress;
-    return progress !== null && progress > 0 && progress < 1;
-  }))).toBe(true);
-  await expect.poll(() => reply.locator("[data-morph-active]").count()).toBeGreaterThan(0);
-  await motion.evaluate(capture => capture.finish());
-  await motion.dispose();
-  await page.clock.resume();
   await reply.locator(".recorded-token").nth(9).click();
   await expect(demo.getByRole("dialog")).toBeVisible();
   await expect(demo.getByRole("dialog").locator("dl")).toContainText(String(recording.runs[5].tokens[9].tokenId));
@@ -237,11 +210,9 @@ test("Inspect morphs token text when steering changes and honors reduced motion"
     };
     return { durations, restore() { Element.prototype.animate = animate; } };
   });
-  await demo.getByRole("slider").fill("6");
+  await demo.getByRole("slider").fill(String(recording.runs[6].alpha));
   await expect(demo.getByRole("dialog")).toBeHidden();
   await expect.poll(() => readableText(reply)).toBe(recording.runs[6].text);
-  await expect(reply.locator("[data-morph-active]")).toHaveCount(0);
-  await expect(reply.locator(".morph-paint > *")).toHaveCount(0);
   await expect.poll(() => reply.evaluate(element => element.getAnimations({ subtree: true })
     .filter(animation => animation.playState === "running").map(animation => ({
       target: (animation.effect as KeyframeEffect).target?.className,
@@ -252,50 +223,25 @@ test("Inspect morphs token text when steering changes and honors reduced motion"
   await reducedMotion.dispose();
 });
 
-test("reply motion resizes the unchanged panel and honors reduced motion", async ({ page }, testInfo) => {
+test("the reply panel holds its height between settings and honors reduced motion", async ({ page }, testInfo) => {
   await page.goto("http://127.0.0.1:4176/");
   await page.setViewportSize({ width: 600, height: 1000 });
   const demo = page.getByRole("region", { name: "Recorded Drowse example" });
   const panel = page.locator(".demo-panel");
   await panel.scrollIntoViewIfNeeded();
   const background = await panel.evaluate(el => getComputedStyle(el).backgroundColor);
-  await expect(demo.locator(".result [data-morph-active]")).toHaveCount(0);
+  const reply = demo.locator(".result:not(.room)");
   const slider = demo.getByRole("slider");
+  const fits = () => demo.evaluate(el => Math.abs(el.getBoundingClientRect().height - el.firstElementChild!.getBoundingClientRect().height));
+  const height = () => demo.evaluate(el => el.getBoundingClientRect().height);
   await slider.focus();
-  await slider.fill("3");
-  await expect.poll(() => readableText(demo.locator(".result"))).toBe(recording.runs[3].text);
-  await expect.poll(() => demo.evaluate(el => Math.abs(el.getBoundingClientRect().height - el.firstElementChild!.getBoundingClientRect().height))).toBeLessThan(1);
-  const heights = await slider.evaluate(async input => {
-    const demo = input.closest<HTMLElement>(".capability-demo")!;
-    const heights = [demo.getBoundingClientRect().height];
-    demo.style.transitionDuration = "2s";
-    const started = new Promise<Animation>(resolve => {
-      const capture = (event: TransitionEvent) => {
-        if (event.target !== demo || event.propertyName !== "height") return;
-        demo.removeEventListener("transitionrun", capture);
-        const animation = demo.getAnimations().find(animation =>
-          "transitionProperty" in animation && animation.transitionProperty === "height",
-        )!;
-        animation.pause();
-        resolve(animation);
-      };
-      demo.addEventListener("transitionrun", capture);
-    });
-    (input as HTMLInputElement).value = "5";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    const animation = await started;
-    const duration = Number(animation.effect!.getTiming().duration);
-    for (const progress of [0.1, 0.25, 0.5, 0.75, 1]) {
-      animation.currentTime = duration * progress;
-      heights.push(demo.getBoundingClientRect().height);
-    }
-    animation.finish();
-    demo.style.removeProperty("transition-duration");
-    return heights;
-  });
-  expect(Math.abs(heights.at(-1)! - heights[0])).toBeGreaterThan(10);
-  expect(new Set(heights.map(height => Math.round(height))).size).toBeGreaterThan(3);
-  await expect.poll(() => readableText(demo.locator(".result"))).toBe(recording.runs[5].text);
+  await expect.poll(fits).toBeLessThan(1);
+  const held = await height();
+  for (const run of recording.runs) {
+    await slider.fill(String(run.alpha));
+    await expect.poll(() => readableText(reply)).toBe(oneLine(run.text));
+    expect(Math.abs(await height() - held)).toBeLessThan(1);
+  }
   await expect(panel).toHaveCSS("background-color", background);
   await demo.getByRole("button", { name: "Inspect", exact: true }).click();
   await expect(demo.locator(".mode-content")).toHaveCount(1);
@@ -303,12 +249,11 @@ test("reply motion resizes the unchanged panel and honors reduced motion", async
   expect(new Set(tones).size).toBeGreaterThan(1);
   const inks = await demo.locator(".recorded-token").evaluateAll(tokens => tokens.map(token => getComputedStyle(token).color));
   expect(new Set(inks).size).toBe(1);
-  await expect.poll(() => demo.evaluate(el => Math.abs(el.getBoundingClientRect().height - el.firstElementChild!.getBoundingClientRect().height))).toBeLessThan(1);
+  await expect.poll(fits).toBeLessThan(1);
   await page.screenshot({ path: testInfo.outputPath("demo-inspect.png"), fullPage: true });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await demo.getByRole("button", { name: "Steer", exact: true }).click();
   await expect.poll(() => demo.evaluate(el => Number.parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThan(0.001);
-  await expect(demo.locator("[data-morph-active]")).toHaveCount(0);
   await expect(panel).toHaveCSS("background-color", background);
 });
 

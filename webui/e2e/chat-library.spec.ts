@@ -1,9 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { buffer as readStreamBuffer, text as readStreamText } from "node:stream/consumers";
 import {
-  chooseFixtureModel, composer, devUrl, inspector, openFixtureWorkbench, openMenuItem, returnToChats,
+  chatsHeading, downloadButton, composer, devUrl, inspector, openFixtureWorkbench, openMenuItem, returnToChats,
   selectRoom, sendMessage, settle, sourceUrl, storesUrl, toolDialog, waitForReply,
 } from "./workbench-navigation";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
@@ -17,6 +17,21 @@ const themeUrl = sourceUrl("lib/theme.ts");
 async function workbench(page: Page) {
   await page.goto(`${devUrl}/app?layoutFixture=instruments`);
   await expect(composer(page)).toBeVisible();
+}
+
+/** One action of a chat's own menu on the chats page. */
+async function chatAction(page: Page, row: Locator, chat: string, action: string) {
+  await row.getByRole("button", { name: `More for “${chat}”`, exact: true }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+/** The Inspector's Sampling section, opened if it is folded. */
+async function temperature(page: Page) {
+  const slider = inspector(page).getByRole("slider", { name: "Temperature", exact: true });
+  const fold = inspector(page).getByRole("button", { name: /^Sampling temperature/ });
+  await expect(fold.or(slider).first()).toBeVisible();
+  if (!await slider.isVisible()) await fold.click();
+  return slider;
 }
 
 function expectCopiedConversation(copy: any, original: any) {
@@ -43,8 +58,7 @@ test("chat backups download, import separately, and reopen the entire Loom", asy
   test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${devUrl}/app?fixture=1`);
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
+  await downloadButton(page).click();
   await expect(composer(page)).toBeVisible();
   await page.getByRole("textbox", { name: /^Compose as / }).fill("A complete local backup");
   await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -68,7 +82,7 @@ test("chat backups download, import separately, and reopen the entire Loom", asy
   const source = page.locator(`[data-saved-conversation="${original.id}"]`);
   await expect(source).toBeVisible();
   const downloading = page.waitForEvent("download");
-  await source.getByRole("button", { name: "Download backup of Backup experiment", exact: true }).click();
+  await chatAction(page, source, "Backup experiment", "Download");
   const download = await downloading;
   expect(download.suggestedFilename()).toBe("Backup-experiment.drowsechat");
   const text = await readStreamText(await download.createReadStream());
@@ -76,12 +90,12 @@ test("chat backups download, import separately, and reopen the entire Loom", asy
   expect(backup.conversation).toEqual(original);
   const records = () => page.evaluate(async url => (await (await import(url)).conversationLibrary.list()).conversations, libraryUrl);
   const before = await records();
-  const fileInput = page.getByLabel("Import chat backup files", { exact: true });
+  const fileInput = page.getByLabel("Chat files to import", { exact: true });
   await fileInput.setInputFiles({ name: download.suggestedFilename(), mimeType: "application/json", buffer: Buffer.from(text) });
-  await expect(page.locator(".import-duplicate")).toContainText("Backup experiment” is already imported.");
+  await expect(page.getByRole("status").filter({ hasText: "“Backup experiment” is here already." })).toBeVisible();
   expect(await records()).toEqual(before);
-  await page.getByRole("button", { name: "Import as a copy", exact: true }).click();
-  await expect(page.locator(".backup-result")).toContainText("Backup experiment (copy)");
+  await page.getByRole("button", { name: "Make a copy", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "“Backup experiment (copy)” is a copy." })).toBeVisible();
   const after = await records();
   expect(after).toHaveLength(before.length + 1);
   const imported = after.find((record: any) => record.name === `${original.name} (copy)` && record.id !== original.id)!;
@@ -104,7 +118,7 @@ test("chat backups download, import separately, and reopen the entire Loom", asy
     const accessibility = await new AxeBuilder({ page }).include("#saved-chats").analyze();
     expect(accessibility.violations).toEqual([]);
   }
-  await card.getByRole("button", { name: "Open chat", exact: true }).click();
+  await card.locator("button").filter({ hasText: "Backup experiment (copy)" }).click();
   await expect(composer(page)).toBeVisible();
   await expect(page.locator("main#main")).not.toHaveAttribute("aria-busy", "true");
   const restored = await page.evaluate(async url => (await import(url)).apiTree.get(), servicesUrl);
@@ -120,27 +134,26 @@ test("chat backups download, import separately, and reopen the entire Loom", asy
   expect(continued.find((record: any) => record.id === imported.id).snapshot.tree.nodes).toHaveLength(original.snapshot.tree.nodes.length + 2);
 });
 
-test("Your chats from the Menu keeps the conversation, and Continue restores it", async ({ page, browserName }) => {
+test("Your chats from the Menu keeps the conversation, and pressing its row restores it", async ({ page, browserName }) => {
   test.skip(browserName === "webkit", "Headless WebKit rejects OPFS; chat restoration requires persistent worker storage.");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(`${devUrl}/app?fixture=1`);
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
+  await downloadButton(page).click();
   await expect(composer(page)).toBeVisible();
   await sendMessage(page, "Remember this path when I go home.");
   const reply = await page.locator(".msg .dw-said").last().innerText();
   await returnToChats(page);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
   await expect(page.locator(".shell")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeFocused();
+  await expect(chatsHeading(page)).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole("button", { name: "Continue with Qwen3 1.7B fixture", exact: true }).click();
+  await page.locator("[data-saved-conversation] button").filter({ hasText: "Remember this path when I go home." }).click();
   await expect(composer(page)).toBeVisible();
   await expect(page.locator('.chat[aria-label="Chat"]')).toContainText("Remember this path when I go home.");
   await expect(page.locator(".msg .dw-said").last()).toHaveText(reply);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // The way in's header leaves once the workbench is up.
+  await expect(page.locator(".door-top")).toHaveCount(0);
   await returnToChats(page);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
   await expect(page.locator(".shell")).toHaveCount(0);
 });
 
@@ -186,7 +199,7 @@ test("model reset preserves chats and restores defaults after reopening", async 
   test.skip(browserName === "webkit", "Persistent worker storage requires OPFS.");
   await openFixtureWorkbench(page);
   await sendMessage(page, "Keep this conversation after reset.");
-  const slider = inspector(page).getByRole("slider", { name: "Temperature", exact: true });
+  const slider = await temperature(page);
   const original = await slider.inputValue();
   await slider.focus();
   await page.keyboard.press("End");
@@ -198,6 +211,7 @@ test("model reset preserves chats and restores defaults after reopening", async 
   await prompt.getByRole("button", { name: /^Save/ }).click();
   await page.reload();
   await expect(composer(page)).toBeVisible();
+  await temperature(page);
   await expect(slider).toHaveValue(changed);
   await selectRoom(page, "Model");
   const reset = page.locator("main .reset-settings.full");
@@ -207,6 +221,7 @@ test("model reset preserves chats and restores defaults after reopening", async 
   await reset.getByRole("button", { name: "Reset", exact: true }).click();
   await expect(reset.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
   await selectRoom(page, "Workbench");
+  await temperature(page);
   await expect(slider).toHaveValue(original);
   await openMenuItem(page, "System prompt");
   await expect(toolDialog(page, "System prompt").locator("textarea")).toHaveValue("");
@@ -269,38 +284,41 @@ test.describe("saved chat card interactions", () => {
     await mountHome();
     const card = page.locator("[data-saved-conversation]").first();
     await expect(card).toBeVisible();
-    await expect(card.locator("time .morph-source")).toHaveText("just now");
-    await expect(card.locator(".chat-counts .morph-source")).toHaveText("2 messages · 1 Loom thread");
-    await card.locator(".chat-name").click();
-    const input = card.getByRole("textbox", { name: "Chat name" });
+    await expect(card.locator("time")).toHaveText(/^\d{1,2}:\d{2}/);
+    await expect(card).toContainText("Qwen3 1.7B");
+    const chatName = card.locator("b");
+    const first = await chatName.innerText();
+    const rename = () => chatAction(page, card, current, "Rename");
+    let current = first;
+    const input = card.getByRole("textbox", { name: "A name for this chat", exact: true });
+    await rename();
     await expect(input).toBeFocused();
     await input.fill("Discard this");
     await input.press("Escape");
-    await expect(card.locator(".chat-name")).not.toContainText("Discard this");
-    await card.locator(".chat-name").focus();
+    await expect(chatName).toHaveText(first);
+    await card.getByRole("button", { name: `More for “${first}”`, exact: true }).focus();
     await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).press("Enter");
     await input.fill(" ");
-    await expect(card.getByRole("button", { name: "Save name" })).toBeDisabled();
+    await input.press("Enter");
+    await expect(chatName).toHaveText(first);
+    await rename();
     await input.fill("Marmot notes");
     await input.press("Enter");
-    await expect(card.locator(".chat-name .morph-source")).toHaveText("Marmot notes");
-    await card.locator(".chat-name").click();
-    await input.fill("Discard this too");
-    await card.getByRole("button", { name: "Cancel", exact: true }).click();
-    await expect(card.locator(".chat-name .morph-source")).toHaveText("Marmot notes");
-    await card.locator(".chat-name").click();
+    await expect(chatName).toHaveText("Marmot notes");
+    current = "Marmot notes";
+    await rename();
     await input.fill(" ");
-    await card.locator(".chat-counts").click();
-    await expect(card.locator(".chat-name .morph-source")).toHaveText("Marmot notes");
-    await card.locator(".chat-name").click();
+    await chatsHeading(page).click();
+    await expect(chatName).toHaveText("Marmot notes");
+    await rename();
     await input.fill("Marmot research");
-    await card.locator(".chat-counts").click();
-    await expect(card.locator(".chat-name .morph-source")).toHaveText("Marmot research");
+    await chatsHeading(page).click();
+    await expect(chatName).toHaveText("Marmot research");
 
     const timestamp = await card.locator("time").getAttribute("datetime");
-    await expect(card.getByRole("button", { name: "Download backup of Marmot research", exact: true }).locator(".morph-source")).toHaveText("Download");
-    await card.getByRole("button", { name: "More options for Marmot research", exact: true }).click();
-    await expect(card.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
+    await card.getByRole("button", { name: "More for “Marmot research”", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(card.locator("time")).toHaveAttribute("datetime", timestamp!);
 
@@ -311,17 +329,17 @@ test.describe("saved chat card interactions", () => {
     await page.reload();
     await expect(page.locator(".shell")).toBeVisible();
     await mountHome();
-    await expect(page.locator("[data-saved-conversation]").first().locator(".chat-name .morph-source")).toHaveText("Marmot research");
+    await expect(page.locator("[data-saved-conversation]").first().locator("b")).toHaveText("Marmot research");
     const downloading = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download backup of Marmot research", exact: true }).click();
+    await chatAction(page, page.locator("[data-saved-conversation]").first(), "Marmot research", "Download");
     const download = await downloading;
     const text = await readStreamText(await download.createReadStream());
     const backup = JSON.parse(text);
     expect(backup.conversation.name).toBe("Marmot research");
-    await page.getByLabel("Import chat backup files", { exact: true }).setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(text) });
-    await expect(page.locator(".import-duplicate")).toContainText("Marmot research” is already imported.");
-    await page.getByRole("button", { name: "Import as a copy", exact: true }).click();
-    await expect(page.locator(".backup-result")).toContainText("Marmot research (copy)");
+    await page.getByLabel("Chat files to import", { exact: true }).setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(text) });
+    await expect(page.getByRole("status").filter({ hasText: "“Marmot research” is here already." })).toBeVisible();
+    await page.getByRole("button", { name: "Make a copy", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "“Marmot research (copy)” is a copy." })).toBeVisible();
     const imported = await page.evaluate(async ({ url, id }) => {
       const { conversations } = await (await import(url)).conversationLibrary.list();
       return conversations.find((record: any) => record.name === "Marmot research (copy)" && record.id !== id);

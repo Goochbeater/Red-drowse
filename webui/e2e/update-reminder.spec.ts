@@ -70,6 +70,8 @@ test("snoozes survive navigation and reload and escalate through 1h, 6h, and dai
     await page.clock.pauseAt(new Date(saved.remindAt - 2_000));
     await expect(notice).toHaveCount(0);
     await page.clock.runFor(2_001);
+    // The waiting worker is found in real time, and reported through a timer on the page's clock.
+    await expect.poll(async () => { await page.clock.runFor(250); return notice.count(); }).toBe(1);
     await expect(notice).toBeVisible();
     await expect(notice).not.toHaveClass(/first-update/);
   }

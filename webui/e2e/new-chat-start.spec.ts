@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
 
+// Every chat is kept in the library, so New chat loses nothing and asks nothing.
+const start = (page: Page) => page.getByRole("button", { name: "New chat", exact: true });
+
 async function chats(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("http://127.0.0.1:4176/outside-the-workbench");
@@ -69,10 +72,8 @@ async function chats(page: Page) {
     fixtureUrl: `/@fs${resolve("src/hosted/runtime/fixtureHostedRuntime.ts")}`,
   });
   await page.getByRole("link", { name: "Chats", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-  await page.getByRole("region", { name: "Your chats", exact: true }).getByRole("button", { name: "New chat", exact: true }).click();
-  await page.locator('[data-model-id="qwen3-1.7b-fixture"] .model-choice-button').click();
-  await expect(page.getByRole("heading", { name: "Start a new chat with Qwen3 1.7B?", exact: true })).toBeVisible();
+  await expect(page.locator("#home-title")).toHaveText("Chats");
+  await expect(start(page)).toBeEnabled();
   await page.evaluate(() => {
     const routes: string[] = [];
     (window as any).chatStartRoutes = routes;
@@ -82,13 +83,12 @@ async function chats(page: Page) {
   });
 }
 
-test("new chat loads on Your chats and enters the ready conversation without Models", async ({ page }, testInfo) => {
+test("new chat loads on the chats page and enters the ready conversation without Models", async ({ page }, testInfo) => {
   await chats(page);
-  await page.getByRole("button", { name: "Start new chat", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Loading Qwen3 1.7B…", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Loading…", exact: true })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
+  await start(page).click();
+  await expect(page.getByRole("heading", { name: "Opening Qwen3 1.7B", exact: true })).toBeVisible();
+  await expect(start(page)).toBeDisabled();
+  await expect(page.getByRole("textbox", { name: "The first message of a new chat" })).toBeDisabled();
   expect(new URL(page.url()).searchParams.has("choose")).toBe(false);
   expect(await page.evaluate(() => (window as any).chatStart.calls)).toEqual([{ id: "qwen3-1.7b-fixture", options: { resetSession: true } }]);
   await page.screenshot({ path: testInfo.outputPath("loading-from-chats.png") });
@@ -120,7 +120,7 @@ test("a fresh same-model chat discards the previous tree, status, and hidden gen
     steerRack.readOnlyRecipe = "0.5 jlens/fake";
     Object.assign(genStatus, { startedAt: 1, tokensSoFar: 17, finishReason: "stop" });
   }, `/@fs${dashboardSource}`);
-  await page.getByRole("button", { name: "Start new chat", exact: true }).click();
+  await start(page).click();
   await page.evaluate(() => (window as any).chatStart.finish());
   await expect(page.getByRole("textbox", { name: /^Compose as / })).toBeEnabled();
   await expect(page.getByText("Previous chat content", { exact: true })).toHaveCount(0);
@@ -141,31 +141,29 @@ test("a fresh same-model chat discards the previous tree, status, and hidden gen
   expect(fresh.steering).toBe(fresh.defaultSteering);
 });
 
-test("a failed new-chat load stays on Your chats and can be retried", async ({ page }) => {
+test("a failed new-chat load stays on the chats page and can be retried", async ({ page }) => {
   await chats(page);
-  await page.getByRole("button", { name: "Start new chat", exact: true }).click();
+  await start(page).click();
   await page.evaluate(() => (window as any).chatStart.fail());
   await expect(page.getByRole("alert")).toContainText("Could not load the model. Try again.");
-  await expect(page.locator(".model-opening")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Start new chat", exact: true }).click();
+  await expect(page.locator("#home-title")).toHaveText("Chats");
+  await start(page).click();
   expect(await page.evaluate(() => (window as any).chatStart.calls.length)).toBe(2);
   await page.evaluate(() => (window as any).chatStart.finish());
   await expect(page.locator(".shell")).toBeVisible();
   expect(await page.evaluate(() => (window as any).chatStartRoutes)).not.toContain("models");
 });
 
-test("a chat-interface failure can be retried on Your chats without resetting the model again", async ({ page }) => {
+test("a chat-interface failure can be retried on the chats page without resetting the model again", async ({ page }) => {
   await chats(page);
-  await page.getByRole("button", { name: "Start new chat", exact: true }).click();
+  await start(page).click();
   await page.evaluate(() => {
     (window as any).chatStart.failWorkbench();
     (window as any).chatStart.finish();
   });
-  await expect(page.getByRole("heading", { name: "Your chat could not open", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-  await expect(page.locator(".model-opening")).toHaveCount(0);
-  await page.getByRole("button", { name: "Try opening chat again", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "The chat interface is temporarily unavailable." })).toBeVisible();
+  await expect(page.locator("#home-title")).toHaveText("Chats");
+  await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.locator(".shell")).toBeVisible();
   expect(await page.evaluate(() => (window as any).chatStart.calls.length)).toBe(1);
   expect(await page.evaluate(() => (window as any).chatStartRoutes)).not.toContain("models");

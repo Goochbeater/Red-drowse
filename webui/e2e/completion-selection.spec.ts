@@ -110,13 +110,13 @@ test("duplicate chat UI preserves full snapshots and independent autosave identi
     } });
   }, modules);
   const cards = page.locator("[data-saved-conversation]");
-  await page.getByRole("button", { name: "More options for Moon notes", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Duplicate Moon notes", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "More for “Moon notes”", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Make a copy", exact: true })).toBeVisible();
   const beforeCount = await cards.count();
-  await page.getByRole("menuitem", { name: "Duplicate Moon notes", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Make a copy", exact: true }).click();
   await expect(cards).toHaveCount(beforeCount + 1);
   const copyCard = cards.filter({ hasText: "Moon notes (copy)" });
-  await expect(copyCard.locator(".chat-counts")).toContainText("2 messages · 1 Loom thread");
+  await expect(copyCard).toContainText("Pythia 70M");
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     await copyCard.scrollIntoViewIfNeeded();

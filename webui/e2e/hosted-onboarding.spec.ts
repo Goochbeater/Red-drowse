@@ -1,3 +1,4 @@
+import { downloadButton } from "./workbench-navigation";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import type {
@@ -43,7 +44,14 @@ const models = [
   model("blocked"),
 ];
 
-test("base models stay collapsed and explain text completion before selection", async ({ page }) => {
+const arrival = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const rows = (page: Page, list = "Chat models") => page.getByRole("list", { name: list, exact: true }).getByRole("listitem");
+const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
+const about = (page: Page, name: string) => page.getByRole("button", { name: `${name}: more about it`, exact: true });
+const title = (page: Page) => page.getByRole("heading", { level: 1 });
+const downloads = (page: Page) => page.evaluate(() => (globalThis as any).__hostedOnboardingHarness.downloads);
+
+test("base models are listed apart and explain text completion before selection", async ({ page }) => {
   await mountHostedApp(page);
   await updateSnapshot(page, {
     download: { ...initialSnapshot.download, phase: "idle" },
@@ -55,52 +63,48 @@ test("base models stay collapsed and explain text completion before selection", 
       })),
     })],
   });
-  const disclosure = page.locator(".base-models");
-  const summary = disclosure.getByRole("button", { name: "Base models · Text completion", exact: true });
-  const base = disclosure.getByRole("button", { name: /Base model fixture/ });
-  const inert = () => base.evaluate(element => element.closest("[inert]") !== null);
+  const heading = page.getByRole("heading", { name: /^Base models/ });
+  await expect(heading).toContainText("They go on with a text and don't answer questions.");
+  const list = page.getByRole("list", { name: "Base models", exact: true });
+  await expect(list).toContainText("Base model fixture");
+  await expect(page.getByRole("list", { name: "Chat models", exact: true })).not.toContainText("Base model fixture");
+  const summary = list.getByRole("button", { name: /^Base model fixture: / });
   await expect(summary).toHaveAttribute("aria-expanded", "false");
-  expect(await inert()).toBe(true);
-  await expect(page.getByRole("button", { name: /recommended model/ })).toHaveAttribute("aria-pressed", "true");
   await summary.focus();
   await page.keyboard.press("Enter");
   await expect(summary).toHaveAttribute("aria-expanded", "true");
-  await expect.poll(inert).toBe(false);
-  await expect(base).toBeVisible();
-  await expect(disclosure).toContainText("They don't follow instructions reliably");
-  await base.click();
-  await expect(base).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".required-tool").filter({ hasText: "Feature insights" })).toContainText("(SAE)");
+  await expect(list).toContainText("It wasn't taught to answer questions");
+  await expect(list).toContainText("Learned features to read and steer by (SAE)");
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await disclosure.scrollIntoViewIfNeeded();
+    await list.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    const bounds = (await disclosure.boundingBox())!;
+    const bounds = (await list.boundingBox())!;
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
   }
   await updateSnapshot(page, { models });
-  await expect(disclosure).toContainText("No verified base-model downloads");
-  await expect(disclosure.getByRole("button", { name: /Base model fixture/ })).toHaveCount(0);
+  await expect(heading).toHaveCount(0);
+  await expect(list).toHaveCount(0);
 });
 
 test("model deletion requires confirmation and allows a new download", async ({ page }) => {
   await mountHostedApp(page);
   await updateSnapshot(page, { models: [model("recommended", { installed: true, setupComplete: true })] });
-  const remove = page.getByRole("button", { name: "Delete from device", exact: true });
+  await about(page, "recommended model").click();
+  const remove = page.getByRole("button", { name: "Remove it", exact: true });
   await expect(remove).toBeDisabled();
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "idle" } });
   await remove.click();
-  await expect(page.locator(".delete-confirmation")).toContainText("recommended model");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(row(page, "recommended model")).toContainText("Remove recommended model from this device? Its chats are kept.");
+  await page.getByRole("button", { name: "Keep it", exact: true }).click();
   await expect(remove).toBeVisible();
   await remove.click();
-  await expect(page.locator(".model-storage")).toContainText("Your chats and analysis packs are kept");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole("button", { name: "Delete model", exact: true }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(remove).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "removed from this device" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Download and open", exact: true })).toBeEnabled();
+  await expect(page.getByRole("status").filter({ hasText: "recommended model is off this device. Its chats are kept." })).toBeVisible();
+  await expect(downloadButton(page)).toBeEnabled();
 });
 
 const initialSnapshot: HostedShellSnapshot = {
@@ -133,12 +137,12 @@ async function mountHostedApp(
   await page.route("**/main.ts*", route => route.fulfill({
     contentType: "application/javascript",
     body: `
-      import "/@fs/${dashboardSource}/lib/style/fonts.css";
-      import "/@fs/${dashboardSource}/lib/style/tokens.css";
+      import "/@fs/${resolve("../node_modules/@stdlogits/logprob/src/styles/logprob.css")}";
       import "/@fs/${dashboardSource}/lib/style/global.css";
-      import { initializeTheme } from "/@fs/${dashboardSource}/lib/theme.ts";
+      import "/@fs/${resolve("hosted/site.css")}";
+      import { startTheme } from "/@fs/${dashboardSource}/lib/theme.ts";
       import { initializeInputModality } from "/@fs/${dashboardSource}/lib/inputModality.ts";
-      initializeTheme();
+      startTheme();
       initializeInputModality();
     `,
   }));
@@ -223,7 +227,6 @@ async function mountHostedApp(
     snapshot: startingSnapshot,
     retryResults: retryPersistenceResults,
   });
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
 }
 
 async function updateSnapshot(
@@ -250,64 +253,65 @@ async function expectSafeActionFirst(
   const boxes = await actions.evaluateAll((buttons) =>
     buttons.map((button) => button.getBoundingClientRect().toJSON())
   );
-  expect(boxes[0].y).toBeLessThan(boxes[1].y);
+  // Read in order: the first is above the second, or before it on the same line.
+  expect(boxes[0].y < boxes[1].y || (boxes[0].y === boxes[1].y && boxes[0].x < boxes[1].x)).toBe(true);
   await actions.nth(0).focus();
   await page.keyboard.press(page.context().browser()?.browserType().name() === "webkit" ? "Alt+Tab" : "Tab");
   await expect(actions.nth(1)).toBeFocused();
 }
 
-test("first run preselects the recommended model, explains why, and identifies the selected model", async ({ page }) => {
+test("first run preselects the recommended model, says it suits the device, and names the model chosen", async ({ page }) => {
   await mountHostedApp(page, [true], {
     ...initialSnapshot,
     download: { ...initialSnapshot.download, phase: "idle", modelVariantId: undefined },
   });
-  const first = page.locator(".model-grid > button", { hasText: "recommended model" });
-  const second = page.locator(".model-grid > button", { hasText: "eligible model" });
-  await expect(first).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".model-grid > button[aria-pressed=true]")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Included with recommended model", exact: true })).toBeVisible();
-  await page.locator(".why-this").getByRole("button", { name: "Why this one?", exact: true }).click();
-  await expect(page.locator(".why-this")).toContainText("recommended device fit");
-  await expect(page.getByRole("button", { name: "Download and open", exact: true })).toBeVisible();
+  await expect(title(page)).toHaveAccessibleName("recommended model");
+  await expect(row(page, "recommended model")).toContainText("Suits this device");
+  await expect(row(page, "eligible model")).not.toContainText("Suits this device");
+  await expect(downloadButton(page)).toBeVisible();
   await updateSnapshot(page, { headline: "Device check complete" });
-  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(title(page)).toHaveAccessibleName("recommended model");
+  const second = row(page, "eligible model").getByRole("button", { name: "Download", exact: true });
   await second.focus();
   await second.press("Enter");
-  await expect(page.getByRole("heading", { name: "Included with eligible model", exact: true })).toBeVisible();
-  await expect(page.locator(".why-this")).toHaveCount(0);
-  await expect(first).toHaveAttribute("aria-pressed", "false");
-  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(title(page)).toHaveAccessibleName("eligible model");
+  expect(await downloads(page)).toEqual([{ id: "model-eligible", options: { explicitUnsafeOverride: false } }]);
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await second.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
 
 test("hosted onboarding uses truthful download actions", async ({ page }) => {
   await mountHostedApp(page);
+  const first = arrival(page, "recommended model");
 
-  await expect(page.getByRole("button", { name: "Pause download", exact: true })).toBeVisible();
+  await expect(first.getByRole("button", { name: "Pause", exact: true })).toBeEnabled();
   await updateSnapshot(page, {
     download: { ...initialSnapshot.download, phase: "cancelling" },
   });
-  await expect(page.getByRole("button", { name: "Pausing…", exact: true })).toBeVisible();
-  await expect(page.locator(".status-region")).toContainText("Pausing local setup download.");
+  await expect(first.getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
+  await expect(first).toContainText("Pausing");
+  await expect(page.getByRole("status").filter({ hasText: "Pausing the download." })).toHaveCount(1);
 
   await updateSnapshot(page, {
     download: { ...initialSnapshot.download, phase: "paused" },
   });
-  await expect(page.getByRole("button", { name: "Resume download", exact: true })).toBeVisible();
+  await expect(first).toContainText("Paused. What has come is kept.");
+  await expect(first.getByRole("button", { name: "Go on", exact: true })).toBeVisible();
 
   await updateSnapshot(page, {
-    download: { ...initialSnapshot.download, phase: "failed" },
+    download: { ...initialSnapshot.download, phase: "failed", reason: "The connection was lost." },
   });
-  await expect(page.getByRole("button", { name: "Retry download", exact: true })).toBeVisible();
+  await expect(first).toContainText("It stopped.");
+  await expect(first.getByRole("alert")).toContainText("The connection was lost.");
+  await expect(first.getByRole("button", { name: "Go on", exact: true })).toBeVisible();
 
-  await expect(page.locator(".model-grid > button.blocked")).toBeDisabled();
+  await expect(row(page, "blocked model")).toContainText("Not on this device");
+  await expect(row(page, "blocked model").getByRole("button", { name: "Download", exact: true })).toHaveCount(0);
 });
 
-test("model cards show catalog-backed SAE availability", async ({ page }) => {
+test("model rows show catalog-backed SAE availability", async ({ page }) => {
   await mountHostedApp(page);
   const jlensPack: HostedModelOption["firstRunPacks"][number] = {
     id: "gemma-jlens",
@@ -343,31 +347,25 @@ test("model cards show catalog-backed SAE availability", async ({ page }) => {
     download: { ...initialSnapshot.download, phase: "idle" },
   });
 
-  const qwen = page.locator(".model-grid > button", { hasText: "Qwen3 1.7B" });
-  const gemma = page.locator(".model-grid > button", { hasText: "Gemma 3 1B" });
-  await expect(qwen.getByText("SAE", { exact: true })).toHaveCount(0);
-  await expect(gemma.getByText("SAE", { exact: true })).toHaveAttribute(
-    "aria-description",
-    "Sparse autoencoder available",
-  );
+  await about(page, "Qwen3 1.7B").click();
+  await expect(row(page, "Qwen3 1.7B")).toContainText("Reads at most");
+  await expect(row(page, "Qwen3 1.7B")).not.toContainText("(SAE)");
+  await about(page, "Gemma 3 1B").click();
+  await expect(row(page, "Gemma 3 1B")).toContainText("Learned features to read and steer by (SAE)");
+  // Required packs come with the model: nothing to choose.
+  await expect(row(page, "Gemma 3 1B").getByRole("switch")).toHaveCount(0);
 
-  await gemma.click();
-  await expect(page.getByRole("heading", { name: "Included with Gemma 3 1B", exact: true })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /Gemma Scope features/ })).toHaveCount(0);
-  await expect(page.locator(".required-tool", { hasText: "Feature insights" })).toContainText("Gemma Scope SAE");
-  await expect(page.locator(".setup-disclosure")).toHaveCount(0);
-  await expect(page.locator(".download-gate")).not.toContainText("Ready to download");
-  await expect(page.getByRole("button", { name: "Download and open", exact: true })).toBeVisible();
   await updateSnapshot(page, {
     download: { ...initialSnapshot.download, phase: "requesting_persistence", modelVariantId: "gemma3-1b-instruct-q4f16_1", reason: "Ready to download." },
   });
-  await expect(page.locator(".download-gate")).toContainText("Preparing download");
-  await expect(page.locator(".download-gate")).not.toContainText("Ready to download");
+  await expect(row(page, "Gemma 3 1B").getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
+  // One download at a time.
+  for (const button of await downloadButton(page).all()) await expect(button).toBeDisabled();
 
   await updateSnapshot(page, {
     models: catalogModels.map((candidate) => ({ ...candidate, firstRunPacks: [] })),
   });
-  await expect(page.locator(".sae-available")).toHaveCount(0);
+  await expect(row(page, "Gemma 3 1B")).not.toContainText("(SAE)");
 });
 
 test("hosted onboarding keeps technical file progress hidden and formats ETA once", async ({ page }) => {
@@ -396,40 +394,43 @@ test("hosted onboarding keeps technical file progress hidden and formats ETA onc
     },
   });
 
-  await expect(page.getByRole("progressbar", { name: "Local setup download" }))
+  await expect(page.getByRole("progressbar", { name: "recommended model, as much as has come" }))
     .toHaveAttribute("aria-valuenow", "50");
-  await expect(page.locator(".progress-copy .rolling-number .morph-source")).toHaveText("50");
-  await expect(page.locator(".progress-copy .rolling-number")).toHaveAttribute("data-value", "50");
-  await expect(page.locator(".progress-copy")).toContainText("% · 18–27 minutes remaining");
+  const first = arrival(page, "recommended model");
+  await expect(first.getByText("50%", { exact: true })).toBeVisible();
+  await expect(first.getByText("About 23 minutes left", { exact: true })).toHaveCount(1);
   await expect(page.getByText(/params_shard/i)).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Local setup files" })).toHaveCount(0);
 });
 
 test("an unverified iPhone model starts one download with storage protection declined", async ({ page }) => {
   await mountHostedApp(page);
+  const reason = "This model has not yet completed a successful load on this iPhone or iPad";
   await updateSnapshot(page, {
-    models: [model("uncertain", { reason: "This model has not yet completed a successful load on this iPhone or iPad" })],
+    models: [model("uncertain", { reason })],
     download: { ...initialSnapshot.download, phase: "idle" },
     storage: { ...initialSnapshot.storage, persisted: false },
   });
-  await page.locator(".model-grid > button", { hasText: "uncertain model" }).click();
-  await page.getByRole("button", { name: "Review warning", exact: true }).click();
-  await expect(page.locator(".unsafe-warning")).toContainText("Check this model on your device");
-  await expect(page.locator(".unsafe-warning")).not.toContainText("may not have enough memory");
-  await page.getByRole("button", { name: "Download anyway", exact: true }).click();
-  await expect(page.locator(".unsafe-warning")).toHaveCount(0);
-  await expect(page.locator(".download-gate")).toContainText("Preparing download");
-  await expect(page.locator(".model-grid > button")).toBeDisabled();
-  await expect(page.getByRole("status", { name: "Storage protection", exact: true })).toContainText("Downloads and chats save on this device");
+  await row(page, "uncertain model").getByRole("button", { name: "Download", exact: true }).click();
+  const first = arrival(page, "uncertain model");
+  const warning = first.getByRole("alert").filter({ hasText: reason });
+  await expect(warning).toBeVisible();
+  await expect(warning).not.toContainText("may not have enough memory");
+  expect(await downloads(page)).toEqual([]);
+  await warning.getByRole("button", { name: "Try it anyway", exact: true }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(first).toContainText("Starting");
+  await expect(row(page, "uncertain model").getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
+  await expect(page.getByRole("region", { name: "This device", exact: true })).toContainText("The browser may clear models and chats if it runs low on room.");
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "downloading", modelVariantId: "model-uncertain" } });
-  await expect(page.locator(".download-gate")).toContainText("Downloading model files");
-  expect(await page.evaluate(() => (globalThis as any).__hostedOnboardingHarness.downloads)).toEqual([
+  await expect(page.getByRole("status").filter({ hasText: "uncertain model is downloading." })).toHaveCount(1);
+  expect(await downloads(page)).toEqual([
     { id: "model-uncertain", options: { explicitUnsafeOverride: true } },
   ]);
 });
 
-test("hosted onboarding explains and retries storage protection without repeating the download", async ({ page }) => {
-  await mountHostedApp(page, [false, true]);
+test("hosted onboarding explains storage protection without repeating the download", async ({ page }) => {
+  await mountHostedApp(page, [false]);
   await updateSnapshot(page, {
     download: {
       ...initialSnapshot.download,
@@ -444,17 +445,17 @@ test("hosted onboarding explains and retries storage protection without repeatin
     storage: { ...initialSnapshot.storage, persisted: false },
   });
 
-  const notice = page.getByRole("status", { name: "Storage protection", exact: true });
-  await expect(notice.getByText("Local storage is available", { exact: true })).toBeVisible();
-  await expect(notice).toContainText("Storage protection is optional and helps prevent automatic cleanup.");
-  await page.getByRole("button", { name: "Protect storage" }).click();
-  await expect(notice).toContainText("Downloads and chats still save on this device.");
-  await expect(notice).toContainText("so back up your chats.");
-  expect(await notice.innerText()).not.toContain("\u2014");
-  await page.getByRole("button", { name: "Protect storage" }).click();
-  await expect(page.getByRole("button", { name: "Protect storage" })).toHaveCount(0);
-  await expect(notice).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open workbench", exact: true })).toBeVisible();
+  const device = page.getByRole("region", { name: "This device", exact: true });
+  await expect(device).toContainText("The browser may clear models and chats if it runs low on room.");
+  await device.getByRole("button", { name: "Protect it", exact: true }).click();
+  await expect(device).toContainText("The browser said no for now.");
+  await expect(device).toContainText("so keep a backup of your chats.");
+  expect(await device.innerText()).not.toContain("\u2014");
+  await expect(device.getByRole("button", { name: "Protect it", exact: true })).toHaveCount(0);
+  await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "installed", persistenceDenied: false }, storage: { ...initialSnapshot.storage, persisted: true } });
+  await expect(device).toContainText("Protected: the browser won't clear it by itself.");
+  expect(await downloads(page)).toEqual([]);
+  await expect(arrival(page, "recommended model").getByRole("button", { name: "Open", exact: true })).toBeEnabled();
 });
 
 test("hosted onboarding presents model load failures as retryable failures", async ({ page }) => {
@@ -473,12 +474,11 @@ test("hosted onboarding presents model load failures as retryable failures", asy
     },
   });
 
-  await expect(page.getByText("The model could not open", { exact: true })).toBeVisible();
-  await expect(page.locator(".runtime-gate p")).toHaveText(
-    "The verified model configuration is incomplete.",
-  );
-  await expect(page.getByRole("button", { name: "Try opening again", exact: true })).toBeEnabled();
-  await expect(page.getByText("Ready to open", { exact: true })).toHaveCount(0);
+  const first = arrival(page, "recommended model");
+  await expect(first).toContainText("The verified model configuration is incomplete.");
+  await expect(page.getByRole("alert").filter({ hasText: "The verified model configuration is incomplete." }).first()).toBeAttached();
+  await expect(first.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
+  await expect(first).not.toContainText("ready to open");
 });
 
 test("mobile warning actions keep safe choices first visually and in focus order", async ({ page }) => {
@@ -487,36 +487,31 @@ test("mobile warning actions keep safe choices first visually and in focus order
     download: { ...initialSnapshot.download, phase: "idle" },
   });
 
-  await page.locator(".model-grid > button").filter({ hasText: "uncertain model" }).click();
-  await page.getByRole("button", { name: "Review warning", exact: true }).click();
-  const downloadWarning = page.locator(".unsafe-warning").filter({
-    hasText: "Check this model on your device",
-  });
-  const downloadActions = downloadWarning.locator(".warning-actions button");
-  await expectSafeActionFirst(page, downloadActions, [
-    "Choose another model",
-    "Download anyway",
+  await row(page, "uncertain model").getByRole("button", { name: "Download", exact: true }).click();
+  const actions = arrival(page, "uncertain model").getByRole("alert").getByRole("button");
+  await expectSafeActionFirst(page, actions, [
+    "Other models",
+    "Try it anyway",
   ]);
-  await downloadActions.nth(0).click();
+});
 
+test("a saved conversation that cannot open offers another try, then a new chat", async ({ page }) => {
+  await mountHostedApp(page);
   await updateSnapshot(page, {
+    download: { ...initialSnapshot.download, phase: "installed" },
     models: models.map((candidate) =>
-      candidate.fit === "uncertain" ? { ...candidate, installed: true } : candidate
+      candidate.fit === "recommended"
+        ? { ...candidate, installed: true, setupComplete: true, remainingDownloadBytes: 0 }
+        : candidate
     ),
     runtime: {
       ...initialSnapshot.runtime,
+      phase: "failed",
+      reason: "The saved conversation cannot open.",
       resetSessionAvailable: true,
     },
   });
-  const resetWarning = page.locator(".unsafe-warning").filter({
-    hasText: "saved conversation cannot open",
-  });
-  await resetWarning.getByRole("button", {
-    name: "Review start-over option",
-    exact: true,
-  }).click();
-  await expectSafeActionFirst(page, resetWarning.locator(".warning-actions button"), [
-    "Keep conversation",
-    "Remove conversation and start over",
-  ]);
+  const first = arrival(page, "recommended model");
+  await expect(first).toContainText("The saved conversation cannot open.");
+  await expectSafeActionFirst(page, first.getByRole("button", { name: /^(Try again|Start a new chat)$/ }), ["Try again", "Start a new chat"]);
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openLoom as openLoomView, sendMessage, storesUrl } from "./workbench-navigation";
+import { openLayoutWorkbench, openLoom as openLoomView, sendMessage, storesUrl } from "./workbench-navigation";
 
 const loomViews = (page: Page) => page.getByRole("group", { name: "Loom views", exact: true });
 
@@ -14,22 +14,30 @@ async function showView(page: Page, view: "Map" | "Weave") {
   await expect(loomViews(page).getByRole("button", { name: view, exact: true })).toHaveAttribute("aria-pressed", "true");
 }
 
+const passages = (page: Page) => page.locator(".loom-page .loom[role=application]").getByRole("treeitem");
+
 /** Generation started from the Loom has ended. */
 async function loomIdle(page: Page) {
   await expect.poll(() => page.evaluate(async url => (await import(url)).genStatus.active, storesUrl)).toBe(false);
 }
 
-test("Weave creates alternatives, backtracks, extends exact tokens, and preserves originals", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("pageerror", error => errors.push(error.message));
-  await page.goto("http://127.0.0.1:4176/app?layoutFixture=1");
-  await expect(page.locator(".shell")).toBeVisible();
+test("a starting text in the Weave is kept while the map is looked at", async ({ page }) => {
+  await openLayoutWorkbench(page);
   await openLoom(page, "Map");
   await showView(page, "Weave");
   await page.getByRole("textbox", { name: "Starting text" }).fill("A path with several futures.");
   await showView(page, "Map");
   await showView(page, "Weave");
   await expect(page.getByRole("textbox", { name: "Starting text" })).toHaveValue("A path with several futures.");
+});
+
+test("Weave creates alternatives, backtracks, extends exact tokens, and preserves originals", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await openLayoutWorkbench(page);
+  await openLoom(page, "Map");
+  await showView(page, "Weave");
+  await page.getByRole("textbox", { name: "Starting text" }).fill("A path with several futures.");
   await page.getByRole("button", { name: "Generate 3", exact: true }).click();
   const options = page.locator("[data-weave-choice]");
   await expect(options).toHaveCount(3);
@@ -100,17 +108,17 @@ test("Weave creates alternatives, backtracks, extends exact tokens, and preserve
   await options.first().getByRole("button", { name: "Star option 1", exact: true }).click();
   await expect(options.first().getByRole("button", { name: "Starred option 1", exact: true })).toHaveAttribute("aria-pressed", "true");
   await showView(page, "Map");
-  await page.getByRole("button", { name: "Fit whole loom" }).click();
-  await expect(page.locator(".tree-node-wrap:not([data-loom-shared])")).toHaveCount(10);
-  await expect(page.locator("[data-loom-shared]")).toHaveCount(2);
+  await page.locator(".loom-page").getByRole("button", { name: /^See all of it/ }).first().click();
+  await expect(passages(page).filter({ hasText: "A path with several futures." }).first()).toBeVisible();
+  await expect(passages(page).and(page.locator('[aria-label*="An authored possibility."]'))).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 
 test("Weave opens at a chat reply's branch point without hiding its alternatives", async ({ page }) => {
-  await page.goto("http://127.0.0.1:4176/app?layoutFixture=1");
+  await openLayoutWorkbench(page);
   await sendMessage(page, "Start in chat, then explore.");
   await openLoom(page, "Map");
-  await expect(page.locator('.node[aria-current="true"]')).toBeVisible();
+  await expect(passages(page).and(page.locator('[aria-label*="deterministic local Drowse"][aria-selected="true"]'))).toBeVisible();
   await showView(page, "Weave");
   await expect(page.locator("[data-weave-choice]")).toHaveCount(1);
   await expect(page.locator("[data-weave-choice]").first()).toContainText("deterministic local Drowse");

@@ -49,7 +49,11 @@ async function mountNotice(page: Page, surface: "models" | "chats", scenario: Sc
       },
     });
     Object.defineProperty(storage, "persisted", { configurable: true, value: async () => false });
-    conversationLibrary.listSummaries = async () => ({ conversations: [], issues: [] });
+    // The chats page speaks of storage only where there is a chat to lose.
+    conversationLibrary.listSummaries = async () => ({ conversations: surface === "chats" ? [{
+      id: "kept", schemaVersion: 1, name: "Kept chat", avatarSeed: "kept", modelId: "storage-model",
+      messageCount: 2, threadCount: 1, createdAt: Date.now(), updatedAt: Date.now(),
+    }] : [], issues: [] });
     const model = {
       id: "storage-model", modelId: "storage-model", name: "Storage model", tier: "fastest",
       fit: "recommended", installed: true, setupComplete: true, reason: "Ready", size: "1 GB",
@@ -92,7 +96,6 @@ async function mountNotice(page: Page, surface: "models" | "chats", scenario: Sc
     persistenceUrl: moduleUrl(`${dashboardSource}/lib/runtime/storagePersistence.ts`),
     libraryUrl: moduleUrl(`${dashboardSource}/lib/stores/savedConversations.svelte.ts`),
   });
-  if (surface === "models") await page.locator(".model-grid > button").first().click();
 }
 
 for (const surface of ["models", "chats"] as const) {
@@ -101,37 +104,40 @@ for (const surface of ["models", "chats"] as const) {
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
       await mountNotice(page, surface, scenario);
-      const notice = page.locator(surface === "models" ? ".persistence-notice" : ".storage-notice");
-      await expect(notice).toBeVisible();
-      const button = notice.getByRole("button", { name: "Protect storage", exact: true });
+      const models = surface === "models";
+      const notice = models ? page.getByRole("region", { name: "This device", exact: true }) : page.locator("#saved-chats .safe");
+      await expect(notice).toContainText(models ? "The browser may clear models and chats" : "Your chats are only in this browser");
+      // Models keeps the button beside the fact; Chats keeps it in the menu for all chats.
+      const more = page.getByRole("button", { name: "More for all chats", exact: true });
+      const button = models ? notice.getByRole("button", { name: "Protect it", exact: true })
+        : page.getByRole("menuitem", { name: "Protect storage", exact: true });
+      const reveal = async () => { if (!models) await more.click(); };
+      await reveal();
       if (scenario === "unsupported") {
         await expect(button).toHaveCount(0);
-        await expect(notice).toContainText(/Back up your chats/);
+        if (!models) await expect(notice.getByRole("button", { name: "Back up now", exact: true })).toBeVisible();
       } else {
-        await page.evaluate(() => {
-          (window as any).__storageAnimations = 0;
-          const animate = Element.prototype.animate;
-          Element.prototype.animate = function(...args) {
-            if (this.closest(".storage-notice, .persistence-notice")) (window as any).__storageAnimations++;
-            return animate.apply(this, args);
-          };
-        });
         await button.click();
         await expect.poll(() => page.evaluate(() => (window as any).__storageTest.calls)).toEqual([true]);
+        const kept = async () => models
+          ? expect(notice).toContainText("Protected: the browser won't clear it by itself.")
+          : expect(notice).toHaveCount(0);
         if (scenario === "granted") {
-          await expect(notice).toHaveCount(0);
+          await kept();
         } else {
-          await expect(button).toBeEnabled();
-          await expect(notice).not.toContainText("didn't grant");
-          await expect(notice).toContainText(/chats (still )?save/);
-          expect(await page.evaluate(() => (window as any).__storageAnimations)).toBe(0);
-          await expect(notice.locator(".loading-pulse")).toHaveCount(0);
+          await expect(notice).toContainText(models ? "The browser said no for now." : "It said no to protecting them for now");
+          await expect(notice).toContainText(models ? "keep a backup of your chats" : "Back up now");
+          // Refused once, it is not offered again on this visit.
+          await reveal();
+          await expect(button).toHaveCount(0);
+          if (!models) await page.keyboard.press("Escape");
           if (scenario === "late") {
             await page.evaluate(() => (window as any).__storageTest.grant());
-            await expect(notice).toHaveCount(0);
+            await kept();
           }
         }
       }
+      if (!models && scenario === "unsupported") await page.keyboard.press("Escape");
       if (["denied", "rejected", "unsupported"].includes(scenario)) {
         for (const width of [320, 1440]) {
           await page.setViewportSize({ width, height: 900 });

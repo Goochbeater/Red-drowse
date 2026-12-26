@@ -1,25 +1,35 @@
 import { expect, test, type Page } from "@playwright/test";
-import { devUrl, openLoom, storesUrl } from "./workbench-navigation";
+import { openLayoutWorkbench, openLoom, storesUrl } from "./workbench-navigation";
+
+// The loom's camera. A tall phone reads one column of the way being read; a wider window sees a map,
+// which stays at the zoom it was left at until all of it is asked for again.
 
 test.use({ hasTouch: true });
 
 const openMap = (page: Page) => openLoom(page, "Map");
+const loom = (page: Page) => page.locator(".loom-page .loom[role=application]");
+const passages = (page: Page) => loom(page).getByRole("treeitem");
+const reading = (page: Page) => passages(page).and(page.locator('[aria-label*=": Alternative 0."]'));
+const zoomOf = (page: Page) => loom(page).locator(".ground").evaluate(el => Number((el as HTMLElement).style.getPropertyValue("--z")));
 
 async function leaveLoom(page: Page) {
   await page.getByRole("button", { name: "Back to the conversation", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Loom", exact: true })).toHaveCount(0);
+  await expect(loom(page)).toHaveCount(0);
+}
+
+async function seeAll(page: Page) {
+  await loom(page).getByRole("button", { name: "See all of it (0)", exact: true }).click();
 }
 
 async function seed(page: Page, count = 3) {
-  await page.goto(`${devUrl}/app?layoutFixture=1`);
-  await expect(page.locator(".shell")).toBeVisible();
+  await openLayoutWorkbench(page);
   await page.evaluate(async ({ url, count }) => {
     const { applyTreeSnapshot, loomTree, loomUiState } = await import(url);
     const make = (id: string, parent_id: string | null, text: string, role = "assistant") => ({
       // 6.0: a generated node carries its recipe with its token rows; an authored one has no rows.
       id, parent_id, text, role, starred: false, role_label: null, recipe: role === "assistant" ? { steering: null, sampling: null, thinking: null, seed: null, probes: [], probe_hashes: {} } : null,
       finish_reason: "stop", aggregate_readings: {}, thinking_tokens: [],
-      tokens: role === "assistant" ? (text.match(/\S+\s*/g) ?? []).map((text, raw_index) => ({ text, raw_index, token_id: raw_index + 1, logprob: -0.2 })) : [],
+      tokens: role === "assistant" ? (text.match(/\S+\s*/g) ?? []).map((text, raw_index) => ({ text, raw_index, token_id: (Number(id.split("-")[1]) || 0) * 1000 + raw_index, logprob: -0.2 })) : [],
     });
     const replies = Array.from({ length: count }, (_, i) => make(`reply-${i}`, "prompt",
       `Alternative ${i}. ` + "Long replies should fit comfortably on a phone without losing branch context. ".repeat(8)));
@@ -32,99 +42,106 @@ async function seed(page: Page, count = 3) {
     loomUiState.view = "map";
   }, { url: storesUrl, count });
   await openMap(page);
-  await expect(page.locator(".loom-viewport")).toBeVisible();
+  await expect(loom(page)).toBeVisible();
 }
 
-// Fitted: every card inside the map viewport. Since drowse PR 71 a phone's map has room too: phones
-// are screens up to 720 px wide or 520 px tall; their Loom page scrolls, and the map is at least
-// min(240px, 45dvh) tall, or a screen less 72 px on a short screen (the page scrolls to it).
-async function expectFitted(page: Page) {
-  await expect.poll(() => page.evaluate(() => {
-    const viewport = document.querySelector(".loom-viewport")!.getBoundingClientRect();
-    const phone = innerWidth <= 720 || innerHeight <= 520;
-    const room = innerHeight <= 520 ? innerHeight - 72 : Math.min(240, innerHeight * 0.45);
-    if (phone && (viewport.height < room - 2 || viewport.height > innerHeight)) return false;
-    return [...document.querySelectorAll(".tree-node-wrap")].every(node => {
-      const box = node.getBoundingClientRect();
-      return box.left >= viewport.left && box.right <= viewport.right
-        && box.top >= viewport.top && box.bottom <= viewport.bottom;
+/** The passage being read is on the screen, and not cut at either side. */
+async function expectReading(page: Page) {
+  await expect.poll(() => reading(page).evaluate((el) => {
+    const box = el.getBoundingClientRect(), view = el.closest(".loom")!.getBoundingClientRect();
+    return box.left >= view.left - 1 && box.right <= view.right + 1 && box.top < view.bottom && box.bottom > view.top;
+  })).toBe(true);
+}
+
+/** All of it: every passage of the tree inside the loom. */
+async function expectAll(page: Page, count: number) {
+  await expect(passages(page)).toHaveCount(count);
+  await expect.poll(() => loom(page).evaluate((host) => {
+    const view = host.getBoundingClientRect();
+    return [...host.querySelectorAll('[role="treeitem"]')].every((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left >= view.left - 1 && box.right <= view.right + 1 && box.top >= view.top - 1 && box.bottom <= view.bottom + 1;
     });
   })).toBe(true);
 }
 
-test("Loom opens fitted and follows measured cards and phone rotation", async ({ page }) => {
+test("Loom opens on what is being read and keeps it through phone rotation", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 440, height: 796 });
   await seed(page);
-  await expectFitted(page);
-  await expect(page.locator(".loom-canvas")).not.toHaveAttribute("data-loom-zoom", "0.90");
-  for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }, { width: 440, height: 796 }]) {
+  await expectReading(page);
+  for (const viewport of [{ width: 844, height: 390 }, { width: 440, height: 796 }]) {
     await page.setViewportSize(viewport);
-    await expectFitted(page);
+    await expectReading(page);
   }
   await leaveLoom(page);
   await openMap(page);
-  await expectFitted(page);
+  await expectReading(page);
 });
 
-test("manual zoom survives resizing and Fit restores responsive framing", async ({ page }) => {
+test("a tall phone's column follows the window when it narrows", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 440, height: 796 });
-  await seed(page, 1);
-  await expectFitted(page);
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-  const zoom = await page.locator(".loom-canvas").getAttribute("data-loom-zoom");
-  await page.setViewportSize({ width: 844, height: 390 });
-  await expect(page.locator(".loom-canvas")).toHaveAttribute("data-loom-zoom", zoom!);
-  await page.getByRole("button", { name: "Fit whole loom", exact: true }).click();
-  await expectFitted(page);
+  await seed(page);
+  await expectReading(page);
   await page.setViewportSize({ width: 320, height: 568 });
-  await expectFitted(page);
+  await expectReading(page);
 });
 
-test("on a wide screen manual zoom survives resizing and Fit restores responsive framing", async ({ page }) => {
+test("manual zoom survives resizing and See all frames the whole loom on a phone on its side", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await seed(page, 1);
+  await seeAll(page);
+  await expectAll(page, 2);
+  const fitted = await zoomOf(page);
+  await loom(page).focus();
+  await page.keyboard.press("+");
+  await expect.poll(() => zoomOf(page)).toBeGreaterThan(fitted * 1.2);
+  const zoom = await zoomOf(page);
+  await page.setViewportSize({ width: 932, height: 430 });
+  await expect.poll(() => zoomOf(page)).toBeCloseTo(zoom, 2);
+  await seeAll(page);
+  await expectAll(page, 2);
+});
+
+test("on a wide screen manual zoom survives resizing and See all restores the framing", async ({ page }) => {
   // The desktop half of the phone test above.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 900 });
   await seed(page, 3);
-  await expectFitted(page);
-  const canvas = page.locator(".loom-canvas");
-  const fitted = await canvas.getAttribute("data-loom-zoom");
-  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
-  await expect(canvas).not.toHaveAttribute("data-loom-zoom", fitted!);
-  const zoom = await canvas.getAttribute("data-loom-zoom");
-  await page.setViewportSize({ width: 1024, height: 700 });
-  await expect(canvas).toHaveAttribute("data-loom-zoom", zoom!);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(canvas).toHaveAttribute("data-loom-zoom", zoom!);
-  await page.getByRole("button", { name: "Fit whole loom", exact: true }).click();
-  await expectFitted(page);
-  // Once fitted, framing follows the window again.
-  await page.setViewportSize({ width: 900, height: 700 });
-  await expectFitted(page);
+  await seeAll(page);
+  await expectAll(page, 4);
+  const fitted = await zoomOf(page);
+  await loom(page).getByRole("button", { name: "Nearer (+)", exact: true }).click();
+  await expect.poll(() => zoomOf(page)).toBeGreaterThan(fitted * 1.2);
+  const zoom = await zoomOf(page);
+  for (const viewport of [{ width: 1024, height: 700 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(() => zoomOf(page)).toBeCloseTo(zoom, 2);
+  }
+  await seeAll(page);
+  await expectAll(page, 4);
 });
 
-test("large Loom releases token cards while hidden and restores every branch", async ({ page }) => {
+test("large Loom releases its passages while hidden and restores every branch", async ({ page }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 440, height: 796 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await seed(page, 60);
-  const cards = page.locator(".tree-node-wrap");
-  await expect(cards).toHaveCount(61);
-  await expect(page.locator(".token-node")).toHaveCount(0);
+  // Only what is near the screen is drawn.
+  await expect.poll(() => passages(page).count()).toBeGreaterThan(0);
+  expect(await passages(page).count()).toBeLessThan(61);
   for (let i = 0; i < 4; i++) {
     await leaveLoom(page);
-    await expect(cards).toHaveCount(0);
-    await expect(page.locator(".loom-canvas")).toHaveCount(0);
+    await expect(passages(page)).toHaveCount(0);
     await openMap(page);
-    await expect(cards).toHaveCount(61);
+    await expect(reading(page)).toBeInViewport();
   }
-  await page.locator('[data-loom-node-id="reply-0"] .map-summary').click();
-  await expect(page.locator(".loom-canvas")).toHaveAttribute("data-loom-zoom", "1.00");
-  await expect(page.locator('[data-loom-node-id="reply-0"] .token-node')).toHaveCount(98);
-  expect(await cards.count()).toBeLessThan(10);
+  await seeAll(page);
+  await expect(passages(page)).toHaveCount(61);
   const snapshot = await page.evaluate(async url => (await import(url)).currentLoomTreeSnapshot(), storesUrl);
   expect(snapshot.nodes).toHaveLength(62);
   expect(snapshot.nodes.find((node: { id: string }) => node.id === "reply-59").tokens).toHaveLength(98);

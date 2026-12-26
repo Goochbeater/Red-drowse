@@ -62,12 +62,13 @@ test("the Units room reads the reply's neurons and heads", async ({ page }) => {
   await expect(results).toContainText("Most active in this reply");
   await expect(results).toContainText("384 units");
   const rows = results.getByRole("button", { name: ROW });
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(16);
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText(NEURON);
   for (const action of ["Push +", "Push −", "Silence"]) await expect(selected.getByRole("button", { name: action, exact: true })).toBeVisible();
   await expect(selected).toContainText("write norm");
-  // Its activation on every token of the replayed reply.
-  await expect(selected.getByRole("group", { name: /on each of the 48 tokens/ }).getByRole("button")).toHaveCount(48);
+  // Its activation on every token of the replayed reply, one mark each.
+  const trace = selected.getByRole("img", { name: /on each of the 48 tokens/ });
+  await expect(trace.locator(":scope > span")).toHaveCount(48);
   await expect(selected.getByRole("heading", { name: "Writes", exact: true })).toBeVisible();
 
   // Another row chooses that unit.
@@ -85,10 +86,18 @@ test("the Units room reads the reply's neurons and heads", async ({ page }) => {
   await rows.first().click();
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText(HEAD);
   await expect(selected.getByRole("heading", { name: "Copies", exact: true })).toBeVisible();
-  await expect(selected).toContainText("on the neutral text");
+  // What its readings are scaled by is told on the number itself.
+  await expect(selected.getByText(/^typical write /)).toHaveAttribute("data-tip", /neutral/);
   await expect(selected.getByRole("button", { name: /^Push/ })).toHaveCount(0);
   await expect(selected.getByRole("button", { name: "Silence", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Writes a word", exact: true })).toHaveCount(0);
+
+  // A press on the chosen unit's trace reads at that token; Whole reply goes back.
+  const whole = page.getByRole("button", { name: "Whole reply", exact: true });
+  await trace.locator(":scope > span").nth(3).click();
+  await expect(whole).toHaveAttribute("aria-pressed", "false");
+  await whole.click();
+  await expect(whole).toHaveAttribute("aria-pressed", "true");
 
   // A token of the reply: the room reads there instead of the whole reply.
   await page.getByRole("region", { name: "Tokens", exact: true }).getByRole("button", { name: /^deterministic \(token \d+\)$/ }).click();
@@ -145,7 +154,7 @@ test("without a catalog the units carry no labels and the Artifacts room says so
     .toHaveText(["Active here", "Writes a word"]);
 
   await selectRoom(page, "Artifacts");
-  await page.getByRole("group", { name: "Artifacts sections", exact: true }).getByRole("button", { name: "Units", exact: true }).click();
+  await page.getByRole("navigation", { name: "Artifacts sections", exact: true }).getByRole("button", { name: /^Units / }).click();
   const catalog = page.getByRole("region", { name: "Unit catalog", exact: true });
   await expect(catalog).toContainText("no labels");
   await expect(catalog).toContainText("no neuron-lens catalog for this model");
@@ -181,7 +190,7 @@ test("a token's anatomy and a unit's activity show in the Token view", async ({ 
   // The units that pushed the token, signed, each with Push (a neuron, on the side it fired) and Silence.
   const pushed = token.getByRole("region", { name: "Units that pushed the token", exact: true });
   await expect(pushed).toContainText("Pushed toward deterministic");
-  await expect(pushed.getByRole("button", { name: /^L[0-3][nQ]\d{1,2} [+−]\d/ })).toHaveCount(8);
+  await expect(pushed.getByRole("button", { name: /^L[0-3][nQ]\d{1,2}[+−]? [+−]\d/ })).toHaveCount(8);
   await expect(pushed.getByRole("button", { name: /^Silence L\d[nQ]\d+$/ })).toHaveCount(8);
   await expect(pushed.getByRole("button", { name: /^Push L\dn\d+/ }).first()).toBeVisible();
   await expect(pushed.getByRole("button", { name: /^Push L\dQ\d+/ })).toHaveCount(0);
@@ -195,7 +204,7 @@ test("a token's anatomy and a unit's activity show in the Token view", async ({ 
   await expect(layers.last()).toHaveAccessibleName(/^L3 R /);
 
   // A unit's ID selects it into the Inspector: its reads and its activation on the reply.
-  const neuron = pushed.getByRole("button", { name: /^L[0-3]n\d{1,2} [+−]\d/ }).first();
+  const neuron = pushed.getByRole("button", { name: /^L[0-3]n\d{1,2}[+−]? [+−]\d/ }).first();
   const id = (await neuron.getAttribute("aria-label") ?? await neuron.innerText()).match(/^L\dn\d+/)![0];
   await neuron.click();
   await expect(inspector(page).getByRole("heading", { level: 2, name: id, exact: true })).toBeVisible();
@@ -265,6 +274,8 @@ test("neurons and heads steer from the picker, the recipe and the rooms", async 
   const push = token.getByRole("region", { name: "Units that pushed the token", exact: true }).getByRole("button", { name: /^Push L\dn\d+/ }).first();
   const label = (await push.getAttribute("aria-label"))!;
   const [, pushLayer, pushIndex] = label.match(/^Push L(\d+)n(\d+)/)!;
+  // (A row's Push and Silence show while the pointer is on the row.)
+  await push.locator("xpath=ancestor::div[contains(@class,'unit')][1]").hover();
   await push.click();
   // UNIT_PUSH_ALPHA (3), negative on a neuron's − pole; a push on the silenced neuron replaces it.
   const negative = label.endsWith("on its − pole");

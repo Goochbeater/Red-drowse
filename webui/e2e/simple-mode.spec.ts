@@ -1,102 +1,169 @@
-import { expect, test } from "@playwright/test";
-import { devUrl } from "./workbench-navigation";
+import { expect, test, type Page } from "@playwright/test";
+import { composer, devUrl, preferView, storesUrl } from "./workbench-navigation";
 
-test.describe("Simple mode, Word Reading, Tidy Loom, and 3D Globe", () => {
-  test("chat, word reading tabs, word replacement fork, steer, share, loom, globe, and Simple/Technical shared state", async ({
-    page,
-  }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+// The Simple view over the in-page fixture model: a chat, the reading of a word, the loom, Steer,
+// the Chats panel, and the way to Technical and back.
 
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${devUrl}/app?layoutFixture=instruments&view=simple`);
-    await expect(page.locator(".simple-shell")).toBeVisible();
+async function openSimple(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await preferView(page, "simple");
+  await page.goto(`${devUrl}/app?layoutFixture=instruments&view=simple`);
+  await expect(page.getByRole("heading", { name: "Drowse Simple", exact: true })).toBeAttached({ timeout: 30_000 });
+}
 
-    // Opening screen shows prompt starters and composer
-    const starters = page.locator(".prompt-chip");
-    expect(await starters.count()).toBeGreaterThanOrEqual(3);
-    await starters.first().click();
+const conversation = (page: Page) => page.getByRole("region", { name: "Conversation", exact: true });
+const reply = (page: Page) => conversation(page).getByRole("group", { name: /^Reply\./ }).last();
+// (Beside the chat on a wide screen, a sheet on a phone.)
+const reading = (page: Page) => page.getByRole("region", { name: /^Reading of / }).or(page.getByRole("dialog", { name: /^Reading of / }));
+const steerPanel = (page: Page) => page.getByRole("region", { name: "Steer the next answer", exact: true });
+const view = (page: Page, name: string) => page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name, exact: true }).click();
+const noOverflow = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 
-    // Wait for assistant reply with clickable tokens and turn bar
-    await expect(page.locator(".model-turn .tok").first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(".model-turn .turn-bar").first()).toBeVisible({ timeout: 15_000 });
+async function ask(page: Page, question: string) {
+  const replies = conversation(page).getByRole("group", { name: /^Reply\./ });
+  const before = await replies.count();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill(question);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(replies).toHaveCount(before + 1, { timeout: 15_000 });
+  await expect(reply(page)).toContainText("runtime fixture.", { timeout: 15_000 });
+  await expect(conversation(page).getByRole("button", { name: "Ask again", exact: true })).toHaveCount(before + 1);
+}
 
-    // Record chat column width before opening Word Reading (desktop zero-reflow check)
-    const widthBefore = await page.locator(".track").evaluate((el) => el.getBoundingClientRect().width);
+test("chat, the reading of a word, another word, steering, the loom, Chats and Technical", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSimple(page);
 
-    // Click a word to open Word Reading
-    await page.locator(".model-turn .tok").nth(1).click();
-    await expect(page.locator(".reading-pane")).toBeVisible();
+  await ask(page, "Why does ice float?");
+  await expect(reply(page)).toContainText("This is a deterministic local Drowse runtime fixture.");
+  const column = async () => (await reply(page).boundingBox())!.width;
+  const widthBefore = await column();
 
-    // Column width must not change when Word Reading slides beside it on desktop
-    const widthAfter = await page.locator(".track").evaluate((el) => el.getBoundingClientRect().width);
-    expect(Math.abs(widthAfter - widthBefore)).toBeLessThan(2);
+  // A word opens its reading beside the chat, which keeps its column.
+  await reply(page).locator(".w").nth(2).click();
+  await expect(reading(page)).toBeVisible();
+  await expect.poll(async () => Math.abs(await column() - widthBefore)).toBeLessThan(2);
+  const ways = reading(page).getByRole("group", { name: "Ways to read this word", exact: true });
+  const way = (name: string) => ways.getByRole("button", { name, exact: true });
+  await expect(way("Instead")).toHaveAttribute("aria-pressed", "true");
+  const instead = reading(page).getByRole("list", { name: "Words that could have stood here", exact: true });
+  await expect(instead.getByRole("button", { name: /what it wrote$/ })).toHaveCount(1);
+  expect(await instead.getByRole("button", { name: /%/ }).count()).toBeGreaterThan(1);
 
-    // Check all 4 reading views in Word Reading
-    const reading = page.locator(".reading-pane");
-    await expect(reading.getByRole("button", { name: "Instead", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await reading.getByRole("button", { name: "Layers", exact: true }).click();
-    await expect(reading.getByRole("button", { name: "Layers", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await reading.getByRole("button", { name: "Neurons", exact: true }).click();
-    await expect(reading.getByRole("button", { name: "Neurons", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await reading.getByRole("button", { name: "Attention", exact: true }).click();
-    await expect(reading.getByRole("button", { name: "Attention", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await way("Layers").click();
+  await expect(way("Layers")).toHaveAttribute("aria-pressed", "true");
+  await expect(reading(page).getByRole("slider", { name: "Layer", exact: true })).toBeVisible();
+  await expect(reading(page).getByRole("listitem").first()).toContainText("%");
 
-    // Return to Instead and close via Escape
-    await reading.getByRole("button", { name: "Instead", exact: true }).click();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".reading-pane")).toHaveCount(0);
+  await way("Neurons").click();
+  await expect(way("Neurons")).toHaveAttribute("aria-pressed", "true");
+  await expect(reading(page).getByRole("button", { name: /L\d+n\d+ .*of the hardest push/ }).first()).toBeVisible();
 
-    // Open Steer popover and verify controls + dismiss
-    await page.locator(".steer-btn").click();
-    await expect(page.locator(".steer-pane")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".steer-pane")).toHaveCount(0);
+  await way("Attention").click();
+  await expect(way("Attention")).toHaveAttribute("aria-pressed", "true");
+  const heads = reading(page).getByRole("group", { name: "Attention heads, the strongest first", exact: true });
+  await expect(heads.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+  await expect(reading(page).getByRole("listitem").first()).toContainText("%");
 
-    // Open Share dialog and verify copy/image controls
-    await page.locator(".model-turn .turn-bar button", { hasText: "Share" }).first().click();
-    await expect(page.locator(".share-pane")).toBeVisible();
-    await expect(page.locator(".share-pane canvas")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".share-pane")).toHaveCount(0);
+  // Another word of one's own: the reply goes on from there, and the first way is kept.
+  await way("Instead").click();
+  await reading(page).getByRole("textbox", { name: "Put in a word of your own", exact: true }).fill("steam");
+  await reading(page).getByRole("button", { name: "Go on", exact: true }).click();
+  await expect(reply(page)).toContainText("This is steam", { timeout: 15_000 });
+  await expect(reply(page)).toContainText("runtime fixture.");
+  await expect(conversation(page)).toContainText("2 of 2");
+  await conversation(page).getByRole("button", { name: "The way before", exact: true }).click();
+  await expect(reply(page)).toContainText("This is a deterministic");
+  await conversation(page).getByRole("button", { name: "The way after", exact: true }).click();
+  await expect(reply(page)).toContainText("This is steam");
+  await page.keyboard.press("Escape");
+  await expect(reading(page)).toHaveCount(0);
 
-    // Switch to Tidy Loom view and verify nodes render
-    await page.locator("header .top-pill", { hasText: "Loom" }).click();
-    await expect(page.locator(".loom-stage")).toBeVisible();
-    await expect(page.locator(".loom-stage .node-card").first()).toBeVisible();
+  // The share card of an answer.
+  await conversation(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Share as a picture" }).click();
+  const share = page.getByRole("dialog", { name: "Share this answer", exact: true });
+  await expect(share.getByLabel("A picture of the question and the answer")).toBeVisible();
+  await expect(share.getByRole("button", { name: "Copy text", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveCount(0);
 
-    // Switch to 3D Immersive Globe and back to Chat
-    await page.locator(".loom-stage button", { hasText: "Globe" }).click();
-    await expect(page.locator(".globe-stage")).toBeVisible();
-    await expect(page.locator(".globe-stage .g-card").first()).toBeVisible();
-    await page.locator(".globe-stage button", { hasText: "Open in chat" }).click();
-    await expect(page.locator(".chat-scroll")).toBeVisible();
+  // The loom has both ways; one press takes the chat down another.
+  await view(page, "Loom");
+  const passages = page.getByRole("tree", { name: "Passages", exact: true }).getByRole("treeitem");
+  const first = passages.filter({ hasText: "a deterministic local Drowse" }).filter({ hasNotText: "steam" });
+  await expect(passages.filter({ hasText: "steamdeterministic" })).toHaveAttribute("aria-selected", "true");
+  await expect(first).toHaveCount(1);
+  await page.getByRole("button", { name: "See it round", exact: true }).click();
+  await page.getByRole("button", { name: "Back to the map", exact: true }).click();
+  // The drawing takes the press for the passage under it, once it has flown back to the map.
+  await expect(async () => {
+    const box = (await first.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(first).toHaveAttribute("aria-selected", "true", { timeout: 1_000 });
+  }).toPass();
+  await view(page, "Chat");
+  await expect(reply(page)).toContainText("This is a deterministic");
 
-    // Switch to Technical mode and verify conversation is preserved
-    await page.locator('.mode-switch button', { hasText: "Technical" }).click();
-    await expect(page.locator(".dw-main")).toBeVisible();
-    await expect(page.locator(".dw-turn").first()).toBeVisible();
+  // Steer: find a neuron, turn it up, and the next answer is asked with it.
+  const steer = page.getByRole("button", { name: /^Steer( \d+)?$/ });
+  await steer.click();
+  await expect(steerPanel(page)).toBeVisible();
+  await steerPanel(page).getByRole("textbox", { name: "Find something to turn", exact: true }).fill("L0n20");
+  const dial = steerPanel(page).getByRole("slider", { name: "Less or more of this", exact: true });
+  await dial.focus();
+  await dial.press("ArrowRight");
+  await dial.press("ArrowRight");
+  await expect(dial).toHaveValue("1");
+  await page.keyboard.press("Escape");
+  await expect(steerPanel(page)).toHaveCount(0);
+  // The composer then says what is turned up.
+  await expect(page.getByRole("button", { name: "Stop steering by L0n20", exact: true })).toBeVisible();
+  await ask(page, "Say it again.");
+  const steering = () => page.evaluate(async url => {
+    const { loomTree } = await import(url);
+    return [...loomTree.nodes.values()].filter((node: any) => node.role === "assistant").map((node: any) => JSON.stringify(node.recipe?.steering ?? null));
+  }, storesUrl);
+  const sent: string[] = await steering();
+  expect(sent.at(-1)).toMatch(/L0\D*20/);
+  expect(sent.slice(0, -1).join()).not.toMatch(/L0\D*20/);
+  await page.getByRole("button", { name: "Stop steering by L0n20", exact: true }).click();
+  await expect(steer).toHaveAccessibleName("Steer");
 
-    // Switch back to Simple mode
-    await page.locator('.mode-switch button', { hasText: "Simple" }).click();
-    await expect(page.locator(".simple-shell")).toBeVisible();
-    await expect(page.locator(".model-turn").first()).toBeVisible();
+  // The Chats panel lists this chat.
+  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  const chats = page.getByRole("dialog", { name: "Chats", exact: true });
+  await expect(chats.getByRole("button", { name: "New chat", exact: true })).toBeVisible();
+  await expect(chats.getByRole("button", { name: /^Why does ice float\? / })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chats).toHaveCount(0);
 
-    expect(errors).toEqual([]);
-  });
+  // Technical and back: the same conversation in both, and the choice is kept.
+  const face = (name: string) => page.getByRole("group", { name: "Interface", exact: true }).getByRole("button", { name, exact: true }).click();
+  await face("Technical");
+  await expect(composer(page)).toBeVisible();
+  await expect(page.locator("main h1")).toHaveText("Workbench");
+  await expect(page.locator(".chat .msg:not(.user)")).toHaveCount(2);
+  await expect(page.locator(".chat")).toContainText("Say it again.");
+  expect(await page.evaluate(() => localStorage.getItem("drowse.mode"))).toBe("technical");
+  await face("Simple");
+  await expect(conversation(page).getByRole("article").filter({ hasText: "Say it again." })).toBeVisible();
+  await expect(conversation(page).getByRole("group", { name: /^Reply\./ })).toHaveCount(2);
+  expect(await page.evaluate(() => localStorage.getItem("drowse.mode"))).toBe("simple");
 
-  test("phone viewport renders Word Reading as bottom sheet without horizontal overflow", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${devUrl}/app?layoutFixture=instruments&view=simple`);
-    await expect(page.locator(".simple-shell")).toBeVisible();
-    await page.locator(".prompt-chip").first().click();
-    await expect(page.locator(".model-turn .tok").first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(".model-turn .turn-bar").first()).toBeVisible({ timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
 
-    await page.locator(".model-turn .tok").first().click();
-    await expect(page.locator(".reading-sheet .reading-pane")).toBeVisible();
-
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(1);
-  });
+test("on a phone the reading of a word comes up without horizontal overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  await noOverflow(page);
+  await reply(page).locator(".w").first().click();
+  await expect(reading(page)).toBeInViewport();
+  const box = (await reading(page).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(391);
+  await noOverflow(page);
 });
