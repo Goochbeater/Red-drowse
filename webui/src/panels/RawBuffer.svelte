@@ -22,6 +22,7 @@
   import { onMount, tick, type Snippet } from "svelte";
   import { registerRawBufferController } from "../lib/workspaceController";
   import StatusFooter from "./StatusFooter.svelte";
+  import RecipeBar from "./RecipeBar.svelte";
   import PendingBubbles from "./PendingBubbles.svelte";
   import {
     chatLog,
@@ -705,6 +706,7 @@
 
   {#if editError}<p class="completion-error meta" id="completion-error" role="alert">{editError} Your text is still here.</p>{/if}
   <StatusFooter savedEdit={!genStatus.active && genStatus.finishReason === "stop" && genStatus.tokensSoFar === 0 && chatLog.turns.at(-1)?.generated === false} />
+  <RecipeBar />
   <PendingBubbles />
 
   <div class="actions" role="group" aria-label="Completion actions">

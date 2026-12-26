@@ -230,8 +230,6 @@
   }
   .ask input::placeholder { color: var(--ink3); }
   .ask input:hover { background: var(--wash2); }
-  .ask input:focus { outline: none; }
-  .ask input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* On the phone's sheet (itself a wash) the well steps up to wash2, and hover steps one further. */
   :global(.sheet) .ask input { background: var(--wash2); }
   :global(.sheet) .ask input:hover { background: color-mix(in oklab, var(--wash2), var(--ink) 6%); }

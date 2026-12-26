@@ -12,7 +12,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
 import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
 import { unitReadsAvailable } from "../runtime/contracts";
-import { userFacingError } from "../runtime/userFacingError";
+import { UNITS_UNAVAILABLE, userFacingError } from "../runtime/userFacingError";
 import type {
   TokenScore,
   UnitReadJSON,
@@ -49,10 +49,12 @@ export function unitActivityAvailable(): boolean {
   return typeof runtimeClient.instruments.unitActivity === "function";
 }
 
-export const unitsState: { catalog: UnitCatalogJSON | null; catalogRead: boolean; fetching: boolean } = $state({
+/** ``unread``: this model's units turned out to be unreadable (it has no statistics for them). */
+export const unitsState: { catalog: UnitCatalogJSON | null; catalogRead: boolean; fetching: boolean; unread: boolean } = $state({
   catalog: null,
   catalogRead: false,
   fetching: false,
+  unread: false,
 });
 
 const LIMIT = 48;
@@ -65,6 +67,11 @@ const entries = new SvelteMap<string, UnitCatalogEntryJSON | null>();
 const labels = new SvelteMap<string, string>();
 const labelKey = (id: string, pole: "+" | "-") => `${id}|${pole}`;
 
+/** What a failed read says about the model. */
+export function noteUnread(error: unknown): void {
+  if (UNITS_UNAVAILABLE.test(error instanceof Error ? error.message : String(error))) unitsState.unread = true;
+}
+
 /** Forget every read (another model's units are other units). */
 export function forgetUnits(): void {
   reads.clear();
@@ -76,6 +83,7 @@ export function forgetUnits(): void {
   asked.clear();
   unitsState.catalog = null;
   unitsState.catalogRead = false;
+  unitsState.unread = false;
 }
 
 let model: string | null | undefined;
@@ -102,6 +110,7 @@ function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgres
       onReady?.(value);
     },
     (error) => {
+      noteUnread(error);
       map.set(key, { status: "error", value: null, error: userFacingError(error, "This could not be read. Try again.") });
     },
   );

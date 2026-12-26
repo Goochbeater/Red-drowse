@@ -4,7 +4,7 @@
   // instruments' rows (a lens word, an SAE feature, a unit in the token view) share it.
   let { label, aria, tip, disabled = false, onclick }: {
     label: string;
-    /** The full action, for a screen reader (``Push L20 n512``). */
+    /** The full action, for a screen reader (``Push L20n512``). */
     aria: string;
     tip?: string;
     disabled?: boolean;

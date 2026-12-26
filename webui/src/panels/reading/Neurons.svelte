@@ -43,7 +43,8 @@
   const spotOf = $derived(spots.find(({ key }) => key === (held ?? over)) ?? null);
 
   const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: narrow ? 0.85 : 1, at: told((s) => [pad + (w - 2 * pad) * s, mid, half, 1] as const) }]);
-  $effect(() => { if (scene) { scene.floor = high - 24; scene.lay(courses, { seconds: 1.15 }); } });
+  const unread = $derived(anatomy !== null && list.length === 0);
+  $effect(() => { if (scene) { scene.floor = high - 24; scene.lay(unread ? [] : courses, { seconds: 1.15 }); } });
   $effect(() => { scene?.mark(spots); });
   $effect(() => { scene?.glass(spotOf ? { x: spotOf.x, y: spotOf.y, r: narrow ? 21 : 27, strength: 1.4 } : null); });
 
@@ -81,7 +82,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
   <div class="stream" class:hit={over !== null} style:height="{high}px" aria-hidden="true" onpointermove={(event) => { const unit = near(event); if (unit !== over) { over = unit; if (unit) show(unit); } }} onpointerleave={() => { over = null; }} onclick={(event) => { const unit = near(event); if (unit) { held = held === unit ? null : unit; show(unit); } }}>
   </div>
-  {#if anatomy}<div class="foot" style:top="{high + 4}px"><Scale {n} {w} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
+  {#if anatomy && !unread}<div class="foot" style:top="{high + 4}px"><Scale {n} {w} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
   <div class="list" bind:this={host} style:top="{high + (narrow ? 42 : 48)}px">
     {#each list as one, i (one.unit)}
       {@const what = name(one)}

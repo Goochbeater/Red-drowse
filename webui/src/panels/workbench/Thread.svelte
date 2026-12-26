@@ -131,7 +131,7 @@
 
 <div class="dw-sec-head">
   <ChatName {name} lines={2} />
-  <span class="meta">{branches} {branches === 1 ? "branch" : "branches"}</span>
+  {#if branches > 0}<span class="meta">{branches} {branches === 1 ? "branch" : "branches"}</span>{/if}
 </div>
 {#if format}<ConversationFormat />{/if}
 

@@ -37,6 +37,7 @@
     unitLabelFor,
     unitsAvailable,
     unitsForWord,
+    unitsState,
   } from "../../lib/stores/units.svelte";
   import { fitGeometry } from "../../lib/manifolds/fitKind";
   import { manifoldSelectorOptions, selectedManifoldOption } from "../../lib/manifolds/selectors";
@@ -49,7 +50,7 @@
 
   type Kind = SteerKind;
   const KINDS: readonly { value: Kind; label: string; placeholder: string }[] = [
-    { value: "unit", label: "Neuron or head", placeholder: "An ID like L20 n512, or a word" },
+    { value: "unit", label: "Neuron or head", placeholder: "An ID like L20n512, or a word" },
     { value: "lens", label: "Lens token", placeholder: "A word" },
     { value: "concept", label: "Concept", placeholder: "Find a concept" },
     { value: "position", label: "Manifold position", placeholder: "Find a position" },
@@ -158,7 +159,7 @@
     if (uq.mode === "active" && !reply) return null;
     if (genStatus.active && !loaded?.value) return { text: "Waiting for the reply to finish." };
     if (loaded?.status === "loading") return { text: "Reading…" };
-    if (loaded?.status === "error") return { text: loaded.error ?? "This could not be read.", retry: true };
+    if (loaded?.status === "error") return { text: loaded.error ?? "This could not be read.", retry: !unitsState.unread };
     if (uq.mode === "word" && loaded?.status === "ready") return { text: "No neuron writes it." };
     return null;
   });
@@ -385,8 +386,6 @@
   }
   .find input::placeholder { color: var(--ink3); }
   .find input::-webkit-search-cancel-button { display: none; }
-  .find input:focus { outline: none; }
-  .find input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .find :global(.seg) { background: var(--wash2); }
   .find .dw-quiet { background: var(--paper); }
   .find .dw-quiet:hover:not(:disabled) { background: var(--wash2); }

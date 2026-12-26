@@ -63,7 +63,9 @@
   const word = $derived(formatTokenDisplay(token?.text ?? ""));
   const odds = $derived(token ? options(token, own, place.narrow ? 6 : 7) : null);
   const chosen = $derived(odds?.list.find((option) => option.chosen) ?? null);
-  const settled = $derived(data.rungs.length ? stretches(data.rungs, token?.text ?? "").settled : null);
+  /** No lens was fitted for this model, or this part of it has no statistics: there is nothing to draw. */
+  const lensless = $derived(data.rungs.length > 0 && !data.rungs.some(({ top, read }) => top.length > 0 || read.length > 0));
+  const settled = $derived(data.rungs.length && !lensless ? stretches(data.rungs, token?.text ?? "").settled : null);
 
   /** What was written up to this word. */
   const before = $derived(tokens.slice(Math.max(0, at - 24), at).map(({ text }) => text).join(""));
@@ -87,6 +89,8 @@
 
   /** One line on the smallest phone, too: nothing under it moves from one view to the next. */
   const said = $derived.by(() => {
+    if (tab === "layers" && lensless) return "There is no lens to read this model's layers with yet.";
+    if (tab === "neurons" && own && !own.units.length) return "Neurons and heads can't be read in this model yet.";
     if (tab === "layers") return settled !== null ? `It settled on this at layer ${settled}.` : data.rungs.length ? "Undecided up to the last layer." : "Where it settled on this word.";
     if (tab === "neurons") return "What pushed for it, and against it.";
     if (tab === "attention") return "Which earlier words it looked at.";
@@ -113,7 +117,7 @@
     {:else if tab !== "instead" && needs}
       <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
     {:else if tab === "layers"}
-      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
+      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Neurons {w} {h} narrow={place.narrow} {scene} {data} anatomy={data.anatomy} layers={sessionState.info?.architecture?.layers ?? 24} word={word.trim()} onlit={() => { if (turn.nodeId && raw !== null) void data.light(turn.nodeId, raw); }} {ontry} /></div>
     {:else if tab === "attention"}

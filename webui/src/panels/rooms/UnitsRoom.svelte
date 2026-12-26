@@ -72,7 +72,7 @@
     if (!unitsState.catalogRead) void loadCatalog();
   });
   const bound = $derived(unitsState.catalog?.bound === true);
-  const credit = $derived(bound ? unitsState.catalog?.credit ?? null : null);
+  const credit = $derived(bound && !unitsState.unread ? unitsState.catalog?.credit ?? null : null);
   /** The catalog this model has and has not bound: its labels are fetched in the Artifacts room. */
   const catalogMissing = $derived(unitsState.catalog?.available === true && !bound);
 
@@ -364,7 +364,7 @@
         <UnitAtlas {columns} rows={rowsPerColumn} {lit} selected={selected} layer={atLayer} onlayer={(L) => (layer = L)} onunit={pickInAtlas}
           {field} {hits} {pin} label="Layers" />
       {:else if loading?.status === "error"}
-        <div class="dw-row"><span class="meta">{loading.error}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
+        <div class="dw-row"><span class="meta">{loading.error}</span>{#if !unitsState.unread}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
       {:else if unreachable}
         <div class="ghost-atlas none"><span class="meta">This token has no replay record.</span></div>
       {:else if !target}
@@ -396,6 +396,8 @@
               </button>
             {/each}
           </div>
+        {:else if unitsState.unread}
+          <!-- (The atlas says why.) -->
         {:else if rowsError}
           <div class="dw-row"><span class="meta">{rowsError}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
         {:else if rowsLoading}

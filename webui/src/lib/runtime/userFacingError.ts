@@ -2,6 +2,10 @@ import { linuxChromiumWebGpuHint, WINDOWS_GPU_GUIDANCE, WINDOWS_INTEL_GEN9_BLOCK
 
 type ErrorMessage = string | ((raw: string) => string);
 
+/** The model has no neutral statistics: nothing to measure a neuron or a head against. */
+export const UNITS_UNAVAILABLE = /^(?:Error:\s*)?units are unavailable for /iu;
+const UNITS_UNREAD = "Neurons and heads can't be read in this model yet. Its files don't say how strongly each one usually fires.";
+
 const MESSAGES: Array<[RegExp, ErrorMessage]> = [
   [/MODEL_LOAD_TIMEOUT/u,
     "The model took too long to load. Reload this page and try a smaller model. Your saved chats and downloads have not been removed."],
@@ -101,6 +105,7 @@ export function userFacingError(
   fallback = "Drowse could not complete that action. Try again or reopen the model.",
 ): string {
   const raw = errorMessage(error).replace(/^Error:\s*/u, "").trim();
+  if (UNITS_UNAVAILABLE.test(raw)) return UNITS_UNREAD;
   const suppliedCode = errorCode(error);
   const genericCode = /^(?:WORKER_OPERATION_FAILED|WORKER_REQUEST_FAILED)$/u.test(suppliedCode);
   const code = (!suppliedCode || genericCode ? inferredCode(raw) : "") || suppliedCode;

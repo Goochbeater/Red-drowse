@@ -10,7 +10,7 @@
   import { openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
-  import { latestReply, nodeActivity, requestNodeActivity, requestUnitRead, retryUnits, unitActivityAvailable, unitRead } from "../../lib/stores/units.svelte";
+  import { latestReply, nodeActivity, requestNodeActivity, requestUnitRead, retryUnits, unitActivityAvailable, unitRead, unitsState } from "../../lib/stores/units.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { replayIndex } from "../../lib/tokenRows";
   import { canPush, isPoled, isTapped, UNIT_PUSH_MAX, type UnitKind } from "../../lib/unitTerms";
@@ -39,7 +39,7 @@
   const labels = new UnitLabels();
   const finder = new Finder(labels, ["writes", "fires"], 6);
   const named = new Named(() => labels, () => (ref ? [] : (finder.word ? listed : turned.map(({ id }) => id)).flatMap((id) => { const unit = parseUnit(id); return unit ? [{ unit: id, kind: unit.kind }] : []; })));
-  const canFind = typeof runtimeClient.instruments.unitTop === "function";
+  const canFind = $derived(typeof runtimeClient.instruments.unitTop === "function" && !unitsState.unread);
 
   // ---- the one that is open -------------------------------------------------------------------------------------
 
@@ -236,7 +236,7 @@
         {/each}
         {#if finder.looking}<p class="note" in:fadeIn={{ delay: 200 }}>Looking for “{finder.word}”</p>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
       {:else}
-        <p class="lead">{look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}. Drag over them, or look for a word.</p>
+        <p class="lead">{unitsState.unread ? "Neurons and heads can't be read in this model yet" : look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}.{unitsState.unread ? "" : " Drag over them, or look for a word."}</p>
         {#if turned.length}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
         {#if loudest?.list.length}
           {@const most = Math.max(...loudest.list.map(({ peak }) => Math.abs(peak)))}
