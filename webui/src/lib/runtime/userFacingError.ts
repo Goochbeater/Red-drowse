@@ -7,7 +7,7 @@ export const UNITS_UNAVAILABLE = /^(?:Error:\s*)?units are unavailable for /iu;
 /** What no second try would read, and what to say of it. */
 const UNREADABLE: ReadonlyArray<[RegExp, string]> = [
   [UNITS_UNAVAILABLE, "Neurons and heads can't be read in this model yet. Its files don't say how strongly each one usually fires."],
-  [/ ships no .+ so a unit's writes and reads aren't available/u, "What this one fires on and writes can't be read in this model. It can still be turned up, turned down and silenced."],
+  [/ ships no .+ so a unit's writes and reads aren't available/u, "What this one fires on and writes can't be read in this model. How strongly it fires can, and steering works."],
   [/ can't be traced over a reply in the browser yet$/u, "How strongly it fired on a finished reply can't be read in the browser yet. A probe on it reads the next reply as it is written."],
   [/ (?:is|are) read-only or unavailable here$/u, "This kind of attention neuron can't be read, turned up or silenced in the browser yet."],
 ];
