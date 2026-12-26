@@ -62,7 +62,7 @@
         {#if model.firstRunPacks.length}
           <div class="tools">
             {#each model.firstRunPacks as pack (pack.id)}
-              <div class="tool"><span><b>{tools[pack.kind][0]}</b><small>{tools[pack.kind][1]}</small></span><span class="much">{pack.installed ? "Here" : formatBytes(pack.bytes)}</span>{#if pack.requiredForSetup || pack.installed}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={pack.selected} aria-label="Download {tools[pack.kind][0].toLowerCase()} with it" disabled={door.loading} onclick={() => door.pack(model.id, pack.id, !pack.selected)}></button>{/if}</div>
+              <div class="tool"><span><b>{tools[pack.kind][0]}</b><small>{model.firstRunPacks.find(({ kind }) => kind === pack.kind) === pack ? tools[pack.kind][1] : pack.name}</small></span><span class="much">{pack.installed ? "Here" : formatBytes(pack.bytes)}</span>{#if pack.requiredForSetup || pack.installed}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={pack.selected} aria-label="Download {tools[pack.kind][0].toLowerCase()} with it" disabled={door.loading} onclick={() => door.pack(model.id, pack.id, !pack.selected)}></button>{/if}</div>
             {/each}
           </div>
         {/if}
@@ -89,7 +89,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="scroll" role="region" aria-label="Models compared" tabindex="0"><table>
       <thead><tr><th scope="col">Model</th><th scope="col">Download</th>{#each facts(door.models[0]) as [what] (what)}<th scope="col">{what}</th>{/each}<th scope="col">Comes with</th><th scope="col">License</th></tr></thead>
-      <tbody>{#each [...chat, ...base] as model (model.id)}<tr><th scope="row">{model.name}</th><td>{model.setupComplete ? "On this device" : sizeOf(model)}</td>{#each facts(model) as [what, value] (what)}<td>{value}</td>{/each}<td>{model.firstRunPacks.map(({ kind }) => tools[kind][0]).join(", ") || "Steering, probes"}</td><td>{model.license?.name ?? ""}</td></tr>{/each}</tbody>
+      <tbody>{#each [...chat, ...base] as model (model.id)}<tr><th scope="row">{model.name}</th><td>{model.setupComplete ? "On this device" : sizeOf(model)}</td>{#each facts(model) as [what, value] (what)}<td>{value}</td>{/each}<td>{[...new Set(model.firstRunPacks.map(({ kind }) => tools[kind][0]))].join(", ") || "Steering, probes"}</td><td>{model.license?.name ?? ""}</td></tr>{/each}</tbody>
     </table></div>
   </Expander></div>
 {/if}

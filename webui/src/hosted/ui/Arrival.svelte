@@ -32,7 +32,7 @@
   const { step, model } = $derived(door), base = $derived(model?.modelType === "base"), name = $derived(model?.name ?? "");
   /** Files are coming, or have come: it can be written to. */
   const writes = $derived(["asking", "coming", "stopping", "paused", "failed", "opening"].includes(step));
-  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (door.snapshot.catalogError ? "The models can't be reached" : "Drowse can't run here") : name || "Choose a model");
+  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (!navigator.onLine ? "You're offline" : door.snapshot.catalogError ? "The models can't be reached" : "Drowse can't run here") : name || "Choose a model");
   const line = $derived(
     chat && !["checking", "unable", "blocked", "stuck"].includes(step) ? `“${chat}” ${step === "here" || step === "opening" ? "opens with it." : "opens as soon as it's here."}`
     : step === "checking" ? "Checking what this device can run."

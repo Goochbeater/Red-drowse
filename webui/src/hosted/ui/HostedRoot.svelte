@@ -451,6 +451,8 @@
               error,
               "The workbench could not open. Reopen the model and try again.",
             );
+        // (On the way straight back into a chat nothing else is shown yet to say it on.)
+        if (entryView === "resolving") entryView = "models";
       }
     })();
     try {

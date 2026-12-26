@@ -55,7 +55,8 @@
   /** One model has the page to itself: it is the first, or it is on its way. */
   const alone = $derived(step === "checking" || step === "unable" || (model !== null && (first || !model.setupComplete || door.moving || step === "stuck")));
   const failed = $derived(door.snapshot.phase === "unsupported" || door.snapshot.phase === "failed");
-  const guidance = $derived(door.snapshot.catalogError ?? (failed ? `${door.snapshot.detail} ${recoveryGuidance(door.runtimeClass, door.apple)}` : door.snapshot.detail));
+  // (A first visit has to fetch what runs the models. What failed says nothing of that.)
+  const guidance = $derived(step === "unable" && !navigator.onLine ? "Drowse needs the internet for its first visit. After that it opens without it." : door.snapshot.catalogError ?? (failed ? `${door.snapshot.detail} ${recoveryGuidance(door.runtimeClass, door.apple)}` : door.snapshot.detail));
 
   let list: HTMLElement | null = $state(null), meanwhile: HTMLElement | null = $state(null), hero: HTMLElement | null = $state(null), looks: HTMLElement | null = $state(null);
   /** Whether the recorded reply is being looked at (the page's river is there then), and whether the model on its way is out of sight. */
