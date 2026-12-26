@@ -373,19 +373,22 @@ export class MelatoninBackend implements BrowserModelBackend {
     return {
       streamGeneration: async (plan, onToken) => {
         this.stopRequested = false;
+        const resolvedPlan = plan.thinkingProfile !== undefined
+          ? plan
+          : { ...plan, thinkingProfile: runtime.thinkingProfile() };
         const measurements = this.compiler === null ? null : await generationMeasurements(
           {
             compiler: this.compiler,
             instruments: this.instruments,
             model: runtime.model ?? null,
-            plan,
+            plan: resolvedPlan,
             readouts: this.readouts,
             tokenText: (id) => runtime.decode([id]),
             unitGates: (specs) => runtime.unitGates(specs),
           },
           { skipIds: runtime.contentSkipIds ?? runtime.specialTokenIds, decode: (id) => runtime.decode([id]) },
         );
-        const result = await streamMelatoninGeneration(runtime, plan, onToken, () => this.stopRequested, measurements);
+        const result = await streamMelatoninGeneration(runtime, resolvedPlan, onToken, () => this.stopRequested, measurements);
         this.performance = {
           prefillTokensPerSecond: result.prefillTokensPerSecond,
           decodeTokensPerSecond: result.decodeTokensPerSecond,
