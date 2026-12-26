@@ -95,7 +95,7 @@ test("chat, the reading of a word, another word, steering, the loom, Chats and T
   const first = passages.filter({ hasText: "a deterministic local Drowse" }).filter({ hasNotText: "steam" });
   await expect(passages.filter({ hasText: "steamdeterministic" })).toHaveAttribute("aria-selected", "true");
   await expect(first).toHaveCount(1);
-  await page.getByRole("button", { name: "See it round", exact: true }).click();
+  await page.getByRole("button", { name: "See it on a globe", exact: true }).click();
   await page.getByRole("button", { name: "Back to the map", exact: true }).click();
   // The drawing takes the press for the passage under it, once it has flown back to the map.
   await expect(async () => {

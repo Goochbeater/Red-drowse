@@ -66,7 +66,7 @@
   async function get(id: string): Promise<void> { forget(id); door.choose(id); scrollTo({ top: 0 }); await tick(); void door.get(); }
   function open(id: string, fresh: boolean): void { forget(id); void door.open({ id, fresh }); }
 
-  const CHECKED: Record<HostedCheckState, string> = { pending: "Waiting", running: "Checking", pass: "Ready", warn: "To be seen", fail: "Missing" };
+  const CHECKED: Record<HostedCheckState, string> = { pending: "Waiting", running: "Checking", pass: "Ready", warn: "Not sure", fail: "Missing" };
   const passed = $derived(door.snapshot.checks.filter(({ state }) => state === "pass").length);
   const asks = typeof navigator.storage?.persist === "function";
   const heard = $derived(

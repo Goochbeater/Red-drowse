@@ -233,7 +233,7 @@ export async function melatoninBlockSpec(
   return { spec, refusal: null };
 }
 
-/** Families without unit sites (none currently refused once Qwen3.5 hybrid stacks are supported). */
+/** Families without unit sites, with why. There are none now. */
 const UNIT_REFUSALS: Readonly<Record<string, string>> = {};
 
 /** Native `model_spec`'s refusal of the unit families its dense RoPE `BlockSpec` does not
