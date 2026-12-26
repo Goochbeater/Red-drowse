@@ -825,7 +825,7 @@
         <IconButton icon="focus" label="See all of it (0)" onclick={all} />
         <IconButton icon="expand" label={whole ? "Fold long passages" : "Show every word"} pressed={whole} onclick={() => inFull(!whole)} />
       {/if}
-      {#if !exact}<IconButton icon="globe" label={round ? "Back to the map" : "See it round"} pressed={round} onclick={() => setSimpleSurface(round ? "loom" : "immersive")} />{/if}
+      {#if !exact}<IconButton icon="globe" label={round ? "Back to the map" : "See it on a globe"} pressed={round} onclick={() => setSimpleSurface(round ? "loom" : "immersive")} />{/if}
     </div>
   {/if}
 
@@ -846,7 +846,7 @@
   /* (On the workbench it ends beside the thread and the instruments: it fades there, and isn't cut.) */
   .bench::before, .bench::after { content: ""; position: absolute; inset: 0 auto 0 0; z-index: 10; width: 32px; background: linear-gradient(to right, var(--paper), transparent); pointer-events: none; }
   .bench::after { inset: 0 0 0 auto; background: linear-gradient(to left, var(--paper), transparent); }
-  .ground { width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+  .ground { --z: 1; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
   .passage { position: absolute; left: 0; top: 0; color: var(--ink3); transition: color var(--glide) var(--ease), opacity var(--glide) var(--ease); }
   .on { color: var(--ink); }
   .thought.on { color: var(--ink2); }

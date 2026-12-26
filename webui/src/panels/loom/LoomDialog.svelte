@@ -273,20 +273,19 @@
           break;
         }
         if (r.matches.length === 0) {
-          setModalError(`no node matches '${m.text}'`);
+          setModalError(`No node's ID begins with “${m.text}”.`);
           return;
         }
         const preview = r.matches.slice(0, 6).map((s) => s.slice(0, 8)).join(", ");
         setModalError(
-          `ambiguous: ${r.matches.length} matches (${preview}` +
-            (r.matches.length > 6 ? ", …" : "") + ")",
+          `${r.matches.length} nodes' IDs begin with that: ${preview}${r.matches.length > 6 ? " and more" : ""}.`,
         );
         return;
       }
       case "search": {
         await applyTreeFilter(m.text, "text");
         if (!filterState.matchingIds?.size) {
-          setModalError(`No text match for '${m.text}'.`);
+          setModalError(`No message has “${m.text}” in it.`);
           return;
         }
         closeModal();
@@ -305,8 +304,7 @@
         const alphas = parseStrengthList(m.text);
         if (alphas.length === 0) {
           setModalError(
-            "couldn't parse alphas, try a comma list (0.0, 0.3, 0.7) " +
-            "or linspace(-1, 1, 5)",
+            "Those strengths could not be read. Write them with commas, as in 0.0, 0.3, 0.7, or as linspace(-1, 1, 5).",
           );
           return;
         }

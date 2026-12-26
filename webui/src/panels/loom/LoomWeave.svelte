@@ -90,7 +90,7 @@
       }
     } catch (cause) {
       startingPrompt = null;
-      error = userFacingError(cause, "Could not generate alternatives. Please try again.");
+      error = userFacingError(cause, "The alternatives could not be written. Try again.");
     } finally { dispatching = false; }
   }
 
@@ -108,7 +108,7 @@
     try {
       await sendFork(node.id, token.raw_index, token.token_id, true);
     } catch (cause) {
-      error = userFacingError(cause, "Could not continue this text. Please try again.");
+      error = userFacingError(cause, "The text could not be continued. Try again.");
     } finally { dispatching = false; }
   }
 

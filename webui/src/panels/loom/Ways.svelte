@@ -29,7 +29,7 @@
       <span class="n">{n} {n === 1 ? "way" : "ways"}</span>
       <input type="range" min="1" max={FULL} step="1" bind:value={ways.count} aria-label="How many ways" aria-valuetext="{n} {n === 1 ? 'way' : 'ways'}" />
     </label>
-    {#if narrow}<span class="eye">{#if !round && onfind}<IconButton icon="search" label="Find a passage" onclick={onfind} />{/if}{#if !round}<IconButton icon="focus" label="See all of it" onclick={onall} />{/if}{#if onround}<IconButton icon="globe" label={round ? "Back to the map" : "See it round"} pressed={round} onclick={onround} />{/if}</span>{/if}
+    {#if narrow}<span class="eye">{#if !round && onfind}<IconButton icon="search" label="Find a passage" onclick={onfind} />{/if}{#if !round}<IconButton icon="focus" label="See all of it" onclick={onall} />{/if}{#if onround}<IconButton icon="globe" label={round ? "Back to the map" : "See it on a globe"} pressed={round} onclick={onround} />{/if}</span>{/if}
     <Segmented label="How long each is" options={HOW} value={ways.long} onchange={(long: Long) => { ways.long = long; }} />
     <span class="end">
       {#if both}<button type="button" disabled={genStatus.active} data-tip="{all} passages, one after another" onclick={() => write(held.ends)}>All {many} branches</button>{/if}

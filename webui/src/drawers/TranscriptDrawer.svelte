@@ -64,13 +64,12 @@
         if (r.id) {
           resolved = r.id;
         } else if (r.matches.length === 0) {
-          exportError = `no node matches prefix "${id}"`;
+          exportError = `No node's ID begins with “${id}”.`;
           return;
         } else {
           const preview = r.matches.slice(0, 6).map((s) => s.slice(0, 8)).join(", ");
           exportError =
-            `ambiguous: ${r.matches.length} matches (${preview}` +
-            (r.matches.length > 6 ? ", …" : "") + ")";
+            `${r.matches.length} nodes' IDs begin with that: ${preview}${r.matches.length > 6 ? " and more" : ""}.`;
           return;
         }
       }
