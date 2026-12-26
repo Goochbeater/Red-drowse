@@ -348,7 +348,7 @@
 
 {#if ask}<PointMenu {ask} onclose={() => { ask = null; }} />{/if}
 
-<LoomDialog bind:this={dialog} background={host} onsearchmatch={async () => { show("map"); await tick(); await goFound(); }} onbranchcreated={(id) => { made = id; }} onclosed={(trigger) => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); else host?.querySelector<HTMLElement>(".loom")?.focus({ preventScroll: true }); }} />
+<LoomDialog bind:this={dialog} onsearchmatch={async () => { show("map"); await tick(); await goFound(); }} onbranchcreated={(id) => { made = id; }} onclosed={(trigger) => { if (trigger?.isConnected) trigger.focus({ preventScroll: true }); else host?.querySelector<HTMLElement>(".loom")?.focus({ preventScroll: true }); }} />
 
 <style>
   .loom-page { position: relative; container: loom-page / inline-size; display: flex; flex-direction: column; gap: var(--s3); height: 100%; min-width: 0; min-height: 0; color: var(--ink2); font: var(--type-small); }

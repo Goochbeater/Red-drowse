@@ -801,7 +801,7 @@
     </div>
   {/if}
 
-  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found) => { wanted = found; }} ongo={(one) => choose(one)} onclose={() => { finding = false; wanted = null; host.focus({ preventScroll: true }); }} />{/if}
+  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found) => { wanted = found; }} ongo={(one) => choose(one)} onsee={(one) => { if (run === "down" && !one.on) return; chosen = one.key; from = null; bring(one); }} onclose={() => { finding = false; wanted = null; host.focus({ preventScroll: true }); }} />{/if}
 
   {#if cut}<div class="cut keep" style:left="{middle[0]}px" style:bottom="{foot + 18}px" in:rise out:fadeOut><span>{cut.n === 1 ? "One passage cut" : `${cut.n} passages cut`}</span><button type="button" onclick={undo}>Undo</button></div>{/if}
 </div>

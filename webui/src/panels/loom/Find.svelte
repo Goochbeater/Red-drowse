@@ -1,22 +1,26 @@
 <script lang="ts">
   // Finding a passage: by what it says, or by the mark or the note that was put on it. What is found stays lit in the loom
   // and the rest goes dim, so where it lies is seen before anything is pressed.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { Icon, IconButton, fadeOut, rise } from "@stdlogits/logprob";
   import type { Place } from "../../lib/simple/place";
   import type { Passage } from "../../lib/loom/delta";
 
-  let { place, right, passages, onfound, ongo, onclose }: {
+  let { place, right, passages, onfound, ongo, onsee, onclose }: {
     place: Place;
     /** Where the loom's room ends. */
     right: number;
     passages: readonly Passage[];
     onfound: (keys: ReadonlySet<string> | null) => void;
+    /** Read on from it. */
     ongo: (one: Passage) => void;
+    /** Only look at it: the arrow keys go through what was found. */
+    onsee: (one: Passage) => void;
     onclose: () => void;
   } = $props();
 
-  let field: HTMLInputElement, text = $state(""), at = $state(0);
+  let field: HTMLInputElement, list = $state<HTMLElement | null>(null), text = $state(""), at = $state(0);
+  const MOST = 40;
   const want = $derived(text.trim().toLowerCase());
   const marked = $derived(passages.filter(({ starred, note }) => starred || note));
   const found = $derived(want ? passages.filter((one) => one.text.toLowerCase().includes(want) || one.note.toLowerCase().includes(want) || (one.steered ?? "").toLowerCase().includes(want)) : marked);
@@ -32,7 +36,7 @@
   function key(event: KeyboardEvent): void {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onclose(); return; }
     const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (by && found.length) { event.preventDefault(); at = (at + by + found.length) % found.length; ongo(found[at]); }
+    if (by && found.length) { event.preventDefault(); at = (at + by + Math.min(MOST, found.length)) % Math.min(MOST, found.length); onsee(found[at]); void tick().then(() => list?.querySelector(".at")?.scrollIntoView({ block: "nearest" })); }
     if (event.key === "Enter" && found[at]) { event.preventDefault(); ongo(found[at]); }
   }
   onMount(() => field.focus({ preventScroll: true }));
@@ -42,18 +46,18 @@
   <div class="field"><Icon name="search" size={16} /><input bind:this={field} bind:value={text} onkeydown={key} placeholder="Find a passage" aria-label="Find a passage" autocomplete="off" spellcheck="false" /><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></div>
   {#if found.length}
     {#if !want}<p>Marked</p>{/if}
-    <ul>
-      {#each found.slice(0, 40) as one, i (one.key)}
+    <ul bind:this={list}>
+      {#each found.slice(0, MOST) as one, i (one.key)}
         {@const [a, b, c] = piece(one)}
         <li><button type="button" class:at={i === at && want !== ""} onclick={() => { at = i; ongo(one); }}>{#if one.starred}<Icon name="star" size={13} />{/if}<span>{a}{#if b}<mark>{b}</mark>{/if}{c}</span></button></li>
       {/each}
     </ul>
-    {#if found.length > 40}<p>and {found.length - 40} more</p>{/if}
+    {#if found.length > MOST}<p>and {found.length - MOST} more</p>{/if}
   {:else}<p>{want ? "Nothing says that." : "Marks and notes are listed here once there are some."}</p>{/if}
 </div>
 
 <style>
-  .find { position: absolute; z-index: 24; display: grid; width: 340px; padding: 6px; border-radius: 26px; background: color-mix(in oklab, var(--wash) 84%, transparent); box-shadow: 0 0 0 1px var(--pane-edge); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); cursor: default; }
+  .find { position: absolute; z-index: 24; display: grid; width: 340px; padding: 6px; border-radius: 26px; background: var(--pane-bg); -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat)); backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat)); cursor: default; }
   .whole { left: 12px; width: auto; }
   .field { display: flex; align-items: center; gap: 10px; padding-left: 14px; color: var(--ink3); }
   input { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); }

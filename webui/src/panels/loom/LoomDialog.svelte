@@ -37,13 +37,11 @@
   import { goto } from "../../lib/stores/rooms.svelte";
 
   let {
-    background = null,
     onsearchmatch,
     onbranchcreated,
     onclosed,
   }: {
     /** The loom panel; it and its workspace siblings go inert while open. */
-    background?: HTMLElement | null;
     /** A search matched: reveal the first match. */
     onsearchmatch?: () => Promise<void>;
     onbranchcreated?: (nodeId: string) => void;
@@ -127,21 +125,16 @@
     ariaHidden: string | null;
   }> = [];
 
+  /** Everything beside the dialog, up to the page itself, can't be reached until it is closed. */
   function hideModalBackground(): void {
-    if (backgroundStates.length > 0) return;
-    const zone = background?.closest<HTMLElement>(".loom-zone");
-    const layout = zone?.parentElement;
-    if (!zone || !layout) return;
-    backgroundStates = Array.from(layout.children)
-      .filter((element): element is HTMLElement => element instanceof HTMLElement && element !== zone)
-      .map((element) => ({
-        element,
-        inert: element.hasAttribute("inert"),
-        ariaHidden: element.getAttribute("aria-hidden"),
-      }));
-    for (const state of backgroundStates) {
-      state.element.setAttribute("inert", "");
-      state.element.setAttribute("aria-hidden", "true");
+    if (backgroundStates.length > 0 || !modalEl) return;
+    const beside: HTMLElement[] = [];
+    for (let at: HTMLElement = modalEl; at !== document.body && at.parentElement; at = at.parentElement)
+      for (const one of at.parentElement.children) if (one !== at && one instanceof HTMLElement && !one.matches(".loom-modal-backdrop, [aria-live], [role=status], script, style")) beside.push(one);
+    backgroundStates = beside.map((element) => ({ element, inert: element.hasAttribute("inert"), ariaHidden: element.getAttribute("aria-hidden") }));
+    for (const { element } of backgroundStates) {
+      element.setAttribute("inert", "");
+      element.setAttribute("aria-hidden", "true");
     }
   }
 
@@ -189,15 +182,11 @@
     };
     await tick();
     focusInitialModalControl();
-    background?.setAttribute("inert", "");
-    background?.setAttribute("aria-hidden", "true");
     hideModalBackground();
   }
 
   function closeModal(): void {
     const trigger = modalTrigger;
-    background?.removeAttribute("inert");
-    background?.removeAttribute("aria-hidden");
     restoreModalBackground();
     modal = {
       kind: null,
