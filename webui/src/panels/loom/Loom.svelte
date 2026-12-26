@@ -515,7 +515,11 @@
       if (word.id === null || (n > 3 && undecided(word) < NEAR)) return;
       const box = boxAt(one, n), much = undecided(word);
       if (!box) return;
-      if (!own.first && /[\p{L}\p{N}]/u.test(box.text)) own.first = box;
+      if (!own.first && /[\p{L}\p{N}]/u.test(box.text)) {
+        own.first = { ...box };
+        // (A word the model writes in pieces is one word to whoever reads it.)
+        for (let m = n + 1; !exact && m < one.words.length && /^[\p{L}\p{N}]/u.test(one.words[m].text); m += 1) { const next = boxAt(one, m); if (!next || next.y !== box.y) break; own.first.w = next.x + next.w - box.x; }
+      }
       if (much >= NEAR) own.near.push({ ...box, much: (much - NEAR) / (1 - NEAR) });
     });
     marked_.set(one.lines, own);

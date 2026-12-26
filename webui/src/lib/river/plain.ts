@@ -25,8 +25,10 @@ export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], mar
     }
     c.fillStyle = color;
     c.beginPath();
-    over.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
-    for (const [x, y] of under.reverse()) c.lineTo(x, y);
+    // (Through the middles between its points, each a bend: a curve has no corners however long it is.)
+    const edge = (line: [number, number][]) => { for (let i = 1; i < line.length - 1; i += 1) c.quadraticCurveTo(line[i][0], line[i][1], (line[i][0] + line[i + 1][0]) / 2, (line[i][1] + line[i + 1][1]) / 2); c.lineTo(...line[line.length - 1]); };
+    c.moveTo(...over[0]); edge(over);
+    under.reverse(); c.lineTo(...under[0]); edge(under);
     c.closePath();
     c.fill();
   };

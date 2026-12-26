@@ -88,15 +88,15 @@ function lanes(branches: readonly Branch[], wide: number): { width: number; off:
   return widths.map((width) => { const off = before + width / 2; before += width; return { width, off }; });
 }
 
-export interface Fan { key: string; /** Where the stream comes in. */ from: Point; /** How wide it is with all of the light in it. */ wide: number; branches: readonly Branch[]; /** How many lights there are in all of it. */ lights: number; depth?: readonly [number, number]; speed?: number }
+export interface Fan { key: string; /** Where the stream comes in. */ from: Point; /** Where it parts, on its way as one until then; it parts at once if this isn't said. */ knot?: Point; /** How wide it is with all of the light in it. */ wide: number; branches: readonly Branch[]; /** How many lights there are in all of it. */ lights: number; depth?: readonly [number, number]; speed?: number }
 /** A stream that parts, each branch as wide all the way as its share. */
-export function fan({ key, from, wide, branches, lights, depth = [0, 1], speed = 54 }: Fan): Course[] {
+export function fan({ key, from, knot = from, wide, branches, lights, depth = [0, 1], speed = 54 }: Fan): Course[] {
   const own = lanes(branches, wide);
   return branches.map(({ key: name, share, to, pale = 0, light = 1, second }, i) => {
-    const { width, off } = own[i], y = from[1] + off, run = to[0] - from[0];
+    const { width, off } = own[i], y = knot[1] + off, run = to[0] - knot[0], parts = bezier([knot[0], y], [knot[0] + run * 0.52, y], [to[0] - run * 0.5, to[1]], [to[0], to[1]], 44);
     return {
       key: `${key}:${name}`, from: depth[0], to: depth[1], pale, light, second, loose: 0, bed: 0.13 * light, speed, grain: 0.62, gather: 1, fade: 0.1, lights: Math.max(24, lights * share),
-      at: along(bezier([from[0], y], [from[0] + run * 0.52, y], [to[0] - run * 0.5, to[1]], [to[0], to[1]], 44), () => width / 2),
+      at: along(knot === from ? parts : evenly([...bezier([from[0], from[1] + off], [lerp(from[0], knot[0], 0.4), from[1] + off], [lerp(from[0], knot[0], 0.55), y], [knot[0], y]), ...parts.slice(1)], 72), () => width / 2),
     };
   });
 }
