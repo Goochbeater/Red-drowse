@@ -390,9 +390,9 @@
     position: fixed;
     inset: 0;
     z-index: 44;
-    background: color-mix(in oklab, var(--wash2) 64%, transparent);
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
+    background: color-mix(in oklab, var(--paper) 72%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
   }
   .reading-sheet {
     position: fixed;

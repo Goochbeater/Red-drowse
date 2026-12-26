@@ -499,7 +499,7 @@
         onclick={() => { spin.reset(false); aimZoom(1); }}
       >
         <Icon name="focus" size={14} />
-        <span>Reset<span class="wide-only"> view</span></span>
+        <span class="wide-only">Reset view</span><span class="narrow-only">Reset</span>
       </button>
       <button
         type="button"
@@ -508,7 +508,7 @@
         onclick={() => void branchFocused()}
       >
         <Icon name="branch" size={14} />
-        <span>Branch 3<span class="wide-only"> ways</span></span>
+        <span class="wide-only">Branch 3 ways</span><span class="narrow-only">Branch 3</span>
       </button>
       <button
         type="button"
