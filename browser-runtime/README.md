@@ -344,7 +344,9 @@ offline after an install as before. Every other layer file is fetched the first 
 read needs it, verified against the catalog closure and added to the pack's
 install (`packFileResidency`, `VerifiedArtifactDownloader.downloadPackFile`, the
 worker's `fetchFile`); the registry keeps recently read layers decoded
-(`BrowserInstrumentRegistry.lensMatrix`, `embeddingStatistics`, `unitsLayer`).
+(`BrowserInstrumentRegistry.lensMatrix`, `embeddingStatistics`, `unitsLayer`). A token's
+anatomy goes through every lens layer, so a client may have them fetched and put on the GPU
+ahead, between replies: `startPreparation("lens", { operation: "fetch" })` (`LensPreparation`).
 
 | model | R pack (installs) | S pack (installs) | units | core statistics |
 |---|---|---|---|---|

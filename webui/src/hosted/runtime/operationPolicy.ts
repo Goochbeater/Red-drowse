@@ -92,6 +92,7 @@ export const RUNTIME_SERVICE_ROUTES = Object.freeze({
     startPreparation: "model",
     preparationStatus: "model",
     cancelPreparation: "model",
+    readingFiles: "model",
     tokenReadout: "model",
     validateLensToken: "model",
     validateSaeFeature: "model",

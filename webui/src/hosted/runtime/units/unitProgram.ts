@@ -5,7 +5,7 @@ import { UnsupportedBlockError } from "../modelBackend";
 import { attnScaleLayerOffset, headLayerOffset, headMeanLayerOffset, layerSpec, type BlockSpec } from "./blockSpec";
 import type { UnitScales, UnitStatistics } from "./scales";
 import type { SteeringExpression } from "../steeringExpression";
-import { checkUnit, parseUnit, type UnitRef } from "./unitReader";
+import { UnitRequestError, checkUnit, parseUnit, type UnitRef } from "./unitReader";
 
 /** What a steering compiler needs to resolve unit atoms, read off the loaded model's block sites
  *  and the core pack (B6): the block spec (null with the model's refusal),
@@ -109,7 +109,7 @@ export function unitTapScale(
         };
       }
     }
-    return { source: "neutral", detail: scales.detail, top: [1, 1], value: [1, 1] };
+    throw new UnitRequestError("RequestError", `${ref.kind} units have no neutral statistics in this model's pack, so their strength has no scale`);
   }
   const at = headLayerOffset(spec, ref.layer) + ref.index;
   return { source: "neutral", detail: scales.detail, top: round(scales.headTop[at]), value: Math.max(scales.head[at], 1e-6) };

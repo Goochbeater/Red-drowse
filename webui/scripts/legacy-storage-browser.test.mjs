@@ -128,7 +128,7 @@ try {
     });
     await seed("drowse-hosted-sessions", 2, "sessions", "modelVariantId", {
       modelVariantId: "unit-model", settings: { system_prompt: "neuron/L1n2" },
-      tree: { nodes: [{ steering: "0.3 neuron/L8n344 + !head/L2h1" }] },
+      tree: { nodes: [{ steering: "0.3 neuron/L8n344 + !head/L2h1" }, { steering: "!L5/MLP12 + 0.2 L1/mlp3", probes: { "L1/mlp3": 0.5 } }] },
     });
     const { BrowserSavedConversationStore } = await import(`${dashboard}/lib/conversationLibrary.ts`);
     const { BrowserSessionStateStore } = await import(`${dashboard}/lib/sessionPersistence.ts`);
@@ -142,9 +142,9 @@ try {
     return result;
   }, dashboard);
   assert.equal(upgraded.chat.name, "about neuron/L1n2");
-  assert.deepEqual(upgraded.chat.snapshot.steerRack, [{ name: "L8/mlp344", mode: "unit", ablate: false, alpha: 0.3 }]);
+  assert.deepEqual(upgraded.chat.snapshot.steerRack, [{ name: "L8/n344", mode: "unit", ablate: false, alpha: 0.3 }]);
   assert.equal(upgraded.session.settings.system_prompt, "neuron/L1n2");
-  assert.deepEqual(upgraded.session.tree, { nodes: [{ steering: "0.3 L8/mlp344 + !L2/Q1" }] });
+  assert.deepEqual(upgraded.session.tree, { nodes: [{ steering: "0.3 L8/n344 + !L2/Q1" }, { steering: "!L5/N12 + 0.2 L1/n3", probes: { "L1/n3": 0.5 } }] });
 
   // The one-time cleanup in a fresh profile that holds the retired engine's storage and the signed
   // catalog's database beside the app's.

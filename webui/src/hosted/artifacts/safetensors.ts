@@ -118,9 +118,11 @@ export class SafetensorsValidator {
       this.finiteCarry = new Uint8Array();
     }
     const complete = bytes.length - (bytes.length % 4);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, complete);
-    for (let offset = 0; offset < complete; offset += 4) {
-      if ((view.getUint32(offset, true) & 0x7f800000) === 0x7f800000) {
+    const words = bytes.byteOffset % 4 === 0
+      ? new Uint32Array(bytes.buffer, bytes.byteOffset, complete / 4)
+      : new Uint32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + complete));
+    for (let index = 0; index < words.length; index += 1) {
+      if ((words[index] & 0x7f800000) === 0x7f800000) {
         this.fail("contains a non-finite fp32 tensor value");
       }
     }
@@ -226,19 +228,10 @@ class Reader implements Fp32SafetensorsReader {
         );
       }
     }
+    // The validator read every value before there was a reader.
     const [start, end] = tensor.dataOffsets;
-    const elements = (end - start) / 4;
-    const data = new Float32Array(elements);
-    const source = new DataView(
-      this.bytes.buffer,
-      this.bytes.byteOffset + this.description.dataOffset + start,
-      end - start,
-    );
-    for (let index = 0; index < elements; index += 1) {
-      const value = source.getFloat32(index * 4, true);
-      if (!Number.isFinite(value)) fail(this.path, "contains a non-finite fp32 tensor value");
-      data[index] = value;
-    }
+    const from = this.bytes.byteOffset + this.description.dataOffset;
+    const data = new Float32Array(this.bytes.buffer.slice(from + start, from + end));
     return Object.freeze({ name, shape: tensor.shape, data });
   }
 }

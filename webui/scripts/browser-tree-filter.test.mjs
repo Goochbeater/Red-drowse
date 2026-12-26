@@ -51,6 +51,7 @@ try {
   );
   assert.deepEqual(filterBrowserTree(rows, "default/personas >= 0"), ["b"]);
   assert.deepEqual(filterBrowserTree(rows, "default/personas[0] >= 0"), ["b"]);
+  assert.deepEqual(parseBrowserTreeFilter("agg:L1/mlp5 > 0, any:L24/MLP17 < 0").map((clause) => clause.probe), ["L1/n5", "L24/N17"]);
   assert.deepEqual(parseBrowserTreeFilter("agg:sae/12[0] > 1").map((clause) => clause.probe), ["sae/12"]);
   assert.deepEqual(filterBrowserTree(rows, "agg:sae/12 > 1"), ["a"]);
   assert.deepEqual(filterBrowserTree(rows, "any:sae/12 > 1"), ["b"]);

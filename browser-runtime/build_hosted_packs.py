@@ -518,7 +518,7 @@ def build_core_statistics(model: NativeModel, runtime: Mapping[str, Any], root: 
         return torch.stack([get(layer).to("cpu", torch.float32) for layer in layers])
 
     head_shapes = {tuple(stats.layer(layer).head_mean.shape) for layer in layers}
-    hybrid = len(head_shapes) > 1 or any(getattr(stats.layer(layer), "attn_scale", None) is not None for layer in layers)
+    hybrid = len(head_shapes) > 1 or any(stats.layer(layer).attn_scale.numel() > 0 for layer in layers)
     tensors: dict[str, torch.Tensor] = {
         "neuron_mean": stack(lambda layer: stats.layer(layer).neuron_mean),
         "neuron_scale": stack(lambda layer: stats.layer(layer).neuron_scale),

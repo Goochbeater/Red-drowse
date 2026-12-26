@@ -32,6 +32,22 @@ try {
     assert.deepEqual(ids, record.short_prompt, `${arch} short prompt tokenizes as drowse's`);
     assert.equal(tokenizer.decode(record.short_prompt), (record.tokenizer.bos === null ? "" : "<bos>") + text);
   }
+  // A label fetch that fails says so in the catalog status, so the caller asks again, and the
+  // request still answers.
+  const { fetchNeuronLensLabels } = await server.ssrLoadModule("/src/hosted/runtime/units/neuronLensLabels.ts");
+  const online = globalThis.fetch;
+  globalThis.fetch = async () => { throw new TypeError("offline"); };
+  try {
+    const refs = [{ unit: "L0/n1", kind: "mlp", layer: 0, index: 1 }, { unit: "L0/Q2", kind: "head", layer: 0, index: 2 }];
+    const offline = await fetchNeuronLensLabels("Qwen/Qwen3-1.7B", refs);
+    assert.equal(offline.catalog.bound, false);
+    assert.match(offline.catalog.reason, /could not be fetched/u);
+    assert.deepEqual(offline.labels.map((row) => row.label), [null, null, null]);
+    globalThis.fetch = async () => Response.json({});
+    assert.equal((await fetchNeuronLensLabels("Qwen/Qwen3-1.7B", refs)).catalog.bound, true);
+  } finally {
+    globalThis.fetch = online;
+  }
   console.log("units tiny models: weights and tokenizers regenerate");
 } finally {
   await server.close();

@@ -85,6 +85,16 @@ export interface BrowserModelBackend {
   /** The loaded library's hook ABI v6 device surface (`block-sites-v6`), read without waiting.
    *  Before a v5 library is loaded its `capabilities()` is null and every member rejects. */
   blockSites(): BrowserBlockSitesBackend;
+  /** What can be done for a word's reading while nobody waits; `null` without unit sites. */
+  readAhead?(): BrowserReadAhead | null;
+}
+
+/** A word's reading, made ready before it is asked for (`BrowserUnitsService`). `prepare` may run
+ *  beside a reply or another reading; `warm` and `readOn` run the model, and take their turn. */
+export interface BrowserReadAhead {
+  prepare(count: number): Promise<{ readonly loaded: number; readonly total: number }>;
+  warm(): Promise<void>;
+  readOn(): Promise<boolean>;
 }
 
 export class UnavailableBrowserModelBackend implements BrowserModelBackend {
@@ -408,6 +418,10 @@ export interface BlockSitesReplayRequest {
   /** Positions the segments will feed in all (sizes the pattern keys to the replay; a segment
    *  past it is refused, and so is a finish short of it); absent, the loaded context. */
   readonly tokenCount?: number;
+  /** The replay's first tokens, those one segment feeds under one frame. An engine whose sequence
+   *  still holds some of them, from the generation or from an earlier replay, may start the replay
+   *  after those (`BrowserBlockSitesReplay.start`). Absent: from position 0. */
+  readonly prefix?: Int32Array;
 }
 
 export interface BlockSitesReplayResult {
@@ -425,9 +439,12 @@ export interface BlockSitesReplayResult {
   readonly patterns: BlockSitesResident<"pattern_capture"> | null;
 }
 
-/** One replay in progress (B1 §2.3, §3.4): a fresh KV sequence and the capture buffers, held
- *  until `finish` or `cancel`. Calls are sequential; another replay or a generation waits. */
+/** One replay in progress (B1 §2.3, §3.4): a KV sequence and the capture buffers, held until
+ *  `finish` or `cancel`. Calls are sequential; another replay or a generation waits. */
 export interface BrowserBlockSitesReplay {
+  /** The first position to feed (absent: 0). The sequence holds the ones before it as feeding them
+   *  again would leave it. */
+  readonly start?: number;
   /** Feed one logical segment (chunked at `prefillChunkSize`) and return its last forward's
    *  gate scores, from which the host evaluates the next segment's frame. */
   forward(segment: BlockSitesReplaySegment): Promise<BlockSitesForwardReadback>;
@@ -526,6 +543,16 @@ export interface BrowserBlockSitesBackend {
     readonly factor: F32Tensor | { readonly lens: BlockSitesLensLayer; readonly transpose: boolean };
     readonly statistics?: BlockSitesResident<"embedding_statistics">;
   }): Promise<F32Tensor>;
+  /** `vocabRowsTimes` for every id at once, computed on the device from the embedding matrix,
+   *  so no rows are read back: factor `[d, m]` → `[m, V]`. Null where that matrix does not give
+   *  the rows asked for (`unembed` on a model whose unembedding is not its embedding). */
+  vocabScores?(request: {
+    readonly kind: "embed" | "unembed";
+    readonly factor: F32Tensor;
+    readonly statistics?: BlockSitesResident<"embedding_statistics">;
+  }): Promise<F32Tensor | null>;
+  /** `xᵀ y` over the rows of `x [n, p]` and `y [n, q]`, on the device → `[p, q]`, row-major. */
+  vocabGram?(x: F32Tensor, y: F32Tensor): Promise<Float64Array>;
   /** §4.1 `drowse_vocab_readout_topk`: `softmax(W_U · N_f(rows))` over the full vocabulary,
    *  fp32 normalizer; top `k ≤ maxLensReadTopK` by logit desc, id asc. `rows [n, d]`. */
   vocabReadoutTopK(rows: F32Tensor, k: number): Promise<{

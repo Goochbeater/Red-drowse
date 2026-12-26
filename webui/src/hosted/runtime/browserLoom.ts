@@ -74,6 +74,7 @@ import {
 } from "./generationPlan";
 import { randomUuid } from "./randomId";
 import { isRoleSlug } from "@stdlogits/drowse/webui/lib/roleSlug";
+import { renameUnitRefs, renameUnitRefsIn } from "@stdlogits/drowse/webui/lib/unitRefMigration";
 import { aggregateEnvelope, aggregateMeasurements, rowMeasurements } from "./measurementRows";
 import { wholeEnvelope } from "@stdlogits/drowse/webui/lib/tokenRows";
 
@@ -658,6 +659,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
             ...(token.tokenId !== null ? { token_id: token.tokenId } : {}),
             ...(token.rawIndex !== null ? { raw_index: token.rawIndex } : {}),
             ...(token.topAlts ? { top_alts: token.topAlts } : {}),
+            ...(token.odds ? { odds: token.odds } : {}),
             ...(token.measurements ? {
               measurements: rowMeasurements(
                 token.measurements,
@@ -696,6 +698,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
             sampler_entropy: token.samplerEntropy,
             perplexity: token.perplexity,
             top_alts: token.topAlts ?? null,
+            ...(token.odds ? { odds: token.odds } : {}),
             raw_index: token.rawIndex,
             node_id: wireNodeId,
             ...(token.measurements ? { measurements: clone(token.measurements) } : {}),
@@ -954,6 +957,8 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       }
       this.tree = {
         ...restored,
+        nodes: restored.nodes.map(renameNodeUnits),
+        cast: renameUnitRefsIn(restored.cast),
         session_id: this.session.id,
         rev: Math.max(this.tree.rev, restored.rev) + 1,
       };
@@ -1053,7 +1058,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       if (typeof args[2] !== "boolean") {
         throw loomError("INVALID_TRANSCRIPT", "Transcript strict mode must be a boolean");
       }
-      return this.importTranscript(parseBrowserTranscript(source), mode, args[2]);
+      return this.importTranscript(renameTranscriptUnits(parseBrowserTranscript(source)), mode, args[2]);
     }
     if (method === "edgeLabel") {
       const parent = this.requireNode(requireIdentifier(args[0], "parent node id"));
@@ -1106,7 +1111,8 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       if (Object.keys(body).some((key) => !allowed.has(key))) {
         throw loomError("INVALID_CAST_MEMBER", "Cast member contains unknown fields");
       }
-      const steering = nullableText(body.steering, "cast steering", 16 * 1024);
+      const written = nullableText(body.steering, "cast steering", 16 * 1024);
+      const steering = written && renameUnitRefs(written);
       if (steering) {
         try {
           checkSteeringSyntax(steering);
@@ -1238,7 +1244,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       ...sampling,
       ...(request.fork_seed == null ? {} : { seed: request.fork_seed }),
       max_tokens: forcedPrefix.length +
-        (sampling.max_tokens ?? this.session.config.max_tokens ?? 512),
+        (request.fork_max_tokens ?? sampling.max_tokens ?? this.session.config.max_tokens ?? 512),
       ...(source.role === "user"
         ? { user_role: source.role_label }
         : { assistant_role: source.role_label }),
@@ -2463,6 +2469,23 @@ function recipe(
   };
 }
 
+/** A node saved under an earlier unit spelling, in today's (native `LoomNode.from_dict`):
+ *  everything it keeps names by, never its text. */
+function renameNodeUnits(node: LoomNodeJSON): LoomNodeJSON {
+  const { text, thinking_text, notes, role_label, ...named } = node;
+  return { ...renameUnitRefsIn(named), text, thinking_text, notes, role_label };
+}
+
+/** A transcript's recipes, readings and probe names in today's unit spelling. */
+function renameTranscriptUnits(transcript: BrowserTranscript): BrowserTranscript {
+  return {
+    ...transcript,
+    probes: renameUnitRefsIn(transcript.probes),
+    cast: renameUnitRefsIn(transcript.cast),
+    turns: transcript.turns.map((turn) => ({ ...turn, recipe: renameUnitRefsIn(turn.recipe), readings: renameUnitRefsIn(turn.readings) })),
+  };
+}
+
 function replaySettings(
   session: SessionInfo,
   node: LoomNodeJSON,
@@ -3160,6 +3183,9 @@ function validateGenerationRequest(request: WSSubmitRequest | WSGenerateRequest)
       !Number.isSafeInteger(request.fork_seed) || request.fork_seed < 0 ||
       request.fork_seed > 0x7fffffff || request.fork_node_id == null
     )) throw loomError("INVALID_GENERATION_REQUEST", "The continuation seed is invalid.");
+    if (request.fork_max_tokens != null && (
+      !Number.isSafeInteger(request.fork_max_tokens) || request.fork_max_tokens < 1 || request.fork_node_id == null
+    )) throw loomError("INVALID_GENERATION_REQUEST", "The continuation length is invalid.");
     const forkFields = [
       request.fork_node_id,
       request.fork_raw_index,

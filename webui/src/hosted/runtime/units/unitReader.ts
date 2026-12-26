@@ -14,7 +14,7 @@ import {
   type BrowserUnitLabel,
 } from "./neuronLensLabels";
 import { isGrammarError, isUnitNamespace, parseUnitRef, resolveLayerSelector, type LayerSelector } from "../steeringExpression";
-import { copyScore, solve } from "./linalg";
+import { copyScore, solve, topIndices } from "./linalg";
 import {
   holds,
   kindWeights,
@@ -129,8 +129,8 @@ export interface UnitRef {
   readonly deltanet?: boolean;
 }
 
-/** Each kind's id token in a unit's name (`L8/mlp344`, `L20/Q17`, `L21/V19`, `L3/ov165`, `L24/MLP17`). */
-const UNIT_TOKENS: Readonly<Record<UnitKind, string>> = { mlp: "mlp", head: "Q", ov: "ov", qk: "qk", expert: "MLP" };
+/** Each kind's id token in a unit's name (`L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`, `L24/N17`). */
+const UNIT_TOKENS: Readonly<Record<UnitKind, string>> = { mlp: "n", head: "Q", ov: "ov", qk: "qk", expert: "N" };
 
 /** Narrow any parsed `UnitKind` to a browser-served `UnitRef` (`mlp`, `head`, `ov`). */
 export function servedUnit(ref: {
@@ -152,7 +152,7 @@ export function servedUnit(ref: {
   );
 }
 
-/** A served unit's name, as neuron-lens.com addresses it: `L8/mlp344`, `L20/Q17`, `L21/V19`, `L3/ov165`. */
+/** A served unit's name, as neuron-lens.com addresses it: `L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`. */
 export function unitName(ref: UnitRef): string {
   const token = ref.kind === "head" && ref.deltanet ? "V" : UNIT_TOKENS[ref.kind];
   return `L${ref.layer}/${token}${ref.index}`;
@@ -196,10 +196,10 @@ export function parseUnit(
   return ref;
 }
 
-/** Whether a steering atom names a pushable unit (`L8/mlp344` or `L3/ov165`), whose push needs
+/** Whether a steering atom names a pushable unit (`L8/n344` or `L3/ov165`), whose push needs
  *  its write column read off the device before the synchronous compile. */
 export function namesPushableUnit(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
-  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^(?:mlp|ov)[0-9]+$/u.test(atom.concept);
+  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^(?:n|ov)[0-9]+$/u.test(atom.concept);
 }
 
 /** Alias retained for callers checking MLP or OV neuron push atoms. */
@@ -417,9 +417,36 @@ export class UnitReader {
     return value;
   }
 
+  /** Every id's rows of `kind` times `factor [d, m]`, computed on the device where the backend
+   *  can (`vocabScores`): `[m, V]`, else null. */
+  private async vocabScores(kind: "embed" | "unembed", factor: Float32Array, m: number): Promise<Float32Array | null> {
+    const { backend } = this.context;
+    if (backend.vocabScores === undefined) return null;
+    const statistics = kind === "embed" ? (await this.context.embeddings()).resident : undefined;
+    const scores = await backend.vocabScores({ kind, factor: f32Tensor(factor, [this.d, m]), ...(statistics ? { statistics } : {}) });
+    return scores === null ? null : scores.data;
+  }
+
+  /** `rowsTimes` a column after another (`[m, n]`), from the device's scores where the backend
+   *  gives them (null where it does not). */
+  private async columns(kind: "embed" | "unembed", ids: Int32Array, factor: Float32Array, m: number): Promise<Float32Array | null> {
+    const scores = await this.vocabScores(kind, factor, m);
+    if (scores === null) return null;
+    const V = this.context.vocabSize;
+    const n = ids.length;
+    const out = new Float32Array(m * n);
+    for (let j = 0; j < m; j += 1) for (let v = 0; v < n; v += 1) out[j * n + v] = scores[j * V + ids[v]];
+    return out;
+  }
+
   /** Vocabulary rows times a host factor `[d, m]`, streamed over `ids` → `[n, m]`. */
   private async rowsTimes(kind: "embed" | "unembed", ids: Int32Array, factor: Float32Array, m: number): Promise<Float32Array> {
     const out = new Float32Array(ids.length * m);
+    const columns = ids.length > 1 ? await this.columns(kind, ids, factor, m) : null;
+    if (columns !== null) {
+      for (let j = 0; j < m; j += 1) for (let v = 0; v < ids.length; v += 1) out[v * m + j] = columns[j * ids.length + v];
+      return out;
+    }
     const statistics = kind === "embed" ? (await this.context.embeddings()).resident : undefined;
     for (let start = 0; start < ids.length; start += UNIT_VOCAB_ROWS) {
       const chunk = ids.subarray(start, Math.min(ids.length, start + UNIT_VOCAB_ROWS));
@@ -455,11 +482,10 @@ export class UnitReader {
   /** Top `k` of `values` (`[n, width]`, value desc, index asc; −∞ skipped), one host pass. */
   private async topTokens(values: Float64Array | Float32Array, rows: number, k: number, ids?: Int32Array): Promise<{ token_id: number; token: string; value: number }[][]> {
     const width = values.length / rows;
-    const picks = Array.from({ length: rows }, (_, r) => {
-      const order = Array.from({ length: width }, (_, i) => i).filter((i) => Number.isFinite(values[r * width + i]));
-      order.sort((a, b) => values[r * width + b] - values[r * width + a] || a - b);
-      return order.slice(0, Math.min(k, width)).map((i) => ({ id: ids ? ids[i] : i, value: round6(values[r * width + i]) }));
-    });
+    const picks = Array.from({ length: rows }, (_, r) =>
+      topIndices(width, k, (i) => Number.isFinite(values[r * width + i]) ? values[r * width + i] : -Infinity)
+        .filter((i) => Number.isFinite(values[r * width + i]))
+        .map((i) => ({ id: ids ? ids[i] : i, value: round6(values[r * width + i]) })));
     const texts = await this.context.tokenTexts(picks.flat().map((pick) => pick.id));
     let at = 0;
     return picks.map((row) => row.map(({ id, value }) => ({ token_id: id, token: texts[at++], value })));
@@ -899,9 +925,19 @@ export class UnitReader {
   ): Promise<Map<LensFamilyName, { z: Float64Array; bta: Float64Array }>> {
     const width = heads * hd;
     const n = ids.length;
-    const B = await this.rowsTimes("embed", ids, bFactor, width);
     const out = new Map<LensFamilyName, { z: Float64Array; bta: Float64Array }>();
+    let columns: Float32Array | null = null;
+    if (this.context.backend.vocabGram !== undefined) columns = await this.columns("embed", ids, bFactor, width);
+    if (columns !== null) {
+      for (const [family, a] of aFactors) {
+        const A = await this.columns(a.kind, ids, a.factor, width);
+        if (A !== null) out.set(family, await this.ovMap(A, columns, n, heads, hd));
+      }
+      if (out.size === aFactors.size) return out;
+    }
+    const B = await this.rowsTimes("embed", ids, bFactor, width);
     for (const [family, a] of aFactors) {
+      if (out.has(family)) continue;
       const A = await this.rowsTimes(a.kind, ids, a.factor, width);
       const mean = new Float64Array(width);
       for (let v = 0; v < n; v += 1) for (let j = 0; j < width; j += 1) mean[j] += A[v * width + j];
@@ -940,6 +976,44 @@ export class UnitReader {
       out.set(family, { z, bta });
     }
     return out;
+  }
+
+  /** `ovMaps` of one family with the sums over the vocabulary on the device; `A` and `B` a
+   *  column after another. */
+  private async ovMap(A: Float32Array, B: Float32Array, n: number, heads: number, hd: number): Promise<{ z: Float64Array; bta: Float64Array }> {
+    const { backend } = this.context;
+    const z = new Float64Array(heads * n);
+    const bta = new Float64Array(heads * hd * hd);
+    for (let h = 0; h < heads; h += 1) {
+      const a = new Float32Array(n * hd);
+      const b = new Float32Array(n * hd);
+      const centred = new Float32Array(n * hd);
+      for (let i = 0; i < hd; i += 1) {
+        const from = (h * hd + i) * n;
+        let mean = 0;
+        for (let v = 0; v < n; v += 1) mean += A[from + v];
+        mean /= n;
+        for (let v = 0; v < n; v += 1) {
+          a[v * hd + i] = A[from + v];
+          b[v * hd + i] = B[from + v];
+          centred[v * hd + i] = A[from + v] - mean;
+        }
+      }
+      const c = f32Tensor(centred, [n, hd]);
+      const cov = Float32Array.from(await backend.vocabGram!(c, c), (x) => x / n);
+      bta.set(await backend.vocabGram!(f32Tensor(b, [n, hd]), f32Tensor(a, [n, hd])), h * hd * hd);
+      const bc = (await backend.batchedMatmul(f32Tensor(b, [1, n, hd]), f32Tensor(cov, [1, hd, hd]))).data;
+      for (let v = 0; v < n; v += 1) {
+        let own = 0;
+        let variance = 0;
+        for (let i = v * hd; i < (v + 1) * hd; i += 1) {
+          own += centred[i] * b[i];
+          variance += b[i] * bc[i];
+        }
+        z[h * n + v] = own / Math.sqrt(Math.max(variance, 1e-30));
+      }
+    }
+    return { z, bta };
   }
 
   async head(ref: UnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
@@ -1075,9 +1149,9 @@ export class UnitReader {
     }
     const energies = new Map<LensFamilyName, Float64Array>();
     const sThrough = at < 0 ? null : await this.sMatrix(at, "out");
-    if (at < 0 || sThrough !== null) energies.set("S", await this.inputEnergies("embed", sThrough, true, projections, ids, hd));
+    if (at < 0 || sThrough !== null) energies.set("S", await this.inputEnergies("embed", at, sThrough, true, projections, ids, hd));
     const jOut = at < 0 ? null : await this.rMatrix(at, "out");
-    if (jOut !== null) energies.set("R", await this.inputEnergies("unembed", jOut, false, projections, ids, hd));
+    if (jOut !== null) energies.set("R", await this.inputEnergies("unembed", at, jOut, false, projections, ids, hd));
     const labels: Record<LensFamilyName, string | null> = {
       S: at < 0 ? "embedding" : this.context.s === null ? null : lensLabel("S", "out"),
       R: this.context.r === null || at < 0 ? null : lensLabel("R", "out"),
@@ -1105,6 +1179,7 @@ export class UnitReader {
   /** `_input_energies`: per projection the vocabulary z of `‖P x̂_v‖`, `x_v = rows_v · through`. */
   private async inputEnergies(
     kind: "embed" | "unembed",
+    at: number,
     through: BlockSitesLensLayer | null,
     throughTransposed: boolean,
     projections: Float32Array,
@@ -1115,21 +1190,24 @@ export class UnitReader {
     const width = 3 * hd;
     // through as a right factor: S `rows @ Kᵀ`, R `rows @ J`.
     const factor = through === null ? projections : await this.matrixTimes(through, projections, width, throughTransposed);
-    const projected = await this.rowsTimes(kind, ids, factor, width);
-    const base = through === null
-      ? await this.rowsTimes(kind, ids, identity(d), d)
-      : await this.rowsThrough(kind, ids, through, throughTransposed);
     const n = ids.length;
+    const columns = await this.columns(kind, ids, factor, width);
+    const projected = columns === null ? await this.rowsTimes(kind, ids, factor, width) : null;
+    // `Σ_a p²` of each role's columns, per token.
+    const sums = new Float64Array(3 * n);
+    for (let j = 0; j < width; j += 1) {
+      const role = Math.floor(j / hd) * n;
+      if (columns !== null) {
+        for (let v = 0; v < n; v += 1) sums[role + v] += columns[j * n + v] ** 2;
+      } else {
+        for (let v = 0; v < n; v += 1) sums[role + v] += projected![v * width + j] ** 2;
+      }
+    }
+    const squares = await this.inputNorms(kind, at, through, throughTransposed, ids);
     const energy = new Float64Array(3 * n);
     for (let v = 0; v < n; v += 1) {
-      let norm = 0;
-      for (let i = 0; i < d; i += 1) norm += base[v * d + i] ** 2;
-      norm = Math.max(Math.sqrt(norm), 1e-12);
-      for (let role = 0; role < 3; role += 1) {
-        let e = 0;
-        for (let a = 0; a < hd; a += 1) e += projected[v * width + role * hd + a] ** 2;
-        energy[role * n + v] = Math.sqrt(e) / norm;
-      }
+      const norm = Math.max(Math.sqrt(squares[v]), 1e-12);
+      for (let role = 0; role < 3; role += 1) energy[role * n + v] = Math.sqrt(sums[role * n + v]) / norm;
     }
     for (let role = 0; role < 3; role += 1) {
       const row = energy.subarray(role * n, (role + 1) * n);
@@ -1142,6 +1220,50 @@ export class UnitReader {
       for (let v = 0; v < n; v += 1) row[v] = (row[v] - mean) / std;
     }
     return energy;
+  }
+
+  private readonly norms = new Map<string, Promise<Float64Array>>();
+
+  /** `‖x_v‖²` of each kept id's row through `L − 1`'s lens: the same for every head that reads
+   *  there, and as costly as anything in a head's read, so kept. */
+  private inputNorms(kind: "embed" | "unembed", at: number, through: BlockSitesLensLayer | null, transposed: boolean, ids: Int32Array): Promise<Float64Array> {
+    const key = `${kind}:${at}`;
+    let found = this.norms.get(key);
+    if (found === undefined) {
+      found = this.sumSquares(kind, through, transposed, ids);
+      this.norms.set(key, found);
+      found.catch(() => this.norms.delete(key));
+    }
+    return found;
+  }
+
+  private async sumSquares(kind: "embed" | "unembed", through: BlockSitesLensLayer | null, transposed: boolean, ids: Int32Array): Promise<Float64Array> {
+    const d = this.d;
+    const n = ids.length;
+    const out = new Float64Array(n);
+    const step = 256;
+    let factor: Float32Array | null = null;
+    if (this.context.backend.vocabScores !== undefined) {
+      factor = through === null ? identity(d) : await this.matrixTimes(through, identity(d), d, transposed);
+    }
+    for (let first = 0; factor !== null && first < d; first += step) {
+      const m = Math.min(step, d - first);
+      const part = new Float32Array(d * m);
+      for (let i = 0; i < d; i += 1) part.set(factor.subarray(i * d + first, i * d + first + m), i * m);
+      const scores = await this.vocabScores(kind, part, m);
+      if (scores === null) {
+        factor = null;
+        break;
+      }
+      const V = this.context.vocabSize;
+      for (let j = 0; j < m; j += 1) for (let v = 0; v < n; v += 1) out[v] += scores[j * V + ids[v]] ** 2;
+    }
+    if (factor !== null) return out;
+    const base = through === null
+      ? await this.rowsTimes(kind, ids, identity(d), d)
+      : await this.rowsThrough(kind, ids, through, transposed);
+    for (let v = 0; v < n; v += 1) for (let i = 0; i < d; i += 1) out[v] += base[v * d + i] ** 2;
+    return out;
   }
 
   // -------------------------------------------------------------------- read

@@ -32,6 +32,7 @@ import {
   rejectingBlockSitesBackend,
   UnsupportedBlockError,
   type BrowserBlockSitesBackend,
+  type BrowserReadAhead,
   type BrowserGenerationPerformance,
   type BrowserGenerationStopReason,
   type BrowserModelBackend,
@@ -46,6 +47,7 @@ import type { BrowserJlensRuntimeResolver } from "../browserInstrumentPacks";
 import {
   backendCleanupError,
   backendError,
+  browserArchitecture,
   browserSession,
   reportLoadProgress,
   throwIfAborted,
@@ -119,6 +121,7 @@ export class MelatoninBackend implements BrowserModelBackend {
     () => new UnsupportedBlockError("the loaded model's engine does not serve unit sites"),
   );
   private blockSitesBackend: BrowserBlockSitesBackend | null = null;
+  private units: BrowserUnitsService | null = null;
   private unitsAbort: AbortController | null = null;
 
   constructor(private readonly options: MelatoninBackendOptions) {
@@ -183,7 +186,10 @@ export class MelatoninBackend implements BrowserModelBackend {
         throwIfAborted(request.signal);
       }
       this.loom = new BrowserLoomRuntime<CompiledMelatoninSteering>({
-        session: browserSession(request, this.options.now?.(), undefined, capabilities, runtime.thinkingProfile()),
+        session: browserSession(
+          request, this.options.now?.(), undefined, capabilities, runtime.thinkingProfile(),
+          runtime.model === undefined ? null : browserArchitecture(runtime.model.info, blockSites?.capabilities() ?? null),
+        ),
         generation: this.generationPort(runtime),
         drowseVersion: this.options.drowseVersion,
         now: this.options.now,
@@ -294,6 +300,10 @@ export class MelatoninBackend implements BrowserModelBackend {
     return this.blockSitesBackend ?? this.unavailableBlockSites;
   }
 
+  readAhead(): BrowserReadAhead | null {
+    return this.units !== null && this.blockSites().capabilities()?.blockSpec ? this.units : null;
+  }
+
   /** The units members over the loaded model (the units room): its block sites, the session's
    *  packs through the instrument runtime's compiler, the tokenizer and the loom's node replays,
    *  whose compiled steering a replay prepares. The instrument runtime hands the compiler the
@@ -321,7 +331,7 @@ export class MelatoninBackend implements BrowserModelBackend {
         },
       };
     };
-    await instruments.configureUnits(new BrowserUnitsService({
+    this.units = new BrowserUnitsService({
       modelId: request.model.id,
       blockSites: () => this.blockSites(),
       packs: () => packs,
@@ -332,7 +342,8 @@ export class MelatoninBackend implements BrowserModelBackend {
       ...(runtime.model === undefined
         ? {}
         : { fallbackUnitSource: () => melatoninUnitSource(runtime.model!, packs) }),
-    }));
+    });
+    await instruments.configureUnits(this.units);
   }
 
   /** Fitting's port: capture rows read through melatonin `read` actions, generations through the
@@ -445,6 +456,7 @@ export class MelatoninBackend implements BrowserModelBackend {
   private clearLoadedState(): void {
     this.unitsAbort?.abort(new DOMException("The browser model was unloaded", "AbortError"));
     this.unitsAbort = null;
+    this.units = null;
     this.blockSitesBackend = null;
     this.releaseDevice = null;
     this.resolver = null;
@@ -502,7 +514,7 @@ function watchDevice(runtime: MelatoninBackendRuntime, request: BrowserModelLoad
 /** The block-sites surface over the loaded model: its block spec from the checkpoint's config
  *  and melatonin's sites, or the refusal of a model without unit sites. */
 async function melatoninBlockSites(
-  runtime: MelatoninBackendRuntime & Pick<MelatoninRuntime, "model" | "context">,
+  runtime: MelatoninBackendRuntime & Pick<MelatoninRuntime, "model" | "context"> & Partial<Pick<MelatoninRuntime, "session" | "sessionPrefix">>,
 ): Promise<BrowserBlockSitesBackend> {
   const { spec, refusal } = await melatoninBlockSpec(runtime.model, runtime.modelConfig ?? {});
   return melatoninBlockSitesBackend({
@@ -513,6 +525,9 @@ async function melatoninBlockSites(
     contextTokens: runtime.maxSequence,
     prefillChunkSize: runtime.prefillChunkSize,
     core: await loadDrowseCore(),
+    ...(runtime.session === undefined || runtime.sessionPrefix === undefined
+      ? {}
+      : { shared: { session: runtime.session, prefix: runtime.sessionPrefix } }),
   });
 }
 

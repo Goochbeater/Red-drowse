@@ -7,11 +7,11 @@ import {
   anatomyTapLayout,
   f32Tensor,
   i32Tensor,
-  type BlockSitesLensLayer,
   type BrowserBlockSitesBackend,
 } from "../modelBackend";
 import { attnScaleLayerOffset, headLayerOffset, layerSpec, maxHeadCount, type BlockSpec } from "./blockSpec";
-import { readVectors, round6, type UnitsReadContext, type VectorReadRequest } from "./lensReads";
+import { LENS_CHUNK, readVectors, residentMatrices, round6, type UnitsReadContext, type VectorReadRequest } from "./lensReads";
+import { topIndices } from "./linalg";
 import { driveReplay, type NodeReplayForward } from "./nodeReplay";
 import type { ReplayProgram } from "./replayProgram";
 import type { UnitScales } from "./scales";
@@ -39,9 +39,7 @@ export interface AnatomyForward extends NodeReplayForward {
 
 /** Top `n` indices of `values` by `|value|` desc, index asc. */
 function topAbs(values: ArrayLike<number>, n: number): number[] {
-  const order = Array.from({ length: values.length }, (_, i) => i);
-  order.sort((a, b) => Math.abs(values[b]) - Math.abs(values[a]) || a - b);
-  return order.slice(0, Math.min(n, values.length));
+  return topIndices(values.length, n, (i) => Math.abs(values[i]));
 }
 
 function unitRow(
@@ -140,7 +138,6 @@ export async function tokenAnatomy(
       steeringSlot.push(null);
     }
   }
-  const reads = await readVectors(context, requests, options.k);
   const finalOut = tap(n - 1, layout.out, d);
   const tokenLogit = await backend.vocabTokenLogits(f32Tensor(finalOut, [1, d]), i32Tensor(Int32Array.of(tokenId), [1, 1]));
   const probability = Math.exp(tokenLogit.logits.data[0] - tokenLogit.logSumExp.data[0]);
@@ -150,93 +147,109 @@ export async function tokenAnatomy(
   const neuronC = new Map<number, Float32Array>();
   const headC = new Map<number, Float32Array>();
   const ovC = new Map<number, Float32Array>();
-  if (lens === null) {
-    absent = context.lensPublished?.R === false
-      ? `${context.noLens.R}, and the units that pushed the token are read through an R lens`
-      : "no R-family lens is selected: the units that pushed the token are read through it (fetch or fit one)";
-  } else {
-    const u = (await backend.unembedCotangent(f32Tensor(finalOut, [1, d]), Int32Array.of(tokenId))).data;
-    const COTANGENT_CHUNK = 8;
-    const cotangents = async (site: "out" | "mid"): Promise<Map<number, Float32Array>> => {
-      const out = new Map<number, Float32Array>();
-      if (!lens.sites.includes(site)) return out;
-      const layers = [...lens.layers(site)].sort((a, b) => a - b);
-      if (layers.length === 0) return out;
-      for (let start = 0; start < layers.length; start += COTANGENT_CHUNK) {
-        const chunk = layers.slice(start, start + COTANGENT_CHUNK);
-        const matrices: BlockSitesLensLayer[] = await Promise.all(chunk.map((layer) => lens.matrix(site, layer)));
-        const rows = new Float32Array(chunk.length * d);
-        chunk.forEach((_, i) => rows.set(u, i * d));
-        const g = await backend.lensTransport(f32Tensor(rows, [chunk.length, 1, d]), matrices, false);
-        chunk.forEach((layer, i) => out.set(layer, g.data.slice(i * d, (i + 1) * d)));
-      }
-      return out;
-    };
-    const gOut = await cotangents("out");
-    const gMid = await cotangents("mid");
-    if (gOut.size) gOut.set(n - 1, Float32Array.from(u));
-    // Penultimate R-lens rule (native `lens.logit_layers`): if `out` stops at `n - 3` (targets block `n - 2`),
-    // both `out` at `n - 2, n - 1` and `mid` at `n - 1` transport by identity (`u`).
-    const maxOutLayer = gOut.size ? Math.max(...lens.layers("out")) : -1;
-    if (n >= 2 && maxOutLayer === n - 3 && lens.layers("out").length === n - 2) {
-      gOut.set(n - 2, Float32Array.from(u));
-      if (gMid.size) gMid.set(n - 1, Float32Array.from(u));
-    }
-    const outLayers = [...gOut.keys()].sort((a, b) => a - b);
-    const midLayers = [...gMid.keys()].sort((a, b) => a - b);
-    if (outLayers.length) {
-      const g = new Float32Array(outLayers.length * d);
-      const act = new Float32Array(outLayers.length * F);
-      const mlpO = new Float32Array(outLayers.length * d);
-      outLayers.forEach((layer, i) => {
-        g.set(gOut.get(layer)!, i * d);
-        act.set(tap(layer, layout.act, F), i * F);
-        mlpO.set(tap(layer, layout.mlpO, d), i * d);
-      });
-      const c = await backend.neuronContributions(f32Tensor(g, [outLayers.length, d]), f32Tensor(act, [outLayers.length, F]), f32Tensor(mlpO, [outLayers.length, d]), Int32Array.from(outLayers));
-      outLayers.forEach((layer, i) => neuronC.set(layer, c.data.slice(i * F, (i + 1) * F)));
-    }
-    if (midLayers.length) {
-      const g = new Float32Array(midLayers.length * d);
-      const z = new Float32Array(midLayers.length * maxZWidth);
-      const attnO = new Float32Array(midLayers.length * d);
-      midLayers.forEach((layer, i) => {
-        const ls = layerSpec(spec, layer);
-        g.set(gMid.get(layer)!, i * d);
-        z.set(tap(layer, layout.z, ls.nHeads * ls.headDim), i * maxZWidth);
-        attnO.set(tap(layer, layout.attnO, d), i * d);
-      });
-      const c = await backend.headContributions(f32Tensor(g, [midLayers.length, d]), f32Tensor(z, [midLayers.length, maxZWidth]), f32Tensor(attnO, [midLayers.length, d]), Int32Array.from(midLayers));
-      midLayers.forEach((layer, i) => {
-        const ls = layerSpec(spec, layer);
-        headC.set(layer, c.data.slice(i * maxH, i * maxH + ls.nHeads));
-      });
-      if (spec.hasGatedMixer && backend.ovContributions) {
-        const gatedIdx = midLayers.map((layer, i) => ({ layer, i })).filter(({ layer }) => layerSpec(spec, layer).mixerGated);
-        if (gatedIdx.length) {
-          const gGated = new Float32Array(gatedIdx.length * d);
-          const zGated = new Float32Array(gatedIdx.length * maxZWidth);
-          const aGated = new Float32Array(gatedIdx.length * d);
-          gatedIdx.forEach(({ i }, k) => {
-            gGated.set(g.subarray(i * d, (i + 1) * d), k * d);
-            zGated.set(z.subarray(i * maxZWidth, (i + 1) * maxZWidth), k * maxZWidth);
-            aGated.set(attnO.subarray(i * d, (i + 1) * d), k * d);
-          });
-          const ov = await backend.ovContributions(
-            f32Tensor(gGated, [gatedIdx.length, d]),
-            f32Tensor(zGated, [gatedIdx.length, maxZWidth]),
-            f32Tensor(aGated, [gatedIdx.length, d]),
-            Int32Array.from(gatedIdx.map((entry) => entry.layer)),
-          );
-          gatedIdx.forEach(({ layer }, k) => {
-            const ls = layerSpec(spec, layer);
-            ovC.set(layer, ov.data.slice(k * maxZWidth, k * maxZWidth + ls.nHeads * ls.headDim));
-          });
+  let headNorms: Float32Array = new Float32Array(0);
+  const contributions = async (): Promise<void> => {
+    if (lens === null) {
+      absent = context.lensPublished?.R === false
+        ? `${context.noLens.R}, and the units that pushed the token are read through an R lens`
+        : "no R-family lens is selected: the units that pushed the token are read through it (fetch or fit one)";
+    } else {
+      const u = (await backend.unembedCotangent(f32Tensor(finalOut, [1, d]), Int32Array.of(tokenId))).data;
+      const cotangents = async (site: "out" | "mid"): Promise<Map<number, Float32Array>> => {
+        const out = new Map<number, Float32Array>();
+        if (!lens.sites.includes(site)) return out;
+        const layers = [...lens.layers(site)].sort((a, b) => a - b);
+        if (layers.length === 0) return out;
+        const together = lens.stays ? Infinity : LENS_CHUNK;
+        for (let start = 0; start < layers.length; start += together) {
+          const chunk = layers.slice(start, start + together);
+          const matrices = await residentMatrices(lens, chunk.map((layer) => ({ site, layer })));
+          const rows = new Float32Array(chunk.length * d);
+          chunk.forEach((_, i) => rows.set(u, i * d));
+          const g = await backend.lensTransport(f32Tensor(rows, [chunk.length, 1, d]), matrices, false);
+          chunk.forEach((layer, i) => out.set(layer, g.data.slice(i * d, (i + 1) * d)));
         }
+        return out;
+      };
+      const [gOut, gMid] = await Promise.all([cotangents("out"), cotangents("mid")]);
+      if (gOut.size) gOut.set(n - 1, Float32Array.from(u));
+      // Penultimate R-lens rule (native `lens.logit_layers`): if `out` stops at `n - 3` (targets block `n - 2`),
+      // both `out` at `n - 2, n - 1` and `mid` at `n - 1` transport by identity (`u`).
+      const maxOutLayer = gOut.size ? Math.max(...lens.layers("out")) : -1;
+      if (n >= 2 && maxOutLayer === n - 3 && lens.layers("out").length === n - 2) {
+        gOut.set(n - 2, Float32Array.from(u));
+        if (gMid.size) gMid.set(n - 1, Float32Array.from(u));
       }
+      const outLayers = [...gOut.keys()].sort((a, b) => a - b);
+      const midLayers = [...gMid.keys()].sort((a, b) => a - b);
+      const neuronPart = async () => {
+        if (!outLayers.length) return;
+        const g = new Float32Array(outLayers.length * d);
+        const act = new Float32Array(outLayers.length * F);
+        const mlpO = new Float32Array(outLayers.length * d);
+        outLayers.forEach((layer, i) => {
+          g.set(gOut.get(layer)!, i * d);
+          act.set(tap(layer, layout.act, F), i * F);
+          mlpO.set(tap(layer, layout.mlpO, d), i * d);
+        });
+        const c = await backend.neuronContributions(f32Tensor(g, [outLayers.length, d]), f32Tensor(act, [outLayers.length, F]), f32Tensor(mlpO, [outLayers.length, d]), Int32Array.from(outLayers));
+        outLayers.forEach((layer, i) => neuronC.set(layer, c.data.slice(i * F, (i + 1) * F)));
+      };
+      const headPart = async () => {
+        if (!midLayers.length) return;
+        const g = new Float32Array(midLayers.length * d);
+        const z = new Float32Array(midLayers.length * maxZWidth);
+        const attnO = new Float32Array(midLayers.length * d);
+        midLayers.forEach((layer, i) => {
+          const ls = layerSpec(spec, layer);
+          g.set(gMid.get(layer)!, i * d);
+          z.set(tap(layer, layout.z, ls.nHeads * ls.headDim), i * maxZWidth);
+          attnO.set(tap(layer, layout.attnO, d), i * d);
+        });
+        const zs = f32Tensor(z, [midLayers.length, maxZWidth]);
+        const writes = f32Tensor(attnO, [midLayers.length, d]);
+        const [c, norms] = await Promise.all([
+          backend.headContributions(f32Tensor(g, [midLayers.length, d]), zs, writes, Int32Array.from(midLayers)),
+          backend.headWriteNorms(zs, writes, Int32Array.from(midLayers)),
+        ]);
+        headNorms = norms.data;
+        midLayers.forEach((layer, i) => {
+          const ls = layerSpec(spec, layer);
+          headC.set(layer, c.data.slice(i * maxH, i * maxH + ls.nHeads));
+        });
+        if (spec.hasGatedMixer && backend.ovContributions) {
+          const gatedIdx = midLayers.map((layer, i) => ({ layer, i })).filter(({ layer }) => layerSpec(spec, layer).mixerGated);
+          if (gatedIdx.length) {
+            const gGated = new Float32Array(gatedIdx.length * d);
+            const zGated = new Float32Array(gatedIdx.length * maxZWidth);
+            const aGated = new Float32Array(gatedIdx.length * d);
+            gatedIdx.forEach(({ i }, k) => {
+              gGated.set(g.subarray(i * d, (i + 1) * d), k * d);
+              zGated.set(z.subarray(i * maxZWidth, (i + 1) * maxZWidth), k * maxZWidth);
+              aGated.set(attnO.subarray(i * d, (i + 1) * d), k * d);
+            });
+            const ov = await backend.ovContributions(
+              f32Tensor(gGated, [gatedIdx.length, d]),
+              f32Tensor(zGated, [gatedIdx.length, maxZWidth]),
+              f32Tensor(aGated, [gatedIdx.length, d]),
+              Int32Array.from(gatedIdx.map((entry) => entry.layer)),
+            );
+            gatedIdx.forEach(({ layer }, k) => {
+              const ls = layerSpec(spec, layer);
+              ovC.set(layer, ov.data.slice(k * maxZWidth, k * maxZWidth + ls.nHeads * ls.headDim));
+            });
+          }
+        }
+      };
+      await Promise.all([neuronPart(), headPart()]);
+      if (neuronC.size === 0 && headC.size === 0) absent = "the R lens holds no layer at either site";
     }
-    if (neuronC.size === 0 && headC.size === 0) absent = "the R lens holds no layer at either site";
-  }
+  };
+  // Neither half needs the other. Where matrices make room for each other they take turns: both go
+  // through the R lens.
+  const [reads] = lens?.stays
+    ? await Promise.all([readVectors(context, requests, options.k), contributions()])
+    : [await readVectors(context, requests, options.k), await contributions()];
 
   // ---- per-layer units
   const neurons = new Map<number, ReturnType<typeof unitRow>[]>();
@@ -253,27 +266,15 @@ export async function tokenAnatomy(
       return unitRow("mlp", layer, i, c[i], act[i], over);
     }));
   }
-  if (headC.size) {
-    const layers = [...headC.keys()];
-    const z = new Float32Array(layers.length * maxZWidth);
-    const attnO = new Float32Array(layers.length * d);
-    layers.forEach((layer, i) => {
-      const ls = layerSpec(spec, layer);
-      z.set(tap(layer, layout.z, ls.nHeads * ls.headDim), i * maxZWidth);
-      attnO.set(tap(layer, layout.attnO, d), i * d);
-    });
-    const norms = (await backend.headWriteNorms(f32Tensor(z, [layers.length, maxZWidth]), f32Tensor(attnO, [layers.length, d]), Int32Array.from(layers))).data;
-    layers.forEach((layer, l) => {
-      const ls = layerSpec(spec, layer);
-      const hOff = headLayerOffset(spec, layer);
-      const c = headC.get(layer)!;
-      heads.set(layer, topAbs(c, options.units).map((i) => {
-        const norm = norms[l * maxH + i];
-        const over = scales && hOff + i < scales.head.length ? norm / Math.max(scales.head[hOff + i], SCALE_FLOOR) : null;
-        return unitRow("head", layer, i, c[i], norm, over, ls.deltanet);
-      }));
-    });
-  }
+  [...headC].forEach(([layer, c], l) => {
+    const ls = layerSpec(spec, layer);
+    const hOff = headLayerOffset(spec, layer);
+    heads.set(layer, topAbs(c, options.units).map((i) => {
+      const norm = headNorms[l * maxH + i];
+      const over = scales && hOff + i < scales.head.length ? norm / Math.max(scales.head[hOff + i], SCALE_FLOOR) : null;
+      return unitRow("head", layer, i, c[i], norm, over, ls.deltanet);
+    }));
+  });
   for (const [layer, c] of ovC) {
     const ls = layerSpec(spec, layer);
     const width = ls.nHeads * ls.headDim;
@@ -290,14 +291,18 @@ export async function tokenAnatomy(
   }
 
   // ---- across layers: every neuron, then every head, by |c| (matching native; OV channels stay on layers[l].ov to avoid double-counting heads)
+  // A unit among the top of all is among its layer's own, so those are the only candidates.
   const flat: { kind: "mlp" | "head"; layer: number; index: number; value: number; deltanet?: boolean }[] = [];
-  for (const layer of [...neuronC.keys()].sort((a, b) => a - b)) neuronC.get(layer)!.forEach((value, index) => flat.push({ kind: "mlp", layer, index, value }));
+  const ascending = (layers: Iterable<number>) => [...layers].sort((a, b) => a - b);
+  for (const layer of ascending(neuronC.keys())) {
+    const c = neuronC.get(layer)!;
+    for (const { index } of neurons.get(layer)!.toSorted((a, b) => a.index - b.index)) flat.push({ kind: "mlp", layer, index, value: c[index] });
+  }
   const headBase = flat.length;
-  for (const layer of [...headC.keys()].sort((a, b) => a - b)) {
+  for (const layer of ascending(headC.keys())) {
     const ls = layerSpec(spec, layer);
     headC.get(layer)!.forEach((value, index) => flat.push({ kind: "head", layer, index, value, deltanet: ls.deltanet }));
   }
-  const headEnd = flat.length;
   const top = topAbs(flat.map((entry) => entry.value), options.units).map((i) =>
     unitRow(flat[i].kind, flat[i].layer, flat[i].index, flat[i].value, null, null, flat[i].deltanet));
 
@@ -307,7 +312,7 @@ export async function tokenAnatomy(
   if (options.patterns > 0) {
     let chosen: { layer: number; index: number; value: number | null }[] = [];
     if (readableMid && headC.size > 0) {
-      const attnHeads = flat.slice(headBase, headEnd).filter((entry) => !entry.deltanet);
+      const attnHeads = flat.slice(headBase).filter((entry) => !entry.deltanet);
       const picked = topAbs(attnHeads.map((entry) => entry.value), options.patterns);
       chosen = picked.map((i) => ({ layer: attnHeads[i].layer, index: attnHeads[i].index, value: attnHeads[i].value }));
     } else if (maxPatternLayers > 0 && softmaxLayers.length > 0) {
@@ -386,6 +391,25 @@ export async function tokenAnatomy(
   } finally {
     if (pass1Patterns !== null) await backend.release(pass1Patterns);
   }
+}
+
+/** A reading of a made-up reply, on a sequence of its own, for what the first real one would
+ *  otherwise wait on: the heads' write grams, the shaders and the first use of the weights and
+ *  matrices. */
+export async function warmAnatomy(
+  context: UnitsReadContext,
+  model: { readonly spec: BlockSpec; readonly scales: UnitScales | null; readonly backend: BrowserBlockSitesBackend },
+): Promise<void> {
+  const { backend } = model;
+  const ids = new Int32Array(8);
+  await tokenAnatomy(
+    context,
+    { ...model, backend: { ...backend, openReplay: (request) => backend.openReplay({ ...request, prefix: undefined }) } },
+    { ids, promptLength: 1, rawIds: ids, spans: [], rawIndex: 0 },
+    null,
+    { k: 8, units: 8, patterns: 8 },
+    { sources: { R: null, S: null }, steering: null },
+  );
 }
 
 /** The pattern pass: one replay capturing keys at the chosen heads' layers, then their attention

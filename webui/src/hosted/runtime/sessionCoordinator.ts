@@ -622,7 +622,9 @@ function validateConfig(
 
 function validateSessionInfo(value: unknown): SessionInfo {
   const session = plainObject(value, "Session response");
-  exactKeys(session, SESSION_KEYS, "Session response");
+  const { architecture, ...always } = session;
+  exactKeys(always, SESSION_KEYS, "Session response");
+  if (architecture !== undefined) validateArchitecture(architecture);
   nonEmptyString(session.id, "Session id");
   nonEmptyString(session.model_id, "Session model id");
   nonEmptyString(session.device, "Session device");
@@ -655,6 +657,29 @@ function validateSessionInfo(value: unknown): SessionInfo {
   }
   for (const instrument of session.instruments) validateInstrument(instrument);
   return structuredClone(session) as unknown as SessionInfo;
+}
+
+/** The loaded model's shape, which a session leaves out when its engine describes none. */
+function validateArchitecture(value: unknown): void {
+  const { parameters, attention_neurons: attention, ...shape } = plainObject(value, "Session architecture");
+  exactKeys(
+    shape,
+    ["heads_per_layer", "hidden_size", "layers", "model_type", "neurons_per_layer"],
+    "Session architecture",
+  );
+  nonEmptyString(shape.model_type, "Session model type");
+  for (const key of ["layers", "hidden_size"] as const) {
+    if (!Number.isSafeInteger(shape[key]) || Number(shape[key]) < 1) throw invalidResponse(`Session architecture ${key} is invalid`);
+  }
+  for (const key of ["neurons_per_layer", "heads_per_layer"] as const) {
+    nullablePositiveInteger(shape[key], `Session architecture ${key}`, "INVALID_RUNTIME_RESPONSE");
+  }
+  if (parameters !== undefined) nonNegativeInteger(parameters, "Session architecture parameters");
+  if (attention === undefined) return;
+  if (!Array.isArray(attention) || attention.length !== shape.layers) {
+    throw invalidResponse("Session architecture attention neurons are invalid");
+  }
+  for (const count of attention) nonNegativeInteger(count, "Session architecture attention neurons");
 }
 
 function validateInstrument(value: unknown): void {

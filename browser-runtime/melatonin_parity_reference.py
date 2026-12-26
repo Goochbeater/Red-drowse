@@ -102,12 +102,12 @@ CASES = [
     ("off", ""),
     ("vector", "4 a"),
     ("ablation", "!a + 0.5 !b"),
-    ("units", "!L1/mlp3 + !L2/Q0"),
+    ("units", "!L1/n3 + !L2/Q0"),
     ("windows", "4 a@after:4 + 0.5 !b@first:3 + 2 c@prompt"),
-    ("gated", "4 a@when:L1/mlp3>=0.05 + 0.5 !b@when:L1/Q1>0.5 + 2 c@after:4"),
+    ("gated", "4 a@when:L1/n3>=0.05 + 0.5 !b@when:L1/Q1>0.5 + 2 c@after:4"),
     # Units ablated under gates on their own taps: a tap reads the unit before the forward's
     # writes (drowse decision 12), so the gate sees the unablated activation.
-    ("self-gated", "!L1/mlp3@when:L1/mlp3>=0.05 + !L2/Q0@when:L2/Q0>0.5 + 4 a@after:2"),
+    ("self-gated", "!L1/n3@when:L1/n3>=0.05 + !L2/Q0@when:L2/Q0>0.5 + 4 a@after:2"),
     # Head gates only: a head ablated under another head's gate, and a push under a third. On a
     # Gemma 3 block the head's write reaches the residual through the post-attention norm, so the
     # gate's gram carries that norm's gain (native head_write_matrix; melatonin's normWeights).
@@ -121,7 +121,7 @@ CASES = [
 #: executors). The write rides the wire as drowse-core's curved.wgsl `custom_wgsl` action.
 CURVED_CASES = [
     ("curved", "0.5 local/temp%hot"),
-    ("curved-gated", "0.5 local/temp%hot@when:L1/mlp3>=0.1 + 0.3 a@response"),
+    ("curved-gated", "0.5 local/temp%hot@when:L1/n3>=0.1 + 0.3 a@response"),
 ]
 
 
@@ -589,7 +589,7 @@ def units_reference(session, model_dir: pathlib.Path, cases: list[dict]) -> dict
 
 
 #: The units the activity references trace, and the reply row whose population they return.
-ACTIVITY_TRACES = ("L1/mlp3", "L1/Q1", "L2/mlp5")
+ACTIVITY_TRACES = ("L1/n3", "L1/Q1", "L2/n5")
 ACTIVITY_POPULATION_ROW = 4
 
 

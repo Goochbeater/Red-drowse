@@ -373,7 +373,7 @@ class DecodedCache<T> {
   async get(
     key: string,
     signal: AbortSignal,
-    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number }>,
+    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number; keep?: boolean }>,
   ): Promise<T> {
     signal.throwIfAborted();
     const hit = this.entries.get(key);
@@ -412,11 +412,11 @@ class DecodedCache<T> {
 
   private start(
     key: string,
-    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number }>,
+    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number; keep?: boolean }>,
   ): { promise: Promise<T>; controller: AbortController; waiters: number } {
     const controller = new AbortController();
-    const promise = load(controller.signal).then(({ value, bytes }) => {
-      if (controller.signal.aborted) return value;
+    const promise = load(controller.signal).then(({ value, bytes, keep = true }) => {
+      if (controller.signal.aborted || !keep) return value;
       const previous = this.entries.get(key);
       if (previous !== undefined) this.bytes -= previous.bytes;
       this.entries.delete(key);
@@ -586,14 +586,16 @@ export class BrowserInstrumentRegistry {
   /**
    * One lens matrix `[d, d]` (R's `J_L` or S's `K_L`, row-major as fitted) at `site`/`layer`:
    * the readout's resident copy, else the layer's shard, fetched and verified against the
-   * manifest on first read and kept while memory allows. `null` when the pack holds no such
-   * layer, which is that read's absent half. Refuses when the family has no pack.
+   * manifest on first read and kept while memory allows (`keep`: unless its reader keeps its own).
+   * `null` when the pack holds no such layer, which is that read's absent half. Refuses when the
+   * family has no pack.
    */
   async lensMatrix(
     family: BrowserLensFamily,
     site: BrowserLensSite,
     layer: number,
     signal: AbortSignal,
+    keep = true,
   ): Promise<Float32Array | null> {
     const lens = family === "R" ? this.jlens : this.slens;
     if (lens === null) {
@@ -611,7 +613,7 @@ export class BrowserInstrumentRegistry {
     const hiddenSize = this.loadRequest.variant.runtimeIdentity.model.hiddenSize;
     return this.lensLayers.get(`${family}:${lens.bindingId}:${site}:${layer}`, signal, async (shared) => {
       const data = await readLensShard(lens.files, lens.manifestPath, entry, layer, hiddenSize, shared);
-      return { value: data, bytes: data.byteLength };
+      return { value: data, bytes: data.byteLength, keep };
     });
   }
 

@@ -197,6 +197,7 @@ export async function streamMelatoninGeneration(
         piece.replayScore,
         undefined,
         piece.aggregateSource?.envelope,
+        piece.odds,
       );
       (token.thinking ? thinkingText : text).push(token.text);
       if (token.text === "") continue;
@@ -249,7 +250,7 @@ export async function streamMelatoninGeneration(
       const selected = forcedToken === null || scoreIds.includes(forcedToken)
         ? scoreIds
         : [...scoreIds, forcedToken];
-      const result = sampler.sample(forward!.logits!, selected, topLogprobCount);
+      const result = sampler.sample(forward!.logits!, selected, topLogprobCount, returnTopK, forcedToken);
       const tokenId = forcedToken ?? result.sampledTokenId;
       if (engine.stopTokenIds.has(tokenId)) {
         terminal = "eos";
@@ -276,6 +277,13 @@ export async function streamMelatoninGeneration(
           text: decodeSingle(entry.tokenId),
           logprob: entry.logprob,
         })),
+        ...(result.odds === undefined ? {} : {
+          odds: result.odds.map((entry) => ({
+            id: entry.tokenId,
+            text: decodeSingle(entry.tokenId),
+            logprob: entry.logprob,
+          })),
+        }),
         ...(replayRequested ? { replayScore: replayScore(result, tokenId, forcedToken, scoreIds) } : {}),
         ...measured,
       };

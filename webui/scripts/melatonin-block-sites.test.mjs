@@ -133,7 +133,20 @@ class BlockModel {
 
   /** `z(v) = (s_E·(u · E[v]) − u · mean_E) / sqrt(max(varU, 1e-30))` over the input embedding,
    *  the masked ids at −∞, top `topK` by z desc, id asc. */
-  async sLensFootprint(vectors, meanE, { nRows, varU, maskIds, topK }) {
+  async sLensFootprint(vectors, meanE, { nRows, varU, maskIds = [], topK, probeTokenIds }) {
+    if (probeTokenIds !== undefined) {
+      const embed = await this.embedRows(probeTokenIds);
+      const probeScores = new Float32Array(nRows * probeTokenIds.length);
+      for (let r = 0; r < nRows; r += 1) {
+        const u = vectors.subarray(r * D, (r + 1) * D);
+        const offset = u.reduce((sum, ui, i) => sum + ui * meanE[i], 0);
+        for (let v = 0; v < probeTokenIds.length; v += 1) {
+          probeScores[r * probeTokenIds.length + v] =
+            (this.embedScale * u.reduce((sum, ui, i) => sum + ui * embed[v * D + i], 0) - offset) / Math.sqrt(varU[r]);
+        }
+      }
+      return { nRows, probeScores };
+    }
     this.footprints.push({ nRows, varU: Array.from(varU), maskIds: Array.from(maskIds), topK });
     const embed = await this.embedRows(Array.from({ length: V }, (_, v) => v));
     const topIds = new Uint32Array(nRows * topK);
@@ -237,7 +250,17 @@ const context = {
   calls: 0,
   grams: 0,
   centred: [],
-  async runCustomWgsl(_source, data, { shape: [rows, width], params, uniforms, workgroups, state, entryPoint }) {
+  async runCustomWgsl(source, data, { shape: [rows, width], params, uniforms, workgroups, state, entryPoint }) {
+    if (source.includes("array<vec4<f32>> = ") || source.includes("params: array<vec4<f32>>")) {
+      const [n, p, q, block] = uniforms;
+      const out = new Float32Array(state.length);
+      for (let r = 0; r < n; r += 1) {
+        for (let i = 0; i < p; i += 1) {
+          for (let j = 0; j < q; j += 1) out[(Math.floor(r / block) * p + i) * q + j] += params[r * (p + q) + i] * params[r * (p + q) + p + j];
+        }
+      }
+      return { data: Float32Array.from(data), shape: [rows, width], state: out };
+    }
     if (state !== undefined) {
       const [heads, hd, d, flags] = uniforms;
       assert.equal(typeof entryPoint, "string");
@@ -432,6 +455,66 @@ try {
     assert.ok(model.sessions.at(-1).freed);
   }
 
+  // On the generation's session a replay starts after the tokens it already holds, on the same
+  // forward grid, and reads what one from the first token reads.
+  {
+    const { SessionPrefix } = await server.ssrLoadModule("/src/hosted/runtime/melatonin/sessionPrefix.ts");
+    const { driveReplay, readOn } = await server.ssrLoadModule("/src/hosted/runtime/units/nodeReplay.ts");
+    const session = {
+      maxSeq: 200, pos: 0, cleared: 0,
+      truncate(length) { this.pos = length; }, reset() { this.pos = 0; }, clearState() { this.cleared += 1; }, free() { assert.fail("a replay freed the generation's session"); },
+    };
+    const prefix = new SessionPrefix(session);
+    const options = { contextTokens: 200, prefillChunkSize: 16 };
+    const shared = surface({ ...options, shared: { session, prefix } });
+    const alone = surface(options);
+    const ids = Int32Array.from({ length: 150 }, (_, i) => i % 7);
+    const node = (length) => ({ ids: ids.slice(0, length), promptLength: 4 });
+    const read = async (backend, position) => {
+      model.forwards.length = 0;
+      const { anatomyTaps } = await driveReplay(backend, { program: null, anatomyPosition: position, activity: null, patternLayers: null }, node(position + 1));
+      return { taps: anatomyTaps.data, fed: model.forwards.map((entry) => [entry.first, entry.first + entry.ids.length]) };
+    };
+    for (const [position, fed] of [
+      [30, [[0, 16], [16, 31]]],
+      [30, [[26, 31]]], // never a forward of so few tokens that the engine computes it another way
+      [20, [[16, 21]]],
+      [60, [[20, 32], [32, 48], [48, 61]]],
+    ]) {
+      const own = await read(alone, position);
+      const held = await read(shared, position);
+      assert.deepEqual(held.fed, fed);
+      assert.equal(own.fed[0][0], 0);
+      assert.deepEqual(held.taps, own.taps);
+    }
+    // Reading on feeds what is left a little at a time, each step until the device has done it.
+    model.forwards.length = 0;
+    assert.equal(await readOn(shared, node(150), null), true);
+    assert.equal(prefix.held, 123);
+    assert.equal(await readOn(shared, node(150), null), false);
+    assert.equal(prefix.held, 149);
+    assert.ok(model.forwards.every((entry) => entry.logits === "last"));
+    assert.deepEqual((await read(shared, 140)).fed, [[136, 141]]);
+    assert.equal(await readOn(alone, node(150), null), false);
+    // Another reply shares what the two have in common; a replay that asks for its own session leaves this one.
+    ids[50] = 9;
+    assert.deepEqual((await read(shared, 60)).fed, [[50, 61]]);
+    const other = await shared.openReplay({ program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 3 });
+    await other.cancel();
+    assert.equal(prefix.held, 60);
+    assert.equal(session.cleared, 0);
+    // An activity replay starts no later than the first row it reduces, and leaves no state behind.
+    const scales = await shared.uploadUnitScales({ dtype: "f32", shape: [L, 2 * F + H], data: new Float32Array(L * (2 * F + H)).fill(1) });
+    const reduction = await shared.openReplay({
+      program: null, anatomyPosition: null, patternLayers: null, tokenCount: 61, prefix: ids.slice(0, 61),
+      activity: { spans: [{ firstRow: 0, rows: 3, firstPosition: 40 }], rowCount: 3, scales, traces: [], populationRow: null },
+    });
+    assert.equal(reduction.start, 40);
+    await reduction.cancel();
+    assert.equal(session.cleared, 1);
+    context.grams = 0;
+  }
+
   // Unit activity runs on drowse-core's replay reducers: the replay runs their wire (every
   // reducer on in every forward, the anatomy reads appended after them), and finishing reads the
   // session's state slot back as B1's peaks (value, row, rank |value|; a unit no row reached
@@ -522,11 +605,11 @@ try {
     const composer = new core.Composer(2, { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0] }, factors.finish());
     composer.addVector("a", { 0: [1, 0, 0, 0], 1: [1, 0, 0, 0] }, 0.8, { control: { ...both, prompt: false } });
     composer.addVector("b", { 0: [0, 1, 0, 0], 1: [0, 1, 0, 0] }, 0.5, {
-      control: { ...both, gate: { probe: "L1/mlp0", op: ">=", threshold: 0.5 } },
+      control: { ...both, gate: { probe: "L1/n0", op: ">=", threshold: 0.5 } },
     });
     const program = composer.finish();
     const gate = new core.UnitGate("mlp", [1, 1]);
-    const replayProgram = blockSites.melatoninReplayProgram({ program, gates: { units: new Map([["L1/mlp0", gate]]) } });
+    const replayProgram = blockSites.melatoninReplayProgram({ program, gates: { units: new Map([["L1/n0", gate]]) } });
     assert.equal(replayProgram.controls.length, 3);
     model.forwards.length = 0;
     const replay = await sites.openReplay({ program: replayProgram, anatomyPosition: 3, activity: null, patternLayers: null, tokenCount: 5 });
@@ -657,9 +740,9 @@ try {
       }
     }
     near(headC.data, expectedHeads);
-    // One write-dot read per layer, and no weight rows through the GPU product.
-    assert.deepEqual(model.writeDotLayers.slice(-3), [1, 0, 1]);
-    assert.deepEqual(model.headDotLayers.slice(-2), [0, 1]);
+    // One write-dot read per layer, the layers of a call at once, and no weight rows through the GPU product.
+    assert.deepEqual(model.writeDotLayers.slice(-3).sort(), [0, 1, 1]);
+    assert.deepEqual(model.headDotLayers.slice(-2).sort(), [0, 1]);
     assert.equal(context.calls, products);
   }
 
@@ -778,7 +861,47 @@ try {
     near(read.logits.data, [logits[4], logits[1]]);
     const max = Math.max(...logits);
     near(read.logSumExp.data, [max + Math.log(logits.reduce((sum, v) => sum + Math.exp(v - max), 0))]);
-    const patch = model.forwards.at(-1).hooks.wire.actions[0];
+  }
+
+  // The unembedding here is the embedding, so every token's score comes off the embedding and no
+  // rows are read back: the same numbers as the rows' products. An unembedding of its own keeps
+  // the rows and the forward.
+  {
+    const all = Int32Array.from({ length: V }, (_, v) => v);
+    const factor = { dtype: "f32", shape: [D, 3], data: Float32Array.from({ length: D * 3 }, (_, i) => value(i + 7)) };
+    const mask = Uint32Array.of(2 ** V - 1);
+    const statistics = await sites.uploadEmbeddingStatistics({
+      meanE: { dtype: "f32", shape: [D], data: Float32Array.from({ length: D }, (_, i) => value(i + 300)) },
+      sigmaE: { dtype: "f32", shape: [D, D], data: Float32Array.from({ length: D * D }, (_, i) => (i % (D + 1) ? 0 : 1)) },
+      mask: { dtype: "u32", shape: [1], data: mask },
+    });
+    for (const kind of ["embed", "unembed"]) {
+      const request = { kind, factor, ...(kind === "embed" ? { statistics } : {}) };
+      const rows = await sites.vocabRowsTimes({ ...request, ids: all });
+      const scores = await sites.vocabScores(request);
+      assert.deepEqual(scores.shape, [3, V]);
+      for (let v = 0; v < V; v += 1) near([0, 1, 2].map((j) => scores.data[j * V + v]), Array.from(rows.data.subarray(v * 3, v * 3 + 3)));
+    }
+    await sites.release(statistics);
+
+    const n = 1100;
+    const x = Float32Array.from({ length: n * 2 }, (_, i) => value(i + 11));
+    const y = Float32Array.from({ length: n * 5 }, (_, i) => value(i + 13));
+    const gram = await sites.vocabGram({ dtype: "f32", shape: [n, 2], data: x }, { dtype: "f32", shape: [n, 5], data: y });
+    for (let i = 0; i < 2; i += 1) {
+      for (let j = 0; j < 5; j += 1) {
+        let sum = 0;
+        for (let r = 0; r < n; r += 1) sum += x[r * 2 + i] * y[r * 5 + j];
+        assert.ok(Math.abs(gram[i * 5 + j] - sum) < 1e-3);
+      }
+    }
+
+    const untied = new BlockModel();
+    untied.unembedRows = async (ids) => (await untied.embedRows(ids)).map((value) => value * 2);
+    const own = blockSites.melatoninBlockSitesBackend({ model: untied, context, spec, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core });
+    assert.equal(await own.vocabScores({ kind: "unembed", factor }), null);
+    await own.vocabLogitMoments({ dtype: "f32", shape: [1, D], data: Float32Array.of(0.5, -1, 2, 0.25) });
+    const patch = untied.forwards.at(-1).hooks.wire.actions[0];
     assert.deepEqual([patch.op, patch.site, patch.alpha], ["patch", "norm_final", 1]);
   }
 

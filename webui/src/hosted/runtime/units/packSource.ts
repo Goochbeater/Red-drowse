@@ -85,8 +85,8 @@ export function compilerUnitsPackSource(
       identity,
       sites: SITES.filter((site) => packs.lensSiteLayers(family, site).length > 0),
       layers: (site) => packs.lensSiteLayers(family, site),
-      async fetch(site, layer) {
-        const matrix = await packs.lensMatrix(family, site, layer, signal);
+      async fetch(site, layer, keep) {
+        const matrix = await packs.lensMatrix(family, site, layer, signal, keep);
         if (matrix === null) {
           throw packError("LENS_LAYER_UNAVAILABLE", `The ${family}-lens pack holds no ${site} matrix at layer ${layer}`);
         }

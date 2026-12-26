@@ -4,6 +4,7 @@
 // the loom's node replays. A model without unit sites answers native's 422 refusal.
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
 import type { ScalarReadingJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { RuntimeProgressEvent } from "@stdlogits/drowse/webui/lib/runtime/contracts";
 import {
   f32Tensor,
   u32Tensor,
@@ -15,9 +16,9 @@ import {
 } from "../modelBackend";
 import type { BlockSpec } from "./blockSpec";
 import type { ReplayProgram } from "./replayProgram";
-import { checkAnatomyOptions, tokenAnatomy, type AnatomyForward } from "./anatomy";
-import { DEFAULT_LENS_BAND, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
-import { checkActivityOptions, unitActivity, type NodeReplayForward } from "./nodeReplay";
+import { checkAnatomyOptions, tokenAnatomy, warmAnatomy, type AnatomyForward } from "./anatomy";
+import { DEFAULT_LENS_BAND, LENS_CHUNK, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
+import { checkActivityOptions, readOn, unitActivity, type HeldActivity, type NodeReplayForward } from "./nodeReplay";
 import { noLensText } from "./referenceContext";
 import { readingScales, type UnitScales, type UnitStatistics } from "./scales";
 import { parseLayerSelector, resolveModelLayers, type LayerSelector } from "../steeringExpression";
@@ -65,8 +66,8 @@ export interface UnitsPackLens {
   readonly identity: string;
   readonly sites: readonly LensSite[];
   layers(site: LensSite): readonly number[];
-  /** `[d, d]` fp32 (`J_L` or `K_L`). */
-  fetch(site: LensSite, layer: number): Promise<Float32Array>;
+  /** `[d, d]` fp32 (`J_L` or `K_L`). `keep` false: the reader keeps its own copy. */
+  fetch(site: LensSite, layer: number, keep?: boolean): Promise<Float32Array>;
 }
 
 /** What B6's packs give the units members (core pack: statistics, means, whitener; lens
@@ -169,9 +170,26 @@ export function routeLayerSelector(value: unknown): LayerSelector {
   return layerRequest(() => parseLayerSelector(value, true));
 }
 
-/** GPU-resident lens matrices over a pack lens (uploaded on first read), bounded by an LRU cap
- *  so full-depth inspection on large models (`d >= 2048`) never exhausts WebGPU VRAM. */
-const LENS_GPU_BUDGET_BYTES = 384 * 1024 * 1024;
+/** What a device short of memory gives its lens matrices. Elsewhere every matrix a read has used stays: a word's
+ *  reading goes through all of them, so one that was let go is fetched and uploaded again for the next word. */
+const LENS_BUDGET_BYTES = 640 * 1024 * 1024;
+
+/** How many of a lens's matrices may be resident at once. Never fewer than one site's layers and a transport chunk:
+ *  a read over every layer (`sOutLayers`) holds them all together, and must not be handed one that was released. */
+export function residentLensLimit(lens: Pick<UnitsPackLens, "sites" | "layers">, matrixBytes: number, scarce: boolean): number {
+  if (!scarce) return Infinity;
+  const together = Math.max(0, ...lens.sites.map((site) => lens.layers(site).length)) + 8;
+  return Math.max(16, together, Math.floor(LENS_BUDGET_BYTES / matrixBytes));
+}
+
+/** A phone, or a computer with 4 GB or less. (Safari and Firefox don't say how much there is.) */
+function scarceMemory(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const gigabytes = (navigator as { deviceMemory?: number }).deviceMemory;
+  return gigabytes === undefined ? /iPhone|iPad|Android|Mobile/u.test(navigator.userAgent) : gigabytes <= 4;
+}
+
+/** GPU-resident lens matrices over a pack lens, uploaded on first read. */
 
 export function residentLens(
   backend: BrowserBlockSitesBackend,
@@ -180,10 +198,9 @@ export function residentLens(
   d: number,
   track: (upload: Promise<BlockSitesResident>) => void = () => undefined,
   untrack: (upload: Promise<BlockSitesResident>) => void = () => undefined,
+  scarce = scarceMemory(),
 ): UnitsLens {
-  const matrixBytes = Math.max(1, d * d * 4);
-  // Keep at least 16 slots (>= 2× the 8-matrix transport chunk size) so an active chunk is never evicted.
-  const maxResident = Math.max(16, Math.floor(LENS_GPU_BUDGET_BYTES / matrixBytes));
+  const maxResident = residentLensLimit(lens, Math.max(1, d * d * 4), scarce);
   const resident = new Map<string, Promise<BlockSitesLensLayer>>();
   const evictIfNeeded = () => {
     while (resident.size > maxResident) {
@@ -199,6 +216,7 @@ export function residentLens(
     family,
     sites: lens.sites,
     layers: (site) => lens.layers(site),
+    stays: !scarce,
     matrix(site, layer) {
       const key = `${site}:${layer}`;
       let found = resident.get(key);
@@ -208,7 +226,7 @@ export function residentLens(
         resident.set(key, found);
         return found;
       }
-      found = lens.fetch(site, layer).then((matrix) =>
+      found = lens.fetch(site, layer, scarce).then((matrix) =>
         backend.uploadLensLayer(family === "R" ? "r" : "s", site, layer, f32Tensor(matrix, [d, d])));
       resident.set(key, found);
       track(found);
@@ -219,6 +237,36 @@ export function residentLens(
       evictIfNeeded();
       return found;
     },
+  };
+}
+
+/** How far a token's anatomy is from being read, as a token readout says it: the lens files on
+ *  their way to the device's disk (bytes), then their matrices on the way to its GPU. */
+export function anatomyProgress(nodeId: unknown, rawIndex: unknown, phase: "fetching" | "loading", completed: number, total: number) {
+  return {
+    kind: "token_readout",
+    family: "lens",
+    nodeId,
+    rawIndex,
+    phase,
+    completed,
+    total,
+    progress: total === 0 ? 1 : completed / total,
+    message: phase === "fetching" ? "Downloading the lenses" : "Loading the lenses",
+  };
+}
+
+/** How far a unit's layer files are on their way to the device (bytes). */
+export function unitReadProgress(unit: string, completed: number, total: number) {
+  return {
+    kind: "unit_read",
+    family: "lens",
+    unit,
+    phase: "fetching" as const,
+    completed,
+    total,
+    progress: total === 0 ? 1 : completed / total,
+    message: "Downloading the lenses",
   };
 }
 
@@ -234,6 +282,12 @@ export class BrowserUnitsService {
     sources: Record<LensFamilyName, string | null>;
     /** Every resident this session uploaded (lens matrices, embedding statistics). */
     residents: Set<Promise<BlockSitesResident>>;
+    /** What a token's reading keeps on the device and is not there yet, and how much there is of it. */
+    ahead: (() => Promise<unknown>)[];
+    kept: number;
+    activity: HeldActivity;
+    /** The whole reply a word was last read in. */
+    reading: (() => Promise<UnitsNodeReplay>) | null;
   } | null = null;
   private openPromise: Promise<NonNullable<BrowserUnitsService["session"]>> | null = null;
 
@@ -335,6 +389,9 @@ export class BrowserUnitsService {
           return embeddings;
         },
       };
+      const ahead = [context.r, context.s].flatMap((lens) => !lens?.stays ? [] : lens.sites.flatMap((site) =>
+        lens.layers(site).map((layer) => (): Promise<unknown> => lens.matrix(site, layer))));
+      if (context.s?.stays) ahead.push(() => context.embeddings());
       const reader = new UnitReader({
         context,
         spec,
@@ -359,6 +416,10 @@ export class BrowserUnitsService {
         scales,
         sources: { R: packs.lens("R")?.source ?? null, S: packs.lens("S")?.source ?? null },
         residents,
+        ahead,
+        kept: ahead.length,
+        activity: { of: null },
+        reading: null,
       };
       return this.session;
     })();
@@ -368,6 +429,48 @@ export class BrowserUnitsService {
     } finally {
       if (this.openPromise === opening) this.openPromise = null;
     }
+  }
+
+  /** Put up to `count` more of what a token's reading goes through on the device. How much of it is
+   *  there, of how much; nothing where a device is too short of memory to keep it. */
+  async prepare(count: number, onProgress: (loaded: number, total: number) => void = () => undefined): Promise<{ loaded: number; total: number }> {
+    const session = await this.open();
+    let left = count;
+    let loading = 0;
+    const loaded = () => session.kept - session.ahead.length - loading;
+    const next = async (): Promise<void> => {
+      while (left > 0 && session.ahead.length > 0) {
+        left -= 1;
+        loading += 1;
+        const load = session.ahead.shift()!;
+        try {
+          await load();
+        } catch (error) {
+          session.ahead.unshift(load);
+          throw error;
+        } finally {
+          loading -= 1;
+        }
+        onProgress(loaded(), session.kept);
+      }
+    };
+    await Promise.all(Array.from({ length: LENS_CHUNK }, next));
+    return { loaded: loaded(), total: session.kept };
+  }
+
+  /** Do once what only a session's first reading waits on (`warmAnatomy`). */
+  async warm(): Promise<void> {
+    const session = await this.open();
+    if (session.kept > 0) await warmAnatomy(session.context, session);
+  }
+
+  /** Read a little further into the reply a word was last read in, so that one later in it starts
+   *  from there. False when there is nothing more to read. */
+  async readOn(): Promise<boolean> {
+    const { session } = this;
+    if (session === null || session.reading === null || session.kept === 0) return false;
+    const { forward, program } = await session.reading();
+    return readOn(session.backend, forward, program);
   }
 
   /** A generation forward's `slens/` reads over its `[L, d]` capture (native
@@ -479,7 +582,7 @@ export class BrowserUnitsService {
   async request(
     method: UnitsServiceMethod,
     args: readonly unknown[],
-    context: { readonly lensProbes?: readonly LensProbe[] } = {},
+    context: { readonly lensProbes?: readonly LensProbe[]; readonly onProgress?: (event: RuntimeProgressEvent) => void } = {},
   ): Promise<unknown> {
     switch (method) {
       case "unitCatalog":
@@ -501,7 +604,7 @@ export class BrowserUnitsService {
       case "unitFind":
         return this.find(args[0]);
       case "tokenAnatomy":
-        return this.anatomy(args[0], args[1], args[2], context.lensProbes ?? []);
+        return this.anatomy(args[0], args[1], args[2], context.lensProbes ?? [], context.onProgress);
       case "unitActivity":
         return this.activity(args[0], args[1]);
     }
@@ -517,7 +620,7 @@ export class BrowserUnitsService {
       throw badRequest("units must be a list of unit names");
     }
     const names = value.map((name: string) => name.trim()).filter((name) => name !== "");
-    if (names.length === 0) throw badRequest("units names at least one unit (L8/mlp344, L20/Q17, L3/ov165, L7/qk440, L24/MLP17)");
+    if (names.length === 0) throw badRequest("units names at least one unit (L8/n344, L20/Q17, L3/ov165, L7/qk440, L24/N17)");
     if (names.length > MAX_LABEL_UNITS) throw badRequest(`units names at most ${MAX_LABEL_UNITS} units`);
     const { spec } = this.requireUnits();
     const layers = this.options.blockSites().capabilities()!.layerCount;
@@ -547,7 +650,13 @@ export class BrowserUnitsService {
     return session.reader.find({ vector: Float32Array.from(body.vector as number[]), layer }, k, layers);
   }
 
-  private async anatomy(nodeId: unknown, rawIndex: unknown, value: unknown, lensProbes: readonly LensProbe[]): Promise<unknown> {
+  private async anatomy(
+    nodeId: unknown,
+    rawIndex: unknown,
+    value: unknown,
+    lensProbes: readonly LensProbe[],
+    onProgress: (event: RuntimeProgressEvent) => void = () => undefined,
+  ): Promise<unknown> {
     const options = optionalRecord(value, "token anatomy options");
     const knobs = {
       k: integer(options.k, 8, "k"),
@@ -558,16 +667,22 @@ export class BrowserUnitsService {
     const index = integer(rawIndex, -1, "rawIndex");
     if (index < 0) throw badRequest("raw_index must be a non-negative integer");
     const session = await this.open();
-    const node = await this.replay().nodeForward(text(nodeId, "node id"), index, {
+    const replayOptions = {
       steered: bool(options.steered, true, "steered"),
       raw: bool(options.raw, false, "raw"),
       label: "session.token_anatomy",
       produced: true,
-    });
+    };
+    const node = await this.replay().nodeForward(text(nodeId, "node id"), index, replayOptions);
+    await this.prepare(Infinity, (completed, total) => onProgress({
+      event: "progress",
+      data: anatomyProgress(nodeId, index, "loading", completed, total),
+    }));
     const { anatomy, out } = await tokenAnatomy(session.context, { spec: session.spec, scales: session.scales, backend: session.backend }, node.forward, node.program, knobs, {
       sources: session.sources,
       steering: node.steering,
     }, { canThink: node.canThink });
+    session.reading = () => this.replay().nodeForward(text(nodeId, "node id"), null, { ...replayOptions, produced: false });
     // The attached lens probes read the residual each block wrote, after the steering, as the
     // live capture does (native `build_measurements(lens_readings=...)`).
     const readings = await lensProbeReadings(session.context, out, lensProbes);
@@ -619,7 +734,8 @@ export class BrowserUnitsService {
     }
     const result = await unitActivity(session.backend, { nLayers: session.context.nLayers, spec: session.spec }, session.scales, node.forward, node.program, {
       top, units, rawIndex, layers,
-    }, this.options.tokenTexts, { canThink: node.canThink });
+    }, this.options.tokenTexts, { canThink: node.canThink }, session.activity);
+    session.reading = async () => node;
     return { ...result, node_id: nodeId, steering: node.steering };
   }
 }

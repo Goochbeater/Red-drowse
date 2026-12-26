@@ -227,8 +227,8 @@ export async function parity(base: string, options: { prefillChunk: number; cont
       if (entry === undefined || entry.program_json == null) return null;
       const units = new Map<string, UnitGatePort>();
       for (const [probe, gate] of Object.entries(entry.unit_gates)) {
-        const match = /^L(\d+)\/(mlp|Q)(\d+)$/u.exec(probe)!;
-        const unit = { kind: match[2] === "mlp" ? "mlp" as const : "head" as const, layer: Number(match[1]), index: Number(match[3]) };
+        const match = /^L(\d+)\/(n|Q)(\d+)$/u.exec(probe)!;
+        const unit = { kind: match[2] === "n" ? "mlp" as const : "head" as const, layer: Number(match[1]), index: Number(match[3]) };
         units.set(probe, (await runtime.unitGates(new Map([[probe, { unit, scale: gate.scale }]]))).get(probe)!);
       }
       return { program: core.Program.fromJson(entry.program_json), gates: { units } };
@@ -256,9 +256,9 @@ export async function parity(base: string, options: { prefillChunk: number; cont
       const units = new Map<string, UnitGatePort>();
       const nativeBound: string[] = [];
       for (const [probe, gate] of Object.entries(entry.unit_gates)) {
-        const match = /^L(\d+)\/(mlp|Q)(\d+)$/u.exec(probe);
+        const match = /^L(\d+)\/(n|Q)(\d+)$/u.exec(probe);
         if (match === null) throw new Error(`unparsed unit gate ${probe}`);
-        const unit = { kind: match[2] === "mlp" ? "mlp" as const : "head" as const, layer: Number(match[1]), index: Number(match[3]) };
+        const unit = { kind: match[2] === "n" ? "mlp" as const : "head" as const, layer: Number(match[1]), index: Number(match[3]) };
         try {
           units.set(probe, (await runtime.unitGates(new Map([[probe, { unit, scale: gate.scale }]]))).get(probe)!);
         } catch (error) {
@@ -1135,6 +1135,17 @@ export async function unitReadings(base: string, options: { prefillChunk: number
       const [start, end] = header[name].data_offsets as [number, number];
       return new Float32Array(stats.slice(dataStart + start, dataStart + end).buffer);
     };
+    // v2 (hybrid models) keeps the head and attention tensors per layer: concatenated, as the pack
+    // registry hands them on.
+    const perLayer = (name: string) => {
+      if (name in header) return tensor(name);
+      const parts = Array.from({ length: nLayers }, (_, layer) => `layer_${layer}.${name}`)
+        .filter((key) => key in header)
+        .map(tensor);
+      const joined = new Float32Array(parts.reduce((sum, part) => sum + part.length, 0));
+      parts.reduce((offset, part) => (joined.set(part, offset), offset + part.length), 0);
+      return joined;
+    };
     const slensPack = await json("slens-pack.json");
     const embeddingRecord = await json("slens-embedding-statistics.json");
     const embedding = decodeFp32Safetensors(await bytes("slens-embedding-statistics.safetensors"));
@@ -1148,8 +1159,9 @@ export async function unitReadings(base: string, options: { prefillChunk: number
             documents: statsSidecar.n_documents,
             neuronMean: tensor("neuron_mean"),
             neuronScale: tensor("neuron_scale"),
-            headMean: tensor("head_mean"),
-            headScale: tensor("head_scale"),
+            headMean: perLayer("head_mean"),
+            headScale: perLayer("head_scale"),
+            ...(perLayer("attn_scale").length > 0 ? { attnScale: perLayer("attn_scale") } : {}),
           },
           absent: null,
         };
@@ -1257,8 +1269,8 @@ export async function unitReadings(base: string, options: { prefillChunk: number
     const unitProbes = new Map<string, { unit: { kind: "mlp" | "head"; layer: number; index: number }; scale: ReturnType<typeof unitTapScale> }>();
     const scaleDiff: Record<string, number> = {};
     for (const [name, selector] of Object.entries(reference.unit_probes)) {
-      const match = /^L(\d+)\/(mlp|Q)(\d+)$/u.exec(selector)!;
-      const unit = { kind: match[2] === "mlp" ? "mlp" as const : "head" as const, layer: Number(match[1]), index: Number(match[3]) };
+      const match = /^L(\d+)\/(n|Q)(\d+)$/u.exec(selector)!;
+      const unit = { kind: match[2] === "n" ? "mlp" as const : "head" as const, layer: Number(match[1]), index: Number(match[3]) };
       const scale = unitTapScale(unitSource.scales!, unitSource.spec!, unit);
       unitProbes.set(name, { unit, scale });
       const values = typeof scale.value === "number" ? [scale.value] : [...scale.value];

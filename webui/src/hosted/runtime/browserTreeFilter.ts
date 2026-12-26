@@ -1,4 +1,5 @@
 import type { LoomNodeJSON, LoomTokenRowJSON } from "@stdlogits/drowse/webui/lib/types";
+import { renameUnitRefs } from "@stdlogits/drowse/webui/lib/unitRefMigration";
 
 type AggregateOperator = "agg" | "any" | "last";
 type ComparisonOperator = ">" | ">=" | "<" | "<=";
@@ -112,7 +113,7 @@ function parseClause(raw: string): FilterClause {
  *  nodes persist coordinate axis 0 only, so `name[0]` reads `name` and every
  *  other channel is refused rather than silently matching nothing. */
 function probeKey(raw: string, probe: string): string {
-  const ref = parseGateRef(probe);
+  const ref = parseGateRef(renameUnitRefs(probe));
   if (ref.channel.kind !== "axis" || ref.channel.index !== 0) {
     const reads = ref.channel.kind === "axis"
       ? `coordinate axis ${ref.channel.index}`

@@ -166,14 +166,29 @@ def install_packs(session: DrowseSession, model_dir: pathlib.Path) -> dict:
     stats_sidecar = json.loads((core / "neutral-statistics.json").read_text())
     statistics = load_file(core / stats_sidecar["tensor_file"])
     n_layers = int(stats_sidecar["model_layer_count"])
-    head_shape = stats_sidecar["shapes"]["head_mean"]
+    # v2 (hybrid models) stacks the neurons and keeps the head and attention tensors per layer.
+    stacked = "head_mean" in statistics
+
+    def heads(layer: int) -> dict[str, torch.Tensor]:
+        if stacked:
+            head_shape = stats_sidecar["shapes"]["head_mean"]
+            return {
+                "head_mean": torch.from_numpy(statistics["head_mean"].reshape(head_shape)[layer].copy()),
+                "head_scale": torch.from_numpy(statistics["head_scale"].reshape(n_layers, -1)[layer].copy()),
+            }
+        prefix = f"layer_{layer}."
+        return {
+            key.removeprefix(prefix): torch.from_numpy(value.copy())
+            for key, value in statistics.items()
+            if key.startswith(prefix)
+        }
+
     unit_stats = UnitStats(
         layers={
             layer: LayerUnitStats(
                 neuron_mean=torch.from_numpy(statistics["neuron_mean"].reshape(n_layers, -1)[layer].copy()),
                 neuron_scale=torch.from_numpy(statistics["neuron_scale"].reshape(n_layers, 2, -1)[layer].copy()),
-                head_mean=torch.from_numpy(statistics["head_mean"].reshape(head_shape)[layer].copy()),
-                head_scale=torch.from_numpy(statistics["head_scale"].reshape(n_layers, -1)[layer].copy()),
+                **heads(layer),
             )
             for layer in range(n_layers)
         },
@@ -397,7 +412,7 @@ def main() -> None:
     for word in words:
         session._roster.attach(f"slens/{word}", as_name=word)
     unit_layer = n_layers // 2
-    unit_probes = {"nrn": f"L{unit_layer}/mlp7", "hd": f"L{unit_layer}/Q1"}
+    unit_probes = {"nrn": f"L{unit_layer}/n7", "hd": f"L{unit_layer}/Q1"}
     for probe_name, selector in unit_probes.items():
         session._roster.attach(selector, as_name=probe_name)
     session.units.set_live(True)

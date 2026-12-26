@@ -156,14 +156,31 @@ from drowse.units.stats import LayerUnitStats, UnitStats  # noqa: E402
 statistics_sidecar = json.loads((args.core / "neutral-statistics.json").read_text())
 statistics = load_file(args.core / statistics_sidecar["tensor_file"])
 n_layers = int(statistics_sidecar["model_layer_count"])
-head_shape = statistics_sidecar["shapes"]["head_mean"]  # [layers, heads, head_dim]
+# v2 (hybrid models) stacks the neurons and keeps the head and attention tensors per layer.
+stacked = "head_mean" in statistics
+
+
+def heads(layer: int) -> dict[str, torch.Tensor]:
+    if stacked:
+        head_shape = statistics_sidecar["shapes"]["head_mean"]  # [layers, heads, head_dim]
+        return {
+            "head_mean": torch.from_numpy(statistics["head_mean"].reshape(head_shape)[layer].copy()),
+            "head_scale": torch.from_numpy(statistics["head_scale"].reshape(n_layers, -1)[layer].copy()),
+        }
+    prefix = f"layer_{layer}."
+    return {
+        key.removeprefix(prefix): torch.from_numpy(value.copy())
+        for key, value in statistics.items()
+        if key.startswith(prefix)
+    }
+
+
 unit_stats = UnitStats(
     layers={
         layer: LayerUnitStats(
             neuron_mean=torch.from_numpy(statistics["neuron_mean"].reshape(n_layers, -1)[layer].copy()),
             neuron_scale=torch.from_numpy(statistics["neuron_scale"].reshape(n_layers, 2, -1)[layer].copy()),
-            head_mean=torch.from_numpy(statistics["head_mean"].reshape(head_shape)[layer].copy()),
-            head_scale=torch.from_numpy(statistics["head_scale"].reshape(n_layers, -1)[layer].copy()),
+            **heads(layer),
         )
         for layer in range(n_layers)
     },

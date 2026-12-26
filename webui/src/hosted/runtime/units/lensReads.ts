@@ -73,6 +73,24 @@ export interface UnitsLens {
   layers(site: LensSite): readonly number[];
   /** The matrix at `(site, layer)` on the device. */
   matrix(site: LensSite, layer: number): Promise<BlockSitesLensLayer>;
+  /** Whether a matrix stays on the device once it is there, so one transport may take all of them.
+   *  Elsewhere one may be let go to make room for the next, and a transport takes `LENS_CHUNK`. */
+  readonly stays?: boolean;
+}
+
+/** Matrices fetched and uploaded at once (bounds their host copies). */
+export const LENS_CHUNK = 8;
+
+/** `lens`'s matrices at `keys`, made resident `LENS_CHUNK` at a time. */
+export async function residentMatrices(
+  lens: UnitsLens,
+  keys: readonly { readonly site: LensSite; readonly layer: number }[],
+): Promise<BlockSitesLensLayer[]> {
+  const out: BlockSitesLensLayer[] = [];
+  for (let start = 0; start < keys.length; start += LENS_CHUNK) {
+    out.push(...await Promise.all(keys.slice(start, start + LENS_CHUNK).map(({ site, layer }) => lens.matrix(site, layer))));
+  }
+  return out;
 }
 
 /** Native `LensNotFittedError` (404). */
@@ -299,10 +317,9 @@ export async function readVectors(
     halves.S.push(planHalf(request, "S"));
   }
 
-  // ---- run: transport each family's live rows in bounded chunks of unique matrices (<= 8 unique
-  // matrices per chunk, grouping all rows sharing a matrix so each matrix is read once from VRAM),
-  // then run one vocabulary/footprint top-k over all rows.
-  const MAX_CHUNK_MATRICES = 8;
+  // ---- run: transport each family's live rows (all rows sharing a matrix together, so each matrix
+  // is read once from VRAM) in one call, or in bounded chunks where matrices make room for each
+  // other, then run one vocabulary/footprint top-k over all rows.
   const batch = async (
     family: LensFamilyName,
     top: (x: Float32Array, n: number) => Promise<{ values: Float32Array; ids: Int32Array; width: number }>,
@@ -331,14 +348,15 @@ export async function readVectors(
       entry.items.push({ at: first[i], rows: half.rows! });
     });
     const uniqueMatrices = [...byMatrix.values()];
-    for (let start = 0; start < uniqueMatrices.length; start += MAX_CHUNK_MATRICES) {
-      const chunk = uniqueMatrices.slice(start, start + MAX_CHUNK_MATRICES);
-      // Fetch/upload all matrices in this chunk concurrently (coalesces parallel shard downloads).
-      const loaded = await Promise.all(chunk.map(async (entry) => ({
-        matrix: await lens!.matrix(entry.site, entry.layer),
+    const together = lens!.stays ? Infinity : LENS_CHUNK;
+    for (let start = 0; start < uniqueMatrices.length; start += together) {
+      const chunk = uniqueMatrices.slice(start, start + together);
+      const matrices = await residentMatrices(lens!, chunk);
+      const loaded = chunk.map((entry, i) => ({
+        matrix: matrices[i],
         items: entry.items,
         rowCount: entry.items.reduce((sum, item) => sum + item.rows.length / d, 0),
-      })));
+      }));
       // Bucket by rowCount so matrices with the same row count share one `lensTransport([c, m, d])`
       // call without duplicating matrices across rows.
       const byRowCount = new Map<number, typeof loaded>();
@@ -376,7 +394,9 @@ export async function readVectors(
     if (n === 0) return { values: new Float32Array(0), ids: new Int32Array(0), width: 0, first };
     return { ...(await top(x, n)), first };
   };
-  const rRead = await batch("R", async (x, n) => {
+  // The families hold their own matrices, so their halves overlap: one waits on the device while
+  // the other prepares.
+  const [rRead, sRead] = await Promise.all([batch("R", async (x, n) => {
     const width = Math.min(k, context.vocabSize);
     const top = await context.backend.vocabReadoutTopK(f32Tensor(x, [n, d]), width);
     const values = new Float32Array(n * width);
@@ -384,12 +404,11 @@ export async function readVectors(
       for (let j = 0; j < width; j += 1) values[r * width + j] = Math.exp(top.logits.data[r * width + j] - top.logSumExp.data[r]);
     }
     return { values, ids: top.ids.data, width };
-  });
-  const sRead = await batch("S", async (x, n) => {
+  }), batch("S", async (x, n) => {
     const embeddings = await context.embeddings();
     const top = await context.backend.footprintTopK(f32Tensor(x, [n, d]), Math.min(k, embeddings.kept.length), embeddings.resident);
     return { values: top.z.data, ids: top.ids.data, width: top.ids.shape[1] };
-  });
+  })]);
 
   // ---- one decode for every token either family ranked
   const reads = [rRead, sRead].filter((read) => read !== null);

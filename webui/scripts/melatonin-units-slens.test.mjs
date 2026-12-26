@@ -52,7 +52,7 @@ try {
     const head = { kind: "head", layer: 1, index: 1 };
     const actions = units.unitTapActions([neuron, head, { ...head }, { kind: "head", layer: 1, index: 0 }], sites);
     assert.deepEqual(actions, [
-      { op: "read_units", site: "blocks.0.mlp.act", tag: "instr.unit.L0/mlp4", indices: [4], unit_width: 1, positions: { kind: "last" }, before_writes: true },
+      { op: "read_units", site: "blocks.0.mlp.act", tag: "instr.unit.L0/n4", indices: [4], unit_width: 1, positions: { kind: "last" }, before_writes: true },
       { op: "read_units", site: "blocks.1.attn.z", tag: "instr.unit.L1/Q1", indices: [1], unit_width: 2, positions: { kind: "last" }, before_writes: true },
       { op: "read", site: "blocks.1.attn.proj", tag: "instr.unit.attn_proj.1", positions: { kind: "last" } },
       { op: "read_units", site: "blocks.1.attn.z", tag: "instr.unit.L1/Q0", indices: [0], unit_width: 2, positions: { kind: "last" }, before_writes: true },
@@ -73,7 +73,7 @@ try {
       unit: "activation_over_scale",
       per_layer: { 0: 0.411523 },
       depth: { center: [0], spread: [0], basis: "single_layer" },
-      meta: { unit: "L0/mlp4", activation: 0.123457, scale: "neutral" },
+      meta: { unit: "L0/n4", activation: 0.123457, scale: "neutral" },
     });
     const headReading = units.unitReading({ unit: head, scale: { source: "neutral", detail: "d", top: 1, value: 2 } }, 3, 4);
     assert.deepEqual(headReading.meta, { unit: "L1/Q1", write_norm: 3, scale: "neutral" });
@@ -86,11 +86,11 @@ try {
       ["h", { unit: head, scale: { source: "neutral", detail: "d", top: 1, value: 2 } }],
       ["h-again", { unit: head, scale: { source: "neutral", detail: "d", top: 1, value: 2 } }],
     ]));
-    assert.deepEqual([...specs.keys()], ["L0/mlp4", "L1/Q1"]);
+    assert.deepEqual([...specs.keys()], ["L0/n4", "L1/Q1"]);
     assert.deepEqual(specs.get("L1/Q1").scale, [1]);
     const gram = [2, 0.5, 0.5, 1];
     const raw = new Map([
-      ["L0/mlp4", new core.UnitGate("mlp", [1, 1])],
+      ["L0/n4", new core.UnitGate("mlp", [1, 1])],
       ["L1/Q1", new core.UnitGate("head", [1], gram, [3, 1e-6])],
     ]);
     const probes = new Map([
@@ -98,7 +98,7 @@ try {
       ["h", { unit: head, scale: { source: "neutral", detail: "d", top: 1, value: 2 } }],
     ]);
     const forwardReads = {
-      "instr.unit.L0/mlp4": read([-0.25]),
+      "instr.unit.L0/n4": read([-0.25]),
       "instr.unit.L1/Q1": { data: Float32Array.from([9, 9, 0.5, -1]), shape: [2, 1, 2] },
       "instr.unit.attn_proj.1": read([1, 2, 2]),
     };
@@ -130,7 +130,7 @@ try {
       assert.deepEqual(generation.actions, family.actions);
       const first = await generation.token(forwardReads, 0, 3);
       generation.observe(first.aggregateSource, false);
-      const second = await generation.token({ ...forwardReads, "instr.unit.L0/mlp4": read([0.6]) }, 1, 9);
+      const second = await generation.token({ ...forwardReads, "instr.unit.L0/n4": read([0.6]) }, 1, 9);
       generation.observe(second.aggregateSource, false);
       assert.equal(first.measurements !== undefined, isLive);
       if (isLive) {

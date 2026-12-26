@@ -81,6 +81,9 @@ export function createLazyBrowserModelBackend(
     blockSites() {
       return backend?.blockSites() ?? notLoadedBlockSites;
     },
+    readAhead() {
+      return backend?.readAhead?.() ?? null;
+    },
   };
 }
 

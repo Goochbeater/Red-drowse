@@ -320,6 +320,24 @@ try {
     assert.equal(storedRecord(store, identity().modelVariantId), null);
   });
 
+  test("reads the model's shape when the session gives it, and no other", async () => {
+    const architecture = { model_type: "qwen3", layers: 2, hidden_size: 8, neurons_per_layer: 32, heads_per_layer: 4, parameters: 1_000 };
+    const persist = async (shape) => {
+      const current = session({ architecture: shape });
+      const coordinator = new BrowserSessionCoordinator(
+        persistencePort(new BrowserSessionPersistence({ store: memoryStore(), runExclusive: serialRunner() })),
+        async (request) => request.service === "sessions" ? current : tree(current.id, current.model_id, 1),
+      );
+      await coordinator.restore(identity());
+      return coordinator.persist(identity());
+    };
+    await persist(architecture);
+    await persist({ ...architecture, attention_neurons: [0, 12] });
+    for (const wrong of [null, { ...architecture, layers: 0 }, { ...architecture, extra: 1 }, { ...architecture, attention_neurons: [1] }]) {
+      await assert.rejects(persist(wrong), (error) => error.code === "INVALID_RUNTIME_RESPONSE");
+    }
+  });
+
   test("fails closed on a lying tree restore response before patching settings", async () => {
     const store = memoryStore();
     const persistence = new BrowserSessionPersistence({

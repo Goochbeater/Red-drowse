@@ -43,8 +43,11 @@
 // truncation (a recurrent layout keeps a running state it can only rewind to 0 or the current
 // position) the session resets.
 //
-// Every other use of the session (fitting capture, replays) goes through `reset`, which empties
-// the ledger.
+// A node replay (`blockSites.ts`) runs on the same session through the same rule: its tokens are the
+// prompt and the reply so far, so a word starts from what the generation prefilled and the words
+// read before it left, and the next generation starts from what the replay left.
+//
+// Every other use of the session (fitting capture) goes through `reset`, which empties the ledger.
 
 import type { SteeringProgramPort } from "./steering";
 
@@ -79,9 +82,10 @@ export class SessionPrefix implements SessionPrefixPort {
     this.session.reset();
   }
 
-  begin(promptIds: readonly number[], identity: string | null, chunkSize: number): number {
+  /** `before`: the first position whose forward the caller needs to see (a replay's taps). */
+  begin(promptIds: readonly number[], identity: string | null, chunkSize: number, before = promptIds.length - 1): number {
     let start = identity !== null && identity === this.identity
-      ? reusableStart(this.ids, promptIds, chunkSize)
+      ? reusableStart(this.ids, promptIds, chunkSize, before)
       : 0;
     if (start > 0) {
       try {
@@ -113,10 +117,15 @@ export function prefillEnd(start: number, length: number, chunkSize: number): nu
 }
 
 /** Where the prefill of `promptIds` may start when the session holds `held`: their shared prefix,
- *  below the prompt's last position, backed off so the first forward is not a matrix-vector one
- *  where a fresh prefill's is not. */
-export function reusableStart(held: readonly number[], promptIds: readonly number[], chunkSize: number): number {
-  const limit = Math.min(held.length, promptIds.length - 1);
+ *  no further than `before` (the prompt's last position), backed off so the first forward is not a
+ *  matrix-vector one where a fresh prefill's is not. */
+export function reusableStart(
+  held: readonly number[],
+  promptIds: readonly number[],
+  chunkSize: number,
+  before = promptIds.length - 1,
+): number {
+  const limit = Math.min(held.length, before);
   let start = 0;
   while (start < limit && held[start] === promptIds[start]) start += 1;
   const line = Math.floor(start / chunkSize) * chunkSize;

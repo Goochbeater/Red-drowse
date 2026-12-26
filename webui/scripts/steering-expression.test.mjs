@@ -65,8 +65,8 @@ try {
     "a token id is stored as its integer, like the Python grammar",
   );
   assert.deepEqual(
-    { ...parseSteeringExpression("!L08/mlp0344").terms[0].selector.base },
-    { namespace: "L8", concept: "mlp344", variant: "raw" },
+    { ...parseSteeringExpression("!L08/n0344").terms[0].selector.base },
+    { namespace: "L8", concept: "n344", variant: "raw" },
     "a unit's name is canonical as neuron-lens.com addresses it: its layer the namespace",
   );
   assert.equal(parseSteeringExpression("x{ALL}").terms[0].layers, null, "{all} is every fitted layer");
@@ -88,14 +88,14 @@ try {
   assert.deepEqual(["L8", "L0", "l8", "L", "L8a", "neuron"].map(grammar.isUnitNamespace), [true, true, false, false, false, false]);
   assert.ok(grammar.isReservedNamespace("L3") && grammar.isReservedNamespace("slens") && !grammar.isReservedNamespace("default"));
   assert.deepEqual(
-    parseSteeringExpression("0.2 L03/ov0165 + !L7/qk4 + !L5/MLP12").terms.map((term) => [term.key, term.ablation]),
-    [["L3/ov165", false], ["!L7/qk4", true], ["!L5/MLP12", true]],
+    parseSteeringExpression("0.2 L03/ov0165 + !L7/qk4 + !L5/N12").terms.map((term) => [term.key, term.ablation]),
+    [["L3/ov165", false], ["!L7/qk4", true], ["!L5/N12", true]],
   );
-  assert.throws(() => parseSteering("0.5 L5/MLP1"), /an expert has no single write direction/);
+  assert.throws(() => parseSteering("0.5 L5/N1"), /an expert has no single write direction/);
   // An overflowing number is Python's float('1e400'), as drowse parses it.
   assert.equal(parseSteering("1e400 x").terms[0].term.coeff, Infinity);
   assert.throws(
-    () => parseSteeringExpression("0.3 L8/mlp344:raw"),
+    () => parseSteeringExpression("0.3 L8/n344:raw"),
     /'L8\/' atoms name instrument units and take no ':raw' variant/,
   );
   assert.throws(() => parseSteeringExpression("x{4-8,6}"), /layer 6 is named twice/);
@@ -154,7 +154,7 @@ try {
     ["0 demo%alert", {"inverted": "0 demo%alert"}],
     ["!x", {"inverted": "-!x"}],
     ["-!x{0}", {"inverted": "!x{0}"}],
-    ["0.25 !L8/mlp344@prompt", {"inverted": "-0.25 !L8/mlp344@before"}],
+    ["0.25 !L8/n344@prompt", {"inverted": "-0.25 !L8/n344@before"}],
     ["0.3 a~b{1-2}@response", {"inverted": "-0.3 a~b{1-2}@response"}],
     ["0.1 x|y - 0.2 !z{workspace}", {"inverted": "-0.1 x|y + 0.2 !z{workspace}"}],
     ["0.5 sae/3@response&when:sae/2>0.5", {"inverted": "-0.5 sae/3@when:sae/2>0.5"}],

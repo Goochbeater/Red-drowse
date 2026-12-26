@@ -266,6 +266,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
         clone(this.preparations[this.preparedFamily(family)]),
       cancelPreparation: async (family: InstrumentFamily) =>
         this.cancelPreparation(family),
+      readingFiles: async () => ({ missingBytes: 0, totalBytes: 0 }),
       tokenReadout: async (family: InstrumentFamily) => ({
         measurements: this.tokenReadout(family),
       }),
@@ -1010,6 +1011,7 @@ class DeterministicGenerationPort implements BrowserGenerationPort<FixtureProgra
         : this.tokenText.get(forcedId) ?? originalText;
       const logprob = topAlts?.find((row) => row.id === tokenId)?.logprob ?? -0.1;
       emitted.push(text);
+      const odds = topAlts ? fixtureTokenOdds(topAlts, tokenId, text) : undefined;
       const measurements = this.measurements(text, index, "token");
       // As the WebLLM port: each token offers the reply's aggregate its view while the request
       // returns probe readings (a stopped reply pools it), and none otherwise.
@@ -1024,6 +1026,7 @@ class DeterministicGenerationPort implements BrowserGenerationPort<FixtureProgra
         perplexity: Math.exp(0.1),
         rawIndex: index,
         topAlts,
+        odds,
         measurements,
       });
       await onToken({
@@ -1035,6 +1038,7 @@ class DeterministicGenerationPort implements BrowserGenerationPort<FixtureProgra
         perplexity: Math.exp(0.1),
         rawIndex: index,
         topAlts,
+        odds,
         measurements,
         ...(aggregateMeasurements === undefined ? {} : { aggregateMeasurements }),
       });
@@ -1374,6 +1378,19 @@ function fixtureTokenAlternatives(
       };
     }),
   ].slice(0, count);
+}
+
+/** A plausible temperature-1 distribution over the fixture's alternatives, the written token after
+ *  them when it is not one of them. */
+function fixtureTokenOdds(
+  alternatives: ReadonlyArray<{ id: number; text: string }>,
+  writtenId: number,
+  writtenText: string,
+): Array<{ id: number; text: string; logprob: number }> {
+  const mass = [0.46, 0.21, 0.12, 0.08, 0.05];
+  const odds = alternatives.map(({ id, text }, index) => ({ id, text, logprob: Math.log(mass[index]) }));
+  if (!odds.some((row) => row.id === writtenId)) odds.push({ id: writtenId, text: writtenText, logprob: Math.log(0.02) });
+  return odds;
 }
 
 function nextFixtureIdCounter(tree: LoomTreeJSON): number {

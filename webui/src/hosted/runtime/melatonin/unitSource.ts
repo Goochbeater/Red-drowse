@@ -1,4 +1,4 @@
-// Unit atoms (`L8/mlp344`, `L20/Q17`) and `slens/` atoms for steering on melatonin: the compiler's
+// Unit atoms (`L8/n344`, `L20/Q17`) and `slens/` atoms for steering on melatonin: the compiler's
 // unit program source, read off the core pack's neutral unit statistics, the S-lens pack and the
 // model melatonin holds.
 //

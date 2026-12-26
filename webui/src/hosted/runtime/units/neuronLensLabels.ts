@@ -280,6 +280,8 @@ function poleLabel(
   if (!text) return null;
   const flags = row[4] ?? 0;
   const conf = pole === "+" ? (row[5] ?? null) : (row[6] ?? null);
+  // Where nobody has labelled a neuron the site writes its top words in the label's place, at confidence 0.
+  if (conf === 0) return null;
   const isWrites = pole === "+" ? (flags & FLAG_PLUS_WRITES) !== 0 : (flags & FLAG_MINUS_WRITES) !== 0;
   return {
     ...(isWrites
@@ -361,9 +363,15 @@ export async function fetchNeuronLensLabels(
       if (!layerJobs.has(key)) layerJobs.set(key, loadLayer(entry, r.kind, r.layer, signal));
     }
   }
+  // A failed fetch leaves its units unlabelled and unbinds the answer, so the caller asks again.
+  let failed = false;
+  const missed = <V>(empty: V) => () => {
+    failed = true;
+    return empty;
+  };
   const [headsMap, ...resolvedLayers] = await Promise.all([
-    needHeads ? loadHeads(entry, signal).catch(() => new Map<string, RawHeadRow>()) : Promise.resolve(new Map<string, RawHeadRow>()),
-    ...[...layerJobs.entries()].map(async ([key, promise]) => [key, await promise.catch(() => new Map<number, RawUnitRow>())] as const),
+    needHeads ? loadHeads(entry, signal).catch(missed(new Map<string, RawHeadRow>())) : Promise.resolve(new Map<string, RawHeadRow>()),
+    ...[...layerJobs.entries()].map(async ([key, promise]) => [key, await promise.catch(missed(new Map<number, RawUnitRow>()))] as const),
   ]);
   const byLayerKey = new Map<string, Map<number, RawUnitRow>>(resolvedLayers);
 
@@ -388,7 +396,9 @@ export async function fetchNeuronLensLabels(
     }
   }
   return {
-    catalog: { bound: true, slug: entry.slug, credit: NEURON_LENS_CREDIT, reason: null },
+    catalog: failed
+      ? { bound: false, slug: entry.slug, credit: null, reason: "the Neuron Lens labels could not be fetched; they are asked for again later" }
+      : { bound: true, slug: entry.slug, credit: NEURON_LENS_CREDIT, reason: null },
     labels,
   };
 }

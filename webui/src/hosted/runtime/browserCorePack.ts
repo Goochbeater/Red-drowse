@@ -10,6 +10,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { BrowserModelArtifact, BrowserModelLoadRequest } from "./modelBackend";
 import { LEGACY_PRODUCT_SLUGS } from "@stdlogits/drowse/webui/lib/brandMigration";
+import { renameUnitRefs } from "@stdlogits/drowse/webui/lib/unitRefMigration";
 import {
   BrowserInstrumentRegistry,
   isNeutralStatisticsPath,
@@ -116,7 +117,7 @@ interface ResolvedInstrumentAtom {
   family: "sae" | "jlens" | "units" | "slens";
   directions: ReadonlyMap<number, Float32Array>;
   saeFeature: BrowserSaeFeature | null;
-  /** A unit atom's unit (`L8/mlp344`, `L20/Q17`) (its push direction, if any, is `directions`). */
+  /** A unit atom's unit (`L8/n344`, `L20/Q17`) (its push direction, if any, is `directions`). */
   unit?: UnitRef;
 }
 
@@ -716,7 +717,7 @@ export class BrowserFeasibilityCorePackCompiler {
     if (!selector) {
       throw coreError("INVALID_PROBE", "Probe selector must be a non-empty string");
     }
-    const name = request.name?.trim() || selector;
+    const name = renameUnitRefs(request.name?.trim() || selector);
     if (name.length > 256) {
       throw coreError("INVALID_PROBE", "Probe name is too long");
     }
@@ -820,12 +821,12 @@ export class BrowserFeasibilityCorePackCompiler {
   }
 
   detachProbe(name: string): void {
-    this.attachedProbes.delete(name);
+    this.attachedProbes.delete(renameUnitRefs(name));
     this.syncPinnedJlensWords();
   }
 
   probeGeometry(name: string): ProbeGeometryResponse {
-    const probe = this.attachedProbes.get(name);
+    const probe = this.attachedProbes.get(renameUnitRefs(name));
     if (!probe) throw coreError("PROBE_NOT_FOUND", `Probe ${name} is not attached`);
     if (probe.family !== "geometry") {
       throw coreError("PROBE_GEOMETRY_UNAVAILABLE", "Only geometry probes have a manifold plot");
@@ -929,7 +930,7 @@ export class BrowserFeasibilityCorePackCompiler {
   }
 
   getProfile(name: string): VectorInfo {
-    const profile = this.analyticsProfiles().get(name);
+    const profile = this.analyticsProfiles().get(renameUnitRefs(name));
     if (!profile) {
       throw coreError("PROFILE_NOT_FOUND", `Browser profile ${name} is not installed`);
     }
@@ -938,7 +939,7 @@ export class BrowserFeasibilityCorePackCompiler {
 
   profileCorrelation(requested?: readonly string[] | null): CorrelationData {
     const profiles = this.analyticsProfiles();
-    const names = requested?.length ? [...requested] : [...profiles.keys()].sort();
+    const names = requested?.length ? requested.map(renameUnitRefs) : [...profiles.keys()].sort();
     const missing = names.filter((name) => !profiles.has(name));
     if (missing.length > 0) {
       throw coreError("PROFILE_NOT_FOUND", `Browser profiles are not installed: ${missing.join(", ")}`);
@@ -1091,7 +1092,8 @@ export class BrowserFeasibilityCorePackCompiler {
     manifold: CoreManifold,
     name: string,
   ): BrowserAnalyticsProfile | null {
-    const directions = new Map<number, Float32Array>();
+    const { hiddenSize } = this;
+    const shares = new Map<number, number>();
     for (const layer of fittedLayerNumbers(manifold.tensors)) {
       const prefix = `layer_${layer}`;
       const shape = manifold.tensors.description.shapes.get(`${prefix}.basis`);
@@ -1101,14 +1103,15 @@ export class BrowserFeasibilityCorePackCompiler {
       ) return null;
       const share = manifold.mahalanobisShares.get(layer);
       if (share === undefined || !Number.isFinite(share)) return null;
-      const basis = manifold.tensors.tensor(`${prefix}.basis`, [1, this.hiddenSize]).data;
-      directions.set(layer, Float32Array.from(basis, (value) => value * share));
+      shares.set(layer, share);
     }
-    if (directions.size === 0) return null;
+    if (shares.size === 0) return null;
+    // Every instrument request lists the profiles; few read a direction.
+    let directions: ReadonlyMap<number, Float32Array> | null = null;
     return {
       info: {
         name,
-        layers: [...directions.keys()].sort((left, right) => left - right),
+        layers: [...shares.keys()].sort((left, right) => left - right),
         metadata: {
           source: "browser-core-pack",
           manifold: manifold.key,
@@ -1118,12 +1121,18 @@ export class BrowserFeasibilityCorePackCompiler {
           variant_identity: manifold.variantIdentity,
         },
       },
-      directions,
+      get directions() {
+        directions ??= new Map([...shares].map(([layer, share]) => [
+          layer,
+          manifold.tensors.tensor(`layer_${layer}.basis`, [1, hiddenSize]).data.map((value) => value * share),
+        ]));
+        return directions;
+      },
     };
   }
 
   /** The loaded model's unit sites and the core pack's unit statistics (B5): unit atoms
-   *  (`L8/mlp344`, `L20/Q17`) and `slens/` atoms, unit probes and unit gates lower through it; without one they
+   *  (`L8/n344`, `L20/Q17`) and `slens/` atoms, unit probes and unit gates lower through it; without one they
    *  are refused (`instrumentAtomUnavailable`). Directions it serves are prepared by the caller
    *  (async, on the device) before a compile. */
   setUnitSource(source: BrowserUnitProgramSource | null): void {

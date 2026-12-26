@@ -181,7 +181,7 @@ try {
     [[0, 1, false, 0, false], [1, 3, true, 0, true], [3, 4, false, 1, true], [4, 5, false, 2, true], [5, 7, false, 3, false]],
   );
 
-  const gated = compose([both, { ...both, gate: { probe: "L1/mlp0", op: ">=", threshold: 0.5 } }]);
+  const gated = compose([both, { ...both, gate: { probe: "L1/n0", op: ">=", threshold: 0.5 } }]);
   assert.deepEqual(
     replay.replaySegments(gated, 3, 6).map(({ start, stop, prefill, genStep, gated: stepped }) => [start, stop, prefill, genStep, stepped]),
     [[0, 3, true, 0, true], [3, 4, false, 1, true], [4, 5, false, 2, true], [5, 6, false, 3, true]],
@@ -231,7 +231,7 @@ try {
   // in native's words rather than leaving the gate shut.
   await assert.rejects(
     replay.driveReplay(cpuBackend, { ...anatomyRequest, program: gated }, forward),
-    (error) => error.code === "SteeringCompositionError" && error.status === 422 && /L1\/mlp0/.test(error.message),
+    (error) => error.code === "SteeringCompositionError" && error.status === 422 && /L1\/n0/.test(error.message),
   );
   // A frame that does not match the program is the engine's to refuse.
   const opened = await cpuBackend.openReplay({ ...anatomyRequest, anatomyPosition: null, program: windowed, tokenCount: 2 });

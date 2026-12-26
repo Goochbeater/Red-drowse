@@ -266,6 +266,11 @@ try {
       async downloadPack(...args) {
         return downloader.downloadPack(...args);
       },
+      ...(downloader.downloadPackFiles === undefined ? {} : {
+        async downloadPackFiles(...args) {
+          return downloader.downloadPackFiles(...args);
+        },
+      }),
       cancel() {
         return downloader.cancel();
       },
@@ -1498,7 +1503,7 @@ try {
     scope.send(request("unloaded-units", "request", {
       service: "instruments",
       method: "unitRead",
-      args: ["L8/mlp344"],
+      args: ["L8/n344"],
     }));
     const refused = await response(scope, "unloaded-units");
     assert.equal(refused.ok, false);
@@ -1510,8 +1515,8 @@ try {
       assert.equal(typeof fixture.instruments[method], "function", `the fixture offers ${method}`);
     }
     assert.equal(contracts.unitReadsAvailable(fixture), true);
-    const neuron = await fixture.instruments.unitRead("L1/mlp5", { k: 4 });
-    assert.equal(neuron.unit, "L1/mlp5");
+    const neuron = await fixture.instruments.unitRead("L1/n5", { k: 4 });
+    assert.equal(neuron.unit, "L1/n5");
     assert.equal(neuron.poles.length, 2);
     assert.equal(neuron.poles[0].writes.s.tokens.length, 4);
     const head = await fixture.instruments.unitRead("L1/Q3", { k: 3 });
@@ -1522,8 +1527,8 @@ try {
     const found = await fixture.instruments.unitFind({ vector: Array.from({ length: 64 }, (_, i) => Math.sin(i)), layer: 2, k: 3 });
     assert.equal(found.layers["2"].neurons.length, 3);
     assert.equal((await fixture.instruments.unitCatalog()).available, false);
-    assert.deepEqual((await fixture.instruments.unitLabels(["L1/mlp5"])).labels, []);
-    await assert.rejects(fixture.instruments.unitRead("L9/mlp0"), { status: 400 });
+    assert.deepEqual((await fixture.instruments.unitLabels(["L1/n5"])).labels, []);
+    await assert.rejects(fixture.instruments.unitRead("L9/n0"), { status: 400 });
     await assert.rejects(fixture.instruments.sources("units"), { code: "INSTRUMENT_FAMILY_UNAVAILABLE" });
     await fixture.dispose();
     await client.dispose();
@@ -2386,10 +2391,10 @@ try {
     scope.send(request("fixture-unit-read", "request", {
       service: "instruments",
       method: "unitRead",
-      args: ["L1/mlp5", { k: 4 }],
+      args: ["L1/n5", { k: 4 }],
     }));
     const read = (await response(scope, "fixture-unit-read")).result;
-    assert.equal(read.unit, "L1/mlp5");
+    assert.equal(read.unit, "L1/n5");
     assert.equal(read.poles[0].writes.s.tokens.length, 4);
     scope.send(request("fixture-unit-top", "request", {
       service: "instruments",
@@ -3557,6 +3562,317 @@ try {
     assert.deepEqual(loadedPacks, [standard.id, relp.id]);
   });
 
+  /** A loaded model whose packs left layers for later, with its downloads and its reply held for the test. */
+  async function lensPreparationFixture() {
+    const packCatalog = structuredClone(bundledCatalog);
+    const packVariant = packCatalog.models[0].variants[0];
+    let digests = 0;
+    const packs = Object.entries({
+      jlens: ["manifest.json", "mid.layer-0.safetensors", "mid.layer-1.safetensors"],
+      slens: ["manifest.json", "out.layer-0.safetensors"],
+      units: ["manifest.json", "reads.layer-0.safetensors", "contrast.layer-0.safetensors"],
+    }).map(([kind, names]) => ({
+      id: `fixture-${kind}`,
+      kind,
+      displayName: `Fixture ${kind}`,
+      ...optionalPackProvenance,
+      bytes: 64 * names.length,
+      required: false,
+      modelIdentitySha256: packVariant.modelIdentitySha256,
+      compatibleContextBindingSha256: [packVariant.contextProfiles[0].bindingSha256],
+      files: names.map((name) => ({
+        path: `packs/${kind}/${name}`,
+        role: "instrument",
+        url: packVariant.files[0].url.replace("weights/params.bin", `packs/${kind}/${name}`),
+        revision: packVariant.files[0].revision,
+        bytes: 64,
+        sha256: (digests += 1).toString(16).padStart(64, "0"),
+      })),
+    }));
+    packVariant.packs.push(...packs);
+    const packFiles = packs.flatMap((pack) => pack.files);
+    const baseManifests = [
+      ...packVariant.files,
+      ...packVariant.packs.find((pack) => pack.kind === "core").files,
+    ];
+    const downloads = [];
+    const calls = [];
+    const held = {};
+    let loaded = 0;
+    let listing = null;
+    const scope = harness({
+      async download() { return result; },
+      cancel() { return false; },
+      downloadPackFiles(_catalog, _variant, packId, paths, _hashes, options) {
+        return new Promise((resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+          downloads.push({
+            paths,
+            aborted: () => options.signal.aborted,
+            progress: (bytesReceived) => options.onProgress({ bytesReceived }),
+            fail: reject,
+            finish() {
+              scope.installs.find((install) => install.id === packId).objectHashes.push(
+                ...packFiles.filter((file) => paths.includes(file.path)).map((file) => file.sha256),
+              );
+              resolve(result);
+            },
+          });
+        });
+      },
+    }, {
+      catalog: packCatalog,
+      installs: [
+        { id: packVariant.id, kind: "model", objectHashes: baseManifests.map((file) => file.sha256), installedAt: 1 },
+        ...packs.map((pack) => ({ id: pack.id, kind: "pack", objectHashes: [pack.files[0].sha256], installedAt: 2 })),
+      ],
+      async listInstalls({ installs }) {
+        const wait = listing;
+        listing = null;
+        await wait?.();
+        return structuredClone(installs);
+      },
+      verifiedFile(sha256, state) {
+        const manifest = [...state.manifests, ...packFiles].find((candidate) => candidate.sha256 === sha256);
+        return manifest ? new Blob([new Uint8Array(manifest.bytes)]) : null;
+      },
+      modelBackend: {
+        async load() {
+          return { prefillTokensPerSecond: 30, decodeTokensPerSecond: 12 };
+        },
+        async request(input) {
+          calls.push(input.method);
+          return { measurements: {} };
+        },
+        async generate(_request, emit) {
+          calls.push("generate");
+          await new Promise((resolve) => { held.reply = resolve; });
+          await emit({ type: "started", generation_id: "beside", node_id: null, sibling_index: 0, sibling_count: 1 });
+          await emit({
+            type: "done",
+            node_id: null,
+            sibling_index: 0,
+            sibling_count: 1,
+            result: { text: "", tokens: 0, finish_reason: "stop", usage: { prompt_tokens: 1, completion_tokens: 0, total_tokens: 1 } },
+          });
+          calls.push("replied");
+          return { prefillTokensPerSecond: 20, decodeTokensPerSecond: 8 };
+        },
+        async stop() {},
+        async unload() { calls.push("unload"); },
+        readAhead: () => ({
+          async prepare(count) {
+            calls.push("prepare");
+            await held.prepare?.();
+            loaded = Math.min(6, loaded + count);
+            return { loaded, total: 6 };
+          },
+          async warm() { calls.push("warm"); },
+          async readOn() {
+            calls.push("read on");
+            return calls.filter((call) => call === "read on").length < 3;
+          },
+        }),
+      },
+    });
+    await prepareDownload(scope);
+    scope.send(request("load-lenses", "load", downloadPayload()));
+    assert.equal((await response(scope, "load-lenses")).ok, true);
+    const eventually = (read) => waitFor(read, 2_000);
+    let asked = 0;
+    const instruments = async (method, ...args) => {
+      const requestId = `instruments-${asked += 1}`;
+      scope.send(request(requestId, "request", { service: "instruments", method, args }));
+      const answer = await eventually(() => scope.messages.find(
+        (message) => message.kind === "response" && message.requestId === requestId,
+      ));
+      if (!answer.ok) throw answer.error;
+      return answer.result;
+    };
+    /** The preparation's status once it is over. */
+    const settled = async () => {
+      for (;;) {
+        const status = await instruments("preparationStatus", "lens");
+        if (status.state !== "running") return status;
+      }
+    };
+    /** Hold the next listing of the installs until it is released. */
+    scope.holdInstalls = () => {
+      let asked = false;
+      let release;
+      listing = () => {
+        asked = true;
+        return new Promise((resolve) => { release = resolve; });
+      };
+      return { asked: () => asked, release: () => release() };
+    };
+    return { scope, downloads, calls, held, instruments, eventually, settled };
+  }
+
+  test("worker fetches and loads the lenses in the background, out of a reply's way", async () => {
+    const { scope, downloads, calls, held, instruments, eventually, settled } = await lensPreparationFixture();
+    assert.equal((await instruments("preparationStatus", "lens")).state, "idle");
+    const started = await instruments("startPreparation", "lens", { operation: "fetch" });
+    assert.deepEqual([started.state, started.operation, started.cancellable], ["running", "fetch", true]);
+    await eventually(() => downloads.length === 1);
+    assert.deepEqual(downloads[0].paths, ["packs/jlens/mid.layer-0.safetensors", "packs/jlens/mid.layer-1.safetensors"]);
+    downloads[0].progress(96);
+    const fetching = await instruments("preparationStatus", "lens");
+    assert.deepEqual(fetching.progress, { current: 96, total: 256, unit: "bytes" });
+    assert.equal((await instruments("startPreparation", "lens", { operation: "fetch" })).started_at, started.started_at);
+    assert.equal(downloads.length, 1);
+
+    // A reply stops the transfer at once, and it goes on after it.
+    scope.send(request("beside", "generate", { type: "generate", input: "hello", stateless: true }));
+    await eventually(() => calls.includes("generate"));
+    assert.equal(downloads[0].aborted(), true);
+    assert.equal((await instruments("preparationStatus", "lens")).message, "Waiting for the model to be free");
+    assert.equal(downloads.length, 1);
+    held.reply();
+    assert.equal((await response(scope, "beside")).ok, true);
+    await eventually(() => downloads.length === 2);
+    assert.deepEqual(downloads[1].paths, downloads[0].paths);
+    for (const paths of [["packs/jlens/mid.layer-0.safetensors", "packs/jlens/mid.layer-1.safetensors"], ["packs/slens/out.layer-0.safetensors"], ["packs/units/reads.layer-0.safetensors"]]) {
+      await eventually(() => downloads.at(-1).paths.join() === paths.join());
+      assert.equal(calls.includes("prepare"), false);
+      downloads.at(-1).finish();
+    }
+    const done = await settled();
+    assert.deepEqual(calls, ["generate", "replied", "prepare", "prepare", "warm"]);
+    assert.deepEqual([done.state, done.error, done.started_at], ["done", null, started.started_at]);
+    assert.deepEqual(done.progress, { current: 6, total: 6, unit: "matrices" });
+
+    // Read on after a word, a step at a time, until there is nothing more or a reply begins.
+    await instruments("tokenAnatomy", "node", 3);
+    await eventually(() => calls.filter((call) => call === "read on").length === 3);
+    await instruments("tokenAnatomy", "node", 4);
+    scope.send(request("after", "generate", { type: "generate", input: "hello", stateless: true }));
+    await eventually(() => calls.filter((call) => call === "generate").length === 2);
+    held.reply();
+    assert.equal((await response(scope, "after")).ok, true);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    assert.equal(calls.filter((call) => call === "read on").length, 3);
+  });
+
+  test("a reply that starts while the lens preparation lists its files keeps the transfer from starting", async () => {
+    const { scope, downloads, calls, held, instruments, eventually } = await lensPreparationFixture();
+    const listed = scope.holdInstalls();
+    await instruments("startPreparation", "lens", { operation: "fetch" });
+    await eventually(() => listed.asked());
+    scope.send(request("beside", "generate", { type: "generate", input: "hello", stateless: true }));
+    listed.release();
+    await eventually(() => calls.includes("generate"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(downloads.length, 0);
+    held.reply();
+    assert.equal((await response(scope, "beside")).ok, true);
+    await eventually(() => downloads.length === 1);
+  });
+
+  test("a word read before the lenses are here waits for their fetch and says how far it is", async () => {
+    const { scope, downloads, calls, held, instruments, eventually, settled } = await lensPreparationFixture();
+    const read = instruments("tokenAnatomy", "node", 7);
+    await eventually(() => downloads.length === 1);
+    downloads[0].progress(64);
+    assert.deepEqual(scope.messages.filter((message) => message.event === "progress").at(-1).payload, {
+      kind: "token_readout",
+      family: "lens",
+      nodeId: "node",
+      rawIndex: 7,
+      phase: "fetching",
+      completed: 64,
+      total: 256,
+      progress: 0.25,
+      message: "Downloading the lenses",
+    });
+    // The chat goes on meanwhile.
+    scope.send(request("beside", "generate", { type: "generate", input: "hello", stateless: true }));
+    await eventually(() => calls.includes("generate"));
+    held.reply();
+    assert.equal((await response(scope, "beside")).ok, true);
+    await eventually(() => downloads.length === 2);
+    downloads[1].finish();
+    await eventually(() => downloads.length === 3);
+    downloads[2].finish();
+    assert.deepEqual(await read, { measurements: {} });
+    // It needs the lenses alone: the units' layers are still on their way.
+    await eventually(() => downloads.length === 4);
+    assert.deepEqual(downloads[3].paths, ["packs/units/reads.layer-0.safetensors"]);
+
+    await instruments("cancelPreparation", "lens");
+    assert.equal(downloads[3].aborted(), true);
+    const status = await settled();
+    assert.deepEqual([status.state, status.message, status.error], ["done", "cancelled", null]);
+  });
+
+  test("says what a word's reading still has to download, and a unit read fetches its own layer's files", async () => {
+    const { scope, downloads, calls, instruments, eventually } = await lensPreparationFixture();
+    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 256, totalBytes: 256 });
+    assert.equal(downloads.length, 0);
+    const read = instruments("unitRead", "L0/n2", { hideHubs: true });
+    await eventually(() => downloads.length === 1);
+    assert.deepEqual(downloads[0].paths, ["packs/jlens/mid.layer-0.safetensors"]);
+    downloads[0].progress(32);
+    assert.deepEqual(scope.messages.filter((message) => message.event === "progress").at(-1).payload, {
+      kind: "unit_read",
+      family: "lens",
+      unit: "L0/n2",
+      phase: "fetching",
+      completed: 32,
+      total: 256,
+      progress: 0.125,
+      message: "Downloading the lenses",
+    });
+    for (const paths of [["packs/jlens/mid.layer-0.safetensors"], ["packs/slens/out.layer-0.safetensors"], ["packs/units/reads.layer-0.safetensors", "packs/units/contrast.layer-0.safetensors"]]) {
+      await eventually(() => downloads.at(-1).paths.join() === paths.join());
+      assert.equal(calls.includes("unitRead"), false);
+      downloads.at(-1).finish();
+    }
+    await read;
+    assert.deepEqual(calls, ["unitRead"]);
+    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 128 - 64, totalBytes: 256 });
+    // A head also reads at the output before its layer.
+    const head = instruments("unitRead", "L1/Q0");
+    await eventually(() => downloads.length === 4);
+    assert.deepEqual(downloads[3].paths, ["packs/jlens/mid.layer-1.safetensors"]);
+    downloads[3].finish();
+    await head;
+    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 0, totalBytes: 256 });
+  });
+
+  test("a cancelled or failed lens fetch answers the word that waits for it, and the next one starts another", async () => {
+    const { downloads, instruments, eventually, settled } = await lensPreparationFixture();
+    const cancelled = assert.rejects(instruments("tokenAnatomy", "node", 1), { code: "LENS_PREPARATION_CANCELLED", status: 409 });
+    await eventually(() => downloads.length === 1);
+    await instruments("cancelPreparation", "lens");
+    await cancelled;
+    const failed = assert.rejects(instruments("tokenAnatomy", "node", 1), { message: "no network" });
+    await eventually(() => downloads.length === 2);
+    downloads[1].fail(new Error("no network"));
+    await failed;
+    const status = await settled();
+    assert.deepEqual([status.state, status.error], ["error", "no network"]);
+  });
+
+  test("worker unloads a model only after its lens preparation has let go of it", async () => {
+    const { scope, downloads, calls, held, instruments, eventually } = await lensPreparationFixture();
+    let release;
+    held.prepare = () => new Promise((resolve) => { release = resolve; });
+    await instruments("startPreparation", "lens", { operation: "fetch" });
+    for (let count = 1; count <= 3; count += 1) {
+      await eventually(() => downloads.length === count);
+      downloads.at(-1).finish();
+    }
+    await eventually(() => calls.includes("prepare"));
+    scope.send(request("unload-lenses", "unload", undefined));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(calls.includes("unload"), false);
+    release();
+    assert.equal((await response(scope, "unload-lenses")).ok, true);
+    assert.deepEqual(calls, ["prepare", "unload"]);
+    await assert.rejects(instruments("preparationStatus", "lens"), { code: "MODEL_RUNTIME_NOT_READY" });
+  });
+
   test("worker enforces the hard browser fitting capability gate", async () => {
     let backendRequests = 0;
     const backend = {
@@ -3645,7 +3961,7 @@ try {
     assert.equal(backendRequests.length, 0);
 
     const managed = [
-      ["lens-fetch", { service: "instruments", method: "startPreparation", args: ["lens", { operation: "fetch" }] }],
+      ["lens-fetch", { service: "instruments", method: "startPreparation", args: ["lens", { operation: "fetch", source: "fixture-jlens" }] }],
       ["sae-fetch", { service: "instruments", method: "startPreparation", args: ["sae", { operation: "fetch" }] }],
     ];
     for (const [requestId, payload] of managed) {
