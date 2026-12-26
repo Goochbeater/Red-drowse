@@ -4,6 +4,7 @@
 // the next one's.
 import { FIELDS, GRAIN, GRAINS, INK, PLACE, RUNS, SPECK, STOPS } from "./shaders";
 import { drawn, sown, type Face, type Run } from "./field";
+import { hardware } from "../river/context";
 
 export type Kind = "turn" | "set" | "go" | "move";
 const KINDS: Record<Kind, number> = { turn: 0, set: 1, go: 2, move: 3 };
@@ -68,7 +69,7 @@ export class Ink {
   private clean = true;
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    this.gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" });
+    this.gl = hardware(canvas, "low-power");
     this.able = this.gl !== null && this.start();
     canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); this.program = null; this.finish(); });
     canvas.addEventListener("webglcontextrestored", () => { this.start(); });

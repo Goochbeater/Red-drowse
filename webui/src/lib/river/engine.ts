@@ -7,6 +7,7 @@
 // the courses, which are one row each of a small texture, and written down there once a frame (transform feedback). They
 // are drawn as light, with no upper end, and only then made into what a screen can show (`SEEN`).
 import { palette, STOPS } from "./colour";
+import { hardware } from "./context";
 import { BEATS, BED, BEDS, DEPTHS, DOWN, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, SAMPLES, SEEN, UP, WHOLE } from "./shaders";
 
 export { LANES, SAMPLES };
@@ -169,7 +170,7 @@ export class River {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
+    this.gl = hardware(canvas, "high-performance");
     this.paint();
     this.able = this.gl !== null && this.start();
   }
