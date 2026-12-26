@@ -47,7 +47,7 @@
         <span class="name">{model.name}</span>
         <span class="about">{about(model)}</span>
       </button>
-      <span class="size">{model.setupComplete ? `${sizeOf(model)} on this device` : short > 0 ? `Needs ${formatBytes(short)} more room` : model.installed && !model.partialBytes && !own ? `Its tools are missing, ${sizeOf(model)}` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - model.partialBytes))} to go` : sizeOf(model)}</span>
+      <span class="size">{model.setupComplete ? sizeOf(model) : short > 0 ? `Needs ${formatBytes(short)} more room` : model.installed && !model.partialBytes && !own ? `Its tools are missing, ${sizeOf(model)}` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - model.partialBytes))} to go` : sizeOf(model)}</span>
       <span class="does">
         {#if model.setupComplete}<button type="button" class="dw-button" disabled={door.loading} onclick={() => onopen(model.id, false)}>Open</button>
         {:else if own}<button type="button" class="dw-quiet" disabled={down.phase !== "downloading"} onclick={() => door.pause()}>Pause</button>
@@ -148,11 +148,11 @@
   @media (hover: hover) { li:not(.open):hover { background: color-mix(in oklab, var(--wash) 70%, var(--paper)); } .foot a:hover { color: var(--ink); } .open .get:hover { background: var(--wash2); } }
   .open .does .dw-quiet, .chosen .does .dw-quiet { background: var(--wash2); }
   @container (max-width: 720px) {
-    .line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what does" "size size"; gap: 0 10px; padding: 0 12px 0 0; min-height: 64px; }
+    .line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what does" "size does"; gap: 0 10px; padding: 0 12px 0 0; min-height: 64px; }
     .what { grid-area: what; grid-template-columns: minmax(0, 1fr); padding: 12px 0 2px 14px; }
     .glyph { display: none; }
     .size { grid-area: size; padding: 0 14px 12px; font-size: 14px; color: var(--ink3); }
-    .does { grid-area: does; align-self: end; }
+    .does { grid-area: does; align-self: center; }
     .does button { width: auto; min-width: 104px; }
     .not { max-width: 80px; }
     .turn { display: none; }

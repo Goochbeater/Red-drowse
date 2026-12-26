@@ -58,7 +58,7 @@
   .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px clamp(20px, 3vw, 40px); }
   fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
   legend { margin-bottom: 10px; padding: 0; color: var(--ink2); font: var(--type-control); }
-  label { position: relative; display: grid; align-content: start; min-width: 0; padding: 6px 6px 14px; border-radius: 22px; background: var(--wash); cursor: pointer; transition: background-color var(--glide) var(--ease), scale var(--fast) var(--ease); }
+  label { container-type: inline-size; position: relative; display: grid; align-content: start; min-width: 0; padding: 6px 6px 14px; border-radius: 22px; background: var(--wash); cursor: pointer; transition: background-color var(--glide) var(--ease), scale var(--fast) var(--ease); }
   label:active { scale: 0.99; }
   .on { background: color-mix(in oklab, var(--tint) 22%, var(--paper)); }
   input { position: absolute; opacity: 0; pointer-events: none; }
@@ -77,6 +77,6 @@
   .drawn b:first-of-type { font-size: 17px; }
   @media (hover: hover) { label:not(.on):hover { background: var(--wash2); } }
   @media (max-width: 900px) { .choices { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 480px) { .picture { height: 132px; } .simple { padding: 0 10px; font-size: 12px; line-height: 17px; gap: 6px; } .ask { max-width: 100%; padding: 5px 9px; line-height: 15px; } .grid { grid-template-columns: 20px repeat(2, minmax(0, 1fr)); line-height: 16px; } .grid em:nth-of-type(3n - 1), .grid strong:nth-of-type(2) { display: none; } .drawn b { left: 44%; font-size: 13px; } .drawn b:first-of-type { font-size: 14px; } }
-  @media (max-width: 350px) { .simple { font-size: 11px; line-height: 15px; } .ask { line-height: 14px; } .grid { font-size: 10px; } .drawn b, .drawn b:first-of-type { left: 43%; font-size: 12px; } }
+  @container (max-width: 205px) { .picture { height: 132px; } .simple { padding: 0 10px; font-size: 12px; line-height: 17px; gap: 6px; } .ask { max-width: 100%; padding: 5px 9px; line-height: 15px; } .grid { grid-template-columns: 20px repeat(2, minmax(0, 1fr)); line-height: 16px; } .grid em:nth-of-type(3n - 1), .grid strong:nth-of-type(2) { display: none; } .drawn b { left: 44%; font-size: 13px; } .drawn b:first-of-type { font-size: 14px; } }
+  @container (max-width: 160px) { .simple { font-size: 11px; line-height: 15px; } .ask { line-height: 14px; } .grid { font-size: 10px; } .drawn b, .drawn b:first-of-type { left: 43%; font-size: 12px; } }
 </style>

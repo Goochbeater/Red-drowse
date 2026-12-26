@@ -240,6 +240,8 @@
     const target: EntryView = url.searchParams.get("choose") === "1" ? "models" : "home";
     const sameEntry = entryKey(url.href) === shownEntry;
     shownEntry = entryKey(url.href);
+    // (The models' own page of all of them is a step in the same place, which it follows by itself.)
+    if (sameEntry && !Workbench) return;
     if (Workbench) {
       if (sameEntry) return;
       if (!returningHome) void returnToChats(target === "models" ? "models" : "chats");

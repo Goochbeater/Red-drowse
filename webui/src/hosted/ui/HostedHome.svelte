@@ -18,7 +18,6 @@
   import { reloadInstructions, appRefreshSafetyMessage } from "../runtime/chunkRecovery";
   import { formatBytes } from "../../lib/format/bytes";
   import DoorHeader from "./DoorHeader.svelte";
-  import PageFooter from "./PageFooter.svelte";
   import { keepMessage } from "./door.svelte";
   import { readEntryMemory } from "./entryMemory";
   import { NO_LEGACY_CHATS, deleteLegacyChats, dismissLegacyChats, downloadLegacyChats, findLegacyChats, legacyChatsTitle, legacyNoticeShown, readDismissedLegacyChats, type LegacyChats } from "./legacyChats";
@@ -315,7 +314,6 @@
       {/if}
     </section>
   </main>
-  <PageFooter />
 </div>
 
 <div class="undos" role="status" aria-live="polite">
@@ -326,8 +324,8 @@
   .skip-link { position: fixed; left: 16px; top: 12px; z-index: 60; padding: 10px 18px; border-radius: 20px; background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 -80px; }
   .skip-link:focus { translate: 0; }
   .home-shell { min-height: 100dvh; }
-  main { box-sizing: border-box; width: min(100%, calc(760px + 2 * var(--gutter))); min-height: calc(100svh - 260px); margin: 0 auto; padding: clamp(20px, 7vh, 72px) var(--gutter) 72px; }
-  h1 { margin: 0 0 22px; color: var(--ink); font: 600 clamp(34px, 4vw, 52px)/1.1 var(--display); letter-spacing: -0.02em; outline: 0; }
+  main { box-sizing: border-box; width: min(100%, calc(880px + 2 * var(--gutter))); margin: 0 auto; padding: clamp(20px, 6vh, 60px) var(--gutter) 112px; }
+  h1 { margin: 0 0 24px; color: var(--ink); font: 600 clamp(32px, 3.6vw, 46px)/1.12 var(--display); letter-spacing: -0.018em; outline: 0; }
   main :global(form.new-chat) { display: grid; padding: 8px; }
   main :global(form.new-chat.pane-field::before) { background: var(--pane-bg); }
   main :global(form.new-chat .dw-quiet) { background: var(--wash2); }

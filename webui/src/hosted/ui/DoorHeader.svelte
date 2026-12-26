@@ -10,7 +10,9 @@
   let { current = null, places = true, onChats, onModels }: { current?: "chats" | "models" | null; /** There are chats and models to go between. */ places?: boolean; onChats?: () => void; onModels?: () => void } = $props();
   let w = $state(1280);
   const phone = $derived(w < 720);
-  const groups: MenuGroup[] = [{ items: [{ label: "About Drowse", run: () => location.assign("/") }, { label: "Learn", run: () => location.assign("/learn") }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }] }];
+  // (These pages have no footer: what has to be said on every page of Drowse, whose it is and where its source is, stands here.)
+  const source = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : "https://github.com/stdlogits/drowse.ai";
+  const groups: MenuGroup[] = [{ items: [{ label: "About Drowse", run: () => location.assign("/") }, { label: "Learn", run: () => location.assign("/learn") }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }] }, { items: [{ label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
   /** A plain click goes there in the page; any other opens the link as the browser would. */
   function go(event: MouseEvent, run?: () => void): void { if (!run || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); run(); }
 </script>

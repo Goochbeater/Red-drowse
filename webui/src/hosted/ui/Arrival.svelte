@@ -2,7 +2,7 @@
   // A model on its way in, on what is going to be its own first screen: its name, one thing to do, and the model itself as
   // a river with a light for every neuron, lit as far as its files have come. It can be written to meanwhile: what is said
   // waits, and is the first thing it reads. When it opens, its name and its river are where they were.
-  import { onMount, tick, untrack } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
   import { Icon, Pane, Soft, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
   import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
   import { pictures, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
@@ -14,7 +14,7 @@
   import { shapeOf } from "./modelShapes";
   import { sizeOf, type Door } from "./door.svelte";
 
-  let { door, chat = null, live, guidance, more, onothers, onmore, onlook }: {
+  let { door, chat = null, live, guidance, missing, onothers, onread, onlook }: {
     door: Door;
     /** The name of a chat that waits for it. */
     chat?: string | null;
@@ -22,10 +22,11 @@
     live: boolean;
     /** What to do where this device can't run it. */
     guidance: string;
-    /** What the way down to the rest of the page is called. */
-    more: string;
+    /** What this device lacks, said where it can't run it. */
+    missing: Snippet;
     onothers: () => void;
-    onmore: () => void;
+    /** To pass the time while it comes in: read a recorded reply, or say how the app is to look. */
+    onread: () => void;
     onlook: () => void;
   } = $props();
 
@@ -78,7 +79,7 @@
   onMount(() => () => cancelAnimationFrame(frame));
   const course = $derived(bed({ left: -70, right: w + 70, top: top + high * 0.16, bottom: top + high * 0.84 }, clamp(high * 0.13, 11, 62)));
   /** What has come is lit as it will be; the rest is only there to be seen where it goes. */
-  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = (70 + lit * w) / (w + 140); for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * clamp((edge - i / (n - 1)) * 40 + 0.5, 0, 1); return own; });
+  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = (70 + lit * w) / (w + 140) - 0.12 * clamp(1 - lit * 40, 0, 1); for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * clamp((edge - i / (n - 1)) * 40 + 0.5, 0, 1); return own; });
   const courses = $derived([{ key: "river", units: true, lights: 0, sway: clamp(high * 0.02, 2, 9), gather: 1, at }]);
   let laid: Scene | null = null, size = "";
   $effect(() => {
@@ -130,6 +131,7 @@
       <div class="row" in:rise><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
     {:else if step === "unable"}
       <div class="row" in:rise><button type="button" class="dw-button go" onclick={() => void door.controller.check()}>Check again</button></div>
+      {@render missing()}
     {/if}
     {#if writes}
       <div class="state" class:waits={door.queued} in:fadeIn>
@@ -144,25 +146,25 @@
 
   <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `${name}, as much as has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined}></div>
   {#if lit > 0.002 && lit < 0.999 && high > 60}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{crest - 12}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
-  <div class="down"><button type="button" onclick={onmore}>{more}<Icon name="down" size={15} /></button>{#if writes}<button type="button" onclick={onlook} in:fadeIn>Choose how it looks<Icon name="down" size={15} /></button>{/if}</div>
+  {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a reply</button><button type="button" onclick={onlook}>How it looks</button></div>{/if}
 </section>
 
 <style>
-  .arrival { --own: min(696px, calc(100% - 2 * var(--gutter))); position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(100svh - 72px - 28px); }
+  .arrival { --own: min(696px, calc(100% - 2 * var(--gutter))); position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(100svh - 72px); }
   .who, .slot { position: relative; z-index: 2; width: var(--own); }
   .who { padding-top: clamp(16px, 9vh, 112px); text-align: center; }
   h1 { margin: 0; color: var(--ink); font: 600 clamp(38px, 4.6vw, 68px)/1.06 var(--display); letter-spacing: -0.02em; text-wrap: balance; outline: 0; }
   p { margin: 0; text-wrap: balance; }
-  .line { max-width: 34em; margin: 12px auto 0; color: var(--ink2); font: 500 17px/26px var(--text); }
+  .line { max-width: 34em; margin: 16px auto 0; color: var(--ink2); font: 500 17px/28px var(--text); }
   .line span { display: inline-block; text-wrap: balance; }
-  .slot { display: grid; justify-items: center; margin-top: clamp(16px, 3vh, 34px); }
+  .slot { display: grid; justify-items: center; margin-top: clamp(20px, 4vh, 44px); }
   .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
   .row button { height: 48px; padding: 0 24px; font: 600 16px/24px var(--text); }
   .row button { justify-content: center; }
   .go { display: inline-flex; align-items: center; gap: 10px; }
   .go span { opacity: 0.72; font-weight: 500; font-variant-numeric: tabular-nums; }
   .go:disabled span { opacity: 1; }
-  .note { margin-top: 14px; color: var(--ink3); font: var(--type-small); text-align: center; }
+  .note { margin-top: 18px; color: var(--ink3); font: var(--type-small); text-align: center; }
   .ask { display: grid; justify-items: center; gap: 16px; }
   .ask p { max-width: 32em; color: var(--ink2); font: 500 16px/24px var(--text); text-align: center; }
   .write { width: 100%; }
@@ -173,7 +175,7 @@
   .send { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; transition: background-color var(--glide) var(--ease), scale var(--fast) var(--ease); }
   .send:active:not(:disabled) { scale: 0.93; }
   .send:disabled { background: color-mix(in oklab, var(--ink3) 20%, transparent); color: var(--ink3); cursor: default; }
-  .open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+  .open { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
   .opening { min-height: 44px; padding: 10px 18px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--tint) var(--much), var(--wash)); color: var(--ink); font: 500 15px/22px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .opening:active { scale: 0.98; }
   .said { display: grid; justify-items: end; gap: 6px; width: 100%; }
@@ -182,18 +184,23 @@
   .waits { justify-content: space-between; flex-wrap: nowrap; width: 100%; }
   .room { flex: 1; align-self: stretch; min-height: clamp(150px, 26vh, 300px); }
   .front { position: absolute; z-index: 1; translate: -50% -100%; padding: 3px 12px; border-radius: 17px; background: color-mix(in oklab, var(--paper) 78%, transparent); color: var(--ink); font: 600 20px/28px var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
-  .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; margin-bottom: 8px; }
-  .down button { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px 0 18px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--paper) 72%, transparent); color: var(--ink2); font: 500 15px/22px var(--text); cursor: pointer; }
+  .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+  .down button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--paper) 72%, transparent); color: var(--ink2); font: 500 15px/22px var(--text); cursor: pointer; }
   @media (hover: hover) { .opening:hover { background: var(--wash2); } .down button:hover { color: var(--ink); } }
   @media (max-width: 720px), (max-height: 520px) {
-    .arrival { min-height: calc(100svh - 64px - 12px); }
+    .arrival { min-height: calc(100svh - 64px); }
     .who { padding-top: clamp(10px, 4vh, 40px); }
     .line { font-size: 16px; line-height: 24px; }
     .room { order: 1; }
-    .slot { order: 2; margin-top: 0; padding-bottom: 6px; }
-    .down { order: 3; margin-bottom: 0; }
+    .slot { order: 2; margin-top: 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+    .down { order: 3; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   }
-  @media (max-width: 480px) { .down button { padding: 0 8px 0 12px; font-size: 14.5px; } .open { grid-template-columns: minmax(0, 1fr); } .open .opening:nth-child(n + 4) { display: none; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
+  @media (max-width: 480px) { .down button { padding: 0 14px; } .open { grid-template-columns: minmax(0, 1fr); } .open .opening:nth-child(n + 4) { display: none; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
   @media (max-width: 345px) { .go { gap: 8px; padding-inline: 16px; font-size: 14.5px; white-space: nowrap; } }
-  @media (max-height: 520px) { h1 { font-size: 30px; } .open { display: none; } .room { min-height: 60px; } }
+  @media (max-width: 720px) and (max-height: 760px) { .open .opening:nth-child(n + 3) { display: none; } .down button { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
+  @media (max-width: 720px) and (max-height: 620px) { .open .opening:nth-child(n + 2) { display: none; } .slot { padding-bottom: 6px; } }
+  /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
+  @media (min-width: 721px) and (min-height: 521px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
+  @media (min-width: 721px) and (min-height: 521px) and (max-height: 600px) { .open .opening:nth-child(n + 3) { display: none; } }
+  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down button { height: 40px; } h1 { font-size: 30px; } .open { display: none; } .room { min-height: 60px; } }
 </style>
