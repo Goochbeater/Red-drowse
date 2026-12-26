@@ -33,8 +33,11 @@ projections; response, prompt, count and thinking phases; prior-step gates on re
 unbounded, periodic or spherical domains of up to four intrinsic dimensions. `jlens/`, `sae/`
 and `slens/` atoms steer with directions read from their packs on the CPU (a `jlens/` word's
 direction is its unembedding row, read from melatonin, through each fitted layer's R lens).
-drowse's `attn/`, `query/` and `expert/` units parse, and the browser refuses them as
-unavailable (`UnitsUnavailableError`). Every published pack passes the semantic validator
+The browser reads and steers MLP neurons (`L8/n344`), OV attention neurons (`L3/ov165`) and
+heads (`L20/Q17`, `L21/V19`). QK neurons (`L7/qk440`) and experts (`L24/N17`) parse, and the
+browser refuses them as unavailable (`UnitsUnavailableError`): a QK neuron cannot be read,
+pushed, silenced or probed here, though its name and label can be looked up. An OV neuron can
+be probed live; a finished reply's trace covers MLP neurons and heads only. Every published pack passes the semantic validator
 (`validate-hosted-core-pack.mjs`, `validate-hosted-instrument-pack.mjs`) before catalog
 inclusion.
 
@@ -88,10 +91,13 @@ compares both engines with the installed packages. What drowse.ai asks of melato
   models unload or switch.
 
 Supported on melatonin in the browser: full block-sites replay (token anatomy, unit activity,
-MLP and OV neurons, Q and DeltaNet V heads, attention patterns, static unit reads, and Neuron Lens
-labels), live GPU-resident R-lens and SAE readouts (automatically paused in Simple mode for full
+MLP and OV neurons, Q and DeltaNet V heads, attention patterns, the lens at every layer and
+position of a reply, static unit reads, and Neuron Lens labels), live GPU-resident R-lens and SAE readouts (automatically paused in Simple mode for full
 decode speed), forced replay and template scoring, and full measurement envelopes. Remaining
 server-only features (such as Python-only SAE/lens training workflows) refuse cleanly.
+
+Units need neutral statistics in the model's core pack. The published core pack for Qwen3.5 2B
+Base has none, so its units are unavailable until a new pack is published.
 
 ## Hosted repository provisioning
 
@@ -157,7 +163,7 @@ The packs (core, R and S lenses, units, SAE) are built and published with their 
 DROWSE_HOME=FITS_HOME ../browser-runtime/build-hosted-packs.sh MODEL_ID   # R, S, units, core statistics
 npm run build:hosted:whitener -- MODEL_ID MODEL_DIR CORE_DIR \
   --manifold-source ../browser-runtime/release-inputs/core-manifolds/NAME ... \
-  [--neutral-statistics PACKS/MODEL_ID/SHA16/core]   # Gemma 3 and Qwen 3
+  [--neutral-statistics PACKS/MODEL_ID/SHA16/core]   # models with a native neutral pass
 npm run validate:hosted:core-pack -- MODEL_ID CORE_DIR
 npm run assemble:hosted:pack -- PACK_DIR
 npm run validate:hosted:instrument-pack -- MODEL_ID sae|jlens|slens PACK_DIR
@@ -211,34 +217,31 @@ does not name the converted revision. The validators take that digest as
 `modelIdentitySha256` and its context bindings, the only binding the validators and the app
 accept.
 
-The whitener builder is a physical WebGPU release tool. It fits the reduced
-Mahalanobis representation with the shipped Rust/WASM kernel
-(`src/hosted/fitting/neutralWhitener.ts`) and writes separately bound 2K and 4K
-`neutral-whitener` pairs. For every model whose neutral pass drowse runs natively (Gemma 3,
-Qwen 3, GPT-2 and Pythia: the families its layer anatomy reads), `--neutral-statistics` is
-required: it names `build_hosted_packs.py`'s `core/`
-(unit statistics and the `out` and `mid` means of drowse's neutral pass, and the pass's
-activation rows, `neutral-rows.safetensors`), and the whitener is fitted from those
-native rows, the ones drowse's own whitener and so the units pack's write norms are built
-from. The shipped `neutral-statistics.json` then names the rows and each context's
-whitener digest (`whitener`), and the units pack binds the rows' digest, so the browser
-refuses units over any other whitener (GPT-2 and Pythia ship no units pack: native lens
-transport refuses them, so their unit reads stop at activity, anatomy and steering). For
-Qwen3.5 base, whose hybrid stack drowse refuses, the builder renders the bundled 96-row
-neutral corpus on melatonin and fits from those captures. `--browser-neutral-rows` does the same for a natively
-fitted model, as an engine comparison: its output carries no neutral statistics, so it
-is not a releasable core pack. The model loads once, in the largest context (residuals
-do not depend on the session's length); every context shares the whitener and each
-concept's fit and differs only in the context binding its sidecars and archives carry.
-The builder refuses an existing output directory and checks the model files, model
-identity, layer map, transfer digest, and context bindings. Each `--manifold-source`
-(repeat it, one per concept) names a v10 PCA discover folder; the builder captures its
-nodes through the same runtime and fits
-them as the in-app fit does, through drowse-core's geometry (a one-node concept folds
+The whitener builder is a physical WebGPU release tool. It fits the reduced Mahalanobis
+representation with the shipped Rust/WASM kernel (`src/hosted/fitting/neutralWhitener.ts`)
+and writes separately bound 2K and 4K `neutral-whitener` pairs. For every model whose
+neutral pass drowse runs natively (Gemma 3, Qwen 3, Qwen3.5, GPT-2 and Pythia: the families
+its layer anatomy reads), `--neutral-statistics` is required: it names
+`build_hosted_packs.py`'s `core/` (unit statistics and the `out` and `mid` means of drowse's
+neutral pass, and the pass's activation rows, `neutral-rows.safetensors`), and the whitener
+is fitted from those native rows, the ones drowse's own whitener and so the units pack's
+write norms are built from. The shipped `neutral-statistics.json` then names the rows and
+each context's whitener digest (`whitener`), and the units pack binds the rows' digest, so
+the browser refuses units over any other whitener (GPT-2 and Pythia ship no units pack:
+native lens transport refuses them, so their unit reads stop at activity, anatomy and
+steering). `--browser-neutral-rows` fits from the bundled 96-row neutral corpus captured on
+melatonin instead, as an engine comparison: its output carries no neutral statistics, so it
+is not a releasable core pack. The model loads once, in the largest context (residuals do
+not depend on the session's length); every context shares the whitener and each concept's
+fit and differs only in the context binding its sidecars and archives carry. The builder
+refuses an existing output directory and checks the model files, model identity, layer map,
+transfer digest, and context bindings. Each `--manifold-source` (repeat it, one per concept)
+names a v10 PCA discover folder; the builder captures its nodes through the same runtime and
+fits them as the in-app fit does, through drowse-core's geometry (a one-node concept folds
 against the neutral mean, as drowse's `_fit_monopolar` does), producing one browser-fitted
-`.drowse` per concept and context, the core concepts first-run steering and the probe
-rack start from. The independent validator (`validate:hosted:core-pack`) checks every
-context closure, that each context carries exactly the core roster
+`.drowse` per concept and context, the core concepts first-run steering and the probe rack
+start from. The independent validator (`validate:hosted:core-pack`) checks every context
+closure, that each context carries exactly the core roster
 (`release-inputs/core-manifolds/`), that a natively fitted model carries the neutral
 statistics bound to every context's whitener, and every browser archive before the pack
 manifest is assembled; `--neutral-rows PACKS/MODEL_ID/SHA16/core/neutral-rows.safetensors`
@@ -418,8 +421,8 @@ Packs bind the model identity, so a model's packs are rebuilt whenever its ident
 (new weights, tokenizer or shape). Packs fitted from native torch captures reproduce on
 melatonin: gemma3-1b's whitener rebuilt from melatonin captures matches the torch-fitted one to
 1.9e-6. Packs fitted from MLC browser captures did not: gpt2's differed by 5–24% in its means
-while melatonin's captures match torch to 1.1e-6, so qwen35-2b-base refits with
-`build:hosted:whitener` on melatonin, and gpt2-base and pythia-70m-base fit from their native
+while melatonin's captures match torch to 1.1e-6, so qwen35-2b-base's published whitener was refit with
+`build:hosted:whitener` on melatonin; gpt2-base and pythia-70m-base fit from their native
 neutral rows.
 
 ## Cloudflare Pages deployment

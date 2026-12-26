@@ -28,8 +28,19 @@ statistics packs, serves live R-lens and SAE readouts through GPU-resident matri
 replays token anatomy (MLP neurons, OV attention neurons on gated models, Q and DeltaNet V
 heads, direct attention patterns, and S-early / R-late layer projections), and lazily fetches
 Neuron Lens unit labels from `data.neuron-lens.com`. The shared dashboard offers both **Simple**
-(reading-width chat, Word Reading panel, direct steering, Tidy Loom, and 3D Globe) and
-**Technical** (all six rooms, drawers, and WebMCP tools) over one shared state.
+(Chat, Loom and Neurons; a pressed word opens Instead, Layers, Neurons and Attention; Steer with
+dials) and **Technical** (all six rooms, drawers, and WebMCP tools) over one shared state.
+
+QK neurons cannot be read, pushed, silenced or probed in the browser, and neither can experts.
+An OV neuron can be probed live but not traced over a finished reply. The published core pack
+for Qwen3.5 2B Base has no neutral statistics, so that model's units are unavailable until a new
+pack is published.
+
+The way in is the site's own (`webui/src/hosted/ui`). A first visit to `/app` opens the models
+page (`HostedApp`), which shows one model that suits the device and lets a message be written
+while it downloads (`Arrival`), with the choice of view and graphics and a recorded reply to
+read. A returning visitor gets the chats page (`HostedHome`): a field that starts a chat, chats
+by day, rename, delete with undo, and backup. `/app?choose=1` opens the models page again.
 
 The runtime lock is `verified`, with pinned runtime artifacts. The model catalog
 ships inside the app (`browser-runtime/catalog.json`, imported at build time), so

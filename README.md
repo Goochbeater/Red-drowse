@@ -3,9 +3,14 @@
 The source of [drowse.ai](https://drowse.ai): the browser edition of
 [drowse](https://github.com/stdlogits/drowse), an interpretability workbench for
 activation steering and trait monitoring. The site runs the drowse dashboard
-with inference, steering, probes, SAE features, and the J-lens executing on the
-device through WebGPU. Prompts, conversations, and fitted artifacts never leave
+with inference, steering, probes, unit reads, SAE features, and the J-lens
+executing on the device through WebGPU; which instruments a model has depends on
+its packs. Prompts, conversations, and fitted artifacts never leave
 the browser.
+
+A first visit to [the app](https://drowse.ai/app) opens on the models page, where
+you can write a first message while the model downloads; later visits open on
+your chats.
 
 ## Layout
 
@@ -96,6 +101,10 @@ dedicated GPU. On dual-GPU laptops, copy
 `chrome://flags/#force-high-performance-gpu` into Chrome's address bar, enable it,
 restart Chrome, and run the device check again. Confirm that the selected adapter
 is the dedicated GPU. This changes GPU routing, not the GPU's memory capacity.
+
+The browser cannot read, push, silence or probe QK neurons, and cannot trace an
+OV neuron over a finished reply. Qwen3.5 2B Base has no units until a core pack
+with neutral statistics is published.
 
 The hosted edition keeps prompts, conversations, activations, and
 fitted artifacts on the device. WebGPU is mandatory for inference; it does not
