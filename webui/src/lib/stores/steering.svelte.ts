@@ -530,9 +530,11 @@ export function addManifoldToRack(name: string, variant: Variant = "raw"): void 
 // edited through ``patchSteerEntry`` like every other term.  Only the two
 // adds stay family-specific: they differ in key construction and validation.
 
-/** Default α for a fresh atom chip.  Atoms run hotter than concept vectors
- *  (a single sharp direction, not a distributed contrast): ≈0.3 is the
- *  coherent sweet spot, ≥0.5 over-steers into repetition. */
+/** Default α for a fresh atom chip, at one layer (an SAE feature's).  Atoms
+ *  run hotter than concept vectors (a single sharp direction, not a
+ *  distributed contrast): ≈0.3 is the coherent sweet spot, ≥0.5 over-steers
+ *  into repetition.  A lens token acts at many layers and takes less
+ *  (``atomStrength`` in steerActions.ts). */
 export const ATOM_DEFAULT_ALPHA = 0.3;
 
 /** Rack-key prefix per family — the atom's namespace segment in the
@@ -543,14 +545,14 @@ export const ATOM_PREFIX: Record<AtomMode, string> = {
   sae: "sae/",
 };
 
-function addAtomToRack(mode: AtomMode, id: string): void {
+function addAtomToRack(mode: AtomMode, id: string, alpha = ATOM_DEFAULT_ALPHA): void {
   const name = `${ATOM_PREFIX[mode]}${id}`;
   if (steerRack.entries.has(name)) return;
   dropRecipe();
   steerRack.entries.set(name, {
     mode,
     ablate: false,
-    alpha: ATOM_DEFAULT_ALPHA,
+    alpha,
     trigger: "BOTH",
     enabled: true,
   } as AtomSteerEntry);
@@ -566,18 +568,18 @@ export const lensTokenText = new SvelteMap<number, string>();
  *  Dashboard callers validate through ``apiInstruments.validateLensToken``
  *  before this local mutation; the engine revalidates when it resolves the
  *  atom. */
-export function addJLensToRack(word: string): void {
+export function addJLensToRack(word: string, alpha?: number): void {
   const bare = word.trim().replace(/^jlens\//, "");
   if (!bare) return;
-  addAtomToRack("jlens", bare);
+  addAtomToRack("jlens", bare, alpha);
 }
 
 /** Add an S-lens token steering chip (``α slens/<word>``): toward having read the word, where
  *  ``jlens/`` pushes toward saying it.  Accepts a bare word or a full ``slens/…`` atom. */
-export function addSLensToRack(word: string): void {
+export function addSLensToRack(word: string, alpha?: number): void {
   const bare = word.trim().replace(/^slens\//, "");
   if (!bare) return;
-  addAtomToRack("slens", bare);
+  addAtomToRack("slens", bare, alpha);
 }
 
 /** Add a resident-SAE decoder-row steering chip (``α sae/<id>``). */

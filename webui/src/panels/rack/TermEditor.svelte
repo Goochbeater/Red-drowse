@@ -16,7 +16,6 @@
   import LayerStrip from "./LayerStrip.svelte";
   import { probeTitle } from "./probeRows";
   import {
-    ATOM_DEFAULT_ALPHA,
     manifoldByName,
     patchSteerEntry,
     relateSteerEntry,
@@ -30,6 +29,7 @@
     lensTokenText,
     steerRack,
   } from "../../lib/stores/steering.svelte";
+  import { atomStrength } from "../../lib/steerActions";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { probeRack } from "../../lib/stores/probes.svelte";
   import { fitGeometry } from "../../lib/manifolds/fitKind";
@@ -167,7 +167,7 @@
     if (remove === removal) return;
     if (entry.mode === "subspace") patchSteerEntry(name, { ablate: remove }, ["subspace"]);
     else if (entry.mode === "unit") setUnitOperation(name, remove);
-    else patchSteerEntry(name, { ablate: remove, alpha: remove ? 1 : ATOM_DEFAULT_ALPHA }, ["jlens", "slens", "sae"]);
+    else if (entry.mode === "jlens" || entry.mode === "slens" || entry.mode === "sae") patchSteerEntry(name, { ablate: remove, alpha: remove ? 1 : atomStrength(entry.mode) }, [entry.mode]);
   }
 
   // ---------- when

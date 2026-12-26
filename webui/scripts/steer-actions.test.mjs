@@ -43,7 +43,14 @@ try {
   // A lens term that removes its token turns into a push at the atom's default.
   patchSteerEntry("jlens/stars", { ablate: true, alpha: 1 }, ["jlens"]);
   actions.pushLensToken({ word: "stars" }, "jlens");
-  assert.deepEqual([steerRack.entries.get("jlens/stars").ablate, steerRack.entries.get("jlens/stars").alpha], [false, 0.3]);
+  assert.deepEqual([steerRack.entries.get("jlens/stars").ablate, steerRack.entries.get("jlens/stars").alpha], [false, 0.15]);
+  // A push adds up over its layers: the more a lens is fitted at, the less at each.
+  const { lensSourceState } = await server.ssrLoadModule("/src/lib/stores/instruments.svelte.ts"), before = lensSourceState.sources;
+  lensSourceState.sources = [{ family: "R", active: true, layers: { out: [0, 4, 7, 11, 15, 19, 22, 26] } }, { family: "S", active: true, layers: { out: Array.from({ length: 27 }, (_, i) => i) } }, { family: "S", active: false, layers: { out: [3] } }];
+  assert.deepEqual(["jlens", "slens", "sae"].map(actions.atomStrength), [0.15, 0.04, 0.3]);
+  lensSourceState.sources = [{ family: "R", active: true, layers: { out: [20] } }];
+  assert.equal(actions.atomStrength("jlens"), 0.3);
+  lensSourceState.sources = before;
   assert.equal(actions.pushFeature(17), "sae/17");
   assert.equal(opened(), "sae/17");
   assert.equal(actions.pushFeature(-1), null);
@@ -68,7 +75,7 @@ try {
   assert.equal(actions.pushUnit("L3/n7", "-"), "L3/n7");
   assert.equal(actions.silenceUnit("L2Q1"), "L2/Q1");
   assert.equal(currentSteeringExpression(),
-    "0.5 default/formal.casual%casual + 0.3 jlens/stars + 0.3 slens/#282 + 0.3 sae/17 - 3 L3/n7 + !L2/Q1 + 0.5 default/emotions%angry",
+    "0.5 default/formal.casual%casual + 0.15 jlens/stars + 0.15 slens/#282 + 0.3 sae/17 - 3 L3/n7 + !L2/Q1 + 0.5 default/emotions%angry",
     "the expression keeps its canonical order (the chips sort by priority)");
 
   // ---- a Push or Silence from the Inspector's token or unit view opens the chip and keeps the view

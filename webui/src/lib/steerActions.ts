@@ -21,10 +21,26 @@ import {
   setUnitTerm,
   steerRack,
 } from "./stores/steering.svelte";
-import type { LensNamespace } from "./stores/instruments.svelte";
+import { lensSourceState, type LensNamespace } from "./stores/instruments.svelte";
+import { sessionState } from "./stores/session.svelte";
+import { measuredStrength } from "./simple/strengths";
 import type { Variant } from "./types";
 import { parseUnit } from "./units";
 import { UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA, canPush, isTapped } from "./unitTerms";
+
+/** What a lens token's strengths may add up to over its layers, to begin with. Measured on Qwen3 1.7B (2026-12-26, four
+ *  words, two questions, greedy): at 1.2 (0.15 at the R lens's 8 layers, 0.04 at the S lens's 27) every reply kept its
+ *  sense, and from 1.6 on some fell into repeating one word. */
+const LENS_TOTAL = 1.2;
+
+/** The strength a new atom takes. A push adds up over the layers it acts at, so a lens token's is shared out over its
+ *  lens's. */
+export function atomStrength(mode: "jlens" | "slens" | "sae"): number {
+  if (mode === "sae") return ATOM_DEFAULT_ALPHA;
+  const family = mode === "jlens" ? "R" : "S", { layers } = lensSourceState.sources.find((one) => one.family === family && one.active === true) ?? {};
+  const at = layers?.out?.length ?? 0;
+  return at === 0 ? ATOM_DEFAULT_ALPHA / 2 : Math.min(ATOM_DEFAULT_ALPHA, Math.max(0.01, Math.round((100 * LENS_TOTAL) / at) / 100));
+}
 
 /** Open a racked term's chip for its strength, keeping the selection the Inspector shows. */
 export function openTerm(name: string): void {
@@ -75,8 +91,8 @@ export function pushLensToken(token: LensToken, namespace: LensNamespace): strin
   }
   if (!bare) return null;
   const name = `${namespace}/${bare}`;
-  if (namespace === "jlens") addJLensToRack(bare);
-  else addSLensToRack(bare);
+  if (namespace === "jlens") addJLensToRack(bare, atomStrength("jlens"));
+  else addSLensToRack(bare, atomStrength("slens"));
   return pushAtom(name, namespace);
 }
 
@@ -90,7 +106,7 @@ export function pushFeature(featureId: number): string | null {
 function pushAtom(name: string, mode: "jlens" | "slens" | "sae"): string | null {
   const entry = steerRack.entries.get(name);
   if (!entry) return null;
-  if (entry.mode === mode && entry.ablate) patchSteerEntry(name, { ablate: false, alpha: ATOM_DEFAULT_ALPHA }, [mode]);
+  if (entry.mode === mode && entry.ablate) patchSteerEntry(name, { ablate: false, alpha: atomStrength(mode) }, [mode]);
   openTerm(name);
   return name;
 }
@@ -99,8 +115,12 @@ function pushAtom(name: string, mode: "jlens" | "slens" | "sae"): string | null 
  *  (``namespace/name``), at a node when ``label`` names one (a concept's pole). Flat terms share
  *  one strength. A term already there moves to the node. */
 export function pushConcept(key: string, variant: Variant, label: string | null = null): string {
+  const fresh = !steerRack.entries.has(key);
   addSubspaceToRack(key, variant);
   if (label !== null) setSteerLabel(key, label);
+  // (Where the model has been measured, a new one starts at what it stands well.)
+  const measured = fresh && label !== null ? measuredStrength(sessionState.info?.model_id, key, label) : null;
+  if (measured) patchSteerEntry(key, { along: measured.first }, ["subspace"]);
   openTerm(key);
   return key;
 }

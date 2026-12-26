@@ -30,12 +30,14 @@ export class Finder {
     this.looking = true;
     this.#timer = setTimeout(async () => {
       try {
-        const found = await Promise.all(this.by.map(async (by) => ({ by, list: (await apiInstruments.unitTop?.(word, { by, k: this.k }))?.hits ?? [] })));
-        if (own !== this.#serial) return;
-        this.hits = found.filter(({ list }) => list.length);
-        this.labels.want(found.flatMap(({ list }) => list));
+        for (const by of this.by) {
+          const list = (await apiInstruments.unitTop?.(word, { by, k: this.k }))?.hits ?? [];
+          if (own !== this.#serial) return;
+          if (list.length) this.hits = [...this.hits, { by, list }];
+          this.labels.want(list);
+        }
         if (!this.hits.length) this.nothing = `No neuron stands out for “${word}”.`;
-      } catch { if (own === this.#serial) this.nothing = `“${word}” can't be looked up in this model right now.`; }
+      } catch { if (own === this.#serial && !this.hits.length) this.nothing = `“${word}” can't be looked up in this model right now.`; }
       finally { if (own === this.#serial) this.looking = false; }
     }, 240);
   }

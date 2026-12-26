@@ -51,9 +51,8 @@ export const MEASURED: Readonly<Record<string, Readonly<Record<string, Strength>
 
 const bare = (id: string) => id.toLowerCase().split("/").at(-1)!;
 
-export function strengthOf(model: string | null | undefined, concept: string, end: string): Strength {
-  return MEASURED[bare(model ?? "")]?.[`${bare(concept)}%${end}`] ?? UNMEASURED;
-}
+export const measuredStrength = (model: string | null | undefined, concept: string, end: string): Strength | null => MEASURED[bare(model ?? "")]?.[`${bare(concept)}%${end}`] ?? null;
+export const strengthOf = (model: string | null | undefined, concept: string, end: string): Strength => measuredStrength(model, concept, end) ?? UNMEASURED;
 
 /** Pushes add up: three traits, each at a strength the model stands alone, take an answer apart together. As a share of
  *  what it stands: two at half of theirs (1 in all) left the measured answers whole, and 1.5 did not. */

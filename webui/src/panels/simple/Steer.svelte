@@ -170,7 +170,7 @@
                 <!-- (Each side goes as far as the model stands it, so a dial's end means the same on all of them.) -->
                 <Dial value={lean(row) / (lean(row) < 0 ? left : right).most} start={[pressed(left, others) / left.most, pressed(right, others) / right.most]} ends={[down ? capital(plain(down)) : "Less", capital(plain(up))]} name={down ? `${plain(down)} or ${plain(up)}` : plain(up)} amount={Math.abs(lean(row)).toFixed(2)} tint={tintOf(row.key)} onset={(value) => turn(row, value * (value < 0 ? left : right).most)} />
               {:else if row.kind === "word"}
-                <Dial value={alphaOf(row.key)} min={0} max={0.5} start={0.25} ends={[null, `“${row.word}”`]} name="How much it keeps “{row.word}” in mind" amount={alphaOf(row.key).toFixed(2)} tint={tintOf(row.key)} onset={(value) => void keep(row.key, row.word, value)} />
+                <Dial value={alphaOf(row.key)} min={0} max={0.3} start={0.2} ends={[null, `“${row.word}”`]} name="How much it keeps “{row.word}” in mind" amount={alphaOf(row.key).toFixed(2)} tint={tintOf(row.key)} onset={(value) => void keep(row.key, row.word, value)} />
               {:else if row.kind === "unit"}
                 {@const unit = parseUnit(row.key)!}
                 {@const side = isPoled(unit.kind) ? row.pole : null}
