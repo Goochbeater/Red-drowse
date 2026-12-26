@@ -443,7 +443,7 @@
         onclick={() => { spin.reset(false); zoomScale = 1; startLoop(); }}
       >
         <Icon name="focus" size={14} />
-        <span>Reset view</span>
+        <span>Reset<span class="wide-only"> view</span></span>
       </button>
       <button
         type="button"
@@ -452,7 +452,7 @@
         onclick={() => void branchFocused()}
       >
         <Icon name="branch" size={14} />
-        <span>Branch 3 ways</span>
+        <span>Branch 3<span class="wide-only"> ways</span></span>
       </button>
       <button
         type="button"
@@ -466,7 +466,7 @@
         class="ctrl-primary"
         onclick={() => { if (onopenchat) onopenchat(); else setSimpleSurface("chat"); }}
       >
-        <span>Open in chat</span>
+        <span class="wide-only">Open in chat</span><span class="narrow-only">Chat</span>
       </button>
     </Pane>
   </div>
@@ -617,7 +617,10 @@
     cursor: pointer;
     transition: background-color var(--fast) var(--ease), opacity var(--fast) var(--ease), scale var(--fast) var(--ease);
   }
+  .narrow-only { display: none; }
   @media (max-width: 560px) {
+    .wide-only { display: none; }
+    .narrow-only { display: inline; }
     .ctrl-btn, .ctrl-primary {
       height: 34px;
       padding: 0 var(--s2);

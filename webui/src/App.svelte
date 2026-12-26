@@ -772,4 +772,11 @@
     .dialog, .dialog.narrow { inset: var(--s4) 0 0; width: 100%; border-radius: var(--r-row) var(--r-row) 0 0; }
     .booting { inset: 80px var(--s4) auto; }
   }
+  @media (max-width: 375px) {
+    .is-simple .dw-top { padding-inline: var(--s3); gap: var(--s1); }
+    .is-simple .top-pill { min-width: 32px; width: 32px; height: 32px; padding: 0; }
+    .is-simple .mode-switch :global(.seg) { padding: 2px; }
+    .is-simple .mode-switch :global(.seg button) { padding: 0 7px; font-size: 11px; }
+    .is-simple .dw-top-end { gap: var(--s1); }
+  }
 </style>
