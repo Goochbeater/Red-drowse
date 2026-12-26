@@ -1224,6 +1224,7 @@
     onscroll={onScroll}
     onwheel={(event) => { if (event.deltaY < 0) pauseAutoScroll(); }}
     onpointerdown={(event) => { scrollingPointer = event.pointerType === "mouse"; }}
+    onfocusin={(event) => { if (event.currentTarget.scrollTop < previousScrollTop - 1) pauseAutoScroll(); /* The keyboard went up to something. */ }}
     ontouchstart={(event) => { scrollTouchY = event.touches[0].clientY; }}
     ontouchmove={(event) => {
       const y = event.touches[0].clientY;
