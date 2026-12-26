@@ -62,7 +62,7 @@
   $effect.pre(() => { const now = node; untrack(() => { if (was !== undefined && now !== was && host) from = sheet.take(host); was = now; }); });
   $effect(() => { void node; if (from) { const before = from; from = null; untrack(() => sheet.become(before, host)); } });
 
-  let chip = $state.raw<{ x: number; y: number; w: number; h: number } | null>(null), goes = $state(false), wide = $state(0);
+  let chip = $state.raw<{ x: number; y: number; w: number; h: number } | null>(null), goes = $state(false), leap = $state(0), wide = $state(0);
   onMount(() => {
     // (Its words also move when the font they are set in has come.)
     const watch = new ResizeObserver(() => { wide = host.clientWidth; }), set = () => { wide += 1e-3; };
@@ -73,7 +73,13 @@
   $effect(() => {
     void blocks; void wide;
     const box = pressed === null ? null : element(pressed)?.getClientRects()[0], own = host.getBoundingClientRect();
-    untrack(() => { goes = chip !== null; chip = box ? { x: box.left - own.left, y: box.top - own.top, w: box.width, h: box.height } : null; });
+    untrack(() => {
+      const to = box ? { x: box.left - own.left, y: box.top - own.top, w: box.width, h: box.height } : null;
+      // (To a word beside it the mark glides. To one farther off it would cross the page: there it goes, and is where it should be.)
+      goes = Boolean(chip && to && Math.abs(to.y - chip.y) < 4 && Math.min(Math.abs(to.x - chip.x - chip.w), Math.abs(chip.x - to.x - to.w)) < 40);
+      if (chip && to && !goes && (Math.abs(to.y - chip.y) > 4 || Math.abs(to.x - chip.x) > 4)) leap += 1;
+      chip = to;
+    });
   });
 
   function press(event: MouseEvent): void {
@@ -105,11 +111,11 @@
   export function element(token: number): HTMLElement | null { return host?.querySelector<HTMLElement>(`[data-w="${token}"]`) ?? null; }
 </script>
 
-{#snippet set(pieces: readonly Piece[])}{#each pieces as piece, i (`${piece.token}:${i}`)}{@const [lead, word] = split(piece.text)}{lead}{#if known && onpress && word.trim()}{@const u = doubt(piece.token)}<span class="w" class:on={pressed === piece.token} class:parts={parts === piece.token} class:at={at === piece.token} class:b={piece.strong} class:i={piece.em} class:c={piece.code} class:doubt={u > 0.02} class:later={other && !other.cut && piece.token > other.token} style:--u={u > 0.02 ? u.toFixed(2) : undefined} data-w={piece.token} use:arrive={piece.token}>{word}</span>{:else}<span class:b={piece.strong} class:i={piece.em} class:c={piece.code && word.trim() !== ""} data-t={word.trim() ? "" : undefined}>{word}</span>{/if}{/each}{/snippet}
+{#snippet set(pieces: readonly Piece[])}{#each pieces as piece, i (`${piece.token}:${i}`)}{@const [lead, word] = split(piece.text)}{lead}{#if known && onpress && word.trim()}{@const u = /[\p{L}\p{N}]/u.test(word) ? doubt(piece.token) : 0}<span class="w" class:on={pressed === piece.token} class:parts={parts === piece.token} class:at={at === piece.token} class:b={piece.strong} class:i={piece.em} class:c={piece.code} class:doubt={u > 0.02} class:later={other && !other.cut && piece.token > other.token} style:--u={u > 0.02 ? u.toFixed(2) : undefined} data-w={piece.token} use:arrive={piece.token}>{word}</span>{:else}<span class:b={piece.strong} class:i={piece.em} class:c={piece.code && word.trim() !== ""} data-t={word.trim() ? "" : undefined}>{word}</span>{/if}{/each}{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div bind:this={host} class="reply" class:reads={known && onpress} role="group" aria-label={known && onpress ? "Reply. Arrow keys move between its words, Enter reads one." : "Reply"} tabindex={known && onpress ? 0 : undefined} onclick={press} onkeydown={key} onblur={() => { at = null; }}>
-  {#if chip}<i class="chip" class:goes style:left="{chip.x - 2.5}px" style:top="{chip.y - 1}px" style:width="{chip.w + 5}px" style:height="{chip.h + 2}px" in:fadeIn out:fadeOut></i>{/if}
+  {#if chip}{#key leap}<i class="chip" class:goes style:left="{chip.x - 2}px" style:top="{chip.y - 1}px" style:width="{chip.w + 4}px" style:height="{chip.h + 2}px" in:fadeIn out:fadeOut></i>{/key}{/if}
   {#each blocks as block (block.at)}
     {#if block.kind === "h"}<h3 class="h{Math.min(4, block.level)}">{@render set(block.pieces)}</h3>
     {:else if block.kind === "li"}<div class="li" style:--level={block.level}><span class="mark" class:num={block.mark !== "•"} data-t>{block.mark === "•" ? "" : block.mark}</span><div>{@render set(block.pieces)}</div></div>
@@ -121,9 +127,10 @@
 </div>
 
 <style>
-  .reply { position: relative; display: grid; gap: 12px; color: var(--ink); font: 400 17px/28px var(--text); overflow-wrap: anywhere; white-space: pre-wrap; border-radius: var(--r-box); outline-offset: 10px; }
+  /* (Lines are filled one after the other: balanced, they would be broken anew with every word that is written.) */
+  .reply { position: relative; display: grid; gap: 12px; color: var(--ink); font: 400 17px/28px var(--text); overflow-wrap: anywhere; white-space: pre-wrap; text-wrap: wrap; border-radius: var(--r-box); outline-offset: 10px; }
   .reply:focus-visible:has(:global(.on)) { outline: none; }
-  .reply > * { min-width: 0; margin: 0; }
+  .reply > *, .li > div { min-width: 0; margin: 0; text-wrap: inherit; }
   h3 { font: 600 19px/27px var(--display); letter-spacing: -0.005em; padding-top: 6px; }
   .h1 { font-size: 24px; line-height: 32px; }
   .h2 { font-size: 21px; line-height: 29px; }

@@ -130,10 +130,11 @@ void main() {
     light = smoothstep(0., .1, g)*pow(1. - g, 1.6);
   }
   if (light < .004) return;
-  float star = step(.93, r4), size = max(.42, em*.0165)*(1. + star*(1.1 + r1));
+  // (On paper they are ink: fine, thin, none larger than the rest, and each takes on its letter's own color as it settles there.)
+  float star = step(.965, r4)*step(.5, dark), size = max(.42, em*.0165)*(1. + star*(.7 + .7*r1))*(dark > .5 ? 1. : .8);
   vec3 hue = tone(mix(heat.x, heat.y, clamp((pos.x - min(a.x, b.x))/max(1., max(a.z, b.z)), 0., 1.)));
   hue = mix(mix(ca.rgb, cb.rgb, step(.5, t)), hue, heat.z);
-  if (dark > .5) hue = mix(hue, vec3(1.), .28 + .4*star);
+  if (dark > .5) hue = mix(hue, vec3(1.), .28 + .4*star); else { if (kind < 1.5) hue = mix(hue, cb.rgb, smoothstep(.45, .95, g)); light *= .62; }
   float open = smoothstep(clip.x - clip.z, clip.x + clip.z, pos.y)*(1. - smoothstep(clip.y - clip.w, clip.y + clip.w, pos.y));
   s = max(size*dpr, .5);
   reach = min(28., s*(dark > .5 ? 3.6 + 2.*star : 1.) + 1.);

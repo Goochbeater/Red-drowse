@@ -11,7 +11,7 @@ import { Ink, type Carrier, type Color, type Word } from "./ink";
 import { STOPS } from "./shaders";
 
 /** A word as it stands on the page. */
-interface Stood { text: string; face: Face; color: Color; box: { x: number; y: number; w: number; h: number } }
+interface Stood { text: string; face: Face; color: Color; box: { x: number; y: number; w: number; h: number }; /** From the corner of its element to where its letters begin, and to its baseline; and from there up to the top of its box. */ in: { x: number; base: number; over: number } }
 interface Carried { host: HTMLElement; x: number; y: number; carrier: Carrier; clip: HTMLElement | null }
 
 const colors = new Map<string, Color>();
@@ -51,13 +51,15 @@ class Sheet {
     const ink = new Ink(canvas);
     if (!ink.able) return () => {};
     this.ink = ink;
-    const size = () => ink.resize(innerWidth, innerHeight, Math.min(3, devicePixelRatio || 1));
+    // (As large as the canvas is, which on a phone goes on behind the browser's own bars: a word would land lower than it stands.)
+    const size = () => ink.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, Math.min(3, devicePixelRatio || 1)), sized = new ResizeObserver(size);
+    sized.observe(canvas);
     const theme = () => { const dark = night(); ink.dark = dark; colors.clear(); ink.colors(Array.from({ length: STOPS }, (_, i) => ramp(i / (STOPS - 1), dark))); };
     const themed = onNight(theme), leave = () => { if (document.hidden) ink.finish(); };
     addEventListener("resize", size);
     document.addEventListener("visibilitychange", leave);
     size(); theme();
-    return () => { themed(); removeEventListener("resize", size); document.removeEventListener("visibilitychange", leave); cancelAnimationFrame(this.frame); this.frame = 0; ink.dispose(); this.ink = null; };
+    return () => { themed(); sized.disconnect(); removeEventListener("resize", size); document.removeEventListener("visibilitychange", leave); cancelAnimationFrame(this.frame); this.frame = 0; ink.dispose(); this.ink = null; };
   }
 
   /** Whether text will be seen to change at all. */
@@ -68,13 +70,23 @@ class Sheet {
     this.last = performance.now();
     this.frame = requestAnimationFrame(this.step);
   }
+  /** What the words stand on has been moved in this frame (`now`, the frame's own time), after they were drawn in it. */
+  moved(now: number): void {
+    if (this.last !== now || !this.ink?.busy) return;
+    this.place(this.ink);
+    this.ink.draw();
+  }
+  private place(ink: Ink): void {
+    for (const own of this.carried.values()) this.carry(own);
+    for (const word of ink.words) this.track(word);
+  }
   private step = (now: number): void => {
     this.frame = 0;
     const { ink } = this;
     if (!ink) return;
     ink.time += this.rate * Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
-    for (const own of this.carried.values()) this.carry(own);
+    this.place(ink);
     ink.draw();
     if (ink.busy) this.frame = requestAnimationFrame(this.step);
     else { this.carried.clear(); ink.draw(); }
@@ -108,9 +120,18 @@ class Sheet {
     const look = getComputedStyle(el), size = Number.parseFloat(look.fontSize), face: Face = { font: `${look.fontStyle} ${look.fontWeight} ${look.fontSize} ${look.fontFamily}`, spacing: Number.parseFloat(look.letterSpacing) || 0, size };
     const own = this.carried.get(host)?.carrier, m = measured(text, face), over = Math.ceil(Math.max(m.fontBoundingBoxAscent, m.actualBoundingBoxAscent)), under = Math.ceil(Math.max(m.fontBoundingBoxDescent, m.actualBoundingBoxDescent));
     // (Letters stand on whole pixels of the screen.)
-    const pad = Number.parseFloat(look.paddingTop) || 0, padX = Number.parseFloat(look.paddingLeft) || 0, dpr = devicePixelRatio || 1, base = Math.round((rect.top + pad + drop(face)) * dpr) / dpr;
+    const pad = Number.parseFloat(look.paddingTop) || 0, padX = Number.parseFloat(look.paddingLeft) || 0, dpr = devicePixelRatio || 1, into = { x: padX, base: pad + drop(face), over }, base = Math.round((rect.top + into.base) * dpr) / dpr;
     const seen = this.hidden.has(el) ? color(el.dataset.ink ?? look.color) : color(look.color);
-    return { text, face, color: seen, box: { x: rect.left + padX - (own?.x ?? 0), y: base - over - (own?.y ?? 0), w: m.width, h: over + under } };
+    return { text, face, color: seen, box: { x: rect.left + padX - (own?.x ?? 0), y: base - over - (own?.y ?? 0), w: m.width, h: over + under }, in: into };
+  }
+  /** A word on its way lands where the page has it now: a line may have been broken elsewhere since it set out. */
+  private track(word: Word): void {
+    const el = (word.done as Done | undefined)?.of, to = word.to as Stood | undefined, own = word.with;
+    if (!el?.isConnected || !to || !own) return;
+    const all = el.getClientRects();
+    if (all.length !== 1 || !all[0].width) return;
+    const dpr = devicePixelRatio || 1;
+    to.box.x = all[0].left + to.in.x - own.x; to.box.y = Math.round((all[0].top + to.in.base) * dpr) / dpr - to.in.over - own.y;
   }
   private hide(el: HTMLElement): Done {
     const n = this.hidden.get(el) ?? 0;

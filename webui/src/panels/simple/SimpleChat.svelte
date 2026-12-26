@@ -14,6 +14,7 @@
   import { captureTurnTops, firstDiffWordSplit, formatSteeringSummary, regroupTurns, suggestedFollowUps } from "../../lib/simple/wordReplace";
   import type { Place } from "../../lib/simple/place";
   import { depthTint } from "../../lib/charts/depth";
+  import { sheet } from "../../lib/ink/change";
   import Reply from "./Reply.svelte";
 
   let { place, x, foot, onask }: {
@@ -50,15 +51,15 @@
   // being written until that room is full, and then only as far as the last word needs.
 
   let high = $state(0), asked = $state(0), away = $state(false), kept = $state(0), frame = 0, before = 0, to = 0;
-  const gap = $derived(place.narrow ? 28 : 40), room = $derived(Math.max(0, high - foot - 36 - asked - gap - 52));
+  const gap = $derived(place.h < 620 ? 12 : place.narrow ? 28 : 40), room = $derived(Math.max(0, high - foot - 36 - asked - gap - 52));
   $effect(() => { void turns.length; void high; void place.own; void simpleUi.editingNodeId; asked = lastReply > 0 ? column.querySelector<HTMLElement>(`[data-turn-key="t${lastReply - 1}"]`)?.offsetHeight ?? 0 : 0; });
   const spring = new Soft([0], 0.24);
   const end = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-  /** How far the last word is below where it can be read. (A finished answer has its buttons under it, one that is being
-   *  written its next line.) */
+  /** How far the last word is below where it can be read. (There is room under it for an answer's buttons all along, so that
+   *  nothing moves when it ends.) */
   function below(): number {
     const at = chatLog.pendingIndex ?? lastReply, box = replies[`${at}:response`]?.last() ?? replies[`${at}:thinking`]?.last();
-    return box ? box.bottom - (scroller.getBoundingClientRect().bottom - foot - (genStatus.active ? 64 : 92)) : 0;
+    return box ? box.bottom - (scroller.getBoundingClientRect().bottom - foot - 92) : 0;
   }
 
   function glide(aim: number): void {
@@ -76,6 +77,7 @@
       before = now;
       scroller.scrollTop = spring.at[0];
       if (moving && Math.abs(to - scroller.scrollTop) > 0.75) frame = requestAnimationFrame(step); else scroller.scrollTop = to;
+      sheet.moved(now);
     };
     frame = requestAnimationFrame(step);
   }
@@ -382,7 +384,7 @@
 {/snippet}
 
 <style>
-  .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); }
+  .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); }
   .column { position: relative; display: grid; align-content: start; padding-top: 44px; transition: translate var(--shift) var(--ease), padding-bottom var(--shift) var(--ease); }
   .glow { position: absolute; border-radius: 6px; pointer-events: none; }
   .asked { display: grid; justify-items: end; }
