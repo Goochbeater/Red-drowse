@@ -55,7 +55,7 @@
   .end button:active:not(:disabled) { scale: 0.97; }
   .end .go { background: var(--ink); color: var(--paper); }
   .end button:disabled { opacity: 0.45; cursor: default; }
-  .eye { display: flex; margin-left: auto; }
+  .eye { display: flex; gap: 4px; margin-left: auto; }
   .narrow { flex-wrap: wrap; padding-left: 8px; }
   .narrow :global(.seg) { margin-left: -4px; }
   .narrow:not(:has(.at)) .end { flex: 1; }

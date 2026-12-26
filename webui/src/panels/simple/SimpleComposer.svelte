@@ -91,6 +91,8 @@
 <style>
   :global(form.composer) { display: grid; padding: 8px; }
   :global(form.composer.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
+  /* On a phone it stands on the window's edge, where a wide shadow would be cut. */
+  @media (max-width: 720px), (max-height: 520px) { :global(form.composer.pane-field) { --float: 0 1px 9px rgb(20 22 60 / 0.13); } }
   textarea { display: block; width: 100%; max-height: 176px; padding: 9px 12px 5px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/1.5 var(--text); resize: none; scrollbar-width: none; }
   textarea::placeholder { color: var(--ink3); opacity: 1; }
   .row { display: flex; align-items: center; gap: 4px; }

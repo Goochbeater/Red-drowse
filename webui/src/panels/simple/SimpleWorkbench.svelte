@@ -45,7 +45,7 @@
   /** Something stands beside the chat, or over it as a sheet. */
   const beside = $derived(reading || simpleUi.steerOpen);
   const x = $derived(beside && !place.narrow ? place.beside : place.alone);
-  const covered = $derived(simpleUi.chatsOpen || simpleUi.shareTurnIdx !== null || (beside && place.narrow));
+  const away = $derived(simpleUi.chatsOpen || simpleUi.shareTurnIdx !== null), covered = $derived(away || (beside && place.narrow));
   const shared = $derived(simpleUi.shareTurnIdx !== null ? chatLog.turns[simpleUi.shareTurnIdx] ?? null : null);
 
   onMount(() => {
@@ -186,7 +186,8 @@
 <div bind:this={host} class="simple">
   {#if viewMode.surface === "chat"}
     {#if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot onask={(text) => void ask(text)} />{:else}
-      <div class="layer" inert={covered} in:fadeIn>
+      <!-- (Under a word's sheet the chat still answers, to press another.) -->
+      <div class="layer" inert={away} in:fadeIn>
         <SimpleChat bind:this={chat} {place} {x} {foot} onask={(text) => void ask(text)} />
       </div>
     {/if}
