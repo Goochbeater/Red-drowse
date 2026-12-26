@@ -79,13 +79,13 @@
     </div>
     <div class="foot" style:top="{high + 6}px"><Scale {n} {w} x={X} at={seen} /></div>
     {#if rung}
-      <div class="said" style:top="{high + (narrow ? 50 : 60)}px">
+      <div class="said" style:top="{high + (narrow ? 56 : 76)}px">
         {#if rung.trust >= 0.5 || !rung.read.length}
-          <ol>{#each rung.top.slice(0, clamp(Math.floor((h - high - (narrow ? 50 : 60)) / 34), 2, 6)) as { text, p }, i (i)}<li class:own={text === word}><span class="p">{percent(p)}</span><span class="word" style:font-size="{clamp(16 + 13 * Math.sqrt(p), 16, 28)}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span></li>{/each}</ol>
+          <ol>{#each rung.top.slice(0, clamp(Math.floor((h - high - (narrow ? 56 : 76)) / 36), 2, 6)) as { text, p }, i (i)}<li class:own={text === word}><span class="p">{percent(p)}</span><span class="word" style:font-size="{clamp(16 + 13 * Math.sqrt(p), 16, 28)}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span></li>{/each}</ol>
         {:else}<p>Still taking the words in. It holds <i>{rung.read.slice(0, 5).map(({ text }) => text.trim()).join(", ")}</i>.</p>{/if}
       </div>
     {/if}
-  {:else if waiting}<p class="wait" in:rise={{ delay: 200 }}>Reading its layers</p>{/if}
+  {:else if waiting}<p class="wait" in:rise={{ delay: 600 }}>Reading its layers</p>{/if}
 </div>
 
 <style>
@@ -96,12 +96,12 @@
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
   .said { position: absolute; left: 0; right: 0; }
   ol { margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: baseline; gap: 14px; height: 34px; }
+  li { display: flex; align-items: baseline; gap: 14px; height: 36px; }
   .p { flex: none; width: 46px; color: var(--ink3); font: 500 14px/34px var(--text); font-variant-numeric: tabular-nums; text-align: right; }
   .word { overflow: hidden; color: var(--ink2); font-family: var(--display); font-weight: 600; line-height: 34px; white-space: pre; text-overflow: ellipsis; }
   li:first-child .word { color: var(--ink); }
   .own .word, .own:first-child .word { color: var(--tint); }
-  p { max-width: 34em; margin: 0; color: var(--ink2); font: 500 17px/1.5 var(--text); }
+  p { max-width: 34em; margin: 0; color: var(--ink2); font: 500 17px/28px var(--text); text-wrap: pretty; }
   p i { color: var(--ink); font-style: normal; }
   .wait { color: var(--ink3); font: var(--type-body); }
 </style>

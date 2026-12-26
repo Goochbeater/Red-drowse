@@ -42,10 +42,11 @@ export const mark = (s: number) => { const p = lerp(0.01, 0.99, clamp(s)); retur
 
 export interface RiverBox { left: number; top: number; right: number; bottom: number }
 
-/** The river across a page, rising from its first layer at the lower left to its last at the upper right. */
-export function across({ left, top, right, bottom }: RiverBox, half: number): Float32Array {
-  const mid = (top + bottom) / 2, rise = (bottom - top) / 2;
-  return told((s) => [lerp(left, right, s), mid - rise * mark(s), half, 1]);
+/** The river across a page, rising from its first layer at the lower left to its last at the upper right. The mark is steep
+ *  at both ends: where they are in sight, `trim` leaves that much of each of them out. */
+export function across({ left, top, right, bottom }: RiverBox, half: number, trim = 0): Float32Array {
+  const mid = (top + bottom) / 2, rise = (bottom - top) / 2 / mark(1 - trim);
+  return told((s) => [lerp(left, right, s), mid - rise * mark(lerp(trim, 1 - trim, s)), half, 1]);
 }
 
 export interface Branch { key: string; /** Its share of the light, of 1. */ share: number; /** Where it comes out, or in. */ to: Point; pale?: number; light?: number; second?: boolean }

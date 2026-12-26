@@ -26,8 +26,8 @@
 {/if}
 
 <style>
-  .offer { display: grid; gap: var(--s3); min-width: 0; max-width: 460px; }
-  p { margin: 0; color: var(--ink2); font: var(--type-body); text-wrap: pretty; }
+  .offer { display: grid; gap: 24px; min-width: 0; max-width: 440px; }
+  p { margin: 0; color: var(--ink2); font: 400 17px/28px var(--text); text-wrap: pretty; }
   .meta { color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .bar { overflow: hidden; height: 6px; border-radius: 3px; background: var(--wash2); }
   .bar i { display: block; height: 100%; border-radius: 3px; background: var(--deep); transform-origin: left; transition: scale 400ms linear; }

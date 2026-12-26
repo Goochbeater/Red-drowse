@@ -30,6 +30,10 @@
   });
   const slide = (_node: Element): { duration: number; css: (t: number, u: number) => string; easing?: (t: number) => number } => (reducedMotion() ? { duration: 120, css: (t) => `opacity: ${t}` } : place.narrow ? { duration: 360, easing: ease, css: (_t, u) => `translate: 0 calc(${u * 100}% + ${(1 - u) * pull}px)` } : { duration: 280, easing: ease, css: (t, u) => `opacity: ${t}; translate: ${u * 18}px 0` });
 
+  /** One gives way to the other: it is gone before the next is read, where both stand in the same place. */
+  const enter = (node: Element) => ({ ...slide(node), delay: !place.narrow && document.querySelectorAll(".beside").length > 1 ? 90 : 0 });
+  const leave = (node: Element) => (place.narrow ? slide(node) : fadeOut(node));
+
   let from: { y: number; at: number; id: number } | null = null;
   function down(event: PointerEvent): void { if (place.narrow && event.pointerType !== "mouse" && !(event.target as Element).closest("button, input, a")) from = { y: event.clientY, at: event.timeStamp, id: event.pointerId }; }
   function drag(event: PointerEvent): void {
@@ -60,7 +64,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <section bind:this={host} class="beside" class:over={place.narrow} class:pulling role={place.narrow ? "dialog" : "region"} aria-label={label} tabindex="-1"
   style:left="{place.read.left}px" style:top="{place.read.top}px" style:width="{wide}px" style:height="{tall}px" style:--past="{place.narrow ? place.read.left : 0}px" style:translate={pull ? `0 ${pull}px` : undefined}
-  onkeydown={(event) => { if (place.narrow && host) containTab(event, host); }} in:slide out:slide>
+  onkeydown={(event) => { if (place.narrow && host) containTab(event, host); }} in:enter out:leave>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <header bind:clientHeight={high} onpointerdown={down} onpointermove={drag} onpointerup={up} onpointercancel={up}>{#if place.narrow}<i class="grab" aria-hidden="true"></i>{/if}{@render head()}</header>
   <div class="picture" style:left="{side}px" style:right="{side}px" style:top="{top}px" style:bottom="{bottom}px">{@render picture(wide - 2 * side, Math.max(80, tall - top - bottom))}</div>
@@ -74,7 +78,7 @@
   .over::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--past, 0px)) -40vh; border-radius: 28px 28px 0 0; background: var(--under); }
   .pulling { transition: none; }
   .grab { position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: color-mix(in oklab, var(--ink3) 45%, transparent); }
-  header { position: relative; z-index: 1; display: grid; gap: 4px; }
+  header { position: relative; z-index: 1; display: grid; gap: 6px; }
   .over header { --wash: var(--wash2); padding: 20px 12px 0 20px; touch-action: none; }
   .picture { position: absolute; }
   header :global(.top) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

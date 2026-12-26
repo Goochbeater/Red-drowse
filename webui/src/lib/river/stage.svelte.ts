@@ -63,6 +63,8 @@ export class Scene {
   fire(act: Act | null): void { this.act = act; this.#stage.fired(this); }
   /** Look at world courses through this. */
   look(view: Float32Array, zoom: number): void { this.view = view; this.zoom = zoom; this.#stage.wake(this); }
+  /** Nothing is drawn here now: what there was goes out where it is. */
+  clear(): void { this.floor = null; this.mark([]); this.glass(null); this.fire(null); this.lay([], { seconds: 0.4, swerve: 0 }); }
   /** Everything is where it is to be at once. */
   settle(): void { this.#stage.settled(this); }
   close(): void { this.#stage.close(this); }

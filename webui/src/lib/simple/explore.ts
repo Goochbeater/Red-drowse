@@ -9,7 +9,7 @@ const GOLDEN = 0.6180339887;
 export const lies = (index: number): number => 2 * ((index * GOLDEN) % 1) - 1;
 
 /** The stream in a part of the page, `half` as high as it is to either side of its middle. */
-export const bed = (box: RiverBox, half: number): Float32Array => across(box, half);
+export const bed = (box: RiverBox, half: number, trim = 0): Float32Array => across(box, half, trim);
 /** A value of a course (x, y, half height) at a place along it. */
 export function along(at: Float32Array, s: number, n: number): number {
   const many = at.length / 4, f = clamp(s, 0, 1) * (many - 1), i = Math.min(many - 2, Math.floor(f));

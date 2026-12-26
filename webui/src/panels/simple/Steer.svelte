@@ -68,7 +68,8 @@
    *  (What is turned after that stays where the hand is.) */
   const now = () => [...steerRack.entries].map(([key, entry]) => ({ key, pole: (entry.mode === "unit" && !entry.ablate && entry.alpha < 0 ? "-" : "+") as "+" | "-" }));
   let first = $state(now()), nothing = $state<string | null>(null);
-  function search(): void { first = now(); nothing = null; finder.search(hasUnits); }
+  let list: HTMLElement | null = $state(null);
+  function search(): void { first = now(); nothing = null; finder.search(hasUnits); list?.scrollTo({ top: 0 }); }
 
   const rowOf = ({ key, pole }: { key: string; pole: "+" | "-" }): Row => {
     const concept = concepts.find((one) => one.key === key);
@@ -79,15 +80,18 @@
   };
   const shown = $derived.by((): { name: string | null; rows: Row[] }[] => {
     const on = first.filter(({ key }) => steerRack.entries.has(key)), out: { name: string | null; rows: Row[] }[] = [], asked = finder.asked;
-    if (on.length) out.push({ name: "On now", rows: on.map(rowOf) });
+    const q = finder.query.trim().toLowerCase();
+    // (What is looked for stands first, then: what is on is still there under it.)
+    if (on.length && !q) out.push({ name: "On now", rows: on.map(rowOf) });
+    const still = () => { if (on.length) out.push({ name: "On now", rows: on.map(rowOf) }); return out.filter(({ rows }) => rows.length); };
     const rest = (rows: Row[]) => rows.filter(({ key }) => !on.some((one) => one.key === key));
-    if (!finder.query.trim()) { for (const { name, rows } of grouped) { const left = rest(rows); if (left.length) out.push({ name, rows: left }); } return out; }
-    if (asked.mode === "id") { if (asked.ref && !finder.missing) out.push({ name: null, rows: rest([{ kind: "unit", key: asked.ref.id, pole: "+" }]) }); return out; }
-    const q = finder.query.trim().toLowerCase(), like = concepts.filter(({ info, labels: names }) => info.name.toLowerCase().includes(q) || names.some((one) => plain(one).toLowerCase().includes(q)));
+    if (!q) { for (const { name, rows } of grouped) { const left = rest(rows); if (left.length) out.push({ name, rows: left }); } return out; }
+    if (asked.mode === "id") { if (asked.ref && !finder.missing) out.push({ name: null, rows: rest([{ kind: "unit", key: asked.ref.id, pole: "+" }]) }); return still(); }
+    const like = concepts.filter(({ info, labels: names }) => info.name.toLowerCase().includes(q) || names.some((one) => plain(one).toLowerCase().includes(q)));
     if (like.length) out.push({ name: null, rows: rest(like) });
     if (word && hasWords && !/\s/.test(word)) out.push({ name: "A word to keep in mind", rows: rest([{ kind: "word", key: `jlens/${word}`, word }]) });
     for (const { list } of finder.hits) { const seen = new Map(list.map(({ unit, pole }) => [parseUnit(unit)?.id ?? unit, pole === "-" ? "-" as const : "+" as const])); out.push({ name: `Neurons that write “${word}”`, rows: rest([...seen].map(([key, pole]) => ({ kind: "unit" as const, key, pole }))) }); }
-    return out.filter(({ rows }) => rows.length);
+    return still();
   });
 
   // ---- turning it ------------------------------------------------------------------------------------------
@@ -152,7 +156,7 @@
     <div class="find"><Icon name="search" size={16} /><input bind:value={finder.query} oninput={search} aria-label="Find something to turn" placeholder={hasUnits ? place.w < 420 ? "A trait, a word, or a neuron" : "A trait, a word, or a neuron like L14n392" : "Find a trait"} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.query = ""; search(); }}><Icon name="close" size={14} /></button>{/if}</div>
   {/snippet}
   {#snippet picture()}
-    <div class="list">
+    <div bind:this={list} class="list">
       {#each shown as { name, rows }, n (`${n}:${name}`)}
         <section>
           {#if name}<h3>{name}</h3>{/if}
@@ -188,7 +192,7 @@
           {/each}
         </section>
       {/each}
-      {#if finder.looking}<p class="note" in:fadeIn={{ delay: 200 }}>Looking for neurons that write “{word}”</p>{:else if nothing ?? finder.nothing}<p class="note" in:fadeIn>{nothing ?? finder.nothing}</p>
+      {#if finder.looking}<p class="note" in:fadeIn={{ delay: 600 }}>Looking for neurons that write “{word}”</p>{:else if nothing ?? finder.nothing}<p class="note" in:fadeIn>{nothing ?? finder.nothing}</p>
       {:else if !shown.length}<p class="note">{steerRack.loading ? "Getting its traits ready" : finder.query.trim() ? "Nothing by that name." : "No traits have been measured for this model. Search for a word or a neuron."}</p>{/if}
       {#if steerRack.readOnlyRecipe}<p class="note">Steering by a recipe: <code>{steerRack.readOnlyRecipe}</code></p>{/if}
     </div>
@@ -208,9 +212,9 @@
   .find input::placeholder { color: var(--ink3); opacity: 1; }
   .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
   .find button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
-  .list { container-type: inline-size; position: absolute; top: -10px; left: -10px; right: -10px; bottom: 0; padding: 10px 10px 20px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); }
-  section { display: grid; gap: 2px; margin-bottom: 24px; }
-  h3 { margin: 0 0 4px; color: var(--ink2); font: 600 14px/20px var(--text); }
+  .list { container-type: inline-size; position: absolute; top: -10px; left: -10px; right: -10px; bottom: 0; padding: 18px 10px 24px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); }
+  section { display: grid; gap: 2px; margin-bottom: 32px; }
+  h3 { margin: 0 0 8px; color: var(--ink2); font: 600 14px/20px var(--text); }
   .one :global(.unit) { width: calc(100% + 20px); margin: 0 -10px; }
   .hand { display: flex; align-items: center; gap: 14px; padding: 0 0 10px 18px; }
   .hand :global(.dial) { flex: 1; min-width: 0; }

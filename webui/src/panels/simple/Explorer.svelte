@@ -116,8 +116,8 @@
   const mw = $derived(lying ? place.w - panel : narrow ? place.w : place.w - panel - margin - 28), mh = $derived(narrow && !lying ? Math.round(clamp(h * 0.32, 150, 300)) : h);
   /** What the scale of layers takes at the foot of the picture. */
   const foot = $derived(narrow ? 34 : 64);
-  const half = $derived(clamp(mh * (narrow ? 0.12 : 0.11), 16, 96) * (look.plain ? 1.5 : 1)), rim = $derived(narrow ? 16 : 40), middle = $derived((mh - foot) * 0.52), bow = $derived(mh * (narrow ? 0.15 : 0.16));
-  const at = $derived(bed({ left: rim, right: mw - rim, top: middle - bow, bottom: middle + bow }, half));
+  const half = $derived(clamp(mh * (narrow ? 0.12 : 0.11), 16, 96) * (look.plain ? 1.5 : 1)), rim = $derived(narrow ? 16 : 40), middle = $derived((mh - foot) * 0.52), bow = $derived(mh * (narrow ? 0.11 : 0.13));
+  const at = $derived(bed({ left: rim, right: mw - rim, top: middle - bow, bottom: middle + bow }, half, 0.13));
   const r = $derived(clamp(half * 0.86, 34, 84));
 
   let scene = $state<Scene | null>(null), map: HTMLElement | null = $state(null), over = $state<string | null>(null);
@@ -166,7 +166,7 @@
   {/if}
 {/snippet}
 
-<section class="neurons" class:narrow class:lying in:fadeIn>
+<section class="neurons" class:narrow class:lying>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div bind:this={map} class="map" style:width="{mw}px" style:height="{mh}px" role="application" tabindex="0" aria-label="The model's neurons. Left and right go from layer to layer, up and down from neuron to neuron."
     onkeydown={keys} onpointerdown={(event) => { const { x, y } = point(event); hold.down(x, y, event.pointerType !== "mouse", event.pointerId); if (hold.near) map?.setPointerCapture(event.pointerId); }}
@@ -193,7 +193,7 @@
           {#if reply && traced && (trace || active?.status === "loading")}
             <div class="group">
               <h3>In this chat</h3>
-              {#if !trace}<p in:fadeIn={{ delay: 200 }}>Looking through the last answer</p>
+              {#if !trace}<p in:fadeIn={{ delay: 600 }}>Looking through the last answer</p>
               {:else if !fired.length}<p>It stayed quiet in the last answer.</p>
               {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(begins(one), one.to) as { token }, i (i)}{@const flat = token.replace(/\n+/g, " ").replace(/\*\*|^#+ /g, "")}{#if begins(one) + i === one.at}{flat.startsWith(" ") ? " " : ""}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{flat.trim() || flat}</mark>{:else}{flat}{/if}{/each}</span></button>{/each}{/if}
             </div>
@@ -235,14 +235,14 @@
         {#each finder.hits as { by, list }, n (by)}
           <div class="rows" in:rise={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null, null, by === "writes")}{/each}</div>
         {/each}
-        {#if finder.looking}<p class="note" in:fadeIn={{ delay: 200 }}>Looking for “{finder.word}”</p>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
+        {#if finder.looking}<p class="note" in:fadeIn={{ delay: 600 }}>Looking for “{finder.word}”</p>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
       {:else}
         <p class="lead">{unitsState.unread ? "Neurons and heads can't be read in this model yet" : look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}.{unitsState.unread ? "" : " Drag over them, or look for a word."}</p>
         {#if turned.length}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
         {#if loudest?.list.length}
           {@const most = Math.max(...loudest.list.map(({ peak }) => Math.abs(peak)))}
-          <div class="rows"><h3>Loudest in the last answer</h3>{#each loudest.list as one (one.unit)}{@render line(one.unit, one.peak < 0 ? "-" : "+", Math.abs(one.peak) / most, `${Math.abs(one.peak).toFixed(1)} times as strong as usual`, null, wordAt(one.raw_index))}{/each}</div>
-        {:else if loudest?.loading}<p class="note" in:fadeIn={{ delay: 200 }}>Looking through the last answer</p>
+          <div class="rows" in:fadeIn><h3>Loudest in the last answer</h3>{#each loudest.list as one (one.unit)}{@render line(one.unit, one.peak < 0 ? "-" : "+", Math.abs(one.peak) / most, `${Math.abs(one.peak).toFixed(1)} times as strong as usual`, null, wordAt(one.raw_index))}{/each}</div>
+        {:else if loudest?.loading}<p class="note" in:fadeIn={{ delay: 600 }}>Looking through the last answer</p>
         {:else if canFind}<div class="rows"><h3>Look for</h3><div class="words">{#each ["ocean", "music", "doctor", "money", "winter", "Paris"] as word (word)}<button type="button" onclick={() => { finder.query = word; finder.search(canFind); }}>{word}</button>{/each}</div></div>{/if}
       {/if}
     </div>
@@ -255,15 +255,15 @@
   .map:active { cursor: grabbing; }
   .map:focus-visible::after { content: ""; position: absolute; inset: 6px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
   .under { position: absolute; left: 0; right: 0; bottom: 8px; height: 30px; }
-  .panel { position: absolute; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+  .panel { position: absolute; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
   .find { flex: none; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); }
   .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
   .find input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); text-overflow: ellipsis; }
   .find input::placeholder { color: var(--ink3); opacity: 1; }
   .find button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
   .body { container-type: inline-size; flex: 1; min-height: 0; margin: 0 -10px; padding: 6px 10px 32px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
-  article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  header { display: grid; gap: 3px; }
+  article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  header { display: grid; gap: 5px; }
   small { color: var(--ink2); font: 500 15px/20px var(--text); }
   h2 { margin: 0; color: var(--ink); font: 600 26px/32px var(--display); letter-spacing: -0.012em; text-wrap: pretty; }
   header p { margin: 4px 0 0; color: var(--ink2); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
@@ -279,17 +279,18 @@
   .does .go { background: var(--ink); color: var(--paper); }
   .does .go:disabled { opacity: 0.5; }
   output { align-self: center; padding: 0 4px; color: var(--ink2); font: 600 15px/20px var(--text); font-variant-numeric: tabular-nums; }
-  .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: start; }
+  .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
   h3 { margin: 0; color: var(--ink2); font: 600 14px/20px var(--text); }
   ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
   li { max-width: 100%; padding: 0 10px; overflow: hidden; border-radius: 9px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: 500 15px/32px var(--text); white-space: nowrap; text-overflow: ellipsis; }
   .group p, .note, .lead { margin: 0; color: var(--ink2); font: 400 16px/24px var(--text); text-wrap: pretty; }
-  .lead { margin-bottom: 18px; }
+  .group p, .note, .lead { line-height: 26px; }
+  .lead { margin-bottom: 28px; }
   .where { width: calc(100% + 20px); margin: 0 -10px; padding: 7px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink2); font: 400 16px/24px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .where span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   mark { margin: 0 1px; padding: 2px 4px; border-radius: 6px; background: color-mix(in oklab, var(--own) var(--by), transparent); color: var(--ink); font-weight: 600; }
-  .rows { margin-bottom: 20px; }
-  .rows h3 { margin: 0 0 4px; }
+  .rows { margin-bottom: 28px; }
+  .rows h3 { margin: 0 0 8px; }
   .rows :global(.unit) { width: calc(100% + 20px); margin: 0 -10px; }
   .words { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .words button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }

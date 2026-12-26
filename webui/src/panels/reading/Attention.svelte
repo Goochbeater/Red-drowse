@@ -56,7 +56,7 @@
       <div class="heads" role="group" aria-label="Attention heads, the strongest first" style:--n={many}>
         {#each shown as one (one.unit)}<button type="button" aria-pressed={one.unit === head.unit} style:--own={depthTint(deep(one.layer))} onclick={() => { chosen = one.unit; }}>{#if !narrow}<i></i>{/if}{unitShort(one.unit)}</button>{/each}
       </div>
-      {#key head.unit}<div class="says" in:fadeIn>
+      {#key head.unit}<div class="says" class:roomy={h > 420} in:fadeIn>
         {#if row?.attends}<p><b>{(row.attends_conf ?? 0) >= 40 ? "Usually looks at" : "May look at"}</b> {row.attends}</p>{/if}
         {#if head.contribution && h > 300}<p>{head.contribution > 0 ? "It pushed for" : "It pushed against"} “{word}”.</p>{/if}
       </div>{/key}
@@ -70,17 +70,19 @@
       {#if !narrow}<p class="own" style:left="{ends + 8}px" style:top="{joins}px" style:font-size="{Math.min(24, (w - ends - 8) / Math.max(1, word.length * 0.6))}px" in:rise={{ delay: 420 }}>{word}</p>{/if}
       {#if seen.sink > 0.02 && top + rows.high + (narrow ? 56 : 40) < h}<p class="sink" style:top="{top + rows.high + 14}px" in:fadeIn={{ delay: 400 }}>{percent(seen.sink)} went to the very first token, where a head leaves what it has no use for.</p>{/if}
     {/key}
-  {:else}<p class="wait" in:rise={{ delay: 200 }}>{data.loading ? "Finding where it looked" : data.error ?? (anatomy ? "The lens in use doesn't reach into this model's attention." : "This model's attention can't be read here.")}</p>{/if}
+  {:else}<p class="wait" in:rise={{ delay: data.loading ? 600 : 0 }}>{data.loading ? "Finding where it looked" : data.error ?? (anatomy ? "The lens in use doesn't reach into this model's attention." : "This model's attention can't be read here.")}</p>{/if}
 </div>
 
 <style>
   .attention { position: absolute; inset: 0; }
-  .over { padding-bottom: 18px; }
+  .over { padding-bottom: 26px; }
   .heads { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 128px)); gap: 6px; }
   .heads button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink2); font: var(--type-control); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .heads i { width: 12px; height: 5px; border-radius: 2px; background: var(--own); }
   .heads button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 30%, var(--paper)); color: var(--ink); }
-  .says { display: grid; gap: 2px; max-width: 36em; margin-top: 14px; color: var(--ink2); font: 400 16px/24px var(--text); }
+  .says { display: grid; align-content: start; gap: 6px; max-width: 36em; margin-top: 20px; color: var(--ink2); font: 400 16px/24px var(--text); }
+  /* (Its label may come a moment later: the words under it are where they will be already.) */
+  .roomy { min-height: 78px; }
   .says p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; text-wrap: pretty; }
   .says b { color: var(--ink); font-weight: 600; }
   ul { margin: 0; padding: 0; list-style: none; }

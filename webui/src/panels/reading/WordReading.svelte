@@ -64,6 +64,7 @@
   const own = $derived(data.of === key ? data.anatomy : null);
   const word = $derived(formatTokenDisplay(token?.text ?? ""));
   const odds = $derived(token ? options(token, own, place.narrow ? 6 : 7) : null);
+  const choice = $derived(`${raw}:${odds?.list.map(({ id, text }) => id ?? text).sort().join(" ")}`);
   const chosen = $derived(odds?.list.find((option) => option.chosen) ?? null);
   /** No lens was fitted for this model, or this part of it has no statistics: there is nothing to draw. */
   const lensless = $derived(data.rungs.length > 0 && !data.rungs.some(({ top, read }) => top.length > 0 || read.length > 0));
@@ -78,6 +79,9 @@
   let scene = $state<Scene | null>(null), guess = $state<string | null>(null);
   const edge = $derived(place.narrow ? { left: 18, top: 14, right: 18, bottom: 14 } : { left: 30, top: 24, right: 26, bottom: 20 });
 
+  /** Which picture there is. Without one (its files are still to come, or no lens reaches there) nothing is left standing of the last. */
+  const drawn = $derived(tab === "instead" ? (odds ? tab : null) : needs || unfitted || (tab === "attention" && shallow) ? null : tab);
+  $effect(() => { if (scene && drawn === null) scene.clear(); });
   $effect(() => {
     if (!turn.nodeId || raw === null || genStatus.active || readingData.state === "unknown" || needs) return;
     // (Only the odds that were kept with the word are needed for "Instead"; the rest is read when it is asked for, or while someone looks.)
@@ -121,7 +125,8 @@
   {#snippet picture(w, h)}
     <River bind:scene {edge} />
     {#if tab === "instead" && odds}
-      <div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {onpick} {onwrite} {onover} /></div>
+      <!-- (Another place in the text is another picture; taking one of these words isn't.) -->
+      {#key choice}<div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {onpick} {onwrite} {onover} /></div>{/key}
     {:else if tab !== "instead" && needs}
       <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
     {:else if (tab !== "instead" && unfitted) || (tab === "attention" && shallow)}
@@ -137,13 +142,13 @@
 </Beside>
 
 <style>
-  .tabs { margin-top: 10px; }
-  .full { margin: 8px 8px 0 -4px; }
+  .tabs { margin-top: 16px; }
+  .full { margin: 12px 8px 0 -4px; }
   .full :global(.seg) { display: flex; }
   .full :global(.seg button) { flex: 1; padding: 0 4px; }
   .view { position: absolute; inset: 0; }
-  .need { display: grid; align-content: center; padding: 0 26px 12%; }
-  .get { display: grid; justify-items: start; gap: var(--s4); max-width: 420px; }
-  .get p { margin: 0; color: var(--ink2); font: var(--type-body); text-wrap: pretty; }
+  .need { display: grid; align-content: start; padding: clamp(20px, 9%, 72px) 4px 0 0; }
+  .get { display: grid; justify-items: start; gap: 24px; max-width: 440px; }
+  .get p { margin: 0; color: var(--ink2); font: 400 17px/28px var(--text); text-wrap: pretty; }
   .error { margin: 0; color: var(--ink2); font: var(--type-body); }
 </style>

@@ -8,7 +8,7 @@
 // are drawn as light, with no upper end, and only then made into what a screen can show (`SEEN`).
 import { palette, STOPS } from "./colour";
 import { hardware } from "./context";
-import { BEATS, BED, BEDS, DEPTHS, DOWN, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, SAMPLES, SEEN, UP, WHOLE } from "./shaders";
+import { BEATS, BED, BEDS, DEPTHS, DOWN, FIBER, FIBERS, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, SAMPLES, SEEN, UP, WHOLE } from "./shaders";
 
 export { LANES, SAMPLES };
 
@@ -96,7 +96,7 @@ export function lengthOf(at: Float32Array): number {
   return sum;
 }
 
-type Name = "places" | "lights" | "beds" | "marks" | "down" | "up" | "seen";
+type Name = "places" | "lights" | "fibers" | "beds" | "marks" | "down" | "up" | "seen";
 
 export class River {
   readonly canvas: HTMLCanvasElement;
@@ -124,6 +124,8 @@ export class River {
   private programs: Record<Name, WebGLProgram> | null = null;
   private spots = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private vaos: WebGLVertexArrayObject[] = [];
+  /** The same lights, one by one, for what is drawn with four corners each. */
+  private threads: WebGLVertexArrayObject[] = [];
   private bare: WebGLVertexArrayObject | null = null;
   private singles: WebGLVertexArrayObject | null = null;
   private single: WebGLBuffer | null = null;
@@ -180,7 +182,7 @@ export class River {
     this.spots.clear();
     this.sharp = null; this.glows = [];
     try {
-      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]) };
+      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), fibers: compile(gl, [FIBERS, FIBER]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]) };
     } catch (error) { console.warn("[river] could not start", error); this.programs = null; return false; }
     const float = gl.getExtension("EXT_color_buffer_float"), half = gl.getExtension("EXT_color_buffer_half_float");
     this.format = float || half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
@@ -189,7 +191,7 @@ export class River {
     this.states = [gl.createBuffer(), gl.createBuffer()];
     this.feedback = gl.createTransformFeedback();
     this.bare = gl.createVertexArray();
-    this.vaos = this.states.map((state) => {
+    [this.vaos, this.threads] = [0, 1].map((each) => this.states.map((state) => {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, state);
@@ -200,8 +202,9 @@ export class River {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.where);
       gl.enableVertexAttribArray(3);
       gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_SHORT, 0, 0);
+      if (each) for (let i = 0; i < 4; i += 1) gl.vertexAttribDivisor(i, 1);
       return vao;
-    });
+    }));
     this.single = gl.createBuffer();
     this.singles = gl.createVertexArray();
     gl.bindVertexArray(this.singles);
@@ -457,6 +460,7 @@ export class River {
     gl.uniform1f(this.at(program, "lively"), this.lively);
     gl.uniform1f(this.at(program, "swerve"), this.swerve);
     gl.uniform1f(this.at(program, "pour"), this.pour ? 1 : 0);
+    gl.uniform1f(this.at(program, "paper"), this.dark ? 0 : 1);
     gl.uniform2f(this.at(program, "shift"), ...this.shift);
     gl.uniformMatrix3fv(this.at(program, "view"), false, this.view);
     gl.uniform1f(this.at(program, "zoom"), this.zoom);
@@ -505,14 +509,25 @@ export class River {
       this.toned(beds);
       gl.bindVertexArray(this.bare);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (3 * (SAMPLES - 1) + 1), this.rows);
-      const lights = this.use("lights"), beats = new Float32Array(BEATS).fill(-9);
+      const beats = new Float32Array(BEATS).fill(-9);
       beats.set(this.beats);
+      if (!this.dark) {
+        const fibers = this.use("fibers");
+        gl.uniform2f(this.at(fibers, "res"), w, h);
+        gl.uniform2f(this.at(fibers, "lean"), ...this.lean);
+        for (const [name, value] of [["dpr", dpr], ["alpha", this.alpha], ["beatBy", 1.3], ["dim", this.dim], ["reach", 9]] as const) gl.uniform1f(this.at(fibers, name), value);
+        gl.uniform1fv(this.at(fibers, "beats"), beats);
+        this.toned(fibers); this.lens(fibers);
+        gl.bindVertexArray(this.threads[this.now]);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+      }
+      const lights = this.use("lights");
       gl.uniform2f(this.at(lights, "res"), w, h);
       gl.uniform2f(this.at(lights, "lean"), ...this.lean);
       gl.uniform1f(this.at(lights, "dpr"), dpr);
       gl.uniform1f(this.at(lights, "alpha"), this.alpha);
       gl.uniform1f(this.at(lights, "beatBy"), this.dark ? 1.7 : 1.3);
-      gl.uniform1f(this.at(lights, "blur"), this.blur);
+      gl.uniform1f(this.at(lights, "blur"), this.dark ? this.blur : 0);
       gl.uniform1f(this.at(lights, "dim"), this.dim);
       gl.uniform1f(this.at(lights, "paper"), this.dark ? 0 : 1);
       gl.uniform1fv(this.at(lights, "beats"), beats);
@@ -589,7 +604,7 @@ export class River {
     const { gl } = this;
     if (!gl || gl.isContextLost()) return;
     for (const buffer of [...this.states, this.facts, this.where, this.single]) gl.deleteBuffer(buffer);
-    for (const vao of [...this.vaos, this.bare, this.singles]) gl.deleteVertexArray(vao);
+    for (const vao of [...this.vaos, ...this.threads, this.bare, this.singles]) gl.deleteVertexArray(vao);
     for (const old of [this.sharp, ...this.glows]) if (old) { gl.deleteTexture(old.texture); gl.deleteFramebuffer(old.frame); }
     gl.deleteTexture(this.ways);
     gl.deleteTexture(this.lanes);

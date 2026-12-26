@@ -51,7 +51,7 @@
 
   const rows = $derived.by(() => {
     // (Where there is little room, fewer of them, the word that was written always among them.)
-    const room = h - (still ? 0 : 62), most = clamp(Math.floor((room - 44) / 29), 2, list.length), own = list.findIndex(({ chosen }) => chosen), first = own >= most ? [...list.slice(0, most - 1), list[own]] : list.slice(0, most);
+    const room = h - (still ? 0 : 70), most = clamp(Math.floor((room - 44) / 29), 2, list.length), own = list.findIndex(({ chosen }) => chosen), first = own >= most ? [...list.slice(0, most - 1), list[own]] : list.slice(0, most);
     const others = rest + list.reduce((sum, option) => sum + (first.includes(option) ? 0 : option.p), 0), all = [...first.map((option) => ({ option, p: option.p })), ...(others > 0.004 ? [{ option: null, p: others }] : [])];
     let least = narrow ? 40 : 50, wide = clamp(h * 0.16, 40, narrow ? 64 : 84);
     const high = () => all.map(({ p }) => Math.max(least, p * wide + 14));
@@ -99,15 +99,15 @@
         <button type="button" class:chosen={option.chosen} disabled={still || option.chosen} style:padding-left="{rows.end - lead.room + 10}px" aria-label="{formatTokenDisplay(option.text)}, {percent(p)}{option.chosen ? ', what it wrote' : ''}"
           onpointerenter={(event) => { if (!still && event.pointerType !== "touch") look(option.chosen ? null : i); }} onpointerleave={() => look(null)} onfocus={(event) => { if (event.currentTarget.matches(":focus-visible")) look(option.chosen ? null : i); }} onblur={() => look(null)}
           onclick={() => pick(option, i)}>
-          <span class="in" in:rise={{ delay: 200 + stagger(i) * 1.4, duration: 260 }}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size}px">{formatTokenDisplay(option.text).trim() || formatTokenDisplay(option.text)}</span></span>
+          <span class="in" in:rise={{ delay: 80 + stagger(i) * 1.4, duration: 260 }}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size}px">{formatTokenDisplay(option.text).trim() || formatTokenDisplay(option.text)}</span></span>
         </button>
       </div>
     {:else}
-      <div role="listitem" class="row other" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px" style:padding-left="{rows.end - lead.room + 10}px"><span class="in" in:rise={{ delay: 320 }}><span class="p">{percent(p)}</span>any other word</span></div>
+      <div role="listitem" class="row other" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px" style:padding-left="{rows.end - lead.room + 10}px"><span class="in" in:rise={{ delay: 200 }}><span class="p">{percent(p)}</span>any other word</span></div>
     {/if}
   {/each}
   {#if !still && written}
-    <form style:top="{rows.top + rows.high + 10}px" style:left="{narrow ? 0 : rows.end + 52}px" style:max-width={narrow ? undefined : "340px"} onsubmit={(event) => { event.preventDefault(); if (own.trim()) { onwrite(own); own = ""; } }}>
+    <form style:top="{rows.top + rows.high + 18}px" style:left="{narrow ? 0 : Math.max(0, Math.min(rows.end + 52, w - 212))}px" style:max-width={narrow ? undefined : "340px"} onsubmit={(event) => { event.preventDefault(); if (own.trim()) { onwrite(own); own = ""; } }}>
       <input bind:value={own} aria-label="Put in a word of your own" placeholder={narrow ? "Or put in a word of your own" : "A word of your own"} autocomplete="off" autocapitalize="off" spellcheck="false" />
       {#if own.trim()}<button type="submit" in:rise>Go on</button>{/if}
     </form>

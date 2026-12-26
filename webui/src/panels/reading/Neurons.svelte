@@ -43,7 +43,7 @@
   const spotOf = $derived(spots.find(({ key }) => key === (held ?? over)) ?? null);
 
   const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: narrow ? 0.85 : 1, at: told((s) => [pad + (w - 2 * pad) * s, mid, half, 1] as const) }]);
-  const unread = $derived(anatomy !== null && list.length === 0);
+  const unread = $derived(anatomy !== null ? list.length === 0 : !data.loading && data.error !== null);
   $effect(() => { if (scene) { scene.floor = high - 24; scene.lay(unread ? [] : courses, { seconds: 1.15 }); } });
   $effect(() => { scene?.mark(spots); });
   $effect(() => { scene?.glass(spotOf ? { x: spotOf.x, y: spotOf.y, r: narrow ? 21 : 27, strength: 1.4 } : null); });
@@ -83,7 +83,7 @@
   <div class="stream" class:hit={over !== null} style:height="{high}px" aria-hidden="true" onpointermove={(event) => { const unit = near(event); if (unit !== over) { over = unit; if (unit) show(unit); } }} onpointerleave={() => { over = null; }} onclick={(event) => { const unit = near(event); if (unit) { held = held === unit ? null : unit; show(unit); } }}>
   </div>
   {#if anatomy && !unread}<div class="foot" style:top="{high + 4}px"><Scale {n} {w} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
-  <div class="list" bind:this={host} style:top="{high + (narrow ? 42 : 48)}px">
+  <div class="list" bind:this={host} style:top="{high + (narrow ? 48 : 60)}px">
     {#each list as one, i (one.unit)}
       {@const what = name(one)}
       {@const now = term(one.unit)}
@@ -104,7 +104,7 @@
         {/if}
       </div>
     {/each}
-    {#if !anatomy}<p class="wait" in:rise={{ delay: 200 }}>{data.loading ? `Finding what pushed for “${word}”` : data.error ?? "This model's neurons can't be read here."}</p>{/if}
+    {#if !anatomy}<p class="wait" in:rise={{ delay: data.loading ? 600 : 0 }}>{data.loading ? `Finding what pushed for “${word}”` : data.error ?? "This model's neurons can't be read here."}</p>{/if}
   </div>
 </div>
 
@@ -114,10 +114,10 @@
   .hit { cursor: pointer; }
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
   .list { container-type: inline-size; position: absolute; left: -10px; right: -10px; bottom: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); padding-bottom: 28px; }
-  h4 { margin: 14px 10px 2px; color: var(--ink3); font: var(--type-control); }
+  h4 { margin: 22px 10px 6px; color: var(--ink3); font: var(--type-control); }
   .row { transition: opacity var(--glide) var(--ease); }
   .dim { opacity: 0.45; }
-  .hand { display: grid; gap: 6px; padding: 2px 10px 14px 38px; }
+  .hand { display: grid; gap: 10px; padding: 6px 10px 20px 38px; }
   .does { display: flex; flex-wrap: wrap; gap: 8px; }
   .does button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
   .does button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 30%, var(--paper)); }
