@@ -8,7 +8,7 @@
   import { css, ramp } from "../../../lib/river/colour";
   import { night, onNight } from "../../../lib/night";
   import { cellOf, cellTokens, place, rankStrength, short, strengthOf, type Density, type Shade } from "../../../lib/lensGrid";
-  import { lensGrid as grid } from "../../../lib/stores/lensGrid.svelte";
+  import { lensGrid as grid, lensView } from "../../../lib/stores/lensGrid.svelte";
 
   let { density, shade, words, chosen, high, from = null, onchoose, onword }: {
     density: Density; shade: Shade; words: boolean;
@@ -142,7 +142,7 @@
   const window_ = $derived.by(() => { const all = Math.max(1, total * col), room = width - axis; return { from: left / all, size: Math.min(1, room / all) }; });
 </script>
 
-<div class="lensgrid" class:shades={density === "shades"} class:numbers={density === "numbers"} style:--row="{row}px" style:--col="{col}px" style:--axis="{axis}px" style:--type="{type}px" style:--lay="{lay}px" bind:clientWidth={width}>
+<div class="lensgrid" class:shades={density === "shades"} class:numbers={density === "numbers"} class:reads={lensView.family === "S"} style:--row="{row}px" style:--col="{col}px" style:--axis="{axis}px" style:--type="{type}px" style:--lay="{lay}px" bind:clientWidth={width}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" bind:this={scroller} role="grid" tabindex="0" aria-label="The lens at every layer and position" aria-rowcount={n} aria-colcount={total}
     onscroll={() => { left = scroller.scrollLeft; tip = null; }} onpointermove={move} onpointerleave={() => { over = null; tip = null; }} onclick={press} onkeydown={keys} style:height="{HEAD + n * row + FOOT}px">
@@ -205,6 +205,9 @@
   .column { position: absolute; top: 0; bottom: 0; width: var(--col); padding-right: 1px; }
   .said, .read { display: grid; place-items: center; width: 100%; height: 30px; padding: 0 3px; overflow: hidden; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: 500 var(--type)/18px var(--text); white-space: pre; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .read { color: var(--ink2); }
+  /* (The words the lens is held against stand out: what was read for the one that tells what is read.) */
+  .reads .said { color: var(--ink2); }
+  .reads .read { color: var(--ink); }
   .prompt .said, .prompt .read { color: var(--ink3); }
   .column.over .said, .column.over .read, .column.on .said, .column.on .read { background: var(--wash); }
   .column.on .said, .column.on .read { color: var(--ink); }
