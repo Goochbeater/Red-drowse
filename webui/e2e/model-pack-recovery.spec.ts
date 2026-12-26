@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { downloadButton, devUrl, openMenuItem, waitForReply } from "./workbench-navigation";
+import { arrived, downloadButton, devUrl, openMenuItem, waitForReply } from "./workbench-navigation";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
 
 test("a stale lens pack is repaired without downloading the model or losing chats", async ({ page }) => {
@@ -33,7 +33,7 @@ test("a stale lens pack is repaired without downloading the model or losing chat
   await expect(downloadButton(page)).toBeVisible();
   await expect(composer).toHaveCount(0);
   await downloadButton(page).click();
-  await expect(composer).toBeVisible();
+  await arrived(page);
   await expect(page.locator(".msg").filter({ hasText: "Keep this chat during pack recovery" })).toBeVisible();
   expect(requests.some(url => /(?:model|core|sae)\.fixture\.bin/.test(url))).toBe(false);
   const fitted = await page.evaluate(async url => {
@@ -46,7 +46,7 @@ test("a stale lens pack is repaired without downloading the model or losing chat
 test("missing instrument actions use the guarded Models route", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1`);
   await downloadButton(page).click();
-  await expect(page.getByRole("textbox", { name: /^Compose as / })).toBeVisible();
+  await arrived(page);
   await page.evaluate(async ({ componentUrl }) => {
     const [{ default: Recovery }, { mount }] = await Promise.all([
       import(componentUrl), import("/e2e/svelte-runtime.ts"),

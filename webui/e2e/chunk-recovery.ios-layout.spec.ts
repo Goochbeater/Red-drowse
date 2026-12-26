@@ -104,9 +104,10 @@ test("automatic recovery escapes a stale service worker instead of reloading its
   let navigations = 0;
   page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations += 1; });
   await page.reload();
+  // (The homepage stands in the HTML already: its link shows before the reload that repairs it.)
+  await expect.poll(() => navigations).toBe(2);
   await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
   await expect(page.locator(".bootstrap-error")).toHaveCount(0);
-  expect(navigations).toBe(2);
   await expect.poll(() => page.evaluate(() => location.search)).toBe("");
 });
 

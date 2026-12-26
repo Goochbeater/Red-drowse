@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { chatsHeading, downloadButton, composer, devUrl, returnToChats } from "./workbench-navigation";
+import { arrived, chatsHeading, downloadButton, composer, devUrl, returnToChats } from "./workbench-navigation";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
 
 const hostedHomeModule = `/@fs/${resolve("src/hosted/ui/HostedHome.svelte")}`;
@@ -10,7 +10,7 @@ test("first use chooses a model and later visits open the chat home", async ({ p
 
   await expect(page.getByRole("heading", { name: "This device is ready" })).toHaveCount(0);
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   await expect.poll(() => new URL(page.url()).searchParams.get("reopen")).toBe("1");
 
   await returnToChats(page);
@@ -126,7 +126,7 @@ test("missing model files preserve saved chats and offer a matching re-download"
   await card.locator("button").filter({ hasText: "Still here" }).click();
   await expect(page.getByText("“Still here” opens as soon as it's here.")).toBeVisible();
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toHaveCount(0);
   await expect(page.locator(".msg").filter({ hasText: "Saved prompt" })).toBeVisible();
 });

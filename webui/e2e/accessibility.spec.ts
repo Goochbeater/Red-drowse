@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  arrived,
   downloadButton, composer, devUrl, exampleShown, openFixtureWorkbench, openMenuItem, selectRoom, sendMessage,
   setAppearance, settle, storesUrl, toolDialog,
 } from "./workbench-navigation";
@@ -34,7 +35,7 @@ test("landing, onboarding, and workbench meet automated WCAG checks", async ({ p
   await expectAccessible(page);
 
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   await expectAccessible(page);
   for (const theme of ["Dark", "Light"]) {
     await setAppearance(page, theme);

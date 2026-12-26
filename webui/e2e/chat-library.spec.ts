@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { buffer as readStreamBuffer, text as readStreamText } from "node:stream/consumers";
 import {
+  arrived,
   chatsHeading, downloadButton, composer, devUrl, inspector, openFixtureWorkbench, openMenuItem, returnToChats,
   selectRoom, sendMessage, settle, sourceUrl, storesUrl, toolDialog, waitForReply,
 } from "./workbench-navigation";
@@ -59,7 +60,7 @@ test("chat backups download, import separately, and reopen the entire Loom", asy
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${devUrl}/app?fixture=1`);
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   await page.getByRole("textbox", { name: /^Compose as / }).fill("A complete local backup");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.locator('.chat[aria-label="Chat"]')).toContainText("This is a deterministic local Drowse runtime fixture.");
@@ -139,7 +140,7 @@ test("Your chats from the Menu keeps the conversation, and pressing its row rest
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(`${devUrl}/app?fixture=1`);
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   await sendMessage(page, "Remember this path when I go home.");
   const reply = await page.locator(".msg .dw-said").last().innerText();
   await returnToChats(page);

@@ -1,4 +1,5 @@
 import {
+  arrived,
   chatsHeading, downloadButton, composer, inspectToken, inspector, openMenuItem, preferView, returnToChats, selectRoom,
   sendMessage, setAppearance, settle, sourceUrl, toolDialog,
 } from "./workbench-navigation";
@@ -249,7 +250,7 @@ async function openFixtureWorkbench(page: Page, extraQuery = ""): Promise<void> 
   await preferView(page);
   await page.goto(`${devUrl}/app?fixture=1${extraQuery}`);
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
 }
 
 async function openInstalledFixtureWorkbench(page: Page): Promise<void> {
@@ -1247,7 +1248,7 @@ test("models without an SAE say that no SAE is available", async ({ page }) => {
   await expect(row.locator(".tool").filter({ hasText: "R lens" }).first()).toBeVisible();
   await expect(row.locator(".tool").filter({ hasText: "SAE" })).toHaveCount(0);
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   const features = await instrument(page, "Features");
   await expect(features).toContainText("no SAE");
   await expect(features.getByRole("button", { name: "Choose an SAE", exact: true })).toBeVisible();
@@ -1281,7 +1282,7 @@ test("installed standard and R-lens packs swap live without fitting", async ({ p
   await rLensChoice.click();
   await expect(rLensChoice).toBeChecked();
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
     "fixture-rlens",

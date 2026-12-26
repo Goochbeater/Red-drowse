@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { downloadButton } from "./workbench-navigation";
+import { arrived, downloadButton } from "./workbench-navigation";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
 
 // The theme is Logprob's: auto (the system's look, stored nowhere), or light or dark, stepped by the
@@ -83,7 +83,7 @@ test("a chosen theme holds across the landing, the model chooser and the workben
   await page.goto(`${devUrl}/app?fixture=1`);
   await expectTheme("dark");
   await downloadButton(page).click();
-  await expect(page.getByRole("textbox", { name: /^Compose as / })).toBeVisible();
+  await arrived(page);
   await expectTheme("dark");
   // The workbench's own button steps on from the stored choice, and the next pages keep it.
   await pressTheme(page, /^(Use the (light|dark) theme|Follow the system's theme)$/);

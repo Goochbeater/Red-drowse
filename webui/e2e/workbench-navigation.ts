@@ -17,6 +17,12 @@ export const composer = (page: Page): Locator => page.getByRole("textbox", { nam
 /** The chat's live region: it names lifecycle changes only (Chat.svelte's streamAnnouncement). */
 export const chatStatus = (page: Page): Locator => page.locator('.chat > [role="status"]');
 
+/** The app is open, and the models page, which fades out over it, has gone. */
+export async function arrived(page: Page): Promise<void> {
+  await expect(composer(page)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("#models-title")).toHaveCount(0);
+}
+
 /** Keeps the choice of view, as someone who had made it: the workbench's tests drive Technical unless they say otherwise. */
 export async function preferView(page: Page, view: "simple" | "technical" = "technical"): Promise<void> {
   await page.addInitScript((own) => { try { if (!localStorage.getItem("drowse.mode")) localStorage.setItem("drowse.mode", own); } catch { /* (A page without storage.) */ } }, view);
@@ -31,7 +37,7 @@ export async function openFixtureWorkbench(page: Page, query = "", view: "simple
   await preferView(page, view);
   await page.goto(`${devUrl}/app?fixture=1${query}`);
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible({ timeout: 30_000 });
+  await arrived(page);
 }
 
 /** Waits until no reply is being written: the live region names an ending and Stop is gone (a

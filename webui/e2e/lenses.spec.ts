@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { downloadButton, composer, devUrl, openLayoutWorkbench, selectRoom, sendMessage, sourceUrl } from "./workbench-navigation";
+import { arrived, downloadButton, composer, devUrl, openLayoutWorkbench, selectRoom, sendMessage, sourceUrl } from "./workbench-navigation";
 
 // drowse 6.0's two lenses in the browser: the S lens reads a layer as input tokens, the R lens as
 // output words. The Lens room reads both at a token (the layout fixture's token anatomy, through
@@ -118,7 +118,7 @@ test("a first run offers the S lens and units, and units bring their lenses", as
   await expect(units).toBeChecked();
 
   await downloadButton(page).click();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   expect(await page.evaluate(async url => (await import(url)).getHostedController().snapshot.installedPackIds, sourceUrl("lib/runtime/registry.ts")))
     .toEqual(["fixture-jlens", "fixture-slens", "fixture-units"]);
 });
