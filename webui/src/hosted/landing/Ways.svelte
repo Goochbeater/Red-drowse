@@ -76,14 +76,14 @@
         // (In a passage's own stream only those that go through it lie side by side.)
         const besides = (one: Knot) => { let sum = -wide(one) / 2; for (const other_ of through(one)) { if (other_ === end) break; sum += broad(other_); } return sum + width / 2; };
         const corners: Point[] = [[-40, at(root).line + besides(root)]];
-        path.slice(1).forEach((one, i) => { const up = path[i], x = at(one).left - 18; corners.push([x - besides(up), at(up).line + besides(up)], [x - besides(up), at(one).line + besides(one)]); });
+        path.slice(1).forEach((one, i) => { const up = path[i], x = at(one).left - wide(up) / 2 - 11; corners.push([x - besides(up), at(up).line + besides(up)], [x - besides(up), at(one).line + besides(one)]); });
         points = route([...corners, [at(end).right, at(end).line]], 15);
       } else {
         const up = end.up!, leaves = at(up).right - (end.row === 0 ? 0 : 6), y = at(root).line + off, x = at(end).left;
         points = [[-aside - 60, y], ...bezier([leaves, y], [leaves + (x - leaves) * 0.55, y], [x - (x - leaves) * 0.6, at(end).line], [x, at(end).line], 40), [at(end).right, at(end).line]];
       }
       const far = down ? (at(end).line / (at(ends.at(-1)!).line || 1)) : at(end).right / Math.max(1, w);
-      return { key: `ways:${end.key}`, at: along(evenly(points, 128), () => width / 2), from: 0, to: Math.min(1, far), light: lit ? 1.25 : 0.62, loose: 0, bed: lit ? 0.15 : 0.08, speed: 50, grain: 0.62, gather: 1, fade: 0.06, lights: Math.max(1600, 120_000 * end.all) };
+      return { key: `ways:${end.key}`, at: along(evenly(points, 128), () => width / 2), from: 0, to: Math.min(1, far), light: lit ? 1.35 : 0.9, loose: 0, bed: lit ? 0.16 : 0.12, speed: 50, grain: 0.62, gather: 1, fade: 0.06, lights: Math.max(2600, 200_000 * end.all) };
     });
   });
   /** Its last line stands on its stream. */
@@ -96,7 +96,7 @@
 {#snippet passage(one: Knot)}
   <div class="knot">
     {#if one.kids.length}<p bind:this={boxes[one.key]} class="text own" class:lit={way.has(one.key)} style={stands(one)}>{#if one.up}<span class="p">{percent(one.p)}</span>{/if}{one.text}</p>
-      <div class="kids">{#each one.kids as kid (kid.key)}{@render passage(kid)}{/each}</div>
+      <div class="kids" style:padding-left={down ? `${wide(one) + 14}px` : undefined}>{#each one.kids as kid (kid.key)}{@render passage(kid)}{/each}</div>
     {:else}
       <button type="button" bind:this={boxes[one.key]} class="text leaf" class:lit={way.has(one.key)} style={stands(one)} aria-pressed={taken === one} onclick={() => { taken = one; over = null; }} onpointerenter={(event) => { if (event.pointerType !== "touch") over = one; }} onpointerleave={() => { over = null; }}><span class="p">{percent(one.p)}</span>{one.text}</button>
     {/if}
@@ -117,6 +117,5 @@
   .p { display: block; color: var(--ink3); font: 500 13.5px/20px var(--text); font-variant-numeric: tabular-nums; }
   @media (hover: hover) { .leaf:hover { color: var(--ink); } }
   .down .knot, .down .kids { display: grid; justify-items: start; gap: 14px; }
-  .down .kids { padding-left: 32px; }
   .down .text { position: relative; width: fit-content; max-width: 100%; font-size: 16.5px; line-height: 24px; }
 </style>
