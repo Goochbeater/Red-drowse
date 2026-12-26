@@ -12,7 +12,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
 import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
 import { unitReadsAvailable } from "../runtime/contracts";
-import { UNITS_UNAVAILABLE, userFacingError } from "../runtime/userFacingError";
+import { UNITS_UNAVAILABLE, unreadable, userFacingError } from "../runtime/userFacingError";
 import type {
   TokenScore,
   UnitReadJSON,
@@ -35,6 +35,8 @@ export interface Loaded<T> {
   status: "loading" | "ready" | "error";
   value: T | null;
   error: string | null;
+  /** It can't be read here, whoever asks again. */
+  never?: boolean;
   /** How much of the files it waits for has come, in bytes. */
   fetched?: { done: number; total: number } | null;
 }
@@ -111,7 +113,7 @@ function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgres
     },
     (error) => {
       noteUnread(error);
-      map.set(key, { status: "error", value: null, error: userFacingError(error, "This could not be read. Try again.") });
+      map.set(key, { status: "error", value: null, error: userFacingError(error, "This could not be read. Try again."), never: unreadable(error) !== null });
     },
   );
 }

@@ -120,7 +120,7 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 52; background: color-mix(in oklab, var(--wash2) 88%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .scrim { position: fixed; inset: 0; z-index: 52; background: var(--veil); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .palette {
     position: fixed;
     top: 12dvh;
@@ -135,7 +135,7 @@
     translate: -50% 0;
     border-radius: calc(var(--r-box) + var(--s2));
     background: var(--paper);
-    box-shadow: var(--float);
+    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
   }
   .palette:focus { outline: none; }
   .box { position: relative; height: 48px; border-radius: var(--r-box); background: var(--wash); color: var(--ink3); transition: color var(--fast) var(--ease); }

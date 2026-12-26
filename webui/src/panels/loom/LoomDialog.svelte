@@ -548,8 +548,8 @@
 {/if}
 
 <style>
-  /* A small dialog: paper over a wash2 scrim, as the shell's dialogs are. */
-  .loom-modal-backdrop { position: fixed; inset: 0; z-index: 100; background: color-mix(in oklab, var(--wash2) 88%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); cursor: pointer; }
+  /* A small dialog: paper over the veil, as the shell's dialogs are. */
+  .loom-modal-backdrop { position: fixed; inset: 0; z-index: 100; background: var(--veil); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); cursor: pointer; }
   .loom-modal {
     position: fixed;
     top: 50%;
@@ -564,6 +564,7 @@
     padding: var(--s5) var(--s6) var(--s6);
     border-radius: var(--r-row);
     background: var(--paper);
+    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
     color: var(--ink2);
     font: var(--type-small);
     transform: translate(-50%, -50%);

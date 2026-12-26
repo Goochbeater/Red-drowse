@@ -121,14 +121,14 @@
     say(one.note, "note");
     return out;
   }
+  let chosen = $state<string | null>(null);
   const laid = $derived.by((): { all: Passage[]; box: Bounds; keys: Map<string, Passage> } => {
-    const { all, ...box } = placed(tree, { run, wide, roomy: place.narrow ? wide : 540, measure, over: (one) => about(one).map(({ text }) => text), whole, opened });
+    const { all, ...box } = placed(tree, { run, wide, roomy: place.narrow ? wide : 540, measure, over: (one) => about(one).map(({ text }) => text), whole, opened, picked: chosen });
     return { all: [...all], box, keys: new Map(all.map((one) => [one.key, one])) };
   });
   const empty = $derived(tree.all.length === 0);
 
   /** The passage in hand: what "go on", "cut" and the rest are about. */
-  let chosen = $state<string | null>(null);
   const inHand = $derived.by((): Passage | null => {
     const own = chosen ? laid.keys.get(chosen) : null;
     if (own) return own;
@@ -762,7 +762,7 @@
       {/each}
     </div>
   {:else}
-  <div class="scene" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
+  <div class="scene" class:down={run === "down"} class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
     <div bind:this={ground} class="ground" class:down={run === "down"} role="tree" aria-label="Passages">
       {#each seen as { one } (one.key)}
         {@const kin = siblings(one)}
@@ -841,8 +841,11 @@
   .loom.dragging { cursor: grabbing; }
   .scene, .ground { position: absolute; inset: 0; }
   .round { position: absolute; inset: 0; pointer-events: none; }
-  .scene, .round { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)); mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)); }
-  .walled { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .scene, .round { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)); mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)); }
+  .walled { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); mask-image: linear-gradient(transparent calc(var(--top) - 8px), #000 calc(var(--top) + 18px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  /* (On the workbench it ends beside the thread and the instruments: it fades there, and isn't cut.) */
+  .bench::before, .bench::after { content: ""; position: absolute; inset: 0 auto 0 0; z-index: 10; width: 32px; background: linear-gradient(to right, var(--paper), transparent); pointer-events: none; }
+  .bench::after { inset: 0 0 0 auto; background: linear-gradient(to left, var(--paper), transparent); }
   .ground { width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
   .passage { position: absolute; left: 0; top: 0; color: var(--ink3); transition: color var(--glide) var(--ease), opacity var(--glide) var(--ease); }
   .on { color: var(--ink); }
@@ -855,6 +858,7 @@
   .question.on .in::before { background: color-mix(in oklab, var(--tint) 16%, var(--wash)); }
   .held:not(.question) .in::before { content: ""; position: absolute; inset: -7px -13px 0 -11px; border-radius: 14px; background: color-mix(in oklab, var(--tint) 9%, transparent); opacity: var(--near); }
   .held.headed:not(.question) .in::before { top: -27px; }
+  .down .held:not(.question) .in::before { bottom: -7px; }
   .lines { position: absolute; inset: 0; opacity: var(--near); font: 400 16px/24px var(--text); white-space: pre; }
   /* (A line with nothing in it is one all the same.) */
   .lines > div { min-height: 24px; }

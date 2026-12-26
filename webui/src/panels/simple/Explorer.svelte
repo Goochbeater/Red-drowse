@@ -183,7 +183,7 @@
     {/if}
     <div class="body">
       {#if ref && inside}
-        <article style:--own={tintOf(ref.kind, ref.layer)}>
+        <article class:gold={ref.kind === "ov" || ref.kind === "qk"} style:--own={tintOf(ref.kind, ref.layer)}>
           <header>
             {#if label}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : "Fires on"}{row?.weak ? ", at a guess" : ""}</small>{/if}
             <h2 aria-label={label ? capital(label.text) : `${NOUN[ref.kind]} ${ref.index}`}><span use:sheet.says={label ? capital(label.text) : `${NOUN[ref.kind]} ${ref.index}`}></span></h2>
@@ -211,11 +211,12 @@
           {/if}
 
           {#if read}
-            {#each groups as { title, words, absent } (title)}
+            {#if groups.every(({ absent }) => absent)}<div class="group" in:fadeIn><p>What it fires on and the words it writes can't be read in this model.</p></div>
+            {:else}{#each groups as { title, words, absent } (title)}
               <div class="group" in:fadeIn><h3>{title}</h3>{#if words.length}<ul>{#each words as word, i (`${i}:${word}`)}<li>{word}</li>{/each}</ul>{:else}<p>{absent ? "This can't be read in this model." : "Nothing stands out."}</p>{/if}</div>
-            {/each}
+            {/each}{/if}
           {:else if loaded?.status === "error"}
-            <div class="group"><p>{loaded.error}</p><button type="button" class="again" onclick={retryUnits}>Try again</button></div>
+            <div class="group"><p>{loaded.error}</p>{#if !loaded.never}<button type="button" class="again" onclick={retryUnits}>Try again</button>{/if}</div>
           {:else if ref.kind !== "expert"}
             <div class="group wait" in:fadeIn={{ delay: 200 }}><h3>Reading its weights</h3><ul aria-hidden="true">{#each [54, 72, 46, 64, 80, 52] as wide, i (i)}<li style:width="{wide}px">&nbsp;</li>{/each}</ul></div>
           {/if}
@@ -270,6 +271,8 @@
   .more button, .more a { display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--wash); color: var(--ink); font: var(--type-control); text-decoration: none; cursor: pointer; }
   .more p { width: 100%; margin: 6px 0 0; color: var(--ink3); font: var(--type-small); }
   .hand { display: grid; gap: 10px; }
+  /* (Gold on the bluish wash would be gray.) */
+  .gold { --ground: var(--paper); --much: 16%; }
   .does { display: flex; flex-wrap: wrap; gap: 8px; }
   .does button, .again { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
   .does button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 24%, transparent); }

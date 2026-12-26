@@ -228,13 +228,15 @@ export interface Setting {
   whole: boolean;
   /** Those somebody has opened (or folded) by hand. */
   opened: ReadonlyMap<string, boolean>;
+  /** The one that was picked: down a column, what can be done with it stands over it, on no other's text. */
+  picked?: string | null;
 }
 export interface Bounds { left: number; top: number; right: number; bottom: number }
 
 const widths = new WeakMap<(text: string) => number, Map<string, number>>(), broke = new WeakMap<(text: string) => number, Map<string, Line[]>>();
 
 /** Set every passage in lines and give each its place. Those that have one now are what is returned with the bounds. */
-export function place(delta: Delta, { run, wide, roomy = wide, measure, over, whole, opened }: Setting): Bounds & { all: Passage[] } {
+export function place(delta: Delta, { run, wide, roomy = wide, measure, over, whole, opened, picked = null }: Setting): Bounds & { all: Passage[] } {
   let known = widths.get(measure);
   if (!known || known.size > 60_000) widths.set(measure, (known = new Map()));
   const width = (text: string) => { let own = known.get(text); if (own === undefined) known.set(text, (own = measure(text))); return own; };
@@ -265,7 +267,7 @@ export function place(delta: Delta, { run, wide, roomy = wide, measure, over, wh
     one.w = one.role === "user" ? own + 2 * PAD : one.live ? to : Math.max(own, Math.min(480, heads.reduce((sum, text) => sum + width(text) * SMALL + 8, 0)));
     one.h = one.lines.length * LINE + (one.role === "user" ? 20 : 0);
   }
-  const all = run === "down" ? column(delta, (one) => set(one, one.side ? wide - ASIDE + TEXT : wide)) : (delta.all.forEach((one) => { one.side = false; set(one, wide); }), tidy(delta), delta.all);
+  const all = run === "down" ? column(delta, (one) => set(one, one.side ? wide - ASIDE + TEXT : wide), picked) : (delta.all.forEach((one) => { one.side = false; set(one, wide); }), tidy(delta), delta.all);
   part(delta.first, FULL, run);
   const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
   for (const one of all) { box.left = Math.min(box.left, one.x); box.top = Math.min(box.top, one.y); box.right = Math.max(box.right, one.x + one.w); box.bottom = Math.max(box.bottom, one.y + one.h); }
@@ -275,9 +277,10 @@ export function place(delta: Delta, { run, wide, roomy = wide, measure, over, wh
 /** The line that stands for those that are folded away. */
 const more = (lines: readonly Line[]): Line => ({ text: `${lines.reduce((sum, { text }) => sum + text.split(" ").filter(Boolean).length, 0)} more words`, at: -1, wide: 0 });
 
+const TOOLS = 54;
 /** Down one column, for a page that is taller than wide: the way that is being read, and where it parts the ways that
     weren't taken, each in a line or two. */
-function column(delta: Delta, set: (one: Passage) => void): Passage[] {
+function column(delta: Delta, set: (one: Passage) => void, picked: string | null): Passage[] {
   const shown: Passage[] = [], follow = (one: Passage): number => one.kids.reduce((sum, kid) => sum + 1 + follow(kid), 0);
   let y = 0;
   for (let ways: readonly Passage[] = delta.first; ways.length;) {
@@ -285,13 +288,13 @@ function column(delta: Delta, set: (one: Passage) => void): Passage[] {
     for (const one of ways) {
       if (one === main) continue;
       one.side = true; one.after = follow(one); set(one);
-      y += headed(one) || one.after ? 32 : 14;
+      y += (headed(one) || one.after ? 32 : 14) + (one.key === picked ? TOOLS : 0);
       one.x = one.role === "user" ? ASIDE - 26 : ASIDE; one.y = y; y += one.h;
       shown.push(one);
     }
     if (!main) break;
     main.side = false; main.after = 0; set(main);
-    y += (main.role === "user" ? 26 : headed(main) ? 34 : 14) + (ways.length > 1 ? 6 : 0);
+    y += (main.role === "user" ? 26 : headed(main) ? 34 : 14) + (ways.length > 1 ? 6 : 0) + (main.key === picked ? TOOLS : 0);
     main.x = main.role === "user" ? -12 : TEXT; main.y = y; y += main.h;
     shown.push(main);
     ways = main.kids;

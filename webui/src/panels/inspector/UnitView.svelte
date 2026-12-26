@@ -215,7 +215,7 @@
       {/each}
       {#if tapped}
         <button type="button" class="dw-quiet act" aria-pressed={probed} disabled={unitProbeBusy(id)} onclick={() => void toggleUnitProbe(id)}>{#if probed}<Icon name="check" />{/if}{probed ? "Probing" : "Probe it"}</button>
-      {:else}<span class="meta">Read from its weights: its activation lives inside its DeltaNet's recurrence</span>{/if}
+      {:else if !loaded?.never}<span class="meta">Read from its weights: its activation lives inside its DeltaNet's recurrence</span>{/if}
       {#if expression}<span class="meta expr">{expression}</span>{/if}
     </div>
   </header>
@@ -237,8 +237,8 @@
     <div class="dw-sec-head">
       <h3 class="head">From its weights</h3>
       <div class="dw-row">
-        {#if poled && !labelled}<Segmented label="Side" value={pole} onchange={side} options={[{ value: "+", label: "+ side" }, { value: "-", label: "− side" }]} />{/if}
-        {#if ref?.kind !== "expert"}<span class="hubs"><Switch checked={hideHubs} onchange={(on) => (hideHubs = on)} label="Hide hub tokens" hint="Leave out the tokens every unit of the layer reads" /></span>{/if}
+        {#if poled && !labelled && !loaded?.never}<Segmented label="Side" value={pole} onchange={side} options={[{ value: "+", label: "+ side" }, { value: "-", label: "− side" }]} />{/if}
+        {#if ref?.kind !== "expert" && !loaded?.never}<span class="hubs"><Switch checked={hideHubs} onchange={(on) => (hideHubs = on)} label="Hide hub tokens" hint="Leave out the tokens every unit of the layer reads" /></span>{/if}
       </div>
     </div>
     {#if read && columns.length === 0}
@@ -261,7 +261,7 @@
         </div>
       </Swap>
     {:else if loaded?.status === "error"}
-      <div class="dw-row"><span class="meta">{loaded.error}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
+      <div class="dw-row"><span class="meta">{loaded.error}</span>{#if !loaded.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
     {:else}
       {#if loaded?.fetched}<p class="meta coming" role="status">Getting its layer's lens files: {bytesText(loaded.fetched.done)} of {bytesText(loaded.fetched.total)}</p>{/if}
       <div class="grid" aria-hidden="true">
@@ -280,7 +280,7 @@
         <UnitTrace values={trace} tokens={tokens.map((t) => t.token)} {sign} {at} onpick={(i) => toRaw(tokens[i]?.raw_index)} label={`${unitTitle(id)} on each of the ${trace.length} tokens of the reply`} />
         <Shaded tokens={tokens.map((t) => t.token)} values={trace.map((v) => (v === null ? null : v * sign))} {at} named={(v) => formatValue(v)} onpick={(i) => toRaw(tokens[i]?.raw_index)} label="The reply, shaded by how strongly {unitTitle(id)} fires" />
       {:else if activity?.status === "error"}
-        <div class="dw-row"><span class="meta">{activity.error}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
+        <div class="dw-row"><span class="meta">{activity.error}</span>{#if !activity.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
       {:else}
         <i class="ghost-plot" aria-hidden="true"></i>
       {/if}
@@ -297,7 +297,7 @@
     <section class="dw-sec" aria-labelledby="unit-looks-head">
       <div class="dw-sec-head"><h3 class="head" id="unit-looks-head">Where it looks</h3>{#if pattern?.value}<span class="meta">{pattern.value.total.toLocaleString()} positions, prompt and reply</span>{/if}</div>
       {#if pattern?.value}<HeadPattern pattern={pattern.value} depth={depth ?? 0.5} from={own === null ? null : pattern.value.prompt - 1 + own} onpick={(position) => toRaw(pattern.value!.columns[position]?.raw_index)} />
-      {:else if pattern?.status === "error"}<div class="dw-row"><span class="meta">{pattern.error}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
+      {:else if pattern?.status === "error"}<div class="dw-row"><span class="meta">{pattern.error}</span>{#if !pattern.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
       {:else}<i class="ghost-plot" aria-hidden="true"></i>{/if}
     </section>
   {/if}

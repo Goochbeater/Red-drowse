@@ -159,7 +159,7 @@
     if (uq.mode === "active" && !reply) return null;
     if (genStatus.active && !loaded?.value) return { text: "Waiting for the reply to finish." };
     if (loaded?.status === "loading") return { text: "Reading…" };
-    if (loaded?.status === "error") return { text: loaded.error ?? "This could not be read.", retry: !unitsState.unread };
+    if (loaded?.status === "error") return { text: loaded.error ?? "This could not be read.", retry: !loaded.never };
     if (uq.mode === "word" && loaded?.status === "ready") return { text: "No neuron writes it." };
     return null;
   });

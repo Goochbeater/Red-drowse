@@ -62,6 +62,17 @@ fn plain_terms_merge_and_default() {
     );
 }
 
+/// Nothing is advised that would be refused too: a QK neuron can't be silenced either.
+#[test]
+fn a_qk_push_is_refused_without_advice() {
+    let refused = error("0.5 L7/qk440");
+    assert_eq!(
+        refused.message,
+        "a QK neuron writes its layer's recurrent state, not the residual"
+    );
+    assert_eq!(refused.col, Some(4));
+}
+
 #[test]
 fn atoms_canonicalize() {
     let s = parse("0.5 High-Context + 0.5 alice/Foo_Bar:sae + jlens/Paris + slens/#12 + sae/7");

@@ -147,16 +147,19 @@ impl Parser {
             .as_deref()
             .filter(|ns| is_unit_namespace(ns))
             .and_then(|ns| parse_unit_ref(ns, &base.concept).ok())
-            .and_then(|unit| unit.kind.unpushable_reason());
-        if let (Some(why), false) = (unpushable, ablation) {
-            return Err(CoreError::expr_at(
+            .and_then(|unit| Some((unit.kind, unit.kind.unpushable_reason()?)));
+        if let (Some((kind, why)), false) = (unpushable, ablation) {
+            // A QK neuron cannot be silenced yet either.
+            let advice = if kind == crate::naming::UnitKind::Qk {
+                String::new()
+            } else {
                 format!(
-                    "{why}; silence it with !{}/{}",
+                    "; silence it with !{}/{}",
                     base.namespace.as_deref().unwrap_or_default(),
                     base.concept
-                ),
-                base.col,
-            ));
+                )
+            };
+            return Err(CoreError::expr_at(format!("{why}{advice}"), base.col));
         }
         let mut layers = None;
         if self.peek_kind() == Kind::Layers {

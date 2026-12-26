@@ -211,7 +211,8 @@
     return filter === "labelled" ? mine.filter(r => r.label) : mine;
   });
   const rowsLoading = $derived(word ? writers?.status === "loading" || writers === null : (loading === null || loading.status === "loading") && !data);
-  const rowsError = $derived(word ? (writers?.status === "error" ? writers.error : null) : loading?.status === "error" ? loading.error : null);
+  const rowsFrom = $derived(word ? writers : loading);
+  const rowsError = $derived(rowsFrom?.status === "error" ? rowsFrom.error : null);
   const top = $derived(Math.max(1e-9, ...rows.map(r => Math.abs(r.value ?? 0))));
   const visible = $derived(rows.slice(0, shown));
   const labels = new UnitLabels();
@@ -364,7 +365,7 @@
         <UnitAtlas {columns} rows={rowsPerColumn} {lit} selected={selected} layer={atLayer} onlayer={(L) => (layer = L)} onunit={pickInAtlas}
           {field} {hits} {pin} label="Layers" />
       {:else if loading?.status === "error"}
-        <div class="dw-row"><span class="meta">{loading.error}</span>{#if !unitsState.unread}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
+        <div class="dw-row"><span class="meta">{loading.error}</span>{#if !loading.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
       {:else if unreachable}
         <div class="ghost-atlas none"><span class="meta">This token has no replay record.</span></div>
       {:else if !target}
@@ -399,7 +400,7 @@
         {:else if unitsState.unread}
           <!-- (The atlas says why.) -->
         {:else if rowsError}
-          <div class="dw-row"><span class="meta">{rowsError}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
+          <div class="dw-row"><span class="meta">{rowsError}</span>{#if !rowsFrom?.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
         {:else if rowsLoading}
           <div class="ghost-rows" aria-hidden="true">{#each [0, 1, 2, 3] as k (k)}<i></i>{/each}</div>
         {:else if q.mode === "id"}

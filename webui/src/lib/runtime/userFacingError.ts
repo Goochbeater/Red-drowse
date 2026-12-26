@@ -4,7 +4,17 @@ type ErrorMessage = string | ((raw: string) => string);
 
 /** The model has no neutral statistics: nothing to measure a neuron or a head against. */
 export const UNITS_UNAVAILABLE = /^(?:Error:\s*)?units are unavailable for /iu;
-const UNITS_UNREAD = "Neurons and heads can't be read in this model yet. Its files don't say how strongly each one usually fires.";
+/** What no second try would read, and what to say of it. */
+const UNREADABLE: ReadonlyArray<[RegExp, string]> = [
+  [UNITS_UNAVAILABLE, "Neurons and heads can't be read in this model yet. Its files don't say how strongly each one usually fires."],
+  [/ ships no .+ so a unit's writes and reads aren't available/u, "What this one fires on and writes can't be read in this model. It can still be turned up, turned down and silenced."],
+  [/ can't be traced over a reply in the browser yet$/u, "How strongly it fired on a finished reply can't be read in the browser yet. A probe on it reads the next reply as it is written."],
+  [/ (?:is|are) read-only or unavailable here$/u, "This kind of attention neuron can't be read, turned up or silenced in the browser yet."],
+];
+export const unreadable = (error: unknown): string | null => {
+  const raw = errorMessage(error);
+  return UNREADABLE.find(([pattern]) => pattern.test(raw))?.[1] ?? null;
+};
 
 const MESSAGES: Array<[RegExp, ErrorMessage]> = [
   [/MODEL_LOAD_TIMEOUT/u,
@@ -105,7 +115,8 @@ export function userFacingError(
   fallback = "Drowse could not complete that action. Try again or reopen the model.",
 ): string {
   const raw = errorMessage(error).replace(/^Error:\s*/u, "").trim();
-  if (UNITS_UNAVAILABLE.test(raw)) return UNITS_UNREAD;
+  const never = unreadable(raw);
+  if (never) return never;
   const suppliedCode = errorCode(error);
   const genericCode = /^(?:WORKER_OPERATION_FAILED|WORKER_REQUEST_FAILED)$/u.test(suppliedCode);
   const code = (!suppliedCode || genericCode ? inferredCode(raw) : "") || suppliedCode;
