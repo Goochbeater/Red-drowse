@@ -1,0 +1,359 @@
+// Where the light is at work. A view opens a scene in an element of its own and lays its courses there, in that element's
+// px. There is one engine and one canvas: it stands in the scene that was opened last, and a scene that had it before keeps
+// a still picture while it goes. So the lights of one picture become the next one's, wherever on the page that is.
+//
+// It draws only while there is something to see move: less often at rest, not at all once nobody has touched the page for a
+// while, when the page is hidden, or for someone who asked for less motion. Where a device can't keep up it is given less.
+import { Soft, reducedMotion } from "@stdlogits/logprob";
+import { River, type Course, type Mark, type Model } from "./engine";
+import { plain } from "./plain";
+import { look } from "../look.svelte";
+import { night, onNight } from "../night";
+
+export type { Course, Model };
+export interface Edge { left: number; top: number; right: number; bottom: number }
+/** A unit that is looked at by itself. It leaps from its stem's foot to its place. */
+export interface Spot extends Omit<Mark, "stem"> { key: string; foot?: readonly [x: number, y: number] }
+export interface Lens { x: number; y: number; r: number; /** How much it magnifies. */ strength?: number; /** Clear glass, round all that is in it: it magnifies nothing. */ clear?: boolean }
+export interface Lay { /** How long the lights take to get there. */ seconds?: number; /** How far they bow on their way. */ swerve?: number }
+export type Act = (layer: number, kind: number, index: number) => number;
+
+interface Leap { spot: Spot; from: { x: number; y: number; size: number; light: number; stem: number }; now: { x: number; y: number; size: number; light: number; stem: number }; begins: number; takes: number; going: boolean; fresh: boolean }
+
+/** How long the lights run on for someone who isn't touching anything, in ms. */
+const PATIENCE = 75_000;
+/** What a device is given, best first: the share of the lights, and at most how many px of the canvas to one of the page's. */
+const GRADES = [{ lights: 1, dpr: 2, rate: 60 }, { lights: 0.6, dpr: 1.5, rate: 60 }, { lights: 0.36, dpr: 1.25, rate: 40 }, { lights: 0.2, dpr: 1, rate: 30 }] as const;
+
+const outward = (u: number) => 1 - (1 - u) ** 3;
+/** A leap: it goes a little past its place and comes back to it. */
+const leap = (u: number) => { const v = u - 1; return 1 + 2.3 * v * v * v + 1.3 * v * v; };
+
+export class Scene {
+  courses: readonly Course[] = [];
+  spots: readonly Spot[] = [];
+  lens: Lens | null | ((now: number) => Lens | null) = null;
+  act: Act | null = null;
+  dim = 0;
+  /** From where down, and how far down, its light goes, where that is not all of it. */
+  ceiling: number | null = null;
+  floor: number | null = null;
+  /** How far to the right it goes, where that is not all the way. */
+  wall: number | null = null;
+  /** The loom's ground is looked at through this. */
+  view: Float32Array | null = null;
+  zoom = 1;
+  still: HTMLCanvasElement | null = null;
+  readonly #stage: Stage;
+  constructor(stage: Stage, readonly host: HTMLElement, public edge: Edge) { this.#stage = stage; }
+
+  /** Another picture: the lights go from where they are into it. */
+  lay(courses: readonly Course[], how: Lay = {}): void { this.courses = courses; this.#stage.turned(this, how); }
+  /** The same courses a little elsewhere, because what they belong to has moved. */
+  shift(courses: readonly Course[]): void {
+    const same = courses.length === this.courses.length && courses.every(({ key }, i) => key === this.courses[i].key);
+    this.courses = courses;
+    if (same) this.#stage.moved(this); else this.#stage.turned(this, { seconds: 0.5 });
+  }
+  /** The units that stand out by themselves. */
+  mark(spots: readonly Spot[]): void { this.spots = spots; this.#stage.marked(this); }
+  /** Where the glass is to be, or none; or, asked anew at every picture, where it is by then. */
+  glass(lens: Scene["lens"], dim = 0): void { this.lens = lens; this.dim = dim; this.#stage.wake(this); }
+  /** Light each unit by how strongly it fired, or (null) all of them alike. */
+  fire(act: Act | null): void { this.act = act; this.#stage.fired(this); }
+  /** Look at world courses through this. */
+  look(view: Float32Array, zoom: number): void { this.view = view; this.zoom = zoom; this.#stage.wake(this); }
+  /** Everything is where it is to be at once. */
+  settle(): void { this.#stage.settled(this); }
+  close(): void { this.#stage.close(this); }
+}
+
+export class Stage {
+  /** Whether it draws with light; with plain lines otherwise. Until something has been drawn nobody knows. */
+  able = $state<boolean | null>(null);
+  /** How many units each light stands for. */
+  each = $state(1);
+
+  private readonly most: { large: number; small: number };
+  private river: River | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private scenes: Scene[] = [];
+  private model: Model = { layers: 1, units: [1, 0, 0] };
+  private turn: (Required<Lay> & { fresh: boolean }) | null = null;
+  private slid = false;
+  private stale = true;
+  private frame = 0;
+  private last = 0;
+  private seen = 0;
+  private touched = 0;
+  private pace = 1;
+  private grade = 0;
+  private late: number[] = [];
+  private leaps = new Map<string, Leap>();
+  private pointed = new Soft([0, 0], 0.2);
+  private held = new Soft([0, 0], 0.26);
+  private clear = false;
+  private corner: readonly [number, number] | null = null;
+  private box = { w: 1, h: 1 };
+  private stop: (() => void) | null = null;
+  /** The model is writing: the graphics card has other work. */
+  busy = false;
+
+  constructor(most: { large: number; small: number }, model?: Model) { this.most = most; if (model) this.model = model; look.heard(() => this.renew()); }
+
+  private get top(): Scene | null { return this.scenes.at(-1) ?? null; }
+
+  /** The model whose units the lights are. */
+  take(model: Model): void {
+    if (model.layers === this.model.layers && model.units.every((n, i) => n === this.model.units[i])) return;
+    this.model = model;
+    this.fill();
+  }
+  private fill(): void {
+    if (!this.river) return;
+    const small = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
+    this.river.take(this.model, Math.round((small ? this.most.small : this.most.large) * GRADES[this.grade].lights));
+    this.each = this.river.each;
+    if (this.top?.act) this.river.fire(this.top.act);
+    this.stale = true;
+  }
+
+  /** Open a scene in an element: it fills it, and its light goes out over `edge` px at each side, which are not counted in the courses' px. */
+  open(host: HTMLElement, edge: Edge = { left: 0, top: 0, right: 0, bottom: 0 }): Scene {
+    const scene = new Scene(this, host, edge), before = this.top;
+    if (before) this.leave(before);
+    this.scenes.push(scene);
+    this.enter(scene, before !== null);
+    return scene;
+  }
+  close(scene: Scene): void {
+    const was = this.top === scene;
+    this.scenes = this.scenes.filter((one) => one !== scene);
+    scene.still?.remove();
+    if (!was) return;
+    this.canvas?.remove();
+    this.stop?.();
+    this.stop = null;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    if (this.top) this.enter(this.top, true); else { this.corner = null; this.leaps.clear(); }
+  }
+
+  /** What the canvas shows is left standing where it was. */
+  private leave(scene: Scene): void {
+    this.stop?.();
+    this.stop = null;
+    if (!this.canvas || !scene.host.isConnected) return;
+    this.river?.draw(0);
+    const still = document.createElement("canvas");
+    still.width = this.canvas.width;
+    still.height = this.canvas.height;
+    try { still.getContext("2d")?.drawImage(this.canvas, 0, 0); } catch { /* (Only a picture on its way out.) */ }
+    Object.assign(still.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
+    scene.still?.remove();
+    scene.still = still;
+    scene.host.append(still);
+  }
+
+  private enter(scene: Scene, going: boolean): void {
+    if (!this.canvas) this.start();
+    const canvas = this.canvas!;
+    scene.still?.remove();
+    scene.still = null;
+    scene.host.append(canvas);
+    const size = () => {
+      const w = scene.host.clientWidth || 1, h = scene.host.clientHeight || 1;
+      this.box = { w, h };
+      this.river?.resize(w, h, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1));
+      if (this.river) this.river.blur = Math.min(3, Math.max(1.3, Math.min(w, h) / 240));
+      this.wake(scene);
+    };
+    const theme = () => { this.river?.night(night()); this.wake(scene); };
+    const touch = () => { this.touched = performance.now(); this.wake(scene); };
+    const sized = new ResizeObserver(size), themed = onNight(theme);
+    sized.observe(scene.host);
+    const events = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const event of events) addEventListener(event, touch, { passive: true, capture: true });
+    document.addEventListener("visibilitychange", touch);
+    this.stop = () => {
+      sized.disconnect(); themed();
+      for (const event of events) removeEventListener(event, touch, { capture: true });
+      document.removeEventListener("visibilitychange", touch);
+    };
+    if (!going) { this.corner = null; this.leaps.clear(); }
+    this.river?.fire(scene.act);
+    size(); theme(); touch();
+    this.turn = { seconds: 1.1, swerve: 1, fresh: !going };
+    this.marked(scene);
+  }
+
+  private start(): void {
+    const canvas = document.createElement("canvas");
+    Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
+    canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); if (this.canvas === canvas) this.again(); });
+    this.canvas = canvas;
+    if (look.plain) this.river = null; else try { this.river = new River(canvas); } catch (error) { console.warn("[river] could not start", error); this.river = null; }
+    if (this.river && !this.river.able) this.river = null;
+    this.able = this.river !== null;
+    if (!this.river) { this.canvas = document.createElement("canvas"); this.canvas.style.cssText = canvas.style.cssText; }
+    this.fill();
+  }
+  /** With light from now on, or with lines. */
+  private renew(): void {
+    const scene = this.top;
+    this.stop?.();
+    this.stop = null;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.canvas?.remove();
+    this.river?.dispose();
+    this.canvas = null;
+    this.river = null;
+    if (scene) this.enter(scene, false);
+  }
+  /** What was drawn with has been taken away, as a phone does with a page it has put to sleep: a new one, when someone looks. */
+  private again(): void {
+    const scene = this.top;
+    this.stop?.();
+    this.stop = null;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.canvas?.remove();
+    this.canvas = null;
+    this.river = null;
+    if (!scene) return;
+    const back = () => { document.removeEventListener("visibilitychange", back); if (document.hidden) document.addEventListener("visibilitychange", back); else if (this.top === scene && !this.canvas) this.enter(scene, false); };
+    setTimeout(back, 400);
+  }
+
+  turned(scene: Scene, { seconds = 1.1, swerve = 1 }: Lay): void {
+    if (scene !== this.top) return;
+    this.turn = { seconds: Math.max(seconds, this.turn?.fresh ? 1.1 : 0), swerve, fresh: this.turn?.fresh ?? false };
+    this.wake(scene);
+  }
+  moved(scene: Scene): void { if (scene === this.top) { this.slid = true; this.wake(scene); } }
+  settled(scene: Scene): void { if (scene === this.top) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); } }
+  fired(scene: Scene): void { if (scene === this.top) { this.river?.fire(scene.act); this.wake(scene); } }
+  /** A pass goes through the model: a word is being written. */
+  beat(): void { if (this.river && !reducedMotion()) { this.river.beat(); this.touched = performance.now(); if (this.top) this.wake(this.top); } }
+
+  marked(scene: Scene): void {
+    if (scene !== this.top) return;
+    const now = performance.now(), still = reducedMotion(), wanted = new Map(scene.spots.map((spot) => [spot.key, spot]));
+    for (const [key, one] of this.leaps) if (!wanted.has(key) && !one.going) Object.assign(one, { from: { ...one.now }, begins: now, takes: still ? 1 : 300, going: true });
+    let n = 0;
+    for (const [key, spot] of wanted) {
+      const old = this.leaps.get(key);
+      if (old) Object.assign(old, { spot, from: { ...old.now }, begins: now, takes: still ? 1 : old.fresh && now < old.begins + old.takes ? Math.max(1, old.begins + old.takes - now) : 420, going: false, fresh: false });
+      else {
+        const [x, y] = spot.foot ?? [spot.x, spot.y], from = { x, y, size: spot.size * 0.4, light: 0, stem: 0 };
+        this.leaps.set(key, { spot, from, now: { ...from }, begins: now + (still ? 0 : 260 + 46 * n), takes: still ? 1 : 640, going: false, fresh: true });
+        n += 1;
+      }
+    }
+    this.wake(scene);
+  }
+  /** Where every mark is now, and whether any is on its way. */
+  private leapt(now: number): boolean {
+    let on = false;
+    for (const [key, one] of this.leaps) {
+      const u = Math.max(0, Math.min(1, (now - one.begins) / one.takes)), { spot, from } = one, [fx, fy] = spot.foot ?? [spot.x, spot.y];
+      const to = one.going ? { x: fx, y: fy, size: spot.size * 0.4, light: 0, stem: 0 } : { x: spot.x, y: spot.y, size: spot.size, light: spot.light ?? 1, stem: spot.foot ? 1 : 0 };
+      const v = one.fresh ? leap(u) : outward(u), w = outward(u);
+      one.now = { x: from.x + (to.x - from.x) * w, y: from.y + (to.y - from.y) * v, size: from.size + (to.size - from.size) * w, light: from.light + (to.light - from.light) * w, stem: from.stem + (to.stem - from.stem) * w };
+      if (u >= 1 && one.going) this.leaps.delete(key); else if (u < 1) on = true;
+    }
+    return on;
+  }
+
+  wake(scene: Scene): void {
+    if (scene !== this.top) return;
+    this.stale = true;
+    if (!this.frame && this.canvas && !document.hidden) { this.last = performance.now(); this.frame = requestAnimationFrame(this.step); }
+  }
+
+  /** A device that can't keep up is given less to do. */
+  private weigh(ms: number): void {
+    if (this.busy || document.hidden) { this.late.length = 0; return; }
+    this.late.push(ms);
+    if (this.late.length < 40) return;
+    const middle = this.late.sort((a, b) => a - b)[20];
+    this.late.length = 0;
+    if (middle < 1000 / GRADES[this.grade].rate + 9 || this.grade >= GRADES.length - 1) return;
+    this.grade += 1;
+    this.fill();
+    this.river?.resize(this.box.w, this.box.h, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1));
+    this.turn = { seconds: 0.5, swerve: 0, fresh: false };
+  }
+
+  private step = (now: number): void => {
+    this.frame = 0;
+    const { river, top: scene, canvas } = this;
+    if (!scene || !canvas || document.hidden) return;
+    const still = reducedMotion(), { left, top, right, bottom } = scene.edge;
+    const placed = (course: Course): Course => {
+      if (course.world || (!left && !top)) return course;
+      const at = course.at.slice();
+      for (let i = 0; i < at.length; i += 4) { at[i] += left; at[i + 1] += top; }
+      return { ...course, at };
+    };
+    /** Where a course that lies on the loom's ground is on the screen, for the plain lines. */
+    const seen = (course: Course): Course => {
+      const v = scene.view;
+      if (!course.world || !v) return placed(course);
+      const at = course.at.slice(), near = Math.hypot(v[0], v[1]);
+      for (let i = 0; i < at.length; i += 4) { const x = at[i], y = at[i + 1], far = Math.max(0.02, v[2] * x + v[5] * y + v[8]); at[i] = (v[0] * x + v[3] * y + v[6]) / far; at[i + 1] = (v[1] * x + v[4] * y + v[7]) / far; at[i + 2] *= near / far; }
+      return { ...course, at };
+    };
+    const lens = typeof scene.lens === "function" ? scene.lens(now) : scene.lens, dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+    const marks = (): Mark[] => [...this.leaps.values()].map(({ spot, now: at }) => { const [fx, fy] = spot.foot ?? [0, 0]; return { ...spot, x: at.x + left, y: at.y + top, size: at.size, light: at.light, stem: [fx + left, fy + top, at.stem] as const }; });
+    if (!river) {
+      this.leapt(Infinity);
+      plain(canvas, scene.courses.map(seen), marks(), { ...this.box, dpr: Math.min(3, devicePixelRatio || 1), dark: night(), layers: this.model.layers, lens: lens && { x: lens.x + left, y: lens.y + top, r: lens.r } });
+      this.stale = false;
+      this.turn = null;
+      if (typeof scene.lens === "function") this.frame = requestAnimationFrame(this.step);
+      return;
+    }
+    const resting = now - this.touched > PATIENCE;
+    this.pace += ((still || resting ? 0 : 1) - this.pace) * Math.min(1, (now - this.last) / 700);
+    if (still) this.pace = 0;
+    const leaping = this.leapt(now);
+    // The glass goes after what it is to show, and opens and closes.
+    if (lens) { if (this.held.at[1] < 0.02) this.pointed.snap([lens.x, lens.y]); this.pointed.aim([lens.x, lens.y]); this.held.aim([lens.r, lens.clear ? 0.05 : lens.strength ?? 5.5]); this.clear = lens.clear ?? false; } else this.held.aim([Math.max(1, this.held.to[0]), 0]);
+    if (still) { this.pointed.snap([...this.pointed.to]); this.held.snap([...this.held.to]); }
+    const sliding = [this.pointed.step(dt), this.held.step(dt)].some(Boolean);
+    const hurried = river.busy || this.slid || this.turn !== null || leaping || sliding || this.stale;
+    const every = this.busy ? 32 : hurried ? 1000 / GRADES[this.grade].rate - 4 : 28;
+    if (now - this.seen >= every) {
+      const at = scene.host.getBoundingClientRect(), from = this.corner;
+      if (this.turn) {
+        const shift = from ? ([from[0] - at.left, from[1] - at.top] as const) : ([0, 0] as const);
+        river.run(scene.courses.map(placed), { seconds: still ? 0.001 : this.turn.seconds, swerve: this.turn.swerve, pour: this.turn.fresh || !from, shift });
+        this.turn = null;
+        this.slid = false;
+      } else if (this.slid) { river.move(scene.courses.map(placed)); this.slid = false; }
+      this.corner = [at.left, at.top];
+      river.glass = { x: this.pointed.at[0] + left, y: this.pointed.at[1] + top, r: this.held.at[0] * (this.clear ? 1 : Math.min(1, 0.6 + 0.4 * (this.held.at[1] / 5.5))), strength: this.held.at[1] < 0.03 ? 0 : this.held.at[1], clear: this.clear };
+      river.marks = marks();
+      river.dim = scene.dim;
+      const all = left || top || right || bottom || scene.floor !== null || scene.ceiling !== null || scene.wall !== null;
+      river.room = all ? [left, top + (scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null ? this.box.h - bottom : top + scene.floor] : null;
+      river.edge = [left, scene.ceiling === null ? top : 44, scene.wall === null ? right : 56, Math.max(22, bottom)];
+      if (scene.view) { river.view.set(scene.view); river.zoom = scene.zoom; }
+      river.pace = this.pace;
+      this.stale = false;
+      const since = now - this.seen;
+      river.draw(Math.min(0.05, since / 1000));
+      if (hurried && since < 200) this.weigh(since);
+      this.seen = now;
+    }
+    this.last = now;
+    if (river.busy || this.pace > 0.01 || this.stale || this.turn || this.slid || leaping || sliding || typeof scene.lens === "function") this.frame = requestAnimationFrame(this.step);
+  };
+}
+
+/** The pictures of a word, and the model on the first screen. */
+export const pictures = new Stage({ large: 240_000, small: 64_000 });
+/** The loom's threads: only light going by, none of it a unit of the model. */
+export const threads = new Stage({ large: 90_000, small: 34_000 }, { layers: 1, units: [90_000, 0, 0] });

@@ -1,5 +1,6 @@
 import { createTheme, type Choice } from "@stdlogits/logprob";
 import { migrateLegacyStorageItem } from "./brandMigration";
+import { look } from "./look.svelte";
 
 // The dashboard's theme: Logprob's auto → the system's opposite → the system's own look.
 // theme-preflight.js (served from the package, see vite.config.ts) applies a stored choice before
@@ -8,8 +9,9 @@ export const THEME_STORAGE_KEY = "drowse.theme";
 
 export const theme = createTheme({ key: THEME_STORAGE_KEY });
 
-/** Carries a choice stored under the earlier brand names over, then follows the system. */
+/** Carries a choice stored under the earlier brand names over, then follows the system; and starts how the pictures are drawn. */
 export function startTheme(): () => void {
+  look.start();
   try {
     migrateLegacyStorageItem(window.localStorage, THEME_STORAGE_KEY);
   } catch {

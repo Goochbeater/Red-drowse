@@ -150,3 +150,44 @@
     width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
   }
 }
+
+/* ---------- by day. The dark theme's surfaces have a little of the night sky in them; these have a little of the day's,
+ * and their shadows too. Paper itself stays white. --much is how far a chip takes on the color of what it belongs to: a
+ * neuron's layer, or (--tint) what you say yourself. */
+:root {
+  --wash: #f2f4fc;
+  --wash2: #e8eaf7;
+  --ink3: #5d6577;
+  --float: 0 18px 48px -14px rgb(50 54 130 / 0.24), 0 2px 8px rgb(50 54 130 / 0.07);
+  --pane-bg: color-mix(in oklab, var(--paper) 82%, transparent);
+  --pane-edge: color-mix(in oklab, #5a60c8 13%, transparent);
+  --much: 8%;
+  --solid: #edf0fb;
+  --solid2: #e0e4f6;
+}
+:root[data-theme="dark"] { --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 80%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 80%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
+
+/* ---------- plain: for whoever sees better without light, glass and fine print. The inks are darker (lighter in the
+ * dark), the small sizes larger, a control stands on a fill that can be told from the page, a little in the color of what
+ * it belongs to, and nothing is seen through anything else. */
+:root[data-look="plain"] {
+  --ink2: color-mix(in oklab, var(--ink) 90%, var(--paper));
+  --ink3: color-mix(in oklab, var(--ink) 78%, var(--paper));
+  --wash: var(--solid);
+  --wash2: var(--solid2);
+  --much: 10%;
+  --type-small: 500 15.5px/22px var(--text);
+  --type-control: 600 15px/20px var(--text);
+  --type-meta: 600 14px/18px var(--text);
+  --type-head: 700 14px/18px var(--text);
+  --pane-bg: var(--wash);
+  --sheet: var(--wash);
+  --pane-edge: transparent;
+  --pane-blur: 0px;
+}
+:root[data-look="plain"] :is(*, *::before, *::after) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* What is chosen is told as a chosen tab is. */
+:root[data-look="plain"] :is(.heads, .does, .many, .hand) button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+/* (Where the system draws everything in its own few colors, a fill is gone and only an edge tells a control.) */
+@media (forced-colors: active) { :is(button, input, textarea, select, .seg):not(:disabled) { border: 1px solid ButtonBorder; } }
