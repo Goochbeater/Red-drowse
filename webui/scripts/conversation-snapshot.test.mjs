@@ -18,6 +18,7 @@ try {
     buildConversationImportPlan,
     isConversationSnapshot,
     runConversationImportTransaction,
+    settleImportPlan,
     validateConversationSnapshot,
   } = await server.ssrLoadModule("/src/lib/conversationSnapshot.ts");
 
@@ -357,6 +358,29 @@ try {
   const lostCurveVariant = structuredClone(snapshot);
   delete lostCurveVariant.steerRack[3].variant;
   assert.equal(isConversationSnapshot(lostCurveVariant, Object.keys(samplingState)), false);
+
+  // What the model can't do any more is switched off, and the chat still opens.
+  const settled = async (bad, tree = true) => {
+    const own = buildConversationImportPlan(snapshot), asked = [];
+    const off = await settleImportPlan(own, async (expression, probes) => {
+      asked.push(expression);
+      if (!tree) return "The conversation is damaged";
+      return [expression, ...probes.map(({ selector }) => selector)].some((text) => bad.some((one) => text.includes(one))) ? "no" : null;
+    });
+    return { own, off, asked };
+  };
+  const fine = await settled([]);
+  assert.deepEqual([fine.off, fine.asked.length], [[], 1], "a chat that works is asked about once");
+  const lost = await settled(["sae/17"]);
+  assert.deepEqual(new Set(lost.off), new Set(["latent alias", "sae/17"]));
+  assert.equal(lost.own.steerEntries.get("sae/17").enabled, false, "its row stays, off");
+  assert.equal(lost.own.steerEntries.get("local/calm").enabled, true);
+  assert.deepEqual(lost.own.probeRequests.map(({ name }) => name), ["mood alias"]);
+  assert.equal(lost.own.probeRows.has("latent alias"), false);
+  assert.doesNotMatch(lost.own.steeringExpression, /sae\/17/);
+  const clash = await settled([" + "]);
+  assert.equal(clash.own.steeringExpression, "", "rows that only clash with each other are all off");
+  await assert.rejects(settled([], false), /damaged/);
 
   const preflightOrder = [];
   await assert.rejects(
