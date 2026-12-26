@@ -161,6 +161,18 @@
     return out;
   });
 
+  const visibleConcepts = $derived.by((): FittedConcept[] => {
+    const q = queryText.trim().toLowerCase();
+    if (!q) return fittedConcepts;
+    if (parseQuery(queryText).mode === "id") return [];
+    return fittedConcepts.filter(
+      (item) =>
+        item.manifold.name.toLowerCase().includes(q) ||
+        (item.manifold.description ?? "").toLowerCase().includes(q) ||
+        item.manifold.node_labels.some((lbl) => lbl.toLowerCase().includes(q)),
+    );
+  });
+
   const hasActiveSteering = $derived(activeChips.length > 0 || steerRack.readOnlyRecipe !== null);
 
   function pickConceptPole(item: FittedConcept, label: string | null): void {
@@ -347,188 +359,194 @@
       </div>
     {/if}
 
+    <div class="steer-search">
+      <div class="search-box">
+        <Icon name="search" size={15} />
+        <input
+          type="search"
+          bind:value={queryText}
+          placeholder={searchPlaceholder}
+          aria-label="Search a concept, word, or neuron"
+        />
+        {#if queryText}
+          <button
+            type="button"
+            class="search-clear"
+            aria-label="Clear search"
+            onclick={() => { queryText = ""; }}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        {/if}
+      </div>
+    </div>
+
     <div class="steer-body">
-      <section class="sec">
-        <h3>Concepts</h3>
-        {#if fittedConcepts.length > 0}
-          <div class="concept-list">
-            {#each fittedConcepts as item (item.key)}
-              {@const concept = item.manifold}
-              {@const key = item.key}
-              {@const entry = steerRack.entries.get(key)}
-              {@const activeLabel = entry && ("label" in entry) ? entry.label : null}
-              {@const strength = conceptStrength(item)}
-              <div class="concept-card">
-                <div class="concept-top">
-                  <span class="concept-name">{concept.name.replaceAll(".", " / ")}</span>
-                  {#if entry}
-                    <span class="concept-val">{strength.toFixed(2)}</span>
-                  {/if}
+      {#if searching || searchError || directUnit || wordHits.length > 0}
+        <section class="sec">
+          <h3>Neurons and words</h3>
+          {#if searching}
+            <p class="hint">Searching…</p>
+          {:else if searchError}
+            <p class="hint">{searchError}</p>
+          {/if}
+
+          {#if directUnit}
+            {@const d = directUnit}
+            {@const steer = unitSteering(d.id)}
+            {@const pushable = canPush(d.kind)}
+            {@const depth = layerDepth(d.layer, layerCount)}
+            {@const tint = d.kind === "ov" || d.kind === "head"
+              ? (depthTint2(depth) ?? "var(--tint2)")
+              : (depthTint(depth) ?? "var(--tint)")}
+            <div class="unit-card" style:--u-tint={tint}>
+              <div class="unit-top">
+                <span class="unit-tag">{unitTitle(d.id)}</span>
+                {#if d.label}
+                  <span class="unit-lbl">{d.label}</span>
+                {:else}
+                  <span class="unit-lbl faint">{d.kind === "ov" ? "OV attention neuron" : d.kind === "head" ? "Attention head" : "MLP neuron"}</span>
+                {/if}
+              </div>
+              <div class="unit-controls">
+                {#if pushable}
+                  <span class="s-end">Lower</span>
+                  <input
+                    type="range"
+                    min={-UNIT_PUSH_MAX}
+                    max={UNIT_PUSH_MAX}
+                    step="0.5"
+                    value={steer && !steer.ablate ? steer.alpha : 0}
+                    aria-label={`Steer ${unitTitle(d.id)}`}
+                    oninput={(e) => adjustUnit(d.id, Number((e.currentTarget as HTMLInputElement).value))}
+                  />
+                  <span class="s-val">{steer && !steer.ablate ? `${steer.alpha > 0 ? "+" : "−"}${Math.abs(steer.alpha).toFixed(1)}` : "0"}</span>
+                  <span class="s-end">Higher</span>
+                {/if}
+                <button
+                  type="button"
+                  class="silence-btn"
+                  aria-pressed={steer?.ablate === true}
+                  onclick={() => toggleSilence(d.id)}
+                >
+                  {steer?.ablate ? "Silenced" : "Silence"}
+                </button>
+              </div>
+            </div>
+          {:else if wordHits.length > 0}
+            <div class="hit-list">
+              {#each wordHits.slice(0, 6) as hit (`${hit.unit}:${hit.pole}`)}
+                {@const steer = unitSteering(hit.unit)}
+                {@const parsedHit = parseUnit(hit.unit)}
+                {@const hitKind = parsedHit?.kind ?? "mlp"}
+                {@const hitPushable = canPush(hitKind)}
+                {@const depth = layerDepth(hit.layer, layerCount)}
+                {@const tint = hitKind === "ov" || hitKind === "head"
+                  ? (depthTint2(depth) ?? "var(--tint2)")
+                  : (depthTint(depth) ?? "var(--tint)")}
+                {@const lbl = labelText(hit.label)}
+                <div class="unit-card" style:--u-tint={tint}>
+                  <div class="unit-top">
+                    <span class="unit-tag">{unitTitle(hit.unit)}</span>
+                    <span class="unit-lbl" class:faint={!lbl}>
+                      {lbl ?? `${hit.pole === "+" ? "Promotes" : "Suppresses"} "${queryText.trim()}"`}
+                    </span>
+                  </div>
+                  <div class="unit-controls">
+                    {#if hitPushable}
+                      <span class="s-end">Lower</span>
+                      <input
+                        type="range"
+                        min={-UNIT_PUSH_MAX}
+                        max={UNIT_PUSH_MAX}
+                        step="0.5"
+                        value={steer && !steer.ablate ? steer.alpha : 0}
+                        aria-label={`Steer ${unitTitle(hit.unit)}`}
+                        oninput={(e) => adjustUnit(hit.unit, Number((e.currentTarget as HTMLInputElement).value))}
+                      />
+                      <span class="s-val">{steer && !steer.ablate ? `${steer.alpha > 0 ? "+" : "−"}${Math.abs(steer.alpha).toFixed(1)}` : "0"}</span>
+                      <span class="s-end">Higher</span>
+                    {/if}
+                    <button
+                      type="button"
+                      class="silence-btn"
+                      aria-pressed={steer?.ablate === true}
+                      onclick={() => toggleSilence(hit.unit)}
+                    >
+                      {steer?.ablate ? "Silenced" : "Silence"}
+                    </button>
+                  </div>
                 </div>
-                <div class="pole-row">
-                  <button
-                    type="button"
-                    class="pole"
-                    aria-pressed={!entry}
-                    onclick={() => pickConceptPole(item, null)}
-                  >
-                    Off
-                  </button>
-                  {#each concept.node_labels as pole (pole)}
+              {/each}
+            </div>
+          {/if}
+        </section>
+      {/if}
+
+      {#if !queryText.trim() || visibleConcepts.length > 0}
+        <section class="sec">
+          <h3>Concepts</h3>
+          {#if visibleConcepts.length > 0}
+            <div class="concept-list">
+              {#each visibleConcepts as item (item.key)}
+                {@const concept = item.manifold}
+                {@const key = item.key}
+                {@const entry = steerRack.entries.get(key)}
+                {@const activeLabel = entry && ("label" in entry) ? entry.label : null}
+                {@const strength = conceptStrength(item)}
+                <div class="concept-card">
+                  <div class="concept-top">
+                    <span class="concept-name">{concept.name.replaceAll(".", " / ")}</span>
+                    {#if entry}
+                      <span class="concept-val">{strength.toFixed(2)}</span>
+                    {/if}
+                  </div>
+                  <div class="pole-row">
                     <button
                       type="button"
                       class="pole"
-                      aria-pressed={activeLabel === pole}
-                      onclick={() => pickConceptPole(item, pole)}
+                      aria-pressed={!entry}
+                      onclick={() => pickConceptPole(item, null)}
                     >
-                      {pole}
+                      Off
                     </button>
-                  {/each}
-                </div>
-                {#if entry}
-                  <div class="slider-row" transition:expand={{ duration: 180 }}>
-                    <span class="s-end">Subtle</span>
-                    <input
-                      type="range"
-                      min="0"
-                      max="1.5"
-                      step="0.05"
-                      value={strength}
-                      aria-label={`Strength for ${concept.name}`}
-                      oninput={(e) => setConceptStrength(item, Number((e.currentTarget as HTMLInputElement).value), false)}
-                      onchange={(e) => setConceptStrength(item, Number((e.currentTarget as HTMLInputElement).value), true)}
-                    />
-                    <span class="s-end">Strong</span>
+                    {#each concept.node_labels as pole (pole)}
+                      <button
+                        type="button"
+                        class="pole"
+                        aria-pressed={activeLabel === pole}
+                        onclick={() => pickConceptPole(item, pole)}
+                      >
+                        {pole}
+                      </button>
+                    {/each}
                   </div>
-                {/if}
-              </div>
-            {/each}
-          </div>
-        {:else if steerRack.loading}
-          <p class="empty">Loading concepts…</p>
-        {:else}
-          <p class="empty">No fitted concepts on this model yet. Search a word or neuron below, or switch to Technical to add concepts.</p>
-        {/if}
-      </section>
-
-      <section class="sec">
-        <h3>Neurons and words</h3>
-        <div class="search-box">
-          <Icon name="search" size={15} />
-          <input
-            type="search"
-            bind:value={queryText}
-            placeholder={searchPlaceholder}
-            aria-label="Search a word or neuron"
-          />
-          {#if queryText}
-            <button
-              type="button"
-              class="search-clear"
-              aria-label="Clear search"
-              onclick={() => { queryText = ""; }}
-            >
-              <Icon name="close" size={14} />
-            </button>
-          {/if}
-        </div>
-
-        {#if searching}
-          <p class="hint">Searching…</p>
-        {:else if searchError}
-          <p class="hint">{searchError}</p>
-        {/if}
-
-        {#if directUnit}
-          {@const d = directUnit}
-          {@const steer = unitSteering(d.id)}
-          {@const pushable = canPush(d.kind)}
-          {@const depth = layerDepth(d.layer, layerCount)}
-          {@const tint = d.kind === "ov" || d.kind === "head"
-            ? (depthTint2(depth) ?? "var(--tint2)")
-            : (depthTint(depth) ?? "var(--tint)")}
-          <div class="unit-card" style:--u-tint={tint}>
-            <div class="unit-top">
-              <span class="unit-tag">{unitTitle(d.id)}</span>
-              {#if d.label}
-                <span class="unit-lbl">{d.label}</span>
-              {:else}
-                <span class="unit-lbl faint">{d.kind === "ov" ? "OV attention neuron" : d.kind === "head" ? "Attention head" : "MLP neuron"}</span>
-              {/if}
-            </div>
-            <div class="unit-controls">
-              {#if pushable}
-                <span class="s-end">Lower</span>
-                <input
-                  type="range"
-                  min={-UNIT_PUSH_MAX}
-                  max={UNIT_PUSH_MAX}
-                  step="0.5"
-                  value={steer && !steer.ablate ? steer.alpha : 0}
-                  aria-label={`Steer ${unitTitle(d.id)}`}
-                  oninput={(e) => adjustUnit(d.id, Number((e.currentTarget as HTMLInputElement).value))}
-                />
-                <span class="s-val">{steer && !steer.ablate ? `${steer.alpha > 0 ? "+" : "−"}${Math.abs(steer.alpha).toFixed(1)}` : "0"}</span>
-                <span class="s-end">Higher</span>
-              {/if}
-              <button
-                type="button"
-                class="silence-btn"
-                aria-pressed={steer?.ablate === true}
-                onclick={() => toggleSilence(d.id)}
-              >
-                {steer?.ablate ? "Silenced" : "Silence"}
-              </button>
-            </div>
-          </div>
-        {:else if wordHits.length > 0}
-          <div class="hit-list">
-            {#each wordHits.slice(0, 6) as hit (`${hit.unit}:${hit.pole}`)}
-              {@const steer = unitSteering(hit.unit)}
-              {@const parsedHit = parseUnit(hit.unit)}
-              {@const hitKind = parsedHit?.kind ?? "mlp"}
-              {@const hitPushable = canPush(hitKind)}
-              {@const depth = layerDepth(hit.layer, layerCount)}
-              {@const tint = hitKind === "ov" || hitKind === "head"
-                ? (depthTint2(depth) ?? "var(--tint2)")
-                : (depthTint(depth) ?? "var(--tint)")}
-              {@const lbl = labelText(hit.label)}
-              <div class="unit-card" style:--u-tint={tint}>
-                <div class="unit-top">
-                  <span class="unit-tag">{unitTitle(hit.unit)}</span>
-                  <span class="unit-lbl" class:faint={!lbl}>
-                    {lbl ?? `${hit.pole === "+" ? "Promotes" : "Suppresses"} "${queryText.trim()}"`}
-                  </span>
-                </div>
-                <div class="unit-controls">
-                  {#if hitPushable}
-                    <span class="s-end">Lower</span>
-                    <input
-                      type="range"
-                      min={-UNIT_PUSH_MAX}
-                      max={UNIT_PUSH_MAX}
-                      step="0.5"
-                      value={steer && !steer.ablate ? steer.alpha : 0}
-                      aria-label={`Steer ${unitTitle(hit.unit)}`}
-                      oninput={(e) => adjustUnit(hit.unit, Number((e.currentTarget as HTMLInputElement).value))}
-                    />
-                    <span class="s-val">{steer && !steer.ablate ? `${steer.alpha > 0 ? "+" : "−"}${Math.abs(steer.alpha).toFixed(1)}` : "0"}</span>
-                    <span class="s-end">Higher</span>
+                  {#if entry}
+                    <div class="slider-row" transition:expand={{ duration: 180 }}>
+                      <span class="s-end">Subtle</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1.5"
+                        step="0.05"
+                        value={strength}
+                        aria-label={`Strength for ${concept.name}`}
+                        oninput={(e) => setConceptStrength(item, Number((e.currentTarget as HTMLInputElement).value), false)}
+                        onchange={(e) => setConceptStrength(item, Number((e.currentTarget as HTMLInputElement).value), true)}
+                      />
+                      <span class="s-end">Strong</span>
+                    </div>
                   {/if}
-                  <button
-                    type="button"
-                    class="silence-btn"
-                    aria-pressed={steer?.ablate === true}
-                    onclick={() => toggleSilence(hit.unit)}
-                  >
-                    {steer?.ablate ? "Silenced" : "Silence"}
-                  </button>
                 </div>
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </section>
+              {/each}
+            </div>
+          {:else if steerRack.loading}
+            <p class="empty">Loading concepts…</p>
+          {:else}
+            <p class="empty">No fitted concepts on this model yet. Search a word or neuron above, or switch to Technical to add concepts.</p>
+          {/if}
+        </section>
+      {/if}
     </div>
   </Pane>
 </div>
@@ -643,6 +661,10 @@
   }
   .clear-btn:hover { color: var(--ink); }
 
+  .steer-search {
+    flex: none;
+    padding: 0 var(--s4) var(--s2);
+  }
   .steer-body {
     flex: 1 1 auto;
     min-height: 0;
@@ -740,6 +762,10 @@
     font: var(--type-small);
   }
   .search-box input::placeholder { color: var(--ink3); }
+  .search-box input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
   .search-clear {
     display: grid;
     place-items: center;
