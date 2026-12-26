@@ -1,0 +1,275 @@
+<script lang="ts">
+  // The neurons: the whole model as a stream, its first layer to its last, to look into anywhere. Drag over it, step
+  // through it, or look for a word. Beside it stands what the one under the glass goes up or down on, what it writes, where
+  // in this chat it fired, and the hand to turn it with.
+  import { onDestroy, onMount, tick } from "svelte";
+  import { Icon, fadeIn, rise, stagger } from "@stdlogits/logprob";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { runtimeClient } from "../../lib/runtime/client";
+  import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
+  import { openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
+  import { sessionState } from "../../lib/stores/session.svelte";
+  import { setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
+  import { latestReply, nodeActivity, requestNodeActivity, requestUnitRead, retryUnits, unitActivityAvailable, unitRead } from "../../lib/stores/units.svelte";
+  import { UnitLabels } from "../../drawers/token/labels.svelte";
+  import { replayIndex } from "../../lib/tokenRows";
+  import { canPush, isPoled, isTapped, UNIT_PUSH_MAX, type UnitKind } from "../../lib/unitTerms";
+  import { parseUnit, peakPole, unitTitle } from "../../lib/units";
+  import { about, along, bed, capital, firings, near, stands, telling } from "../../lib/simple/explore";
+  import { Finder } from "../../lib/simple/finder.svelte";
+  import { Holding } from "../../lib/simple/holding.svelte";
+  import { formatTokenDisplay } from "../../lib/simple/wordReplace";
+  import type { Place } from "../../lib/simple/place";
+  import { look } from "../../lib/look.svelte";
+  import River from "../../lib/river/River.svelte";
+  import { pictures, type Scene, type Spot } from "../../lib/river/stage.svelte";
+  import { clamp } from "../../lib/river/courses";
+  import { sheet } from "../../lib/ink/change";
+  import Dial from "./Dial.svelte";
+  import Held from "./Held.svelte";
+  import Scale from "./Scale.svelte";
+  import UnitRow from "./UnitRow.svelte";
+
+  let { place, ontry }: { place: Place; ontry: () => void } = $props();
+
+  const shape = $derived(sessionState.info?.architecture ?? null), layers = $derived(shape?.layers ?? 24), each = $derived(shape?.neurons_per_layer ?? 4096);
+  const depth = (layer: number) => layer / Math.max(1, layers - 1);
+  const tintOf = (kind: UnitKind, layer: number) => (kind === "ov" || kind === "qk" ? depthTint2 : depthTint)(depth(layer)) ?? "var(--tint)";
+  const labels = new UnitLabels();
+  const finder = new Finder(labels, ["writes", "fires"], 6);
+  const canFind = typeof runtimeClient.instruments.unitTop === "function";
+
+  // ---- the one that is open -------------------------------------------------------------------------------------
+
+  const ref = $derived(simpleUi.unit ? parseUnit(simpleUi.unit.id) : null);
+  const inside = $derived(ref !== null && ref.layer < layers && (ref.kind !== "mlp" || ref.index < each));
+  const poled = $derived(ref ? isPoled(ref.kind) : false);
+  let side = $state<"+" | "-">("+");
+  const pole = $derived(poled ? side : null);
+  const loaded = $derived(ref && inside ? unitRead(ref.id, true) : null), read = $derived(loaded?.value ?? null);
+  const label = $derived(ref ? labels.label(ref.id, ref.kind, pole) : null), row = $derived(ref ? labels.rawRow(ref.id, ref.kind, pole) : null);
+  const groups = $derived(read ? about(read, side) : []);
+  $effect(() => { if (ref && inside && !genStatus.active) requestUnitRead(ref.id, true); });
+  $effect(() => { if (ref && inside) labels.want([{ unit: ref.id }]); });
+
+  // ---- what it did in this chat -----------------------------------------------------------------------------------
+
+  const reply = $derived(unitActivityAvailable() ? latestReply() : null), turnIdx = $derived(reply ? chatLog.turns.findIndex(({ nodeId }) => nodeId === reply.nodeId) : -1);
+  const traced = $derived(reply && ref && inside && (ref.kind === "mlp" || ref.kind === "head") ? { units: [ref.id], top: 1 } : null);
+  $effect(() => { if (reply && !genStatus.active) { if (traced) requestNodeActivity(reply.nodeId, traced); else requestNodeActivity(reply.nodeId, { top: 24 }); } });
+  const active = $derived(reply && traced ? nodeActivity(reply.nodeId, traced) : null), trace = $derived(ref && active?.value ? active.value.traces[ref.id] ?? null : null);
+  const fired = $derived(trace ? firings(trace, poled ? (side === "+" ? 1 : -1) : 0) : []);
+  const texts = $derived(active?.value?.tokens ?? []);
+  // It opens on the side it was opened on, or on the one that fired here.
+  let sided: string | null = null;
+  $effect(() => {
+    const own = simpleUi.unit;
+    if (!own || own.id === sided) return;
+    if (own.pole) { side = own.pole; sided = own.id; } else if (trace) { side = peakPole(trace); sided = own.id; }
+  });
+  const loudest = $derived.by(() => {
+    if (!reply) return null;
+    const all = nodeActivity(reply.nodeId, { top: 24 });
+    // (One that fires on nearly anything says little about this chat: at most two of a layer.)
+    const of = new Map<number, number>();
+    return { loading: all?.status === "loading", list: (all?.value?.top ?? []).filter(({ kind, layer }) => { const n = of.get(layer) ?? 0; if (kind !== "mlp" || n > 1) return false; of.set(layer, n + 1); return true; }).slice(0, 8) };
+  });
+  $effect(() => { if (loudest?.list.length) labels.want(loudest.list); });
+  function goTo(at: number): void {
+    const raw = texts[at]?.raw_index, tokenIdx = chatLog.turns[turnIdx]?.tokens?.findIndex((token) => replayIndex(token) === raw) ?? -1;
+    if (tokenIdx < 0) return;
+    setSimpleSurface("chat");
+    void tick().then(() => openWordReading(turnIdx, tokenIdx, { tab: "neurons" }));
+  }
+
+  // ---- turning it ---------------------------------------------------------------------------------------------------
+
+  const entry = $derived.by(() => { const own = ref ? steerRack.entries.get(ref.id) : null; return own?.mode === "unit" && own.enabled ? own : null; });
+  /** More of what is looked at is a push toward its own side. */
+  const toward = $derived(side === "-" ? -1 : 1);
+  const amount = (alpha: number) => `${alpha > 0 ? "+" : "−"}${Math.abs(alpha).toFixed(1)}`;
+  const turned = $derived([...steerRack.entries].flatMap(([key, one]) => { const unit = parseUnit(key); return unit && one.mode === "unit" && one.enabled ? [{ ...unit, amount: one.ablate ? "silenced" : amount(one.alpha), pole: (one.ablate || one.alpha >= 0 ? "+" : "-") as "+" | "-" }] : []; }));
+  $effect(() => { if (turned.length) labels.want(turned.map(({ id }) => ({ unit: id }))); });
+
+  // ---- where everything stands ------------------------------------------------------------------------------------------
+
+  const h = $derived(place.h - place.top), narrow = $derived(place.narrow), lying = $derived(narrow && h < 420);
+  const panel = $derived(narrow ? (lying ? Math.round(place.w * 0.5) : place.w) : Math.round(clamp(place.w * 0.36, 360, 500))), margin = $derived(narrow ? 16 : 32);
+  const mw = $derived(lying ? place.w - panel : narrow ? place.w : place.w - panel - margin - 28), mh = $derived(narrow && !lying ? Math.round(clamp(h * 0.32, 150, 300)) : h);
+  /** What the scale of layers takes at the foot of the picture. */
+  const foot = $derived(narrow ? 34 : 64);
+  const half = $derived(clamp(mh * (narrow ? 0.12 : 0.11), 16, 96) * (look.plain ? 1.5 : 1)), rim = $derived(narrow ? 16 : 40), middle = $derived((mh - foot) * 0.52), bow = $derived(mh * (narrow ? 0.15 : 0.16));
+  const at = $derived(bed({ left: rim, right: mw - rim, top: middle - bow, bottom: middle + bow }, half));
+  const r = $derived(clamp(half * 0.86, 34, 84));
+
+  let scene = $state<Scene | null>(null), map: HTMLElement | null = $state(null), over = $state<string | null>(null);
+  $effect(() => { if (scene) { scene.ceiling = 46; scene.floor = mh - foot - 24; } });
+  $effect(() => { scene?.lay([{ key: "river", units: true, lights: 0, sway: clamp(mh * 0.008, 1, 5), gather: 1, fade: 0.012, at }]); });
+  const hold = new Holding(true, 0);
+  $effect(() => { hold.lies(at, layers, each, r); });
+  onDestroy(() => { hold.stop(); finder.stop(); });
+
+  const NOUN: Record<UnitKind, string> = { mlp: "Neuron", ov: "Attention neuron", qk: "Attention neuron", head: "Attention head", expert: "Expert" };
+  const KIND = { mlp: 0, ov: 1, qk: 2, head: 3, expert: 0 } as const;
+  const spot = (id: string, size: number, light: number): Spot | null => { const unit = parseUnit(id); return unit && unit.layer < layers ? { key: id, ...stands(at, layers, unit.layer, unit.index), size, kind: KIND[unit.kind], depth: depth(unit.layer), second: unit.kind === "ov" || unit.kind === "qk", light } : null; };
+  /** What is in the list beside it stands out in the stream, too. */
+  const listed = $derived(ref ? [] : finder.word ? finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)) : [...turned.map(({ id }) => id), ...(loudest?.list ?? []).map(({ unit }) => unit)]);
+  const spots = $derived([...new Set([...(ref && inside ? [ref.id] : []), ...listed])].map((id) => spot(id, id === ref?.id ? clamp(r * 0.1, 4, 8) : id === over ? 7 : narrow ? 4 : 5, id === ref?.id || id === over ? 2.4 : 1.9)).filter((one): one is Spot => one !== null));
+  $effect(() => { scene?.mark(hold.on ? hold.marks : spots); });
+  const looked = $derived(hold.glass ?? (() => { const own = over ? spots.find(({ key }) => key === over) : ref ? spots[0] : null; return own ? { x: own.x, y: own.y, r: over && !ref ? r * 0.6 : r, strength: over && !ref ? 2 : 4.4 } : null; })());
+  // (With some of them picked out, the rest steps back.)
+  $effect(() => { scene?.glass(looked, spots.length && !hold.on ? 0.55 : 0); });
+
+  /** The layer the glass is at. */
+  const stood = $derived(hold.on ? hold.found?.layer ?? null : over ? parseUnit(over)?.layer ?? null : ref && inside ? ref.layer : null);
+  const point = (event: PointerEvent) => { const box = map!.getBoundingClientRect(); return { x: event.clientX - box.left, y: event.clientY - box.top }; };
+  function open(id: string, own: "+" | "-" | null = null): void { over = null; simpleUi.unit = { id, pole: own }; }
+  function step(by: { layer?: number; across?: number }): void {
+    const from = ref && ref.kind === "mlp" && inside ? ref : { layer: Math.floor(layers / 2), index: 0 }, layer = clamp(from.layer + (by.layer ?? 0), 0, layers - 1), stood = stands(at, layers, from.layer, from.index);
+    // (To the next layer at the same height of the stream; or up and down in this one.)
+    const share = (stood.y - along(at, (from.layer + 0.5) / layers, 1)) / Math.max(1, along(at, (from.layer + 0.5) / layers, 2)), s = (layer + 0.5) / layers, y = along(at, s, 1) + (share + (by.across ?? 0)) * along(at, s, 2);
+    const { list } = near(at, layers, each, along(at, s, 0), y, 24);
+    open(`L${layer}/n${telling(labels, layer, by.across ? list.filter((index) => index !== from.index) : list)}`, side);
+  }
+  function keys(event: KeyboardEvent): void {
+    const go = ({ ArrowLeft: { layer: -1 }, ArrowRight: { layer: 1 }, ArrowUp: { across: -0.14 }, ArrowDown: { across: 0.14 }, PageUp: { layer: 5 }, PageDown: { layer: -5 } } as Record<string, { layer?: number; across?: number }>)[event.key];
+    if (!go) return;
+    event.preventDefault();
+    step(go);
+  }
+  onMount(() => { if (!steerRack.entries.size) return; labels.want([...steerRack.entries.keys()].map((unit) => ({ unit }))); });
+</script>
+
+{#snippet line(id: string, own: "+" | "-" | null, share: number | null, told: string | undefined, by: string | null)}
+  {@const unit = parseUnit(id)}
+  {#if unit}
+    {@const named = labels.label(id, unit.kind, isPoled(unit.kind) ? own ?? "+" : null)}
+    <UnitRow unit={id} kind={unit.kind} text={named ? capital(named.text) : (unit.kind === "head" ? "A head without a label" : "A neuron without a label")} sure={named !== null && labels.rawRow(id, unit.kind, isPoled(unit.kind) ? own ?? "+" : null)?.weak !== true} tint={tintOf(unit.kind, unit.layer)} {share} {told} amount={by} over={over === id} onover={(on) => { over = on ? id : over === id ? null : over; }} onclick={() => open(id, own)} />
+  {/if}
+{/snippet}
+
+<section class="neurons" class:narrow class:lying in:fadeIn>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div bind:this={map} class="map" style:width="{mw}px" style:height="{mh}px" role="application" tabindex="0" aria-label="The model's neurons. Left and right go from layer to layer, up and down from neuron to neuron."
+    onkeydown={keys} onpointerdown={(event) => { const { x, y } = point(event); hold.down(x, y, event.pointerType !== "mouse", event.pointerId); if (hold.near) map?.setPointerCapture(event.pointerId); }}
+    onpointermove={(event) => { const { x, y } = point(event); hold.move(x, y, event.pointerId); if (!hold.on && !ref && event.pointerType === "mouse") { const near = spots.map((one) => ({ key: one.key, far: Math.hypot(one.x - x, one.y - y) })).sort((a, b) => a.far - b.far)[0]; over = near && near.far < 20 ? near.key : null; } }} onpointerleave={() => { over = null; }}
+    onpointerup={(event) => { const found = hold.up(event.pointerId); if (over) open(over); else if (found) open(found.unit, found.pole); }} onpointercancel={() => hold.cancel()}>
+    <River bind:scene edge={{ left: 0, top: 0, right: narrow ? 0 : 20, bottom: 0 }} />
+    <div class="under"><Scale n={layers} w={mw} x={(layer) => rim + ((mw - 2 * rim) * (layer + 0.5)) / layers} at={stood} pad={rim} /></div>
+    <Held {hold} w={mw} top={0} bottom={mh} open={false} />
+  </div>
+
+  <div class="panel" style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{margin}px {narrow ? margin : 32}px">
+    {#if canFind}
+      <label class="find"><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder="A word, or a neuron like L14n392" autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
+    {/if}
+    <div class="body">
+      {#if ref && inside}
+        <article style:--own={tintOf(ref.kind, ref.layer)}>
+          <header>
+            {#if label}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : "Fires on"}{row?.weak ? ", at a guess" : ""}</small>{/if}
+            <h2 aria-label={label ? capital(label.text) : `${NOUN[ref.kind]} ${ref.index}`}><span use:sheet.says={label ? capital(label.text) : `${NOUN[ref.kind]} ${ref.index}`}></span></h2>
+            <p>{NOUN[ref.kind]} {ref.index} in layer {ref.layer}{poled ? (side === "+" ? ", positive side" : ", negative side") : ""}</p>
+          </header>
+
+          {#if reply && traced && (trace || active?.status === "loading")}
+            <div class="group">
+              <h3>In this chat</h3>
+              {#if !trace}<p in:fadeIn={{ delay: 200 }}>Looking through the last answer</p>
+              {:else if !fired.length}<p>It stayed quiet in the last answer.</p>
+              {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(one.from, one.to) as { token }, i (i)}{#if one.from + i === one.at}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{token.replace(/\n+/g, " ")}</mark>{:else}{token.replace(/\n+/g, " ")}{/if}{/each}</span></button>{/each}{/if}
+            </div>
+          {/if}
+          {#if isTapped(ref.kind)}
+            <div class="hand">
+              {#if canPush(ref.kind) && !entry?.ablate}
+                <Dial snug value={toward * (entry?.alpha ?? 0)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={amount(entry?.alpha ?? 0)} tint={tintOf(ref.kind, ref.layer)} onset={(value) => setUnitTerm(ref.id, value === 0 ? null : { ablate: false, alpha: toward * value })} />
+              {/if}
+              <div class="does">
+                <button type="button" aria-pressed={entry?.ablate ?? false} onclick={() => setUnitTerm(ref.id, entry?.ablate ? null : { ablate: true, alpha: 1 })}>{entry?.ablate ? "Silenced" : "Silence it"}</button>
+                {#if entry}<button type="button" class="go" disabled={genStatus.active} in:rise onclick={ontry}>{reply ? "Try it" : "Try it on a question"}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
+              </div>
+            </div>
+          {/if}
+
+          {#if read}
+            {#each groups as { title, words, absent } (title)}
+              <div class="group" in:fadeIn><h3>{title}</h3>{#if words.length}<ul>{#each words as word, i (`${i}:${word}`)}<li>{word}</li>{/each}</ul>{:else}<p>{absent ? "This can't be read in this model." : "Nothing stands out."}</p>{/if}</div>
+            {/each}
+          {:else if loaded?.status === "error"}
+            <div class="group"><p>{loaded.error}</p><button type="button" class="again" onclick={retryUnits}>Try again</button></div>
+          {:else if ref.kind !== "expert"}
+            <div class="group wait" in:fadeIn={{ delay: 200 }}><h3>Reading its weights</h3><ul aria-hidden="true">{#each [54, 72, 46, 64, 80, 52] as wide, i (i)}<li style:width="{wide}px">&nbsp;</li>{/each}</ul></div>
+          {/if}
+
+          <div class="more">
+            {#if poled}<button type="button" onclick={() => { side = side === "+" ? "-" : "+"; }}>See its other side</button>{/if}
+            {#if row?.url}<a href={row.url} target="_blank" rel="noopener">Open in Neuron Lens<Icon name="external" size={14} /></a>{/if}
+            {#if row?.credit}<p>{row.credit.replace("Labels", "Label").replace(/ (?=[\d.]+$)/, "\u00a0")}</p>{/if}
+          </div>
+        </article>
+      {:else if ref || (finder.asked.mode === "id" && finder.asked.ref)}
+        {@const asked = ref ?? (finder.asked.mode === "id" ? finder.asked.ref : null)}
+        {#if asked && asked.layer < layers && (asked.kind !== "mlp" || asked.index < each)}<div class="rows">{@render line(asked.id, null, null, undefined, null)}</div>{:else}<p class="note">There is no {asked ? unitTitle(asked.id) : "such neuron"} in this model. It has {layers} layers of {each.toLocaleString("en-US")} neurons.</p>{/if}
+      {:else if finder.word}
+        {#each finder.hits as { by, list }, n (by)}
+          <div class="rows" in:rise={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null)}{/each}</div>
+        {/each}
+        {#if finder.looking}<p class="note" in:fadeIn={{ delay: 200 }}>Looking for “{finder.word}”</p>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
+      {:else}
+        <p class="lead">{look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}. Drag over them, or look for a word.</p>
+        {#if turned.length}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
+        {#if loudest?.list.length}
+          {@const most = Math.max(...loudest.list.map(({ peak }) => Math.abs(peak)))}
+          <div class="rows"><h3>Loudest in the last answer</h3>{#each loudest.list as one (one.unit)}{@render line(one.unit, one.peak < 0 ? "-" : "+", Math.abs(one.peak) / most, `${Math.abs(one.peak).toFixed(1)} times as strong as usual`, null)}{/each}</div>
+        {:else if loudest?.loading}<p class="note" in:fadeIn={{ delay: 200 }}>Looking through the last answer</p>
+        {:else if canFind}<div class="rows"><h3>Look for</h3><div class="words">{#each ["ocean", "music", "doctor", "money", "winter", "Paris"] as word (word)}<button type="button" onclick={() => { finder.query = word; finder.search(canFind); }}>{word}</button>{/each}</div></div>{/if}
+      {/if}
+    </div>
+  </div>
+</section>
+
+<style>
+  .neurons { position: absolute; inset: 0; }
+  .map { position: absolute; left: 0; top: 0; outline: 0; cursor: grab; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .map:active { cursor: grabbing; }
+  .map:focus-visible::after { content: ""; position: absolute; inset: 6px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
+  .under { position: absolute; left: 0; right: 0; bottom: 8px; height: 30px; }
+  .panel { position: absolute; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+  .find { flex: none; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); }
+  .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
+  .find input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); text-overflow: ellipsis; }
+  .find input::placeholder { color: var(--ink3); opacity: 1; }
+  .find button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+  .body { container-type: inline-size; flex: 1; min-height: 0; margin: 0 -10px; padding: 6px 10px 32px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
+  article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  header { display: grid; gap: 3px; }
+  small { color: var(--ink2); font: 500 15px/20px var(--text); }
+  h2 { margin: 0; color: var(--ink); font: 600 26px/32px var(--display); letter-spacing: -0.012em; text-wrap: pretty; }
+  header p { margin: 4px 0 0; color: var(--ink2); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
+  .more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 -4px; }
+  .more button, .more a { display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--wash); color: var(--ink); font: var(--type-control); text-decoration: none; cursor: pointer; }
+  .more p { width: 100%; margin: 6px 4px 0; color: var(--ink3); font: var(--type-small); }
+  .hand { display: grid; gap: 10px; }
+  .does { display: flex; flex-wrap: wrap; gap: 8px; }
+  .does button, .again { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
+  .does button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 24%, transparent); }
+  .does .go { background: var(--ink); color: var(--paper); }
+  .does .go:disabled { opacity: 0.5; }
+  output { align-self: center; padding: 0 4px; color: var(--ink2); font: 600 15px/20px var(--text); font-variant-numeric: tabular-nums; }
+  .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: start; }
+  h3 { margin: 0; color: var(--ink2); font: 600 14px/20px var(--text); }
+  ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  li { max-width: 100%; padding: 0 10px; overflow: hidden; border-radius: 9px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: 500 15px/32px var(--text); white-space: nowrap; text-overflow: ellipsis; }
+  .group p, .note, .lead { margin: 0; color: var(--ink2); font: 400 16px/24px var(--text); text-wrap: pretty; }
+  .lead { margin-bottom: 18px; }
+  .where { width: calc(100% + 20px); margin: 0 -10px; padding: 7px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink2); font: 400 16px/24px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .where span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  mark { margin: 0 1px; padding: 2px 4px; border-radius: 6px; background: color-mix(in oklab, var(--own) var(--by), transparent); color: var(--ink); font-weight: 600; }
+  .rows { margin-bottom: 20px; }
+  .rows h3 { margin: 0 0 4px; }
+  .rows :global(.unit) { width: calc(100% + 20px); margin: 0 -10px; }
+  .words { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .words button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
+  @media (hover: hover) { .where:hover, .words button:hover, .does button:hover:not(.go) { background: var(--wash2); } }
+</style>

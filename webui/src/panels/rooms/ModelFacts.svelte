@@ -47,7 +47,7 @@
 
 {#if shape}
   <section class="dw-sec facts" aria-labelledby="model-depth-head">
-    <div class="dw-sec-head"><span class="head" id="model-depth-head">Depth</span><span class="meta">{count(shape.hidden_size)} wide · {compact.format(shape.parameters)} parameters</span></div>
+    <div class="dw-sec-head"><span class="head" id="model-depth-head">Depth</span><span class="meta">{count(shape.hidden_size)} wide{shape.parameters === undefined ? "" : ` · ${compact.format(shape.parameters)} parameters`}</span></div>
     <div class="depth" role="img" aria-label={`${shape.layers} layers, from L0 to L${shape.layers - 1}`}>
       <div class="ramp" style:--n={n}>
         {#each { length: n } as _, layer (layer)}<i style:background={depthTint(n > 1 ? layer / (n - 1) : 0)}></i>{/each}

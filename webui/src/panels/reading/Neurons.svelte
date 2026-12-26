@@ -1,0 +1,123 @@
+<script lang="ts">
+  // What inside it pushed for this word: every neuron it has, first layer to last, each as bright as it fired just then.
+  // The ones that pushed hardest leap out of the stream, up for the word and down against it, as far as they pushed. Take
+  // one in hand and the next answer changes.
+  import { expand, fadeIn, rise, stagger } from "@stdlogits/logprob";
+  import { pushes, type Anatomy, type Push, type WordData } from "../../lib/simple/reading.svelte";
+  import { clamp, told } from "../../lib/river/courses";
+  import type { Scene, Spot } from "../../lib/river/stage.svelte";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { steerRack, setUnitTerm } from "../../lib/stores/steering.svelte";
+  import { openNeuron } from "../../lib/stores/mode.svelte";
+  import { canPush, UNIT_PUSH_MAX } from "../../lib/unitTerms";
+  import { capital } from "../../lib/simple/explore";
+  import Dial from "../simple/Dial.svelte";
+  import Scale from "../simple/Scale.svelte";
+  import UnitRow from "../simple/UnitRow.svelte";
+
+  let { w, h, narrow, scene, data, anatomy, layers, word, onlit, ontry }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; layers: number; word: string; onlit: () => void; ontry: () => void } = $props();
+
+  const n = $derived(anatomy?.layers.length ?? layers), pad = 12;
+  const high = $derived(clamp(h * (narrow ? 0.36 : 0.42), 96, 290)), mid = $derived(high * 0.63), half = $derived(clamp(high * 0.12, 13, 32));
+  const X = (layer: number) => pad + ((w - 2 * pad) * (layer + 0.5)) / n;
+  let held = $state<string | null>(null), over = $state<string | null>(null);
+  const list = $derived(anatomy ? pushes(anatomy, 12).sort((a, b) => Number(b.by > 0) - Number(a.by > 0) || Math.abs(b.by) - Math.abs(a.by)) : []);
+  const peak = $derived(Math.max(1e-6, ...list.map(({ by }) => Math.abs(by))));
+  const depth = (layer: number) => layer / Math.max(1, n - 1);
+
+  /** Each stands over its own layer, as high as it pushed, with a little room between any two. */
+  const spots = $derived.by((): Spot[] => {
+    const out = list.map((one, i) => {
+      const reach = Math.sqrt(Math.abs(one.by) / peak), x = X(one.layer) + ((one.index % 7) / 6 - 0.5) * ((w - 2 * pad) / n) * 0.8;
+      return { key: one.unit, x, y: one.by > 0 ? mid - half * 0.5 - reach * (mid - half * 0.5 - 14) : mid + half * 0.5 + reach * (high - mid - half * 0.5 - 12), size: (narrow ? 3 : 3.6) + 3.4 * reach, kind: (one.kind === "head" ? 3 : one.kind === "ov" ? 1 : 0) as 0 | 1 | 3, depth: depth(one.layer), second: one.kind === "ov", light: 1.5, foot: [x, mid] as const, i };
+    });
+    for (let round = 0; round < 24; round += 1) for (const a of out) for (const b of out) {
+      if (a.i >= b.i) continue;
+      const dx = b.x - a.x || 0.01, room = 17 - Math.abs(b.y - a.y) * 0.55, short = room - Math.abs(dx);
+      if (short > 0) { const by = (Math.sign(dx) * short) / 2; a.x = clamp(a.x - by, pad, w - pad); b.x = clamp(b.x + by, pad, w - pad); }
+    }
+    const lit = held ?? over;
+    return out.map(({ i: _, ...spot }) => ({ ...spot, light: lit === null || lit === spot.key ? 1.5 : 0.6 }));
+  });
+  const spotOf = $derived(spots.find(({ key }) => key === (held ?? over)) ?? null);
+
+  const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: narrow ? 0.85 : 1, at: told((s) => [pad + (w - 2 * pad) * s, mid, half, 1] as const) }]);
+  $effect(() => { if (scene) { scene.floor = high; scene.lay(courses, { seconds: 1.15 }); } });
+  $effect(() => { scene?.mark(spots); });
+  $effect(() => { scene?.glass(spotOf ? { x: spotOf.x, y: spotOf.y, r: narrow ? 21 : 27, strength: 1.4 } : null); });
+
+  // The river is lit by what fired. 1 is as strongly as a unit fires over ninety-six ordinary sentences: few go that far.
+  $effect(() => { if (anatomy) onlit(); });
+  $effect(() => {
+    const { fired } = data;
+    scene?.fire(fired ? (layer, kind, index) => { const row = fired.layers[layer], v = Math.abs((kind === 0 ? row?.neurons : kind === 1 ? row?.ov : null)?.[index] ?? 0); return Math.sqrt(clamp((v - 0.5) / 22)); } : null);
+  });
+
+  function name(one: Push): { text: string; named: boolean; weak?: boolean } {
+    const label = data.labels.label(one.unit, one.kind, one.pole);
+    if (label) return { text: label.text, named: true, weak: data.labels.rawRow(one.unit, one.kind, one.pole)?.weak === true };
+    return { text: one.kind === "head" ? "A head without a label" : one.kind === "ov" ? "An attention neuron without a label" : "A neuron without a label", named: false };
+  }
+  const term = (unit: string) => { const entry = steerRack.entries.get(unit); return entry?.mode === "unit" && entry.enabled ? entry : null; };
+  function set(unit: string, alpha: number): void { setUnitTerm(unit, Math.abs(alpha) < 0.25 ? null : { ablate: false, alpha }); }
+  const tint = (one: Push) => (one.kind === "ov" ? depthTint2 : depthTint)(depth(one.layer)) ?? "var(--tint)";
+  const amount = (alpha: number) => `${alpha > 0 ? "+" : "−"}${Math.abs(alpha).toFixed(1)}`;
+
+  function near(event: MouseEvent): string | null {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
+    let best: string | null = null, far = "pointerType" in event && event.pointerType === "touch" ? 34 : 24;
+    for (const spot of spots) { const d = Math.hypot(spot.x - x, spot.y - y); if (d < far) { far = d; best = spot.key; } }
+    return best;
+  }
+  function show(unit: string): void { host?.querySelector(`[data-unit="${CSS.escape(unit)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+  let host: HTMLElement | null = $state(null);
+</script>
+
+<div class="neurons">
+  <!-- (The same units are in the list under it, for a keyboard.) -->
+  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+  <div class="stream" class:hit={over !== null} style:height="{high}px" aria-hidden="true" onpointermove={(event) => { const unit = near(event); if (unit !== over) { over = unit; if (unit) show(unit); } }} onpointerleave={() => { over = null; }} onclick={(event) => { const unit = near(event); if (unit) { held = held === unit ? null : unit; show(unit); } }}>
+  </div>
+  {#if anatomy}<div class="foot" style:top="{high + 4}px"><Scale {n} {w} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
+  <div class="list" bind:this={host} style:top="{high + (narrow ? 42 : 48)}px">
+    {#each list as one, i (one.unit)}
+      {@const label = name(one)}
+      {@const now = term(one.unit)}
+      {@const toward = one.pole === "-" ? -1 : 1}
+      {#if one.by < 0 && (i === 0 || list[i - 1].by > 0)}<h4 in:fadeIn={{ delay: 300 }}>Against it</h4>{/if}
+      <div class="row" class:dim={held !== null && held !== one.unit} style:--own={tint(one)} in:rise={{ delay: 120 + stagger(i) * 1.5, duration: 260 }}>
+        <UnitRow unit={one.unit} kind={one.kind} text={capital(label.text)} sure={label.named && !label.weak} tint={tint(one)} share={Math.abs(one.by) / peak} told="{Math.round((Math.abs(one.by) / peak) * 100)}% of the hardest push{one.by < 0 ? ', against it' : ''}" amount={now ? (now.ablate ? "silenced" : amount(now.alpha)) : null}
+          over={over === one.unit} held={held === one.unit} onover={(on) => { over = on ? one.unit : over === one.unit ? null : over; }} onclick={() => { held = held === one.unit ? null : one.unit; }} />
+        {#if held === one.unit}
+          <div class="hand" transition:expand>
+            {#if canPush(one.kind) && !now?.ablate}<Dial snug value={toward * (now?.alpha ?? 0)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={amount(now?.alpha ?? 0)} tint={tint(one)} onset={(value) => set(one.unit, toward * value)} />{/if}
+            <div class="does">
+              <button type="button" aria-pressed={now?.ablate ?? false} onclick={() => setUnitTerm(one.unit, now?.ablate ? null : { ablate: true, alpha: 1 })}>{now?.ablate ? "Silenced" : "Silence it"}</button>
+              <button type="button" onclick={() => openNeuron(one.unit, one.pole)}>Look closer</button>
+              {#if now}<button type="button" class="go" in:rise onclick={ontry}>Try it</button>{/if}
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/each}
+    {#if !anatomy}<p class="wait" in:rise={{ delay: 200 }}>{data.loading ? `Finding what pushed for “${word}”` : data.error ?? "This model's neurons can't be read here."}</p>{/if}
+  </div>
+</div>
+
+<style>
+  .neurons { position: absolute; inset: 0; }
+  .stream { position: relative; }
+  .hit { cursor: pointer; }
+  .foot { position: absolute; left: 0; right: 0; height: 30px; }
+  .list { container-type: inline-size; position: absolute; left: -10px; right: -10px; bottom: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); padding-bottom: 28px; }
+  h4 { margin: 14px 10px 2px; color: var(--ink3); font: var(--type-control); }
+  .row { transition: opacity var(--glide) var(--ease); }
+  .dim { opacity: 0.45; }
+  .hand { display: grid; gap: 6px; padding: 2px 10px 14px 38px; }
+  .does { display: flex; flex-wrap: wrap; gap: 8px; }
+  .does button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
+  .does button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 30%, var(--paper)); }
+  .does .go { background: var(--ink); color: var(--paper); }
+  .wait { margin: 0 10px; color: var(--ink3); font: var(--type-body); }
+  @container (max-width: 480px) { .hand { padding-left: 10px; } }
+</style>

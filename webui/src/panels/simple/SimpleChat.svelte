@@ -1,1164 +1,418 @@
 <script lang="ts">
-  // Simple conversation view: calm first screen with Logprob horizon ambient + 4 opening prompts,
-  // generous prose column with clickable words for Word Reading, collapsible thinking, inline user
-  // edit branching, sibling pager with FLIP regrouping, Compare view highlighting the first
-  // differing word, and critically-damped follow-scroll that yields on user scroll.
-  import { onDestroy, onMount, tick } from "svelte";
-  import { Icon, Soft, expand, fadeIn, fadeOut, paneIn } from "@stdlogits/logprob";
+  // The conversation: what was asked and what came back, in one column that keeps its width whether or not a reading is
+  // open beside it. Every reply can be asked for again, gone on with, compared and shared; the ways it could have gone
+  // are kept, and turned through with ‹ ›.
+  import { onDestroy, tick, untrack } from "svelte";
+  import { Icon, Segmented, Soft, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
   import type { ChatTurn, LoomNodeJSON } from "../../lib/types";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
-  import {
-    loomBranch,
-    loomNavigate,
-    loomRegenerateNode,
-    loomTree,
-  } from "../../lib/stores/loom.svelte";
-  import { abState, sendShadowGenerate } from "../../lib/stores/ab.svelte";
-  import { safeLocalStorageGet, safeLocalStorageSet } from "../../lib/stores/persistence.svelte";
+  import { loomBranch, loomNavigate, loomRegenerateNode, loomTree } from "../../lib/stores/loom.svelte";
   import { samplingState } from "../../lib/stores/sampling.svelte";
-  import { sessionState } from "../../lib/stores/session.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { sendGenerate } from "../../lib/stores/ws.svelte";
-  import {
-    closeWordReading,
-    openWordReading,
-    setSimpleSurface,
-    simpleUi,
-  } from "../../lib/stores/mode.svelte";
-  import { reducedMotion } from "../../lib/simple/layout";
-  import { createTokenArrival } from "../../lib/tokenArrival";
-  import {
-    BASE_OPENING_PROMPTS,
-    OPENING_PROMPTS,
-    captureTurnTops,
-    firstDiffWordSplit,
-    formatSteeringSummary,
-    regroupTurns,
-    suggestedFollowUps,
-  } from "../../lib/simple/wordReplace";
-  import SimpleAmbient from "./SimpleAmbient.svelte";
+  import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
+  import { captureTurnTops, firstDiffWordSplit, formatSteeringSummary, regroupTurns, suggestedFollowUps } from "../../lib/simple/wordReplace";
+  import type { Place } from "../../lib/simple/place";
+  import { depthTint } from "../../lib/charts/depth";
+  import Reply from "./Reply.svelte";
 
-  let {
-    columnWidth = 680,
-    columnOffsetX = 0,
-    bottomInset = 112,
-    onsendprompt,
-    onscrollstate,
-  }: {
-    columnWidth?: number;
-    columnOffsetX?: number;
-    bottomInset?: number;
-    onsendprompt: (text: string) => void;
-    onscrollstate?: (scrolled: boolean) => void;
+  let { place, x, foot, onask }: {
+    place: Place;
+    /** Where the column's left edge is now. */
+    x: number;
+    /** How much of the bottom the field takes. */
+    foot: number;
+    onask: (text: string) => void;
   } = $props();
 
-  let scrollEl: HTMLElement | null = $state(null);
-  let editDraft = $state("");
-  let expandedThinking = $state<Record<string, boolean>>({});
-  let openMoreTurn = $state<number | null>(null);
-  let copiedTurn = $state<number | null>(null);
-  const WORD_HINT_KEY = "drowse.simple.wordHintDismissed";
-  let wordHintDismissed = $state(safeLocalStorageGet(WORD_HINT_KEY) === "1");
+  let scroller: HTMLElement;
+  let column: HTMLElement;
+  const replies: Record<string, Reply> = $state({});
+  let draft = $state("");
+  let thoughts = $state<Record<string, boolean>>({});
+  let menu = $state<number | null>(null);
+  let copied = $state<number | null>(null);
 
-  // Critically-damped follow-scroll state (Logprob Soft spring)
-  let userAway = false;
-  let followRaf: number | null = null;
-  let lastFollowTs = 0;
-  let wasStreaming = false;
-  const followSpring = new Soft([0], 0.24);
-  const arrival = createTokenArrival();
-
-  const modelName = $derived((sessionState.info?.model_id ?? "Model").split("/").at(-1) ?? "Model");
-  const isBase = $derived(effectiveRawMode());
-  const openingPrompts = $derived(isBase ? BASE_OPENING_PROMPTS : OPENING_PROMPTS);
   const turns = $derived(chatLog.turns);
-  const isEmpty = $derived(turns.length === 0 && !genStatus.active);
-
-  const followUps = $derived.by((): string[] => {
-    if (isBase || genStatus.active || turns.length === 0) return [];
-    const last = turns[turns.length - 1];
-    if (!last || last.role !== "assistant" || !last.text.trim()) return [];
-    const prevUser = [...turns].reverse().find((t) => t.role === "user")?.text ?? "";
-    return suggestedFollowUps(last.text, prevUser);
+  const base = $derived(effectiveRawMode());
+  /** How much of the bottom is covered: by the field, or on a phone by the sheet over it. */
+  const under = $derived(place.narrow && simpleUi.reading ? Math.max(foot, place.h - place.read.top) : foot);
+  const last = $derived(turns.length - 1);
+  const lastReply = $derived(turns.findLastIndex(({ role }) => role === "assistant"));
+  const next = $derived.by(() => {
+    const reply = turns[last];
+    if (base || genStatus.active || reply?.role !== "assistant" || !reply.text.trim() || simpleUi.editingNodeId) return [];
+    return suggestedFollowUps(reply.text, turns.findLast(({ role }) => role === "user")?.text ?? "");
   });
 
-  onMount(() => {
-    const el = scrollEl;
-    if (!el) return;
-    const onWheel = (event: WheelEvent) => {
-      if (event.deltaY < 0) userAway = true;
-    };
-    const onWindowPointerDown = (event: PointerEvent) => {
-      if (openMoreTurn === null) return;
-      const target = event.target as HTMLElement | null;
-      if (!target?.closest(".more-wrap")) openMoreTurn = null;
-    };
-    const onWindowKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && openMoreTurn !== null) {
-        event.preventDefault();
-        event.stopPropagation();
-        openMoreTurn = null;
-      }
-    };
-    el.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("pointerdown", onWindowPointerDown, true);
-    window.addEventListener("keydown", onWindowKeydown, true);
-    return () => {
-      el.removeEventListener("wheel", onWheel);
-      window.removeEventListener("pointerdown", onWindowPointerDown, true);
-      window.removeEventListener("keydown", onWindowKeydown, true);
-    };
-  });
+  // ---- following what is written -----------------------------------------------------------------
+  // The newest question goes to the top of the page and its answer has the room under it: nothing moves while a line is
+  // being written until that room is full, and then only as far as the last word needs.
 
-  onDestroy(() => {
-    if (followRaf !== null) cancelAnimationFrame(followRaf);
-  });
-
-  export function scrollToLatest(): void {
-    userAway = false;
-    scheduleFollow();
+  let high = $state(0), asked = $state(0), away = $state(false), kept = $state(0), frame = 0, before = 0, to = 0;
+  const gap = $derived(place.narrow ? 28 : 40), room = $derived(Math.max(0, high - foot - 36 - asked - gap - 52));
+  $effect(() => { void turns.length; void high; void place.own; void simpleUi.editingNodeId; asked = lastReply > 0 ? column.querySelector<HTMLElement>(`[data-turn-key="t${lastReply - 1}"]`)?.offsetHeight ?? 0 : 0; });
+  const spring = new Soft([0], 0.24);
+  const end = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  /** How far the last word is below where it can be read. */
+  function below(): number {
+    const at = chatLog.pendingIndex ?? lastReply, box = replies[`${at}:response`]?.last() ?? replies[`${at}:thinking`]?.last();
+    return box ? box.bottom - (scroller.getBoundingClientRect().bottom - foot - 44) : 0;
   }
 
-  export function beginEditLastUser(): void {
-    const lastUser = [...turns].reverse().find((t) => t.role === "user" && t.nodeId);
-    if (!lastUser?.nodeId) return;
-    startEdit(lastUser);
-  }
-
-  function focusTextarea(node: HTMLTextAreaElement): void {
-    node.focus();
-    node.selectionStart = node.selectionEnd = node.value.length;
-  }
-
-  function dismissWordHint(): void {
-    if (wordHintDismissed) return;
-    wordHintDismissed = true;
-    safeLocalStorageSet(WORD_HINT_KEY, "1");
-  }
-
-  function scheduleFollow(): void {
-    if (userAway || !scrollEl) return;
-    const target = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
-    if (reducedMotion()) {
-      scrollEl.scrollTop = target;
-      followSpring.snap([target]);
-      return;
-    }
-    followSpring.aim([target]);
-    if (followRaf !== null) return;
-    followSpring.snap([scrollEl.scrollTop]);
-    followSpring.aim([target]);
-    lastFollowTs = performance.now();
+  function glide(aim: number): void {
+    to = Math.max(0, Math.min(end(), aim));
+    if (reducedMotion()) { scroller.scrollTop = to; return; }
+    if (frame) return;
+    spring.snap([scroller.scrollTop]);
+    before = performance.now();
     const step = (now: number) => {
-      followRaf = null;
-      if (userAway || !scrollEl) return;
-      const liveTarget = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
-      followSpring.aim([liveTarget]);
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastFollowTs) / 1000));
-      lastFollowTs = now;
-      const moving = followSpring.step(dt);
-      scrollEl.scrollTop = followSpring.at[0];
-      if (moving && Math.abs(liveTarget - scrollEl.scrollTop) > 0.75) {
-        followRaf = requestAnimationFrame(step);
-      } else {
-        scrollEl.scrollTop = liveTarget;
-        followSpring.snap([liveTarget]);
-      }
+      frame = 0;
+      if (away || !scroller) return;
+      to = Math.min(end(), to);
+      spring.aim([to]);
+      const moving = spring.step(Math.min(0.05, Math.max(0.001, (now - before) / 1000)));
+      before = now;
+      scroller.scrollTop = spring.at[0];
+      if (moving && Math.abs(to - scroller.scrollTop) > 0.75) frame = requestAnimationFrame(step); else scroller.scrollTop = to;
     };
-    followRaf = requestAnimationFrame(step);
+    frame = requestAnimationFrame(step);
+  }
+  function follow(): void {
+    if (away || !scroller) return;
+    const by = below();
+    if (by > 0) glide(Math.max(to, scroller.scrollTop) + (frame ? Math.max(0, by - (to - scroller.scrollTop)) : by));
+  }
+  onDestroy(() => cancelAnimationFrame(frame));
+
+  function scrolled(): void {
+    if (frame) return;
+    const by = below();
+    if (by <= 24) away = false; else if (by > 96) away = true;
   }
 
-  function onScroll(): void {
-    if (!scrollEl) return;
-    const distFromBottom = scrollEl.scrollHeight - scrollEl.clientHeight - scrollEl.scrollTop;
-    if (distFromBottom > 68) {
-      userAway = true;
-    } else if (distFromBottom <= 28) {
-      userAway = false;
-    }
-    onscrollstate?.(scrollEl.scrollTop > 12);
-  }
-
-  // Gently follow newly streamed tokens (and reveal turn actions + follow-ups on completion),
-  // while feeding the token-arrival helper for silky 120ms streaming fades.
+  let writing = false, seen = 0;
   $effect(() => {
-    const count = turns.length;
-    const tokCount = genStatus.tokensSoFar;
-    const active = genStatus.active;
-    const pendingIdx = chatLog.pendingIndex;
-    const pendingTurn = pendingIdx !== null ? turns[pendingIdx] : turns[count - 1];
-    if (pendingTurn?.tokens) {
-      arrival.track(pendingTurn.tokens, active, `resp:${pendingTurn.nodeId ?? pendingIdx ?? count}`);
-    }
-    if (pendingTurn?.thinkingTokens) {
-      arrival.track(pendingTurn.thinkingTokens, active, `think:${pendingTurn.nodeId ?? pendingIdx ?? count}`);
-    }
-    void tokCount;
-    if (active && !userAway) {
-      scheduleFollow();
-    } else if (wasStreaming && !active && !userAway) {
-      void tick().then(() => scheduleFollow());
-    }
-    wasStreaming = active;
+    const count = genStatus.tokensSoFar;
+    if (genStatus.active) { if (count > seen) follow(); }
+    else if (writing) { kept = 0; void tick().then(follow); }
+    seen = count;
+    writing = genStatus.active;
   });
 
-  function onTokenClick(turnIdx: number, tokenIdx: number, channel: "response" | "thinking"): void {
-    const sel = typeof window !== "undefined" ? window.getSelection() : null;
-    if (sel && !sel.isCollapsed) return;
-    dismissWordHint();
-    openWordReading(turnIdx, tokenIdx, { channel });
-  }
-
-  function onTokenKeydown(
-    event: KeyboardEvent,
-    turnIdx: number,
-    tokenIdx: number,
-    total: number,
-    channel: "response" | "thinking",
-  ): void {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      dismissWordHint();
-      openWordReading(turnIdx, tokenIdx, { channel });
-      return;
+  // Whenever the conversation is another one than a moment ago (another way, an edit, a new answer), what stays of it glides
+  // to its new place. The words themselves are turned by each reply (Reply).
+  let path = "", tops: Map<string, number> | null = null;
+  $effect.pre(() => {
+    const now = turns.map(({ nodeId }) => nodeId ?? "").join(" ");
+    if (path && now !== path && column) {
+      tops = captureTurnTops(scroller);
+      // (A new answer is written over the room of the one it takes the place of, so the page doesn't jump up.)
+      if (untrack(() => genStatus.active)) kept = column.querySelector<HTMLElement>(`[data-turn-key="t${lastReply}"]`)?.offsetHeight ?? 0;
     }
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      const next = event.key === "ArrowRight" ? tokenIdx + 1 : tokenIdx - 1;
-      if (next < 0 || next >= total) return;
-      event.preventDefault();
-      const target = scrollEl?.querySelector<HTMLElement>(`[data-simple-tok="${turnIdx}:${channel}:${next}"]`);
-      target?.focus();
-    }
-  }
+    path = now;
+  });
+  $effect(() => { void turns; if (tops) { const old = tops; tops = null; untrack(() => regroupTurns(scroller, old)); } });
 
-  function siblingsOf(turn: ChatTurn): LoomNodeJSON[] {
-    if (!turn.nodeId) return [];
-    const node = loomTree.nodes.get(turn.nodeId);
-    if (!node?.parent_id) return [];
-    const ids = loomTree.children_of.get(node.parent_id) ?? [];
-    const list: LoomNodeJSON[] = [];
-    for (const id of ids) {
-      const sib = loomTree.nodes.get(id);
-      if (sib && sib.role === node.role) list.push(sib);
-    }
-    return list;
-  }
+  /** Go to the newest question, whatever was being read. */
+  export function latest(): void { away = false; void tick().then(() => { asked = column.querySelector<HTMLElement>(`[data-turn-key="t${turns.findLastIndex(({ role }) => role === "user")}"]`)?.offsetHeight ?? 0; return tick(); }).then(() => glide(end())); }
+  export function editLast(): void { const turn = turns.findLast(({ role, nodeId }) => role === "user" && nodeId); if (turn) edit(turn); }
 
-  async function switchSibling(targetId: string): Promise<void> {
-    const before = captureTurnTops(scrollEl);
-    closeWordReading();
-    simpleUi.compareTurnIdx = null;
-    await loomNavigate(targetId);
-    await tick();
-    regroupTurns(scrollEl, before);
+  /** Where a word stands once the column has come to rest: its px in the window. */
+  export function where(turnIdx: number, channel: "response" | "thinking", token: number): { left: number; top: number; right: number; bottom: number } | null {
+    const node = replies[`${turnIdx}:${channel}`]?.element(token);
+    if (!node || !scroller) return null;
+    const own = column.getBoundingClientRect(), box = node.getClientRects()[0] ?? node.getBoundingClientRect(), dx = x - own.left;
+    return { left: box.left + dx, right: box.right + dx, top: box.top, bottom: box.bottom };
   }
-
-  function startEdit(turn: ChatTurn): void {
-    if (!turn.nodeId || genStatus.active) return;
-    simpleUi.editingNodeId = turn.nodeId;
-    editDraft = turn.text;
-    openMoreTurn = null;
-  }
-
-  async function saveEdit(turn: ChatTurn): Promise<void> {
-    if (!turn.nodeId) return;
-    const nextText = editDraft.trim();
-    simpleUi.editingNodeId = null;
-    if (!nextText || nextText === turn.text.trim()) return;
-    const before = captureTurnTops(scrollEl);
-    closeWordReading();
-    simpleUi.compareTurnIdx = null;
-    const newId = await loomBranch(turn.nodeId, nextText, turn.role === "user" ? "user" : "assistant");
-    await tick();
-    regroupTurns(scrollEl, before);
-    if (newId && turn.role === "user") {
-      userAway = false;
-      await sendGenerate({ parent_node_id: newId, generate_seat: "assistant" });
-    }
-  }
-
-  function unsteeredBaselineFor(turn: ChatTurn): { text: string; label: string } | null {
-    // Prefer an unsteered sibling under the same parent if this turn was steered.
-    const sibs = siblingsOf(turn);
-    const curSteered = Boolean(turn.appliedSteering?.trim());
-    if (curSteered) {
-      const unsteered = sibs.find((s) => s.id !== turn.nodeId && !s.applied_steering?.trim() && s.text.trim().length > 0);
-      if (unsteered) return { text: unsteered.text, label: "Without steering" };
-    }
-    if (turn.abPair && turn.abPair.role !== "system" && turn.abPair.text.trim().length > 0) {
-      return { text: turn.abPair.text, label: "Without steering" };
-    }
-    // Otherwise compare against the previous sibling if one exists.
-    const idx = sibs.findIndex((s) => s.id === turn.nodeId);
-    const other = idx > 0 ? sibs[idx - 1] : sibs.find((s) => s.id !== turn.nodeId);
-    if (other && other.text.trim().length > 0) {
-      return {
-        text: other.text,
-        label: other.applied_steering?.trim() ? `Earlier (${other.applied_steering.trim()})` : "Earlier reply",
-      };
+  /** Where a row of the context before a reply stands: its text is looked for in the turns above, last one first. */
+  export function whereText(turnIdx: number, context: readonly string[], row: number): { left: number; top: number; right: number; bottom: number } | null {
+    let ends = context.join("").length;
+    const before = context.slice(0, row).join("").length, all = context.join(""), piece = context[row] ?? "";
+    for (let i = turnIdx - 1; i >= 0; i -= 1) {
+      const text = turns[i].text, begins = all.lastIndexOf(text, ends - text.length);
+      if (begins < 0) continue;
+      ends = begins;
+      if (before < begins || before >= begins + text.length) continue;
+      const lead = piece.length - piece.trimStart().length, from = before - begins + lead, to = Math.min(text.length, before - begins + piece.length);
+      if (turns[i].role === "assistant") { let sum = 0; for (const [n, token] of (turns[i].tokens ?? []).entries()) { sum += token.text.length; if (sum > from) return where(i, "response", n); } return null; }
+      const node = column.querySelector(`[data-turn-key="t${i}"] p span`)?.firstChild;
+      if (!node || to <= from) return null;
+      const range = document.createRange();
+      range.setStart(node, from);
+      range.setEnd(node, to);
+      const box = range.getClientRects()[0], own = column.getBoundingClientRect(), dx = x - own.left;
+      return box ? { left: box.left + dx, right: box.right + dx, top: box.top, bottom: box.bottom } : null;
     }
     return null;
   }
-
-  async function toggleCompare(turnIdx: number, turn: ChatTurn): Promise<void> {
-    if (simpleUi.compareTurnIdx === turnIdx) {
-      simpleUi.compareTurnIdx = null;
-      return;
-    }
-    simpleUi.compareTurnIdx = turnIdx;
-    openMoreTurn = null;
-    const existing = unsteeredBaselineFor(turn);
-    if (!existing && turn.generated && !genStatus.active) {
-      await sendShadowGenerate(turnIdx, "unsteered");
-    }
+  interface Glow { left: number; top: number; right: number; bottom: number; weight: number }
+  let glows = $state.raw<Glow[]>([]), glowing = $state(0.5);
+  /** Light some words, each as strongly as it was looked at: boxes in the window's px, once the column has come to rest. */
+  export function glow(list: readonly Glow[] | null, depth = 0.5): void {
+    if (!list || !column) { glows = []; return; }
+    const own = column.getBoundingClientRect();
+    glowing = depth;
+    glows = list.map((box) => ({ ...box, left: box.left - x, right: box.right - x, top: box.top - own.top, bottom: box.bottom - own.top }));
+  }
+  export function word(turnIdx: number, channel: "response" | "thinking", token: number): HTMLElement | null { return replies[`${turnIdx}:${channel}`]?.element(token) ?? null; }
+  /** Put another word in the place of one, to look at it or (`cut`) because it was chosen; null: as it was. */
+  export function swap(turnIdx: number, channel: "response" | "thinking", token: number, text: string | null, cut = false): void {
+    if (cut) kept = column.querySelector<HTMLElement>(`[data-turn-key="t${turnIdx}"]`)?.offsetHeight ?? 0;
+    replies[`${turnIdx}:${channel}`]?.swap(token, text, cut);
+  }
+  /** Bring a word to where a sheet leaves room for it. */
+  export function bring(turnIdx: number, channel: "response" | "thinking", token: number, top: number, bottom: number): void {
+    const box = replies[`${turnIdx}:${channel}`]?.element(token)?.getBoundingClientRect();
+    if (!box || (box.top >= top && box.bottom <= bottom)) return;
+    away = true;
+    scroller.scrollBy({ top: box.top - (top + (bottom - top) * 0.5), behavior: reducedMotion() ? "auto" : "smooth" });
   }
 
-  async function regenerate(turn: ChatTurn): Promise<void> {
-    if (!turn.nodeId || genStatus.active) return;
-    const before = captureTurnTops(scrollEl);
+  // ---- what can be done with a reply ---------------------------------------------------------------
+
+  function ways(turn: ChatTurn): LoomNodeJSON[] {
+    const node = turn.nodeId ? loomTree.nodes.get(turn.nodeId) : null;
+    return node?.parent_id ? (loomTree.children_of.get(node.parent_id) ?? []).map((id) => loomTree.nodes.get(id)).filter((one): one is LoomNodeJSON => one?.role === node.role) : [];
+  }
+  /** Change the conversation. */
+  async function change(act: () => Promise<unknown>): Promise<void> {
     closeWordReading();
-    openMoreTurn = null;
-    userAway = false;
-    await loomRegenerateNode(turn.nodeId, 1);
-    await tick();
-    regroupTurns(scrollEl, before);
+    menu = null;
+    await act();
   }
-
-  async function continueReply(turn: ChatTurn): Promise<void> {
+  function edit(turn: ChatTurn): void {
     if (!turn.nodeId || genStatus.active) return;
-    openMoreTurn = null;
-    userAway = false;
+    menu = null;
+    draft = turn.text;
+    simpleUi.editingNodeId = turn.nodeId;
+  }
+  async function save(turn: ChatTurn): Promise<void> {
+    const text = draft.trim();
+    simpleUi.editingNodeId = null;
+    if (!turn.nodeId || !text || text === turn.text.trim()) return;
+    let made: string | null | undefined;
+    await change(async () => { made = await loomBranch(turn.nodeId!, text, turn.role === "user" ? "user" : "assistant"); });
+    if (made && turn.role === "user") { latest(); await sendGenerate({ parent_node_id: made, generate_seat: "assistant" }); }
+  }
+  async function again(turn: ChatTurn): Promise<void> {
+    if (!turn.nodeId || genStatus.active) return;
+    away = false;
+    simpleUi.versus = null;
+    await change(() => loomRegenerateNode(turn.nodeId!, 1));
+  }
+  async function on(turn: ChatTurn): Promise<void> {
+    if (!turn.nodeId || genStatus.active) return;
+    closeWordReading();
+    menu = null;
+    away = false;
     await sendGenerate({ parent_node_id: turn.nodeId, append_same_role: true });
   }
-
-  async function branchThreeWays(turn: ChatTurn): Promise<void> {
-    if (!turn.nodeId || genStatus.active) return;
-    const node = loomTree.nodes.get(turn.nodeId);
-    const parentId = node?.parent_id ?? turn.nodeId;
-    openMoreTurn = null;
-    simpleUi.loomFocusNodeId = turn.nodeId;
+  async function three(turn: ChatTurn): Promise<void> {
+    const node = turn.nodeId ? loomTree.nodes.get(turn.nodeId) : null;
+    if (!node?.parent_id || genStatus.active) return;
+    menu = null;
+    simpleUi.loomFocusNodeId = node.id;
     setSimpleSurface("loom");
-    await sendGenerate({ parent_node_id: parentId, n: 3, generate_seat: "assistant" });
+    await sendGenerate({ parent_node_id: node.parent_id, n: 3, generate_seat: "assistant" });
+  }
+  async function copy(turnIdx: number, text: string): Promise<void> {
+    menu = null;
+    try { await navigator.clipboard.writeText(text); copied = turnIdx; setTimeout(() => { if (copied === turnIdx) copied = null; }, 1600); }
+    catch { pushToast("The reply couldn't be copied.", { kind: "error" }); }
+  }
+  /** The same question answered without the steering, by the same dice, so that what differs is the steering's doing. */
+  async function unsteered(turn: ChatTurn): Promise<void> {
+    const node = turn.nodeId ? loomTree.nodes.get(turn.nodeId) : null;
+    if (!node?.parent_id || genStatus.active) return;
+    menu = null;
+    const plain = ways(turn).findLast(({ id, applied_steering, text }) => id !== node.id && !applied_steering?.trim() && text.trim());
+    if (plain) { simpleUi.versus = { plain: plain.id, steered: node.id }; await change(() => loomNavigate(plain.id)); return; }
+    waiting = node.id;
+    away = false;
+    await change(() => sendGenerate({ parent_node_id: node.parent_id, append_same_role: false, generate_seat: "assistant", steering: "", seed: node.recipe?.seed ?? node.recipe?.sampling?.seed ?? undefined, label: "the answer without steering" }));
+  }
+  let waiting: string | null = null;
+  $effect(() => {
+    const now = turns[lastReply];
+    if (!waiting || genStatus.active || !now?.nodeId || now.nodeId === waiting || now.appliedSteering?.trim()) return;
+    simpleUi.versus = { plain: now.nodeId, steered: waiting };
+    waiting = null;
+  });
+  /** What two answers held against each other have in common, and the token at which this one leaves the other. */
+  function versus(turn: ChatTurn): { options: { value: string; label: string }[]; said: string; parts: number | null } | null {
+    const pair = simpleUi.versus;
+    if (!pair || !turn.nodeId || (turn.nodeId !== pair.plain && turn.nodeId !== pair.steered)) return null;
+    const plain = loomTree.nodes.get(pair.plain), steered = loomTree.nodes.get(pair.steered);
+    if (!plain || !steered) return null;
+    const { prefix, same } = firstDiffWordSplit(plain.text, steered.text), words = prefix.trim() ? prefix.trim().split(/\s+/).length : 0;
+    let parts: number | null = null, sum = 0;
+    if (!same) for (const [i, { text }] of (turn.tokens ?? []).entries()) { sum += text.length; if (sum > prefix.length && text.trim()) { parts = i; break; } }
+    return { options: [{ value: pair.plain, label: "As it is" }, { value: pair.steered, label: "Steered" }], parts, said: same ? "Word for word the same: this change did nothing here." : words ? `The same for ${words} ${words === 1 ? "word" : "words"}, then they part.` : "They part at the first word." };
   }
 
-  async function copyTurn(turnIdx: number, text: string): Promise<void> {
-    openMoreTurn = null;
-    try {
-      await navigator.clipboard.writeText(text);
-      copiedTurn = turnIdx;
-      setTimeout(() => { if (copiedTurn === turnIdx) copiedTurn = null; }, 1600);
-    } catch {
-      pushToast("Could not copy the reply.", { kind: "error" });
-    }
+  function read(turnIdx: number, channel: "response" | "thinking", token: number): void {
+    const open = simpleUi.reading;
+    if (open && open.turnIdx === turnIdx && open.tokenIdx === token && open.channel === channel) closeWordReading();
+    else openWordReading(turnIdx, token, { channel });
   }
-
-  function isTokenSelected(turnIdx: number, tokenIdx: number, channel: "response" | "thinking"): boolean {
-    const r = simpleUi.reading;
-    return r !== null && r.turnIdx === turnIdx && r.tokenIdx === tokenIdx && r.channel === channel;
-  }
-
-  function isThinkingOpen(turn: ChatTurn, turnIdx: number): boolean {
-    const key = turn.nodeId ?? String(turnIdx);
-    return expandedThinking[key] === true;
-  }
-
-  function toggleThinking(turn: ChatTurn, turnIdx: number): void {
-    const key = turn.nodeId ?? String(turnIdx);
-    expandedThinking = { ...expandedThinking, [key]: !expandedThinking[key] };
-  }
+  const pressed = (turnIdx: number, channel: "response" | "thinking") => (simpleUi.reading?.turnIdx === turnIdx && simpleUi.reading.channel === channel ? simpleUi.reading.tokenIdx : null);
+  const focus = (node: HTMLTextAreaElement) => { node.focus(); node.setSelectionRange(node.value.length, node.value.length); fit(node); };
+  const fit = (node: HTMLTextAreaElement) => { node.style.height = "auto"; node.style.height = `${Math.min(320, node.scrollHeight)}px`; };
+  function outside(event: PointerEvent): void { if (menu !== null && !(event.target as Element).closest?.(".more")) menu = null; }
 </script>
 
-<div
-  bind:this={scrollEl}
-  class="chat-scroll"
-  style:--bottom-inset={`${bottomInset}px`}
-  onscroll={onScroll}
->
-  <div
-    class="track"
-    style:width={`${columnWidth}px`}
-    style:transform={`translateX(${columnOffsetX}px)`}
-  >
-    {#if isEmpty}
-      <section class="empty-stage" in:fadeIn out:fadeOut>
-        <SimpleAmbient />
-        <h2 class="empty-title">{modelName}</h2>
-        <p class="empty-sub">
-          {isBase
-            ? "Write a starting line and watch the model continue word by word. Press any word to inspect or steer it."
-            : "Press any word in a reply to see why the model chose it, or steer what comes next."}
-        </p>
-        <div class="prompts">
-          {#each openingPrompts as prompt (prompt)}
-            <button
-              type="button"
-              class="prompt-chip"
-              onclick={() => {
-                userAway = false;
-                onsendprompt(prompt);
-              }}
-            >
-              {prompt}
-            </button>
-          {/each}
-        </div>
-      </section>
-    {:else}
-      {@const firstReplyIdx = turns.findIndex((t) => t.role === "assistant" && (t.tokens?.length ?? 0) > 0)}
-      <div class="thread" in:fadeIn>
-        {#each turns as turn, turnIdx (turn.nodeId ?? `turn-${turnIdx}`)}
-          {@const isStreaming = genStatus.active && chatLog.pendingIndex === turnIdx}
-          {@const turnKey = `slot-${turnIdx}`}
-          {#if turn.role === "user"}
-            <article class="turn user-turn" data-turn-key={turnKey}>
-              {#if simpleUi.editingNodeId === turn.nodeId}
-                <form
-                  class="edit-box"
-                  onsubmit={(e) => { e.preventDefault(); void saveEdit(turn); }}
-                >
-                  <textarea
-                    use:focusTextarea
-                    bind:value={editDraft}
-                    rows="3"
-                    aria-label="Edit message"
-                    onkeydown={(e) => {
-                      if (e.key === "Escape") { e.preventDefault(); simpleUi.editingNodeId = null; }
-                      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void saveEdit(turn); }
-                    }}
-                  ></textarea>
-                  <div class="edit-actions">
-                    <button type="button" class="act-quiet" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button>
-                    <button type="submit" class="act-primary" disabled={!editDraft.trim()}>Save and ask</button>
+<svelte:window onpointerdowncapture={outside} onkeydowncapture={(event) => { if (event.key === "Escape" && menu !== null) { event.stopPropagation(); event.preventDefault(); menu = null; } }} />
+
+<div bind:this={scroller} bind:clientHeight={high} class="scroller" role="region" aria-label="Conversation" data-ink-clip="40 {Math.round(foot * 0.3 + 13)}" style:--foot="{foot}px" onscroll={scrolled} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) away = true; }} ontouchmove={() => { if (genStatus.active && below() > 28) away = true; }}>
+  <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:gap="{gap}px" style:padding-bottom="{under + 36}px">
+    {#each glows as { left, top, right, bottom, weight } (`${left}:${top}`)}<i class="glow" aria-hidden="true" style:left="{left - 2}px" style:top="{top}px" style:width="{right - left + 4}px" style:height="{bottom - top}px" style:background="color-mix(in oklab, {depthTint(glowing)} {Math.round(14 + 30 * Math.min(1, weight * 1.4))}%, transparent)" in:rise={{ duration: 260, y: 4, delay: 120 * (1 - weight) }} out:fadeOut></i>{/each}
+    {#each turns as turn, turnIdx (turnIdx)}
+      {@const pending = genStatus.active && chatLog.pendingIndex === turnIdx}
+      {#if turn.role === "user"}
+        <article class="asked" data-turn-key="t{turnIdx}" in:rise={{ duration: 240, y: 10 }}>
+          {#if turn.nodeId && simpleUi.editingNodeId === turn.nodeId}
+            <form class="edit" onsubmit={(event) => { event.preventDefault(); void save(turn); }}>
+              <textarea use:focus bind:value={draft} aria-label="Edit your message" oninput={(event) => fit(event.currentTarget)} onkeydown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); void save(turn); }
+                if (event.key === "Escape") { event.stopPropagation(); simpleUi.editingNodeId = null; }
+              }}></textarea>
+              <div class="acts end"><button type="button" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button><button type="submit" class="go">Ask this instead</button></div>
+            </form>
+          {:else}
+            <p><span>{turn.text}</span></p>
+            <div class="acts end under">
+              {@render pager(turn)}
+              {#if !genStatus.active && turn.nodeId}<button type="button" onclick={() => edit(turn)}>Edit</button>{/if}
+            </div>
+          {/if}
+        </article>
+      {:else if turn.role === "assistant"}
+        {@const steered = formatSteeringSummary(turn.appliedSteering)}
+        {@const pair = pending ? null : versus(turn)}
+        {@const cut = turn.finishReason === "length"}
+        <article class="answer" class:newest={turnIdx === lastReply} class:open={menu === turnIdx} data-turn-key="t{turnIdx}" style:min-height={turnIdx === last ? `${Math.max(room, kept)}px` : undefined}>
+          {#if turn.thinking || turn.thinkingTokens?.length}
+            {@const key = turn.nodeId ?? String(turnIdx)}
+            {@const own = pending && !turn.text}
+            <button type="button" class="thought" aria-expanded={Boolean(thoughts[key])} onclick={() => { thoughts[key] = !thoughts[key]; }}><span class="turned" class:down={thoughts[key]}><Icon name="right" size={14} /></span>{own ? "Thinking" : "Thought first"}{#if turn.thinkingTokens?.length}<span class="n">{turn.thinkingTokens.length} tokens</span>{/if}</button>
+            {#if thoughts[key]}<div class="mind" transition:expand><Reply bind:this={replies[`${turnIdx}:thinking`]} node={turn.nodeId} tokens={turn.thinkingTokens} text={typeof turn.thinking === "string" ? turn.thinking : ""} writing={own} pressed={pressed(turnIdx, "thinking")} onpress={(token) => read(turnIdx, "thinking", token)} /></div>{/if}
+          {/if}
+          {#if pair && turn.nodeId}
+            <div class="versus" transition:expand><Segmented label="Which answer" options={pair.options} value={turn.nodeId} onchange={(id) => void change(() => loomNavigate(id))} /><span>{pair.said}</span><button type="button" aria-label="Stop comparing" onclick={() => { simpleUi.versus = null; }}><Icon name="close" size={14} /></button></div>
+          {/if}
+          <div class="said">
+            <Reply bind:this={replies[`${turnIdx}:response`]} node={turn.nodeId} tokens={turn.tokens} text={turn.text} writing={pending} parts={pair?.parts ?? null} pressed={pressed(turnIdx, "response")} onpress={(token) => read(turnIdx, "response", token)} />
+            {#if pending && !turn.text && !turn.thinking && !turn.tokens?.length}<p class="wait" in:fadeIn={{ delay: 320 }} out:fadeOut>Reading your message</p>{/if}
+          </div>
+          {#if !pending && turn.nodeId && turn.text}
+            <div class="acts" in:fadeIn>
+              {@render pager(turn)}
+              {#if cut || base}<button type="button" class="strong" disabled={genStatus.active} onclick={() => on(turn)}>Go on</button>{/if}
+              <button type="button" disabled={genStatus.active} onclick={() => again(turn)}>{base ? "Write again" : "Ask again"}</button>
+              <button type="button" onclick={() => copy(turnIdx, turn.text)}>{copied === turnIdx ? "Copied" : "Copy"}</button>
+              <div class="more">
+                <button type="button" aria-haspopup="menu" aria-expanded={menu === turnIdx} onclick={() => { menu = menu === turnIdx ? null : turnIdx; }}>More</button>
+                {#if menu === turnIdx}
+                  <div class="menu" role="menu" in:rise={{ y: -4 }} out:fadeOut>
+                    <button type="button" role="menuitem" onclick={() => { menu = null; simpleUi.shareTurnIdx = turnIdx; }}>Share as a picture</button>
+                    {#if turn.appliedSteering?.trim()}<button type="button" role="menuitem" disabled={genStatus.active} onclick={() => unsteered(turn)}>Compare without steering</button>{/if}
+                    <button type="button" role="menuitem" disabled={genStatus.active} onclick={() => three(turn)}>Write three more ways</button>
+                    {#if !cut && !base}<button type="button" role="menuitem" disabled={genStatus.active} onclick={() => on(turn)}>Go on from the end</button>{/if}
+                    <button type="button" role="menuitem" disabled={genStatus.active} onclick={() => edit(turn)}>Edit the reply</button>
                   </div>
-                </form>
-              {:else}
-                <div class="user-bubble-wrap">
-                  <p class="user-bubble">{turn.text}</p>
-                  {#if turn.nodeId && !genStatus.active}
-                    <button
-                      type="button"
-                      class="edit-trigger"
-                      aria-label="Edit message"
-                      data-tip="Edit and branch"
-                      onclick={() => startEdit(turn)}
-                    >
-                      <Icon name="pencil" size={14} />
-                    </button>
-                  {/if}
-                </div>
-              {/if}
-            </article>
-          {:else if turn.role === "assistant"}
-            {@const siblings = siblingsOf(turn)}
-            {@const sibIdx = siblings.findIndex((s) => s.id === turn.nodeId)}
-            {@const compareOpen = simpleUi.compareTurnIdx === turnIdx}
-            {@const baseline = compareOpen ? unsteeredBaselineFor(turn) : null}
-            {@const diff = compareOpen && baseline ? firstDiffWordSplit(turn.text, baseline.text) : null}
-            <article class="turn model-turn" data-turn-key={turnKey}>
-              {#if turn.appliedSteering?.trim()}
-                <div class="steer-note">
-                  <span>Steered: {formatSteeringSummary(turn.appliedSteering)}</span>
-                </div>
-              {/if}
-
-              {#if turn.thinkingTokens && turn.thinkingTokens.length > 0}
-                {@const open = isThinkingOpen(turn, turnIdx)}
-                {@const thinkLen = turn.thinkingTokens.length}
-                <div class="thinking-block">
-                  <button
-                    type="button"
-                    class="thinking-toggle"
-                    aria-expanded={open}
-                    onclick={() => toggleThinking(turn, turnIdx)}
-                  >
-                    <span class="think-chev" class:open aria-hidden="true"><Icon name="right" size={14} /></span>
-                    <span>Thinking ({thinkLen} {thinkLen === 1 ? "word" : "words"})</span>
-                  </button>
-                  {#if open}
-                    <div class="thinking-collapse" transition:expand={{ duration: 220 }}>
-                      <p class="thinking-prose">
-                        {#each turn.thinkingTokens as tok, ti (ti)}{@const picked = isTokenSelected(turnIdx, ti, "thinking")}<span
-                          role="button"
-                          tabindex={picked || ti === 0 ? 0 : -1}
-                          class="tok"
-                          class:picked
-                          data-simple-tok={`${turnIdx}:thinking:${ti}`}
-                          use:arrival.reveal={tok}
-                          onclick={() => onTokenClick(turnIdx, ti, "thinking")}
-                          onkeydown={(e) => onTokenKeydown(e, turnIdx, ti, thinkLen, "thinking")}
-                        >{tok.text}</span>{/each}
-                      </p>
-                    </div>
-                  {/if}
-                </div>
-              {/if}
-
-              <div class="prose" class:streaming={isStreaming}>
-                {#if turn.tokens && turn.tokens.length > 0}
-                  {@const respLen = turn.tokens.length}
-                  {#each turn.tokens as tok, ti (ti)}{@const picked = isTokenSelected(turnIdx, ti, "response")}<span
-                    role="button"
-                    tabindex={picked || ti === 0 ? 0 : -1}
-                    class="tok"
-                    class:picked
-                    data-simple-tok={`${turnIdx}:response:${ti}`}
-                    use:arrival.reveal={tok}
-                    onclick={() => onTokenClick(turnIdx, ti, "response")}
-                    onkeydown={(e) => onTokenKeydown(e, turnIdx, ti, respLen, "response")}
-                  >{tok.text}</span>{/each}
-                {:else if turn.text}
-                  <span>{turn.text}</span>
-                {:else if isStreaming}
-                  <span class="waiting-dot" aria-label="Generating">…</span>
                 {/if}
               </div>
-
-              {#if compareOpen}
-                <div class="compare-card" in:paneIn={{ duration: 220 }} out:fadeOut>
-                  <div class="compare-head">
-                    <span class="compare-title">Compare replies</span>
-                    <button
-                      type="button"
-                      class="act-text"
-                      onclick={() => { simpleUi.compareTurnIdx = null; }}
-                    >
-                      Close
-                    </button>
-                  </div>
-                  {#if abState.processingAb && abState.pendingTurnIdx === turnIdx}
-                    <p class="compare-status">Generating unsteered comparison…</p>
-                  {:else if diff && baseline}
-                    {#if diff.same}
-                      <p class="compare-same">
-                        Both replies matched word for word.
-                        {#if (samplingState.temperature ?? 0) === 0}
-                          At temperature 0, raise the steering strength or turn up temperature to see a shift.
-                        {:else}
-                          Try raising the steering strength in Steer.
-                        {/if}
-                      </p>
-                    {:else}
-                      <div class="compare-grid">
-                        <div class="compare-col">
-                          <span class="col-label">{turn.appliedSteering?.trim() ? "With steering" : "Current reply"}</span>
-                          <p class="col-text">
-                            <span class="same-prefix">{diff.prefix}</span><mark class="diff-mark">{diff.restA}</mark>
-                          </p>
-                        </div>
-                        <div class="compare-col">
-                          <span class="col-label">{baseline.label}</span>
-                          <p class="col-text">
-                            <span class="same-prefix">{diff.prefix}</span><span class="diff-other">{diff.restB}</span>
-                          </p>
-                        </div>
-                      </div>
-                    {/if}
-                  {:else}
-                    <p class="compare-status">No baseline reply available to compare yet.</p>
-                  {/if}
-                </div>
-              {/if}
-
-              {#if !isStreaming}
-                <div class="turn-bar">
-                  {#if siblings.length > 1 && sibIdx >= 0}
-                    <div class="pager" role="group" aria-label="Reply versions">
-                      <button
-                        type="button"
-                        class="page-btn"
-                        aria-label="Previous version"
-                        disabled={sibIdx <= 0}
-                        onclick={() => void switchSibling(siblings[sibIdx - 1].id)}
-                      >
-                        <Icon name="left" size={14} />
-                      </button>
-                      <span class="page-count">{sibIdx + 1} of {siblings.length}</span>
-                      <button
-                        type="button"
-                        class="page-btn"
-                        aria-label="Next version"
-                        disabled={sibIdx >= siblings.length - 1}
-                        onclick={() => void switchSibling(siblings[sibIdx + 1].id)}
-                      >
-                        <Icon name="right" size={14} />
-                      </button>
-                    </div>
-                  {/if}
-
-                  <button type="button" class="act-text" onclick={() => void regenerate(turn)}>
-                    Ask again
-                  </button>
-                  <button type="button" class="act-text" onclick={() => void continueReply(turn)}>
-                    Go on
-                  </button>
-                  <button
-                    type="button"
-                    class="act-text"
-                    aria-pressed={compareOpen}
-                    onclick={() => void toggleCompare(turnIdx, turn)}
-                  >
-                    Compare
-                  </button>
-                  <button
-                    type="button"
-                    class="act-text"
-                    onclick={() => { simpleUi.shareTurnIdx = turnIdx; }}
-                  >
-                    Share
-                  </button>
-
-                  <div class="more-wrap">
-                    <button
-                      type="button"
-                      class="act-text"
-                      aria-expanded={openMoreTurn === turnIdx}
-                      onclick={() => { openMoreTurn = openMoreTurn === turnIdx ? null : turnIdx; }}
-                    >
-                      More
-                    </button>
-                    {#if openMoreTurn === turnIdx}
-                      <div class="more-menu" in:fadeIn out:fadeOut>
-                        <button type="button" class="more-item" onclick={() => void copyTurn(turnIdx, turn.text)}>
-                          {copiedTurn === turnIdx ? "Copied" : "Copy text"}
-                        </button>
-                        <button type="button" class="more-item" onclick={() => void branchThreeWays(turn)}>
-                          Branch 3 ways
-                        </button>
-                        <button
-                          type="button"
-                          class="more-item"
-                          onclick={() => {
-                            openMoreTurn = null;
-                            simpleUi.loomFocusNodeId = turn.nodeId ?? null;
-                            setSimpleSurface("loom");
-                          }}
-                        >
-                          Open in Loom
-                        </button>
-                        {#if turn.tokens && turn.tokens.length > 0}
-                          <button
-                            type="button"
-                            class="more-item"
-                            onclick={() => {
-                              openMoreTurn = null;
-                              openWordReading(turnIdx, 0, { channel: "response" });
-                            }}
-                          >
-                            Read words
-                          </button>
-                        {/if}
-                      </div>
-                    {/if}
-                  </div>
-                </div>
-
-                {#if !wordHintDismissed && !simpleUi.reading && turnIdx === firstReplyIdx}
-                  <div class="word-cue" in:fadeIn out:fadeOut>
-                    <span>Press any word above to see why the model chose it.</span>
-                    <button
-                      type="button"
-                      class="cue-dismiss"
-                      aria-label="Dismiss hint"
-                      onclick={dismissWordHint}
-                    >
-                      <Icon name="close" size={12} />
-                    </button>
-                  </div>
-                {/if}
-              {/if}
-            </article>
-          {:else}
-            <article class="turn sys-turn" data-turn-key={turnKey}>
-              <p class="sys-note">{turn.text}</p>
-            </article>
+              {#if steered && !pair}<button type="button" class="steered" onclick={() => unsteered(turn)}>{steered}</button>{/if}
+              {#if cut}<span class="note">Stopped at {samplingState.max_tokens ?? "its"} tokens</span>{/if}
+            </div>
+            {#if turnIdx === last && next.length}
+              <div class="next" out:fadeOut>
+                {#each next as text, i (text)}<button type="button" in:rise={{ delay: 120 + stagger(i) * 2 }} onclick={() => onask(text)}>{text}</button>{/each}
+              </div>
+            {/if}
           {/if}
-        {/each}
-
-        {#if followUps.length > 0}
-          <div class="followups" aria-label="Suggested follow-ups">
-            {#each followUps as prompt (prompt)}
-              <button
-                type="button"
-                class="followup-chip"
-                onclick={() => {
-                  userAway = false;
-                  onsendprompt(prompt);
-                }}
-              >
-                {prompt}
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </div>
-    {/if}
+          {#if simpleUi.editingNodeId === turn.nodeId && turn.nodeId}
+            <form class="edit whole" transition:expand onsubmit={(event) => { event.preventDefault(); void save(turn); }}>
+              <textarea use:focus bind:value={draft} aria-label="Edit the reply" oninput={(event) => fit(event.currentTarget)}></textarea>
+              <div class="acts end"><button type="button" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button><button type="submit" class="go">Keep as another way</button></div>
+            </form>
+          {/if}
+        </article>
+      {/if}
+    {/each}
   </div>
 </div>
+{#if away && genStatus.active}<button type="button" class="latest" style:left="{x + place.own / 2}px" style:bottom="{foot + 14}px" in:rise out:fadeOut onclick={() => { away = false; follow(); }}><Icon name="down" size={15} />Back to what it's writing</button>{/if}
+
+{#snippet pager(turn: ChatTurn)}
+  {@const all = ways(turn)}
+  {@const at = all.findIndex(({ id }) => id === turn.nodeId)}
+  {#if all.length > 1 && at >= 0}
+    <span class="pager">
+      <button type="button" aria-label="The way before" disabled={at === 0 || genStatus.active} onclick={() => change(() => loomNavigate(all[at - 1].id))}><Icon name="left" size={14} /></button>
+      <span>{at + 1} of {all.length}</span>
+      <button type="button" aria-label="The way after" disabled={at === all.length - 1 || genStatus.active} onclick={() => change(() => loomNavigate(all[at + 1].id))}><Icon name="right" size={14} /></button>
+    </span>
+  {/if}
+{/snippet}
 
 <style>
-  .chat-scroll {
-    height: 100%;
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
-    padding: var(--s5) 0 var(--bottom-inset, 112px);
+  .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) * 0.6), transparent calc(100% - 26px)); }
+  .column { position: relative; display: grid; align-content: start; padding-top: 44px; transition: translate var(--shift) var(--ease), padding-bottom var(--shift) var(--ease); }
+  .glow { position: absolute; border-radius: 6px; pointer-events: none; }
+  .asked { display: grid; justify-items: end; }
+  .asked p { max-width: min(86%, 34em); margin: 0; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, color-mix(in oklab, var(--tint) 13%, var(--wash)) 94%, transparent); color: var(--ink); font: 400 16.5px/25px var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .asked p span { position: relative; }
+  .answer { display: grid; align-content: start; gap: var(--s3); min-width: 0; transition: min-height var(--shift) var(--ease); }
+  .said { position: relative; min-width: 0; }
+  .versus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 4px; color: var(--ink2); font: var(--type-small); }
+  .versus > span { flex: 1 1 12em; text-wrap: pretty; }
+  .versus > button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink2); cursor: pointer; }
+  .latest { position: absolute; z-index: 8; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px 0 12px; border: 0; border-radius: 18px; background: var(--wash2); color: var(--ink); font: var(--type-control); white-space: nowrap; translate: -50% 0; cursor: pointer; }
+  .answer.open { position: relative; z-index: 3; }
+
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-height: 32px; margin-left: -10px; color: var(--ink3); font: var(--type-small); font-variant-numeric: tabular-nums; }
+  .acts.end { justify-content: flex-end; margin: 0 -10px 0 0; }
+  .acts button { height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink3); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease), opacity var(--in) var(--ease); }
+  .acts button:active:not(:disabled) { scale: 0.96; }
+  .acts button:disabled { opacity: 0.4; cursor: default; }
+  .acts .go { background: var(--ink); color: var(--paper); padding: 0 16px; }
+  .pager { display: inline-flex; align-items: center; margin-left: 2px; }
+  .pager button { display: grid; place-items: center; width: 28px; padding: 0; }
+  .pager span { padding: 0 2px; font-weight: 500; }
+  .acts .steered { max-width: 100%; margin-left: 6px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; background: color-mix(in oklab, var(--tint) 12%, transparent); color: var(--ink2); }
+  .note { padding: 0 10px; }
+  .more { position: relative; }
+  .menu { position: absolute; z-index: 6; left: 0; bottom: calc(100% + 6px); display: grid; min-width: 232px; padding: 6px; border-radius: 18px; background: var(--wash2); }
+  .acts .menu button { height: 40px; padding: 0 12px; border-radius: 12px; color: var(--ink); font: var(--type-control); text-align: left; }
+  @media (hover: hover) {
+    .acts button:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); }
+    .acts .go:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+    /* Only the newest reply keeps its row in sight; the others show theirs to a pointer or a key. */
+    .answer:not(.newest, .open) .acts > *, .asked .under > button { opacity: 0; }
+    .answer:hover .acts > *, .answer:focus-within .acts > *, .asked:hover .under > button, .asked:focus-within .under > button { opacity: 1; }
+    .answer .acts > :global(.pager), .asked .under > .pager { opacity: 1; }
+    .acts > * { transition: opacity var(--in) var(--ease); }
   }
 
-  .track {
-    will-change: transform;
-    transition: transform var(--shift) var(--ease-soft);
-  }
+  .thought { justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 32px; margin-left: -8px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink3); font: var(--type-control); cursor: pointer; }
+  .thought .n { font-weight: 400; }
+  .thought:hover { color: var(--ink); }
+  .turned { display: grid; transition: rotate var(--glide) var(--ease); }
+  .turned.down { rotate: 90deg; }
+  .mind { padding-left: var(--s4); border-left: 2px solid color-mix(in oklab, var(--tint) 34%, transparent); }
+  .mind :global(.reply) { color: var(--ink2); font-size: 15px; line-height: 25px; }
+  .acts .strong { color: var(--ink); font-weight: 600; }
+  .wait { position: absolute; left: 0; top: 0; margin: 0; color: var(--ink3); font: 400 17px/28px var(--text); }
 
-  /* ---- Empty first screen ---- */
-  .empty-stage {
-    display: grid;
-    justify-items: center;
-    gap: var(--s4);
-    padding: min(12dvh, 88px) var(--s4) var(--s6);
-    text-align: center;
-  }
-  .empty-title {
-    margin: 0;
-    color: var(--ink);
-    font: var(--type-title);
-    letter-spacing: -0.025em;
-  }
-  .empty-sub {
-    margin: 0;
-    max-width: 44ch;
-    color: var(--ink2);
-    font: var(--type-body);
-  }
-  .prompts {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--s2);
-    max-width: 580px;
-    margin-top: var(--s2);
-  }
-  .prompt-chip {
-    padding: var(--s2) var(--s4);
-    border: 0;
-    border-radius: var(--r-pill);
-    background: var(--wash);
-    color: var(--ink);
-    font: var(--type-small);
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease);
-  }
-  .prompt-chip:hover { background: var(--wash2); }
-  .prompt-chip:active { scale: 0.98; }
-
-  @media (max-height: 480px) {
-    .empty-stage {
-      gap: var(--s2);
-      padding: var(--s1) var(--s4) var(--s4);
-    }
-    .empty-stage :global(svg) {
-      height: 22px;
-      width: auto;
-    }
-    .empty-title {
-      font-size: 26px;
-      line-height: 1.1;
-    }
-    .empty-sub {
-      font: var(--type-small);
-    }
-    .prompts {
-      gap: var(--s1);
-      margin-top: 0;
-    }
-    .prompt-chip {
-      padding: 5px var(--s3);
-      font: var(--type-meta);
-    }
-  }
-
-  /* ---- Active thread ---- */
-  .thread {
-    display: grid;
-    gap: var(--s6);
-    padding: 0 var(--s4);
-  }
-  .turn {
-    display: grid;
-    gap: var(--s2);
-    min-width: 0;
-  }
-
-  .user-turn {
-    justify-items: end;
-  }
-  .user-bubble-wrap {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--s2);
-    max-width: 86%;
-  }
-  .user-bubble {
-    margin: 0;
-    padding: var(--s3) var(--s4);
-    border-radius: var(--r-row);
-    background: var(--wash);
-    color: var(--ink);
-    font: var(--type-body);
-    line-height: 28px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .edit-trigger {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    margin-top: 6px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--ink3);
-    opacity: 0;
-    cursor: pointer;
-    transition: opacity var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease);
-  }
-  .user-turn:hover .edit-trigger,
-  .user-turn:focus-within .edit-trigger,
-  .edit-trigger:focus-visible {
-    opacity: 1;
-  }
-  .edit-trigger:hover {
-    background: var(--wash);
-    color: var(--ink);
-  }
-  .edit-box {
-    width: min(100%, 540px);
-    display: grid;
-    gap: var(--s2);
-    padding: var(--s3);
-    border-radius: var(--r-row);
-    background: var(--wash);
-    box-shadow: inset 0 0 0 1px transparent;
-    transition: box-shadow var(--fast) var(--ease);
-  }
-  .edit-box:focus-within {
-    box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--tint) 55%, transparent);
-  }
-  .edit-box textarea {
-    width: 100%;
-    border: 0;
-    outline: 0;
-    resize: vertical;
-    background: transparent;
-    color: var(--ink);
-    font: var(--type-body);
-    line-height: 26px;
-  }
-  .edit-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--s2);
-  }
-  .act-primary, .act-quiet {
-    height: 34px;
-    padding: 0 var(--s4);
-    border: 0;
-    border-radius: var(--r-pill);
-    font: var(--type-control);
-    cursor: pointer;
-  }
-  .act-primary { background: var(--ink); color: var(--paper); }
-  .act-primary:disabled { opacity: 0.4; cursor: default; }
-  .act-quiet { background: var(--paper); color: var(--ink2); }
-
-  /* ---- Model prose ---- */
-  .steer-note {
-    color: var(--ink3);
-    font: var(--type-meta);
-  }
-  .thinking-block {
-    display: grid;
-    gap: var(--s2);
-  }
-  .thinking-toggle {
-    justify-self: start;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px var(--s2) 4px 4px;
-    border: 0;
-    border-radius: var(--r-pill);
-    background: transparent;
-    color: var(--ink3);
-    font: var(--type-meta);
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
-  }
-  .thinking-toggle:hover {
-    background: var(--wash);
-    color: var(--ink2);
-  }
-  .think-chev {
-    display: inline-grid;
-    place-items: center;
-    transition: transform var(--fast) var(--ease);
-  }
-  .think-chev.open {
-    transform: rotate(90deg);
-  }
-  .thinking-collapse {
-    overflow: hidden;
-  }
-  .thinking-prose {
-    margin: 0;
-    padding: var(--s3) var(--s4);
-    border-radius: var(--r-box);
-    background: var(--wash);
-    color: var(--ink2);
-    font: var(--type-small);
-    line-height: 24px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .prose {
-    margin: 0;
-    color: var(--ink);
-    font: var(--type-body);
-    line-height: 31px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .tok {
-    display: inline;
-    padding: 1px 1px;
-    margin: 0 -1px;
-    border-radius: 5px;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    line-height: 1.35;
-    vertical-align: baseline;
-    cursor: pointer;
-    user-select: text;
-    -webkit-user-select: text;
-    transition: background-color var(--fast) var(--ease);
-  }
-  .tok:focus-visible {
-    outline: 2px solid var(--tint);
-    outline-offset: 1px;
-  }
-  .tok:hover {
-    background: color-mix(in oklch, var(--tint) 14%, transparent);
-  }
-  .tok.picked {
-    background: color-mix(in oklch, var(--tint) 26%, transparent);
-    box-shadow: inset 0 -2px 0 var(--tint);
-  }
-  .word-cue {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--s2);
-    justify-self: start;
-    padding: 4px var(--s2) 4px var(--s3);
-    border-radius: var(--r-pill);
-    background: var(--wash);
-    color: var(--ink3);
-    font: var(--type-meta);
-  }
-  .cue-dismiss {
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--ink3);
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
-  }
-  .cue-dismiss:hover {
-    background: var(--wash2);
-    color: var(--ink);
-  }
-  .waiting-dot {
-    color: var(--ink3);
-  }
-
-  /* ---- Compare panel ---- */
-  .compare-card {
-    display: grid;
-    gap: var(--s3);
-    padding: var(--s4);
-    border-radius: var(--r-row);
-    background: var(--wash);
-  }
-  .compare-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .compare-title {
-    color: var(--ink);
-    font: var(--type-control);
-  }
-  .compare-status, .compare-same {
-    margin: 0;
-    color: var(--ink2);
-    font: var(--type-small);
-  }
-  .compare-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--s4);
-  }
-  .compare-col {
-    display: grid;
-    gap: var(--s1);
-    align-content: start;
-    min-width: 0;
-  }
-  .col-label {
-    color: var(--ink3);
-    font: var(--type-meta);
-  }
-  .col-text {
-    margin: 0;
-    color: var(--ink);
-    font: var(--type-small);
-    line-height: 22px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .same-prefix { color: var(--ink2); }
-  .diff-mark {
-    padding: 1px 2px;
-    border-radius: 4px;
-    background: color-mix(in oklch, var(--tint) 22%, transparent);
-    color: var(--ink);
-  }
-  .diff-other {
-    color: var(--ink);
-  }
-
-  /* ---- Turn action bar ---- */
-  .turn-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--s1) var(--s4);
-    padding-top: 2px;
-  }
-  .pager {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    color: var(--ink3);
-    font: var(--type-meta);
-    font-variant-numeric: tabular-nums;
-  }
-  .page-btn {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--ink2);
-    cursor: pointer;
-  }
-  .page-btn:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
-  .page-btn:disabled { opacity: 0.35; cursor: default; }
-  .page-count { padding: 0 2px; }
-
-  .act-text {
-    padding: 4px 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink3);
-    font: var(--type-meta);
-    cursor: pointer;
-    transition: color var(--fast) var(--ease);
-  }
-  .act-text:hover, .act-text[aria-pressed="true"] { color: var(--ink); }
-
-  .more-wrap {
-    position: relative;
-  }
-  .more-menu {
-    position: absolute;
-    left: 0;
-    bottom: calc(100% + 6px);
-    z-index: 15;
-    min-width: 150px;
-    display: grid;
-    gap: 2px;
-    padding: var(--s1);
-    border-radius: var(--r-row);
-    background: var(--paper);
-    box-shadow: 0 8px 28px color-mix(in oklch, var(--ink) 14%, transparent);
-    border: 1px solid var(--pane-edge);
-  }
-  .more-item {
-    padding: var(--s2) var(--s3);
-    border: 0;
-    border-radius: var(--r-box);
-    background: transparent;
-    color: var(--ink);
-    font: var(--type-small);
-    text-align: left;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background-color var(--fast) var(--ease);
-  }
-  .more-item:hover { background: var(--wash); }
-
-  .sys-note {
-    margin: 0;
-    color: var(--ink3);
-    font: var(--type-small);
-  }
-
-  /* ---- Follow-ups ---- */
-  .followups {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--s2);
-    padding-top: var(--s1);
-  }
-  .followup-chip {
-    padding: var(--s2) var(--s3);
-    border: 0;
-    border-radius: var(--r-pill);
-    background: var(--wash);
-    color: var(--ink2);
-    font: var(--type-small);
-    text-align: left;
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease);
-  }
-  .followup-chip:hover {
-    background: var(--wash2);
-    color: var(--ink);
-  }
-  .followup-chip:active { scale: 0.98; }
-
-  @media (max-width: 600px) {
-    .compare-grid { grid-template-columns: 1fr; }
-    .edit-trigger { opacity: 1; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .prompt-chip:active, .followup-chip:active { scale: none; }
-  }
-  @media (pointer: coarse) {
-    .edit-trigger { opacity: 1; width: 40px; height: 40px; }
-    .page-btn { width: 38px; height: 38px; }
-  }
+  .edit { justify-self: stretch; display: grid; gap: var(--s2); }
+  .edit textarea { width: 100%; padding: 12px 18px; border: 0; border-radius: 22px; background: var(--wash); color: var(--ink); font: 400 16.5px/25px var(--text); resize: none; outline: 2px solid color-mix(in oklab, var(--tint) 60%, transparent); outline-offset: 0; }
+  .next { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+  .next button { min-height: 40px; padding: 8px 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink2); font: 500 14.5px/20px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .next button:active { scale: 0.98; }
+  @media (hover: hover) { .next button:hover { background: color-mix(in oklab, var(--tint) 15%, var(--wash)); color: var(--ink); } }
+  @media (max-width: 859px) { .column { padding-top: 32px; } .acts button { padding: 0 9px; } }
+  /* (A finger needs more to press than a pointer.) */
+  @media (hover: none) { .acts button { height: 42px; padding: 0 10px; } .pager button { width: 38px; padding: 0; } .next button { min-height: 44px; } }
 </style>

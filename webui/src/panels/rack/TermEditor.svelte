@@ -24,6 +24,7 @@
     setSteerLabel,
     setSteerLayers,
     setSteerTiming,
+    setSteerAlong,
     setSubspaceAlong,
     timingOf,
     lensTokenText,
@@ -112,7 +113,8 @@
     if (!Number.isFinite(raw)) return;
     // ``|| 0``: a −0 would write ``-0`` (and flip a curved term's onto).
     const value = Math.round(Math.min(dial.max, Math.max(dial.min, raw)) * 100) / 100 || 0;
-    if (entry.mode === "subspace") setSubspaceAlong(value);
+    if (entry.mode === "subspace" && entry.along !== undefined) setSteerAlong(name, value);
+    else if (entry.mode === "subspace") setSubspaceAlong(value);
     else if (entry.mode === "manifold") patchSteerEntry(name, { blend: value }, ["manifold"]);
     else patchSteerEntry(name, { alpha: value }, ["projection", "jlens", "slens", "sae", "unit"]);
   }

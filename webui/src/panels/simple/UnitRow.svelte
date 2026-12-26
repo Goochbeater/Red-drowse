@@ -1,0 +1,53 @@
+<script lang="ts">
+  // A neuron or a head as one line of a list: its mark in the color of its layer, what it is about, its address, and how
+  // much of something there is of it.
+  import type { Snippet } from "svelte";
+  import type { UnitKind } from "../../lib/unitTerms";
+  import { unitShort } from "../../drawers/token/anatomy";
+
+  let { unit, kind, text, sure = true, tint, share = null, told = undefined, amount = null, over = false, held = null, onover, onclick, children }: {
+    unit: string;
+    kind: UnitKind;
+    text: string;
+    /** It has a name of its own, and one that can be relied on. */
+    sure?: boolean;
+    tint: string;
+    /** How long its bar is, from 0 to 1. */
+    share?: number | null;
+    /** The bar in words. */
+    told?: string;
+    /** How it is being steered. */
+    amount?: string | null;
+    over?: boolean;
+    /** Whether it is opened out, where it can be. */
+    held?: boolean | null;
+    onover?: (on: boolean) => void;
+    onclick: () => void;
+    children?: Snippet;
+  } = $props();
+</script>
+
+<button type="button" class="unit" class:over class:held data-unit={unit} style:--own={tint} aria-expanded={held ?? undefined} onpointerenter={(event) => { if (event.pointerType !== "touch") onover?.(true); }} onpointerleave={() => onover?.(false)} {onclick}>
+  <i class="mark {kind}" aria-hidden="true"></i>
+  <span class="what" class:quiet={!sure}>{text}</span>
+  <span class="which">{unitShort(unit)}{#if amount}<b>{amount}</b>{/if}</span>
+  {#if share !== null}<span class="bar" role="img" aria-label={told}><i style:width="{Math.max(4, share * 100)}%"></i></span>{/if}
+</button>
+{#if held && children}{@render children()}{/if}
+
+<style>
+  .unit { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; width: 100%; min-height: 44px; padding: 5px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .over { background: color-mix(in oklab, var(--own) 13%, transparent); }
+  .mark { justify-self: center; width: 11px; height: 11px; border-radius: 50%; background: var(--own); }
+  .mark.ov { border-radius: 3px; }
+  .mark.qk { border-radius: 1px; rotate: 45deg; scale: 0.86; }
+  .mark.head { width: 16px; height: 6px; border-radius: 3px; }
+  .what { overflow: hidden; font: 600 16px/22px var(--text); white-space: nowrap; text-overflow: ellipsis; }
+  .held .what { white-space: normal; }
+  .quiet { color: var(--ink2); font-weight: 500; }
+  .which { display: flex; gap: 8px; color: var(--ink3); font: 500 13.5px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .which b { color: var(--ink); font-weight: 600; }
+  .bar { display: block; width: 64px; height: 6px; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--own); transition: width var(--glide) var(--ease); }
+  @container (max-width: 540px) { .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; } .unit { grid-template-columns: 18px minmax(0, 1fr) auto; min-height: 52px; } .which { grid-column: 2; grid-row: 2; } .bar { grid-column: 3; grid-row: 1 / span 2; width: 56px; } .mark { grid-row: 1 / span 2; } }
+</style>

@@ -16,7 +16,7 @@ import { sessionState } from "./session.svelte";
 import { goto, route } from "./rooms.svelte";
 
 export type AppMode = "simple" | "technical";
-export type SimpleSurface = "chat" | "loom" | "immersive";
+export type SimpleSurface = "chat" | "loom" | "neurons" | "immersive";
 export type ReadingTab = "instead" | "layers" | "neurons" | "attention";
 
 export interface SimpleReadingSpot {
@@ -48,8 +48,11 @@ export const simpleUi: {
   chatsOpen: boolean;
   shareTurnIdx: number | null;
   editingNodeId: string | null;
-  compareTurnIdx: number | null;
+  /** Two answers to one question held against each other, by node: without the steering, and with it. */
+  versus: { plain: string; steered: string } | null;
   loomFocusNodeId: string | null;
+  /** The neuron or head that is open among the neurons, and which of its two sides. */
+  unit: { id: string; pole: "+" | "-" | null } | null;
 } = $state({
   reading: null,
   readingTab: "instead",
@@ -57,8 +60,9 @@ export const simpleUi: {
   chatsOpen: false,
   shareTurnIdx: null,
   editingNodeId: null,
-  compareTurnIdx: null,
+  versus: null,
   loomFocusNodeId: null,
+  unit: null,
 });
 
 /** Remember whether Technical had live per-token lens/SAE readouts on before pausing for Simple. */
@@ -212,6 +216,12 @@ export function setSimpleSurface(surface: SimpleSurface): void {
     simpleUi.editingNodeId = null;
     closeWordReading();
   }
+}
+
+/** Among the neurons, at one of them; null: at all of them. */
+export function openNeuron(id: string | null, pole: "+" | "-" | null = null): void {
+  simpleUi.unit = id === null ? null : { id, pole };
+  setSimpleSurface("neurons");
 }
 
 export function openWordReading(

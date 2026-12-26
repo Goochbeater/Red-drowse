@@ -1,467 +1,116 @@
 <script lang="ts">
-  // Floating frosted Simple composer: uses Pane field (::before blur for iOS Safari caret safety),
-  // concentric inner button radii, upward auto-grow up to 4 lines, ArrowUp to edit the last user
-  // message when empty, and active steering count badge.
-  import { tick } from "svelte";
+  // The one field: a pane of glass at the foot of the page, with the conversation passing under it. What is steering the
+  // next answer stands in it as chips, so nobody is surprised by one. ↑ in an empty field edits the last message.
+  import { tick, type Snippet } from "svelte";
   import { Icon, Pane, expand } from "@stdlogits/logprob";
-  import { depthTint, depthTint2, layerDepth } from "../../lib/charts/depth";
-  import { parseUnit, unitTitle } from "../../lib/units";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { chips as chipsOf } from "../../lib/simple/recipe";
   import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { patchSessionDefaults, samplingState, setSampling } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { removeSteerEntry, steerRack } from "../../lib/stores/steering.svelte";
   import { simpleUi } from "../../lib/stores/mode.svelte";
 
-  let {
-    value = $bindable(""),
-    placeholder,
-    contextLabel = null,
-    onclearcontext,
-    onsend,
-    onstop,
-    oneditlast,
-  }: {
+  let { value = $bindable(""), over, ask = null, from = null, onfrom, onsend, onstop, oneditlast }: {
     value?: string;
-    placeholder?: string;
-    contextLabel?: string | null;
-    onclearcontext?: () => void;
+    /** What stands over the field, in the same pane. */
+    over?: Snippet;
+    /** What the empty field says. */
+    ask?: string | null;
+    /** In the loom: the passage the next message goes on from. */
+    from?: string | null;
+    onfrom?: () => void;
     onsend: (text: string) => void;
     onstop: () => void;
     oneditlast?: () => void;
   } = $props();
 
-  let textareaEl: HTMLTextAreaElement | null = $state(null);
+  let field: HTMLTextAreaElement;
+  const base = $derived(effectiveRawMode());
+  const thinks = $derived(Boolean(sessionState.info?.supports_thinking && sessionState.info.thinking_is_optional && !base));
+  const thinking = $derived(Boolean(samplingState.thinking));
+  const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture?.layers ?? 24));
+  const steering = $derived(chips.length + (steerRack.readOnlyRecipe ? 1 : 0));
+  const ready = $derived(value.trim().length > 0);
 
-  const layerCount = $derived(sessionState.info?.architecture?.layers ?? 24);
-  const canToggleThinking = $derived(
-    Boolean(sessionState.info?.supports_thinking && sessionState.info?.thinking_is_optional === true && !effectiveRawMode()),
-  );
-  const thinkingOn = $derived(Boolean(samplingState.thinking));
-
-  function toggleThinking(): void {
-    const next = !thinkingOn;
-    setSampling("thinking", next);
-    void patchSessionDefaults({ thinking: next }).catch((e) => console.warn("[sampling] patch failed", e));
+  function fit(): void {
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${Math.min(176, field.scrollHeight)}px`;
   }
+  $effect(() => { void value; void tick().then(fit); });
+  export function focus(): void { field?.focus({ preventScroll: true }); }
 
-  interface ComposerChip {
-    key: string;
-    label: string;
-    detail: string;
-    tint: string;
-  }
-
-  const activeChips = $derived.by((): ComposerChip[] => {
-    const out: ComposerChip[] = [];
-    for (const [key, entry] of steerRack.entries) {
-      if (!entry.enabled) continue;
-      if (entry.mode === "subspace") {
-        const bare = key.includes("/") ? key.slice(key.indexOf("/") + 1) : key;
-        const mag = steerRack.subspaceAlong;
-        out.push({
-          key,
-          label: entry.label ?? bare,
-          detail: entry.ablate ? "silenced" : `${mag >= 0 ? "+" : "−"}${Math.abs(mag).toFixed(2)}`,
-          tint: "var(--tint)",
-        });
-      } else if (entry.mode === "manifold") {
-        const bare = key.includes("/") ? key.slice(key.indexOf("/") + 1) : key;
-        out.push({
-          key,
-          label: entry.label ?? bare,
-          detail: entry.blend.toFixed(2),
-          tint: "var(--tint)",
-        });
-      } else if (entry.mode === "unit") {
-        const parsed = parseUnit(key);
-        const depth = parsed ? layerDepth(parsed.layer, layerCount) : 0.5;
-        const tint = parsed?.kind === "ov" || parsed?.kind === "head"
-          ? (depthTint2(depth) ?? "var(--tint2)")
-          : (depthTint(depth) ?? "var(--tint)");
-        out.push({
-          key,
-          label: unitTitle(key),
-          detail: entry.ablate ? "silenced" : `${entry.alpha >= 0 ? "+" : "−"}${Math.abs(entry.alpha).toFixed(1)}`,
-          tint,
-        });
-      } else {
-        out.push({
-          key,
-          label: key,
-          detail: "",
-          tint: "var(--tint)",
-        });
-      }
-    }
-    return out;
-  });
-
-  const activeSteerCount = $derived(activeChips.length + (steerRack.readOnlyRecipe ? 1 : 0));
-
-  const resolvedPlaceholder = $derived(
-    placeholder ?? (effectiveRawMode() ? "Write a prompt to continue…" : "Ask anything…"),
-  );
-
-  const canSend = $derived(value.trim().length > 0);
-
-  function autoSize(): void {
-    if (!textareaEl) return;
-    textareaEl.style.height = "auto";
-    const next = Math.min(116, Math.max(40, textareaEl.scrollHeight));
-    textareaEl.style.height = `${next}px`;
-  }
-
-  $effect(() => {
-    void value;
-    void tick().then(autoSize);
-  });
-
-  export function focus(): void {
-    textareaEl?.focus();
-  }
-
-  function submit(event?: Event): void {
+  function send(event?: Event): void {
     event?.preventDefault();
-    if (genStatus.active) {
-      onstop();
-      return;
-    }
+    if (genStatus.active) { onstop(); return; }
     const text = value.trim();
     if (!text) return;
     value = "";
     onsend(text);
-    void tick().then(autoSize);
   }
-
-  function onKeydown(event: KeyboardEvent): void {
+  function key(event: KeyboardEvent): void {
     if (event.isComposing) return;
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      if (!genStatus.active && canSend) submit();
-      return;
-    }
-    if (event.key === "ArrowUp" && value.length === 0 && oneditlast) {
-      event.preventDefault();
-      oneditlast();
-    }
+    if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); if (ready && !genStatus.active) send(); }
+    else if (event.key === "ArrowUp" && !value && oneditlast) { event.preventDefault(); oneditlast(); }
   }
-
-  function toggleSteer(): void {
-    simpleUi.steerOpen = !simpleUi.steerOpen;
-    if (simpleUi.steerOpen) {
-      simpleUi.chatsOpen = false;
-    }
+  function think(): void {
+    setSampling("thinking", !thinking);
+    void patchSessionDefaults({ thinking: !thinking }).catch((error) => console.warn("[sampling] patch failed", error));
   }
+  function steer(): void { simpleUi.steerOpen = !simpleUi.steerOpen; if (simpleUi.steerOpen) simpleUi.chatsOpen = false; }
 </script>
 
-<Pane as="form" field radius="var(--r-pane)" pad="var(--s2)" class="composer-pane" onsubmit={submit}>
-  {#if contextLabel}
-    <div class="context-bar" transition:expand={{ duration: 180 }}>
-      <span class="context-text">{contextLabel}</span>
-      {#if onclearcontext}
-        <button type="button" class="context-x" aria-label="Clear target" onclick={onclearcontext}>
-          <Icon name="close" size={13} />
-        </button>
-      {/if}
-    </div>
+<Pane as="form" field radius="28px" pad="8px" class="composer" onsubmit={send}>
+  {@render over?.()}
+  {#if from}
+    <div class="from" transition:expand={{ duration: 200 }}><span>Going on from “{from}”</span>{#if onfrom}<button type="button" aria-label="Go on from the end instead" onclick={onfrom}><Icon name="close" size={13} /></button>{/if}</div>
   {/if}
-
-  {#if !simpleUi.steerOpen && (activeChips.length > 0 || steerRack.readOnlyRecipe)}
-    <div class="steer-strip" transition:expand={{ duration: 180 }}>
-      {#each activeChips as chip (chip.key)}
-        <span class="mini-chip" style:--chip-tint={chip.tint}>
-          <button
-            type="button"
-            class="mini-chip-open"
-            onclick={toggleSteer}
-          >
-            <span>{chip.label}</span>
-            {#if chip.detail}<span class="mini-chip-val">{chip.detail}</span>{/if}
-          </button>
-          <button
-            type="button"
-            class="mini-chip-x"
-            aria-label={`Remove ${chip.label}`}
-            onclick={() => removeSteerEntry(chip.key)}
-          >
-            <Icon name="close" size={11} />
-          </button>
+  {#if steering && !simpleUi.steerOpen}
+    <div class="chips" transition:expand={{ duration: 200 }}>
+      {#each chips as chip (chip.key)}
+        <span class="chip" style:--own={(chip.second ? depthTint2(chip.depth) : depthTint(chip.depth)) ?? "var(--tint)"}>
+          <button type="button" class="name" onclick={steer}>{chip.name} <span>{chip.amount}</span></button>
+          <button type="button" class="off" aria-label="Stop steering by {chip.name}" onclick={() => removeSteerEntry(chip.key)}><Icon name="close" size={12} /></button>
         </span>
       {/each}
-      {#if steerRack.readOnlyRecipe}
-        <span class="mini-chip">
-          <button type="button" class="mini-chip-open" onclick={toggleSteer}>{steerRack.readOnlyRecipe}</button>
-        </span>
-      {/if}
+      {#if steerRack.readOnlyRecipe}<span class="chip"><button type="button" class="name" onclick={steer}>{steerRack.readOnlyRecipe}</button></span>{/if}
     </div>
   {/if}
-
-  <div class="composer-row">
-    <button
-      type="button"
-      class="steer-btn"
-      class:has-active={activeSteerCount > 0}
-      aria-label={activeSteerCount > 0 ? `Steer (${activeSteerCount} active)` : "Steer"}
-      aria-expanded={simpleUi.steerOpen}
-      data-tip={simpleUi.steerOpen ? undefined : "Steer concepts or neurons"}
-      onclick={toggleSteer}
-    >
-      <Icon name="sliders" size={16} />
-      {#if activeSteerCount > 0}
-        <span class="steer-count">{activeSteerCount}</span>
-      {/if}
+  <textarea bind:this={field} bind:value rows="1" placeholder={base ? "Write the beginning of something" : ask ?? "Ask anything"} aria-label={base ? "The beginning of a text" : "Message"} onkeydown={key} oninput={fit}></textarea>
+  <div class="row">
+    <button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} onclick={steer}><Icon name="sliders" size={16} /><span>Steer</span>{#if steering}<b>{steering}</b>{/if}</button>
+    {#if thinks}<button type="button" class="tool" class:on={thinking} aria-pressed={thinking} data-tip={thinking ? undefined : "The model thinks before it answers"} onclick={think}><span>Think first</span></button>{/if}
+    <button type="submit" class="send" class:stop={genStatus.active} disabled={!genStatus.active && !ready} aria-label={genStatus.active ? "Stop" : "Send"}>
+      <span class:shown={!genStatus.active}><Icon name="arrowUp" size={18} /></span><span class:shown={genStatus.active}><Icon name="stop" size={16} /></span>
     </button>
-
-    {#if canToggleThinking}
-      <button
-        type="button"
-        class="think-btn"
-        aria-pressed={thinkingOn}
-        data-tip={thinkingOn ? "Thinking is on for the next reply" : "Let the model think before answering"}
-        onclick={toggleThinking}
-      >
-        <span>Think</span>
-      </button>
-    {/if}
-
-    <textarea
-      bind:this={textareaEl}
-      bind:value
-      rows="1"
-      placeholder={resolvedPlaceholder}
-      aria-label="Message"
-      onkeydown={onKeydown}
-      oninput={autoSize}
-    ></textarea>
-
-    {#if genStatus.active}
-      <button
-        type="button"
-        class="send-btn stop"
-        aria-label="Stop reply"
-        data-tip="Stop (Esc)"
-        onclick={onstop}
-      >
-        <Icon name="stop" size={15} />
-      </button>
-    {:else}
-      <button
-        type="submit"
-        class="send-btn"
-        aria-label="Send message"
-        disabled={!canSend}
-      >
-        <Icon name="arrowUp" size={17} />
-      </button>
-    {/if}
   </div>
 </Pane>
 
 <style>
-  :global(.composer-pane) {
-    display: grid;
-    gap: var(--s1);
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    overflow: hidden;
-    padding: var(--pad);
-    transition: box-shadow var(--fast) var(--ease);
-  }
-  :global(.composer-pane:focus-within) {
-    box-shadow: 0 0 0 1.5px color-mix(in oklch, var(--tint) 36%, transparent);
-  }
-  .steer-strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding: 2px var(--s2) 2px;
-    overflow: hidden;
-  }
-  .mini-chip {
-    display: inline-flex;
-    align-items: center;
-    height: 26px;
-    padding: 0 3px 0 var(--s2);
-    border-radius: var(--r-pill);
-    background: color-mix(in oklch, var(--chip-tint, var(--tint)) 16%, var(--wash));
-    color: var(--ink);
-    font: var(--type-meta);
-    font-variant-numeric: tabular-nums;
-  }
-  .mini-chip-open {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 0 4px 0 0;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-  }
-  .mini-chip-val { color: var(--ink2); }
-  .mini-chip-x {
-    display: grid;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--ink2);
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
-  }
-  .mini-chip-x:hover {
-    background: var(--wash2);
-    color: var(--ink);
-  }
-  .think-btn {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 40px;
-    padding: 0 var(--s3);
-    border: 0;
-    border-radius: var(--r-in);
-    background: transparent;
-    color: var(--ink2);
-    font: var(--type-meta);
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease);
-  }
-  .think-btn:hover {
-    background: var(--wash);
-    color: var(--ink);
-  }
-  .think-btn[aria-pressed="true"] {
-    background: color-mix(in oklch, var(--tint) 16%, var(--wash));
-    color: var(--ink);
-    font-weight: 500;
-  }
-  .think-btn:active { scale: 0.96; }
-  .context-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s2);
-    min-width: 0;
-    padding: var(--s1) var(--s3) 0;
-    color: var(--ink3);
-    font: var(--type-meta);
-  }
-  .context-text {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .context-x {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: transparent;
-    color: var(--ink3);
-    cursor: pointer;
-  }
-  .context-x:hover { color: var(--ink); }
-
-  .composer-row {
-    display: flex;
-    align-items: flex-end;
-    gap: var(--s2);
-  }
-
-  .steer-btn {
-    position: relative;
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    min-width: 40px;
-    height: 40px;
-    padding: 0 var(--s3);
-    border: 0;
-    border-radius: var(--r-in);
-    background: transparent;
-    color: var(--ink2);
-    font: var(--type-meta);
-    font-variant-numeric: tabular-nums;
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease);
-  }
-  .steer-btn:hover, .steer-btn[aria-expanded="true"] {
-    background: var(--wash);
-    color: var(--ink);
-  }
-  .steer-btn.has-active {
-    background: color-mix(in oklch, var(--tint) 16%, var(--wash));
-    color: var(--ink);
-  }
-  .steer-btn:active { scale: 0.96; }
-  .steer-count {
-    font-weight: 500;
-  }
-
-  textarea {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 40px;
-    max-height: 116px;
-    padding: 9px var(--s1);
-    border: 0;
-    outline: 0;
-    resize: none;
-    background: transparent;
-    color: var(--ink);
-    font: var(--type-body);
-    line-height: 22px;
-  }
-  textarea::placeholder { color: var(--ink3); }
-
-  .send-btn {
-    flex: none;
-    display: grid;
-    place-items: center;
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--r-in);
-    background: var(--ink);
-    color: var(--paper);
-    cursor: pointer;
-    transition: opacity var(--fast) var(--ease), scale var(--fast) var(--ease);
-  }
-  .send-btn:hover:not(:disabled) { opacity: 0.88; }
-  .send-btn:active:not(:disabled) { scale: 0.95; }
-  .send-btn:disabled {
-    background: var(--wash2);
-    color: var(--ink3);
-    opacity: 0.7;
-    cursor: default;
-  }
-  .send-btn.stop {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .steer-btn:active, .think-btn:active, .send-btn:active { scale: none; }
-  }
-  @media (max-width: 720px), (pointer: coarse) {
-    textarea { font-size: 16px; }
-    .steer-btn, .think-btn, .send-btn { height: 44px; min-width: 44px; }
-  }
+  :global(form.composer) { display: grid; padding: 8px; }
+  :global(form.composer.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
+  textarea { display: block; width: 100%; max-height: 176px; padding: 9px 12px 5px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/1.5 var(--text); resize: none; scrollbar-width: none; }
+  textarea::placeholder { color: var(--ink3); opacity: 1; }
+  .row { display: flex; align-items: center; gap: 4px; }
+  .tool { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px 0 12px; border: 0; border-radius: var(--r-in); background: none; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .tool:active { scale: 0.97; }
+  .tool[aria-expanded="true"] { background: color-mix(in oklab, var(--ink) 9%, transparent); color: var(--ink); }
+  .tool.on { background: color-mix(in oklab, var(--tint) 18%, transparent); color: var(--ink); }
+  .tool b { display: grid; place-items: center; min-width: 20px; height: 20px; margin-right: -4px; padding: 0 5px; border-radius: 10px; background: var(--tint); color: var(--paper); font: 600 12px/20px var(--text); }
+  @media (hover: hover) { .tool:hover:not(.on) { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); } }
+  .send { position: relative; display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; transition: background-color var(--glide) var(--ease), opacity var(--glide) var(--ease), scale var(--fast) var(--ease), filter var(--glide) var(--ease); }
+  .send:active:not(:disabled) { scale: 0.93; }
+  .send:disabled { background: color-mix(in oklab, var(--ink3) 20%, transparent); color: var(--ink3); cursor: default; }
+  .send span { grid-area: 1 / 1; display: grid; opacity: 0; scale: 0.6; transition: opacity var(--glide) var(--ease), scale var(--glide) var(--ease); }
+  .send .shown { opacity: 1; scale: 1; }
+  .from { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 0 14px; color: var(--ink2); font: var(--type-small); }
+  .from span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .from button, .off { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 6px 2px; }
+  .chip { display: inline-flex; align-items: center; height: 32px; border-radius: 16px; background: color-mix(in oklab, var(--own, var(--tint)) 20%, transparent); color: var(--ink); font: var(--type-control); }
+  .name { height: 32px; max-width: 260px; padding: 0 2px 0 12px; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+  .name:last-child { padding-right: 12px; }
+  .name span { color: var(--ink2); font-variant-numeric: tabular-nums; }
+  @media (hover: hover) { .off:hover, .from button:hover { background: color-mix(in oklab, var(--ink) 9%, transparent); } }
 </style>

@@ -1,0 +1,698 @@
+<script lang="ts">
+  // The loom: a conversation and every way it could have gone, as the water runs. Answers that begin alike are one stream
+  // up to the word they part at, and each way on is as wide as the model thought it likely. The way that is being read is
+  // the chat's: what is chosen here is what stands there. It is laid out as a map; made round it is all of it on one ball
+  // (`round`), to be turned until what is looked for is at the front.
+  import { onDestroy, onMount, tick, untrack } from "svelte";
+  import { Icon, IconButton, Soft, fadeIn, fadeOut, reducedMotion, rise } from "@stdlogits/logprob";
+  import type { LoomNodeJSON, LoomTreeJSON } from "../../lib/types";
+  import { formatSteeringSummary } from "../../lib/simple/wordReplace";
+  import { percent } from "../../lib/simple/reading.svelte";
+  import type { Place } from "../../lib/simple/place";
+  import { Ball } from "../../lib/loom/ball";
+  import { Camera, LEAST } from "../../lib/loom/camera";
+  import { FULL, LINE, headed, labels, lineOf, passages, place as placed, streamOf, wordAt, type Bounds, type Knot, type Label, type Line, type Passage, type Run, type Word } from "../../lib/loom/delta";
+  import { held, writing, type Start } from "../../lib/loom/ways.svelte";
+  import { along, clamp, evenly, longOf, smooth, type Point } from "../../lib/river/courses";
+  import { threads, type Course, type Scene } from "../../lib/river/stage.svelte";
+  import River from "../../lib/river/River.svelte";
+  import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
+  import { currentLoomTreeSnapshot, loomDelete, loomNavigate, loomNodeIntersectsGeneration, loomNote, loomStar, loomTree, refreshLoomTree } from "../../lib/stores/loom.svelte";
+  import { apiTree } from "../../lib/runtime/services";
+  import { openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
+  import Find from "./Find.svelte";
+
+  let { place, round, foot, beside }: {
+    place: Place;
+    /** On a ball instead of a map. */
+    round: boolean;
+    /** How much of the bottom the field takes. */
+    foot: number;
+    /** A reading stands beside it. */
+    beside: boolean;
+  } = $props();
+
+  let host: HTMLElement, ground = $state.raw<HTMLElement | null>(null), scene = $state.raw<Scene | null>(null);
+  const cam = new Camera();
+
+  // ---- the conversation, as passages ---------------------------------------------------------------
+
+  const WIDE = 420;
+  let pen: CanvasRenderingContext2D | null = null, face = $state(0);
+  /** How wide a piece of text is in a passage's type. A new one once the fonts are in, so nothing measured before is kept. */
+  const measure = $derived.by(() => { void face; pen ??= document.createElement("canvas").getContext("2d")!; const own = pen; own.font = `400 16px ${getComputedStyle(document.documentElement).getPropertyValue("--text") || "sans-serif"}`; return (text: string) => own.measureText(text).width; });
+  const run = $derived<Run>(place.narrow && place.h > place.w && !round ? "down" : "across");
+  /** Down one column: how far from the window's edge it begins. */
+  const COLUMN = 34, wide = $derived(run === "down" ? Math.min(520, place.w - 36 - COLUMN) : place.narrow ? Math.min(WIDE, place.w - 2 * 34) : WIDE);
+  const margin = $derived(Math.max(18, (place.w - wide - COLUMN) / 2));
+
+  let open = $state.raw<ReadonlySet<string>>(new Set());
+  const words = new WeakMap<LoomNodeJSON, Word[]>();
+  type Row = { text: string; id?: number | null; token_id?: number | null; tokenId?: number | null; logprob?: number | null; odds?: { id: number; logprob: number }[] | null; raw_index?: number | null; rawIndex?: number | null };
+  const word = (row: Row): Word => { const id = row.token_id ?? row.tokenId ?? null, own = id !== null ? row.odds?.find((one) => one.id === id)?.logprob : undefined, p = own ?? row.logprob; return { id, text: row.text, p: typeof p === "number" ? Math.min(1, Math.exp(p)) : null, raw: row.raw_index ?? row.rawIndex ?? null }; };
+  const steering = (node: LoomNodeJSON) => (node.applied_steering ?? node.recipe?.steering ?? "").trim();
+
+  const tree = $derived.by(() => {
+    const root = loomTree.root_id, live = writing(), knots = new Map<string, Knot>();
+    if (!root) return { first: [], all: [], byKnot: new Map<string, Passage>() };
+    for (const [id, node] of loomTree.nodes) {
+      if (id === root) continue;
+      let own: Word[] | null = null;
+      if (live?.id === id) own = live.tokens.map(word);
+      else if (node.role === "assistant" && node.tokens?.length) { own = words.get(node) ?? null; if (!own) words.set(node, (own = node.tokens.map(word))); }
+      knots.set(id, { id, up: node.parent_id, role: node.role, text: node.text, words: own, steered: steering(node) || null, starred: node.starred, note: node.notes ?? "", live: live?.id === id });
+    }
+    return passages(knots, (id) => loomTree.children_of.get(id) ?? [], root, new Set(loomTree.activePath));
+  });
+  const laid = $derived.by((): { all: Passage[]; box: Bounds; keys: Map<string, Passage> } => {
+    const { all, ...box } = placed(tree, { run, wide, measure, open });
+    return { all: [...all], box, keys: new Map(all.map((one) => [one.key, one])) };
+  });
+  const empty = $derived(tree.all.length === 0);
+
+  /** The passage in hand: what "go on", "cut" and the rest are about. */
+  let chosen = $state<string | null>(null);
+  const inHand = $derived.by((): Passage | null => {
+    const own = chosen ? laid.keys.get(chosen) : null;
+    if (own) return own;
+    const end = loomTree.active_node_id ? tree.byKnot.get(loomTree.active_node_id) : null;
+    return end ?? laid.all.findLast(({ on }) => on) ?? null;
+  });
+  let over = $state<{ key: string; word: number | null } | null>(null);
+  /** A word in the middle of it to go on from: what comes after it would be written anew. */
+  let from = $state<{ key: string; n: number } | null>(null);
+  const parted = $derived(from && inHand?.key === from.key && inHand.words[from.n]?.raw != null ? from.n : null);
+  let sought = $state.raw<ReadonlySet<string> | null>(null), finding = $state(false);
+
+  // ---- what can be done from here --------------------------------------------------------------------
+
+  const node = (id: string) => loomTree.nodes.get(id) ?? null;
+  /** The answer that a passage ends, on the way that is read if there are several. */
+  const endOf = (one: Passage): string | null => one.ends.find((id) => loomTree.activePath.includes(id)) ?? one.ends[0] ?? null;
+  const finished = (one: Passage): boolean => { const end = endOf(one), own = end ? node(end) : null; return one.role === "assistant" && one.ends.length === one.knots.length && Boolean(own) && own!.finish_reason !== "length" && own!.finish_reason !== "cancelled"; };
+  function startOf(one: Passage): Start | null {
+    if (one.live) return null;
+    if (one.role === "user") return { kind: "answer", parent: one.ends[0] };
+    const up = node(one.knots[0])?.parent_id;
+    if (finished(one)) return up ? { kind: "answer", parent: up } : null;
+    const last = one.words.findLast(({ raw, id }) => raw !== null && id !== null);
+    return last ? { kind: "on", node: one.knots[0], raw: last.raw!, token: last.id! } : up ? { kind: "answer", parent: up } : null;
+  }
+  $effect(() => {
+    const one = inHand;
+    const at = one && parted !== null ? one.words[parted] : null;
+    held.from = !one ? null : at ? { kind: "on", node: one.knots[0], raw: at.raw!, token: at.id! } : startOf(one);
+    held.part = at !== null;
+    held.whole = one && !at ? finished(one) : false;
+    held.asks = one?.role === "user";
+    held.ends = tree.all.filter((own) => !own.kids.length && !own.live && !finished(own)).map(startOf).filter((start): start is Start => start !== null);
+    simpleUi.loomFocusNodeId = one ? endOf(one) : null;
+  });
+  held.follow = () => { following = true; };
+  $effect(() => { held.far = near < 0.5; });
+  onDestroy(() => { held.from = null; held.ends = []; held.follow = null; held.part = held.far = false; });
+
+  /** The end of the way through a passage: where it was left off last, else on along the first of each. */
+  const last = new Map<string, string>();
+  $effect(() => { const id = loomTree.active_node_id, one = id ? tree.byKnot.get(id) : null; if (id) for (let up = one ?? null; up; up = up.up) last.set(up.key, id); });
+  function leafOf(one: Passage): string | null {
+    const known = last.get(one.key);
+    if (known && loomTree.nodes.has(known)) return known;
+    let own: Passage = one;
+    while (!own.ends.length || own.kids.length) { const next: Passage | undefined = own.kids.reduce<Passage | undefined>((best, kid) => (!best || (kid.share ?? 1) > (best.share ?? 1) ? kid : best), undefined); if (!next) break; own = next; }
+    return own.ends[0] ?? null;
+  }
+  let later: string | null = null;
+  async function follow(one: Passage): Promise<void> {
+    if (one.on) return;
+    const leaf = leafOf(one);
+    if (!leaf || leaf === loomTree.active_node_id) return;
+    // (While something is being written the chat stays with it; it comes over when that is done.)
+    if (genStatus.active) later = leaf; else await loomNavigate(leaf);
+  }
+  $effect(() => { if (!genStatus.active && later) { const to = later; later = null; if (loomTree.nodes.has(to)) untrack(() => void loomNavigate(to)); } });
+
+  function choose(one: Passage, look = true): void {
+    chosen = one.key;
+    from = null;
+    noting = false;
+    // (Down one column the way that is read is the column: it has first to be laid anew.)
+    if (look) { if (run === "down" && !one.on) coming = one.key; else bring(one); }
+    void follow(one);
+  }
+  let coming: string | null = null;
+  $effect(() => { const one = coming ? laid.keys.get(coming) : null; if (one?.on) untrack(() => { coming = null; bring(one); }); });
+
+  let noting = $state(false), cut = $state<{ tree: LoomTreeJSON; n: number } | null>(null), cutFor = 0;
+  async function star(one: Passage): Promise<void> { const id = endOf(one) ?? one.knots[0]; await loomStar(id, !node(id)?.starred); }
+  async function note(one: Passage, text: string): Promise<void> { const id = endOf(one) ?? one.knots[0]; if ((node(id)?.notes ?? "") !== text.trim()) await loomNote(id, text.trim()); }
+  async function remove(one: Passage): Promise<void> {
+    if (one.knots.some(loomNodeIntersectsGeneration)) return;
+    const before = currentLoomTreeSnapshot(), count = (own: Passage): number => 1 + own.kids.reduce((sum, kid) => sum + count(kid), 0), n = count(one), up = one.up;
+    chosen = up?.key ?? null;
+    for (const id of one.knots) if (loomTree.nodes.has(id)) await loomDelete(id);
+    if (!before) return;
+    cut = { tree: before, n };
+    clearTimeout(cutFor);
+    cutFor = window.setTimeout(() => { cut = null; }, 9000);
+  }
+  async function undo(): Promise<void> { const back = cut; cut = null; if (back) { await apiTree.restore(back.tree); await refreshLoomTree(true); } }
+  onDestroy(() => { clearTimeout(cutFor); clearTimeout(hold); clearTimeout(settling); });
+
+  // ---- looking at it -----------------------------------------------------------------------------------
+
+  /** The room there is for it: what the header, the field and a reading leave. */
+  const room = $derived({ left: place.narrow ? 0 : 26, top: place.top + 6, right: beside && !place.narrow ? place.read.left - 30 : place.w, bottom: beside && place.narrow ? place.read.top - 16 : place.h - foot - 10 });
+  const middle = $derived<Point>([(room.left + room.right) / 2, (room.top + room.bottom) / 2]);
+  let following = false, looked = false;
+  $effect(() => { if (scene) { scene.ceiling = place.top + 4; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
+
+  /** Where to look for one column to stand at the window's left, at a zoom. */
+  const column = (zoom: number): number => laid.box.left + (middle[0] - margin) / zoom;
+  cam.keep = (x, y, zoom) => {
+    const { left, top, right, bottom } = laid.box, w = (room.right - room.left) / zoom, h = (room.bottom - room.top) / zoom;
+    if (run !== "down") return [clamp(x, left - w * 0.2, right + w * 0.2), clamp(y, top - h * 0.2, bottom + h * 0.2), false];
+    const least = column(zoom), most = Math.max(least, right - w / 2 + margin / zoom), first = top + (middle[1] - room.top - 40) / zoom, last_ = Math.max(first, bottom - (room.bottom - 34 - middle[1]) / zoom);
+    return [clamp(x, least, most), clamp(y, first, last_), true];
+  };
+
+  const boxOf = (some: readonly Passage[]): Bounds => some.reduce((box, { x, y, w, h }) => ({ left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x + w), bottom: Math.max(box.bottom, y + h) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+  /** Look at a part of it: as near as shows all of it, but no nearer than reads well. */
+  function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5 }: { most?: number; least?: number; takes?: number } = {}): void {
+    if (!Number.isFinite(box.left)) return;
+    const pad = place.narrow ? 26 : 64, w = room.right - room.left - 2 * pad, h = room.bottom - room.top - 2 * Math.min(pad, 40), zoom = clamp(Math.min(w / Math.max(60, box.right - box.left), h / Math.max(40, box.bottom - box.top)), least, most);
+    const go = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, zoom, fx: middle[0], fy: middle[1] };
+    if (run === "down") { go.zoom = clamp(h / Math.max(40, box.bottom - box.top), least, most); go.x = column(go.zoom); if ((box.bottom - box.top) * go.zoom > h + 2) go.y = box.bottom - h / 2 / go.zoom; if (looked) cam.go(go, takes); else cam.set(go); looked = true; wake(); return; }
+    // (What doesn't fit is seen from where it begins.)
+    if ((box.right - box.left) * zoom > w + 2) go.x = box.left + w / 2 / zoom;
+    if ((box.bottom - box.top) * zoom > h + 2) go.y = box.top + h / 2 / zoom;
+    if (looked) cam.go(go, takes); else cam.set(go);
+    looked = true;
+    wake();
+  }
+  export function all(): void {
+    following = false;
+    if (round) { big = 1; if (tree.first[0]) ball.go(tree.first[0].key); wake(); return; }
+    // (Asked for again it goes back to what is being read.)
+    const whole = Math.min(1, (room.bottom - room.top - 60) / Math.max(40, laid.box.bottom - laid.box.top));
+    if (run === "down" && Math.abs(cam.aim.zoom - whole) < 0.02 && whole < 0.9) { first(); return; }
+    frame(laid.box, { most: 1 });
+  }
+  export function find(): void { finding = !finding; }
+  /** Move only as far as it takes to see a passage whole. */
+  function bring(one: Passage): void {
+    if (round) { ball.go(one.key); wake(); return; }
+    const aim = cam.aim, z = aim.zoom < 0.42 ? 0.86 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
+    if (run === "down") { const y = one.y + one.h / 2, tall = one.h * z > 2 * half[1] * z - 120; cam.go({ zoom: 1, x: column(1), y: tall ? one.y + half[1] - 60 : clamp(aim.y, y - half[1] + one.h / 2 + 70, y + half[1] - one.h / 2 - 90), fx: middle[0], fy: middle[1] }); wake(); return; }
+    const near = (lo: number, hi: number, at: number, room_: number) => (hi - lo > 2 * (room_ - pad / z) ? lo + room_ - pad / z : clamp(at, hi - room_ + pad / z, lo + room_ - pad / z));
+    cam.go({ zoom: z, x: near(one.x - 20, one.x + one.w, aim.x, half[0]), y: near(one.y - 30, one.y + one.h, aim.y, half[1]), fx: middle[0], fy: middle[1] });
+    wake();
+  }
+  /** Where the eye goes when the loom is opened: all of it if that can be read, else what is being read and what is about it. */
+  function first(): void {
+    const one = inHand;
+    if (!one) return;
+    if (run === "down") { frame(laid.box, { most: 1, least: 1 }); return; }
+    const fits = Math.min((room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left), (room.bottom - room.top - 80) / Math.max(1, laid.box.bottom - laid.box.top));
+    if (fits > (place.narrow ? 0.62 : 0.5)) { frame(laid.box, { most: 1 }); return; }
+    frame(boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), { most: 1, least: place.narrow ? 0.72 : 0.62 });
+  }
+  // From the map to the ball and back every light goes from its place on one to its place on the other.
+  const ball = new Ball();
+  let was = false, big = $state(1);
+  $effect(() => {
+    const now = round;
+    if (now === was) return;
+    was = now;
+    untrack(() => {
+      following = false;
+      if (now) ball.arrange(tree.first); else scene?.glass(null);
+      if (inHand) { if (now) ball.go(inHand.key, 0); else if (looked) bring(inHand); }
+      if (keysNow) scene?.lay(lay(), { seconds: reducedMotion() ? 0.01 : 1.15, swerve: 0.24 });
+      wake();
+    });
+  });
+  $effect(() => { const w = room.right - room.left, h = room.bottom - room.top; ball.cx = middle[0]; ball.cy = middle[1]; ball.r = Math.max(110, Math.min(h * 0.455, w * 0.455)) * big; untrack(() => { if (round) { redraw = true; wake(); } }); });
+  // The first look, once there is something to look at; and later what the eye follows: ways that are being written.
+  $effect(() => { if (!empty && !looked) untrack(first); });
+  let kids = 0;
+  $effect(() => {
+    const one = inHand, n = one ? one.kids.length : 0, live = one?.kids.some((kid) => kid.live) || laid.all.some((own) => own.live);
+    void laid;
+    untrack(() => { if (following && one && !round && (n !== kids || live)) frame(boxOf([...(n ? [one, ...one.kids] : [one, ...(one.up?.kids ?? [])])]), { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: run === "down" ? 1 : place.narrow ? 0.6 : 0.5, takes: 0.7 }); kids = n; });
+  });
+  // The room changed: what was in its middle stays there.
+  $effect(() => { const [fx, fy] = middle; untrack(() => { if (!looked) return; cam.go({ fx, fy }); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
+
+  // ---- drawing it ----------------------------------------------------------------------------------------
+
+  const spots = new Map<string, Soft>(), els = new Map<string, HTMLElement>();
+  let courses = new Map<string, { sign: string; at: Float32Array; long: number }>();
+  let seen = $state.raw<Passage[]>([]), near = $state(1), brief = $state(0), z = $state(1), moved = $state(0), step8 = $state(0);
+  /** From far off: which passages are told, in steps of the zoom so that they don't flicker while it changes. */
+  const told = $derived(brief > 0.01 ? labels(laid.all, { zoom: Math.exp(step8 * 0.08), run, measure, first: inHand, across: place.w - margin - 18 }) : new Map<string, Label>());
+  let loop = 0, before = 0, ran = 0, keysNow = "";
+
+  function hung(el: HTMLElement, key: string): { update: (key: string) => void; destroy: () => void } {
+    let own = key;
+    els.set(own, el);
+    put(own);
+    return { update: (next) => { if (next !== own) { els.delete(own); own = next; } els.set(own, el); put(own); }, destroy: () => { if (els.get(own) === el) els.delete(own); } };
+  }
+  function put(key: string): void { const el = els.get(key), at = spots.get(key)?.at; if (el && at) el.style.transform = `translate(${at[0].toFixed(2)}px, ${at[1].toFixed(2)}px)`; }
+  const spot = (one: Passage): Point => { const at = spots.get(one.key)?.at; return at ? [at[0], at[1]] : [one.x, one.y]; };
+
+  /** How far along the way each passage is, for its color: the first word asked is where the ramp begins. */
+  const reach = $derived.by(() => { const far = new Map<string, number>(); let most = 1; const go = (one: Passage, from: number) => { const to = from + Math.max(1, one.lines.length); far.set(one.key, from); most = Math.max(most, to); for (const kid of one.kids) go(kid, to); }; for (const one of tree.first) go(one, 0); void laid; return { far, most }; });
+  const lineage = $derived.by(() => { const own = new Set<string>(); for (let one = over ? laid.keys.get(over.key) ?? null : null; one; one = one.up) own.add(one.key); return own; });
+
+  function source(): Point {
+    const one = tree.first[0], ends = tree.first.map((own) => { const [x, y] = spot(own); return [x + own.w / 2, y + lineOf(own)] as const; }), mid = ends.reduce((sum, [x, y]) => [sum[0] + x / ends.length, sum[1] + y / ends.length], [0, 0]);
+    const [x, y] = spot(one);
+    return run === "across" ? [x - 250, mid[1]] : run === "down" ? [mid[0], y - 150] : [mid[0], y + one.h + 260];
+  }
+  function lay(): Course[] {
+    if (!tree.first.length) return [];
+    if (round) return wound();
+    const from = source(), next = new Map<string, { sign: string; at: Float32Array; long: number }>(), out: Course[] = [], calm = sought !== null, { far, most } = reach;
+    // The water comes from the model's own river, at the window's edge.
+    const well: Point = run === "across" ? [from[0] - 4200, from[1]] : run === "down" ? [from[0], from[1] - 4200] : [from[0], from[1] + 1500];
+    out.push({ key: "loom:well", at: along(evenly([well, from], 12), () => FULL), lights: 2600, from: 0, to: 0, world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.12, speed: 40, fade: 0.001, light: calm ? 0.3 : 1 });
+    for (const one of laid.all) {
+      const [x, y] = spot(one), up = one.up ? spot(one.up) : from, sign = `${run}|${x.toFixed(1)}|${y.toFixed(1)}|${one.w}|${one.h}|${one.lane.toFixed(2)}|${one.half.toFixed(2)}|${up[0].toFixed(1)}|${up[1].toFixed(1)}|${one.up?.w}|${one.up?.h}|${one.kids.length > 0}|${one.up?.kids.length}|${one.live || !one.kids.length ? one.lines.at(-1)?.wide.toFixed(0) : ""}`;
+      let own = courses.get(one.key);
+      if (!own || own.sign !== sign) { const points = streamOf(one, run, from, spot); own = { sign, at: along(points, () => one.half), long: longOf(points) }; }
+      next.set(one.key, own);
+      const lit = one.on || lineage.has(one.key), found = sought?.has(one.key) ?? false, a = (far.get(one.key) ?? 0) / most, b = Math.min(1, ((far.get(one.key) ?? 0) + one.lines.length) / most);
+      out.push({ key: `loom:${one.key}`, at: own.at, lights: Math.min(7000, own.long * one.half * 1.4), from: a, to: b, world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: one.kids.length ? 0.001 : 0.04, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : lit ? 0.95 : 0.6 });
+    }
+    courses = next;
+    return out;
+  }
+
+  /** The same on the ball. (In the map's own px, so that the lights can go from one to the other.) */
+  function wound(): Course[] {
+    const calm = sought !== null, { far, most } = reach, { now } = cam, out: Course[] = [];
+    const add = (key: string, at: Float32Array | null, more: Partial<Course>, wide: number) => { if (at) out.push({ key: `loom:${key || "well"}`, at, lights: Math.min(5200, ball.r * 0.5 * wide * 1.6), world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 26 / now.zoom, fade: 0.001, ...more }); };
+    add("", ball.course("", now), { from: 0, to: 0, light: calm ? 0.3 : 1 }, FULL);
+    for (const one of laid.all) {
+      const found = sought?.has(one.key) ?? false, lit = one.on || lineage.has(one.key), a = (far.get(one.key) ?? 0) / most, b = Math.min(1, ((far.get(one.key) ?? 0) + one.lines.length) / most);
+      add(one.key, ball.course(one.key, now), { from: a, to: b, fade: one.kids.length ? 0.001 : 0.04, pale: calm ? (found ? 0 : 0.92) : lit ? 0 : 0.4, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1.05 : lit ? 1 : 0.78 }, one.half);
+    }
+    return out;
+  }
+
+  interface Tag { one: Passage; x: number; y: number; /** How far it is at the front. */ o: number; wide: number }
+  let tags = $state.raw<Tag[]>([]), card = $state(0);
+  const TAG = 13 / 16 * 1.03;
+  /** What of it is told on the ball: what is in hand in full, and about it as much as there is room for, the nearest first. */
+  function tell(): void {
+    const before = new Set(tags.map(({ one }) => one.key)), hand = inHand, taken: Bounds[] = [], next: Tag[] = [];
+    const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > 0.26 ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.role === "user" ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
+    for (const { one, at } of list) {
+      const own = one === hand, asks = one.role === "user" && !own, wide = own ? CARD : Math.min(150, Math.ceil(measure(one.text.slice(0, 60).replace(/\n/g, " ")) * TAG) + (asks ? 22 : 14));
+      if (!own && (!/[\p{L}\p{N}]{2}/u.test(one.text) || next.length > 44)) continue;
+      const box = own ? { left: at.x - wide / 2 - 8, right: at.x + wide / 2 + 8, top: at.y - card - 24, bottom: at.y + 6 } : { left: at.x - wide / 2 - 5, right: at.x + wide / 2 + 5, top: at.y - (asks ? 13 : 27), bottom: at.y + (asks ? 13 : -5) };
+      if (!own && taken.some((it) => it.left < box.right && it.right > box.left && it.top < box.bottom && it.bottom > box.top)) continue;
+      taken.push(box);
+      next.push({ one, x: at.x, y: at.y, o: smooth((at.z - 0.26) / 0.34), wide });
+    }
+    tags = next;
+  }
+  const CARD = $derived(Math.min(360, place.w - 40));
+
+  /** What of it is on the screen, and how it is told there. */
+  function look(): void {
+    const { zoom } = cam.now, pad = 260;
+    ground!.style.transform = cam.css();
+    ground!.style.setProperty("--z", String(zoom));
+    z = zoom;
+    // (From high up the lights keep some of their size, or there would be nothing left of them.)
+    scene?.look(cam.view(), Math.pow(zoom, 0.45));
+    const full = smooth((zoom - 0.44) / 0.14);
+    near = full;
+    brief = 1 - full;
+    step8 = Math.round(Math.log(zoom) / 0.08);
+    const inside = laid.all.filter((one) => {
+      const [x, y] = spot(one), [left, top] = cam.screen(x, y), [right, bottom] = cam.screen(x + one.w, y + one.h);
+      return right > -pad && left < place.w + pad && bottom > -pad && top < place.h + pad;
+    });
+    if (inside.length !== seen.length || inside.some((one, i) => one !== seen[i])) seen = inside;
+    moved += 1;
+  }
+
+  function step(now: number): void {
+    loop = 0;
+    const dt = Math.min(0.05, Math.max(0.001, (now - before) / 1000));
+    before = now;
+    let going = cam.step(dt), shifted = false;
+    for (const [key, soft] of spots) if (soft.step(dt)) { shifted = true; put(key); }
+    if (round) { if (ball.step(dt, !beside && !finding && !dragging && !over && !document.hidden && now - used < 80_000 && !reducedMotion())) going = true; redraw ||= going; }
+    if (shifted || redraw) { scene?.shift(lay()); redraw = false; }
+    // (The ball is one of glass, and the streams are in it.)
+    if (round) { tell(); scene?.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene?.glass({ x: ball.cx, y: ball.cy, r: ball.r * 1.075, clear: true }); } else if (ground) look();
+    if (going || shifted) { ran = now; }
+    if (now - ran < 120) loop = requestAnimationFrame(step);
+  }
+  let redraw = false;
+  /** When anybody last did anything here. */
+  let used = performance.now();
+  function wake(): void { used = performance.now(); if (!loop) { before = performance.now(); ran = before; loop = requestAnimationFrame(step); } else ran = performance.now(); }
+
+  $effect(() => {
+    const { all: now, keys } = laid;
+    untrack(() => {
+      const still = spots.size === 0;
+      for (const one of now) {
+        const soft = spots.get(one.key);
+        if (soft) soft.aim([one.x, one.y], 0.34);
+        else {
+          // One that is new comes from where the passage before it is.
+          const up = one.up ? spots.get(one.up.key) : null, start = up && !still ? [one.x + (up.at[0] - one.up!.x), one.y + (up.at[1] - one.up!.y)] : [one.x, one.y], own = new Soft(start, 0.34);
+          own.aim([one.x, one.y]);
+          spots.set(one.key, own);
+        }
+      }
+      for (const key of spots.keys()) if (!keys.has(key)) { spots.delete(key); last.delete(key); }
+      if (round) { ball.arrange(tree.first); if (inHand && !still && !keysNow.includes(inHand.key)) ball.go(inHand.key); }
+      const names = now.map(({ key }) => key).join();
+      if (names !== keysNow) { scene?.lay(lay(), keysNow ? { seconds: 0.6, swerve: 0.05 } : { seconds: 1.3 }); keysNow = names; } else redraw = true;
+      wake();
+    });
+  });
+  // What is lit changes without anything moving.
+  $effect(() => { void lineage; void sought; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
+  // (What it is drawn on may come after it has been worked out.)
+  $effect(() => { if (scene) untrack(() => { if (tree.first.length) { scene!.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene!.lay(lay(), { seconds: 1.3 }); } }); });
+  onDestroy(() => cancelAnimationFrame(loop));
+
+  // ---- a word of it ------------------------------------------------------------------------------------------
+
+  interface Hit { one: Passage; line: Line | null; word: number | null }
+  function hit(px: number, py: number): Hit | null {
+    if (round) {
+      const tag = tags.find(({ one, x, y, wide }) => (one === inHand ? Math.abs(px - x) < wide / 2 && py > y - card - 20 && py < y - 4 : Math.abs(px - x) < wide / 2 + 8 && Math.abs(py - y + (one.role === "user" ? 0 : 16)) < 16)), key = tag ? null : ball.nearest(px, py), one = tag?.one ?? tree.all.find((own) => own.key === key);
+      return one ? { one, line: null, word: null } : null;
+    }
+    const [gx, gy] = cam.ground(px, py), { zoom } = cam.now, pad = Math.min(60, Math.max(8, 9 / zoom));
+    let best: Passage | null = null, far = Infinity;
+    for (const one of laid.all) {
+      const [x, y] = spot(one), dx = Math.max(x - pad - gx, 0, gx - x - one.w - pad), dy = Math.max(y - pad - gy, 0, gy - y - one.h - pad), d = Math.hypot(dx, dy);
+      if (d < far) { far = d; best = one; }
+    }
+    if (!best || far > 0) return null;
+    const [x, y] = spot(best), top = best.role === "user" ? 10 : 0, i = Math.floor((gy - y - top) / LINE), line = best.lines[i] ?? null;
+    if (!line || line.at < 0 || best.words.length < 2) return { one: best, line, word: null };
+    const own = gx - x;
+    if (own < -4 || own > line.wide + 4) return { one: best, line, word: null };
+    let lo = 0, hi = line.text.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (measure(line.text.slice(0, mid + 1)) < own) lo = mid + 1; else hi = mid; }
+    let n = wordAt(best, line.at + Math.min(lo, line.text.length - 1));
+    if (!best.words[n].text.trim()) n = Math.max(0, n - 1);
+    return { one: best, line, word: best.words[n].text.trim() ? n : null };
+  }
+  /** Where a word of a passage lies on the ground. */
+  function boxAt(one: Passage, n: number): { x: number; y: number; w: number; text: string } | null {
+    const from = one.starts[n], to = one.starts[n + 1] ?? one.text.length, raw = one.text.slice(from, to), lead = raw.length - raw.trimStart().length, start = from + lead, own = raw.trim();
+    const i = one.lines.findIndex((line) => line.at >= 0 && start >= line.at && start <= line.at + line.text.length), line = one.lines[i];
+    if (!line || !own) return null;
+    const before_ = measure(line.text.slice(0, start - line.at));
+    return { x: before_, y: i * LINE + (one.role === "user" ? 10 : 0), w: measure(line.text.slice(0, start - line.at + own.length)) - before_, text: line.text.slice(start - line.at, start - line.at + own.length) };
+  }
+  /** The passage that has a reply's nth word in it, and which of its own that is. */
+  function holding(id: string, n: number): [Passage, number] | null { const one = laid.all.find((own) => own.knots.includes(id) && own.role === "assistant" && n >= own.from && n < own.to); return one ? [one, n - one.from] : null; }
+
+  /** Where a word of the chat stands on the screen, for a reading's wire. */
+  export function where(turnIdx: number, channel: "response" | "thinking", token: number): { left: number; top: number; right: number; bottom: number } | null {
+    void moved;
+    const id = chatLog.turns[turnIdx]?.nodeId, found = channel === "response" && id ? holding(id, token) : null, own = found ? boxAt(...found) : null;
+    if (!found || !own) return null;
+    const [x, y] = spot(found[0]), [left, top] = cam.screen(x + own.x, y + own.y), [right, bottom] = cam.screen(x + own.x + own.w, y + own.y + LINE);
+    return { left, top, right, bottom };
+  }
+  export const count = (): number => moved;
+  const pressed = $derived.by(() => { const spot_ = simpleUi.reading, id = spot_ ? chatLog.turns[spot_.turnIdx]?.nodeId : null; if (!spot_ || !id || spot_.channel !== "response") return null; const found = (void laid, holding(id, spot_.tokenIdx)); return found ? { key: found[0].key, n: found[1] } : null; });
+
+  /** Held: the ways on are written from that word. */
+  function mark(at: Point): boolean {
+    const found = near > 0.5 && !round ? hit(...at) : null, word = found?.word != null ? found.one.words[found.word] : null;
+    if (!found || found.one.role !== "assistant" || found.one.live || word?.raw == null || word.id === null) return false;
+    if (!found.one.on) choose(found.one);
+    chosen = found.one.key;
+    from = { key: found.one.key, n: found.word! };
+    return true;
+  }
+  function press(px: number, py: number): void {
+    const found = hit(px, py);
+    from = null;
+    if (!found) { return; }
+    const { one, line, word: n } = found;
+    // (What is in hand on the ball is gone into: on the map it can be read word by word.)
+    if (round && one === inHand) { setSimpleSurface("loom"); return; }
+    if (line && line.at < 0 && near > 0.5) { open = new Set(open.has(one.key) ? [...open].filter((key) => key !== one.key) : [...open, one.key]); choose(one, false); return; }
+    // A word of the way that is being read opens like a word of the chat; anything else is first taken up.
+    if (one.on && n !== null && near > 0.7 && !round && (one.words[n].raw !== null)) {
+      const at = one.from + n, turnIdx = chatLog.turns.findIndex(({ nodeId }) => nodeId !== null && nodeId !== undefined && one.knots.includes(nodeId));
+      chosen = one.key;
+      if (turnIdx >= 0) { openWordReading(turnIdx, at, { channel: "response" }); return; }
+    }
+    choose(one);
+  }
+
+  // ---- a hand on it ---------------------------------------------------------------------------------------------
+
+  const fingers = new Map<number, Point>();
+  let far = 0, hold = 0, marked = false, settling = 0, dragging = $state(false), trail: { at: number; x: number; y: number }[] = [];
+  const own = (event: MouseEvent): Point => { const box = host.getBoundingClientRect(); return [event.clientX - box.left, event.clientY - box.top + host.offsetTop]; };
+  const span = (): [Point, number] => { const all_ = [...fingers.values()]; return [[all_.reduce((sum, [x]) => sum + x, 0) / all_.length, all_.reduce((sum, [, y]) => sum + y, 0) / all_.length], all_.length > 1 ? Math.hypot(all_[1][0] - all_[0][0], all_[1][1] - all_[0][1]) : 1]; };
+  function down(event: PointerEvent): void {
+    if (event.button > 0 || (event.target as Element).closest(".keep")) return;
+    if (!fingers.size) { far = 0; trail = []; }
+    cam.hold();
+    ball.hold();
+    fingers.set(event.pointerId, own(event));
+    clearTimeout(hold);
+    marked = false;
+    if (fingers.size === 1) hold = window.setTimeout(() => { const at = [...fingers.values()][0]; if (fingers.size === 1 && !dragging && at) marked = mark(at); }, 440);
+    host.setPointerCapture(event.pointerId);
+    host.focus({ preventScroll: true });
+  }
+  function move(event: PointerEvent): void {
+    if (!fingers.has(event.pointerId)) { if (event.pointerType === "mouse" && !genStatus.active) hover(own(event)); return; }
+    const [mid, apart] = span();
+    fingers.set(event.pointerId, own(event));
+    const [to, wider] = span();
+    far += Math.hypot(to[0] - mid[0], to[1] - mid[1]) + Math.abs(wider - apart);
+    if (far < (event.pointerType === "mouse" ? 4 : 9)) return;
+    clearTimeout(hold);
+    dragging = true;
+    following = false;
+    over = null;
+    if (round) { ball.pull(to[0] - mid[0], to[1] - mid[1]); big = clamp(big * (wider / Math.max(1, apart)), 0.75, 3); }
+    else cam.pull(mid, to, wider / Math.max(1, apart));
+    trail.push({ at: event.timeStamp, x: to[0], y: to[1] });
+    if (trail.length > 8) trail.shift();
+    wake();
+  }
+  function up(event: PointerEvent): void {
+    if (!fingers.delete(event.pointerId)) return;
+    if (fingers.size) { trail = []; return; }
+    clearTimeout(hold);
+    if (!dragging && !marked && event.type === "pointerup" && event.button === 0) press(...own(event));
+    const now = trail.at(-1), then = trail.find(({ at }) => now && now.at - at < 90);
+    if (dragging && now && then && event.timeStamp - now.at < 60 && now.at > then.at && !reducedMotion()) { const s = (now.at - then.at) / 1000; (round ? ball : cam).fling((now.x - then.x) / s, (now.y - then.y) / s); wake(); }
+    else if (dragging && !round && cam.back()) wake();
+    dragging = false;
+  }
+  function wheel(event: WheelEvent): void {
+    if ((event.target as Element).closest(".keep")) return;
+    event.preventDefault();
+    following = false;
+    const at = own(event), unit = event.deltaMode === 1 ? 18 : 1;
+    if (round) { if (event.ctrlKey || event.metaKey) big = clamp(big * Math.exp(-event.deltaY * unit * (Math.abs(event.deltaY) > 40 ? 0.0022 : 0.011)), 0.75, 3); else ball.pull(-event.deltaX * unit, -event.deltaY * unit); wake(); return; }
+    if (event.ctrlKey || event.metaKey) cam.pull(at, at, Math.exp(-event.deltaY * unit * (Math.abs(event.deltaY) > 40 ? 0.0022 : 0.011)));
+    else cam.pull(at, [at[0] - event.deltaX * unit, at[1] - event.deltaY * unit]);
+    clearTimeout(settling);
+    settling = window.setTimeout(() => { if (cam.back()) wake(); }, 140);
+    wake();
+  }
+  function hover(at: Point): void {
+    const found = hit(...at), next = found ? { key: found.one.key, word: near > 0.7 && found.one.on && !round && found.word !== null && found.one.words[found.word].raw !== null ? found.word : null } : null;
+    if (next?.key !== over?.key || next?.word !== over?.word) over = next;
+  }
+  const nearer = (by: number) => { if (round) { big = clamp(big * by, 0.75, 3); wake(); return; } const { zoom } = cam.aim; cam.go({ zoom: zoom * by }); following = false; wake(); };
+
+  function keys(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as Element).tagName ?? "") || simpleUi.reading) return;
+    const one = inHand, k = event.key, [back, on_, less, more] = run === "across" ? ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"] : ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+    const beside_ = one ? (one.up ? one.up.kids : tree.first) : [], at = one ? beside_.indexOf(one) : -1;
+    const to = !one ? null : k === back ? one.up : k === on_ ? one.kids.find((kid) => kid.on) ?? one.kids[0] : k === less ? beside_[at - 1] : k === more ? beside_[at + 1] : null;
+    if (to) { event.preventDefault(); choose(to); return; }
+    if (k === "/") { event.preventDefault(); finding = true; }
+    else if (k === "0" || k === "f") { event.preventDefault(); all(); }
+    else if (k === "+" || k === "=") { event.preventDefault(); nearer(1.3); }
+    else if (k === "-") { event.preventDefault(); nearer(1 / 1.3); }
+    else if (one && document.activeElement === host) {
+      if (k === "Enter") { event.preventDefault(); setSimpleSurface("chat"); }
+      else if (k === "s") { event.preventDefault(); void star(one); }
+      else if (k === "n") { event.preventDefault(); noting = true; }
+      else if (k === "Delete" || k === "Backspace") { event.preventDefault(); void remove(one); }
+    }
+  }
+
+  /** The row of what can be done with the passage in hand, at its upper right. */
+  const tools = $derived.by((): { x: number; y: number } | null => {
+    void moved;
+    const one = inHand;
+    if (!one || !chosen || one.live || round || near < 0.6 || dragging) return null;
+    const [x, y] = spot(one), [right, top] = cam.screen(x + one.w, y), [left] = cam.screen(x, y);
+    if (top < place.top - 10 || top > room.bottom - 10 || right < 40 || left > room.right - 20) return null;
+    return { x: clamp(Math.max(right, left + 150), 172, room.right - 12), y: Math.max(place.top + 40, top - 8) };
+  });
+  const preview = $derived.by(() => { void moved; const one = over && !round && near < 0.4 ? laid.keys.get(over.key) : null; if (!one) return null; const [x, y] = spot(one), [sx, sy] = cam.screen(x + one.w / 2, y); return { x: clamp(sx, 170, place.w - 170), y: sy, under: sy < place.top + 150, text: one.text.length > 220 ? `${one.text.slice(0, 218)}…` : one.text, role: one.role }; });
+  const siblings = (one: Passage) => (one.up ? one.up.kids : tree.first);
+
+  onMount(() => { void document.fonts?.ready.then(() => { face += 1; }); void tick().then(() => host?.focus({ preventScroll: true })); });
+</script>
+
+<svelte:window onkeydown={keys} />
+
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div bind:this={host} class="loom" class:dragging class:word={over?.word != null} class:hand={over !== null} role="application" aria-label="Every way this conversation has gone. The arrow keys go from one passage to another." tabindex="0" style:--near={near} style:--brief={brief}
+  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { over = null; }} onwheel={wheel} oncontextmenu={(event) => { if ((event.target as Element).closest(".keep")) return; event.preventDefault(); if (event.button === 2) mark(own(event)); }}>
+  <River bind:scene stage={threads} />
+  {#if round}
+    <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
+      {#each tags as { one, x, y, o, wide } (one.key)}
+        {#if one === inHand}
+          <div class="card" class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
+            {#if headed(one)}<p class="head">{#if one.starred}<Icon name="star" size={13} />{/if}{#if one.share !== null}<span>{percent(one.share)}</span>{/if}{#if one.steered}<b>{formatSteeringSummary(one.steered)}</b>{/if}{#if one.note}<em>{one.note}</em>{/if}</p>{/if}
+            <p class="said">{one.text}</p>
+          </div>
+        {:else}
+          <div class="tag" class:asks={one.role === "user"} class:on={one.on} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} style:width="{wide}px" style:--o={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - (one.role === 'user' ? 12 : 25)).toFixed(1)}px)" role="treeitem" aria-selected="false" tabindex="-1" in:fadeIn={{ duration: 160 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 80)}</div>
+        {/if}
+      {/each}
+    </div>
+  {:else}
+  <div class="scene" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
+    <div bind:this={ground} class="ground" class:down={run === "down"} role="tree" aria-label="Passages">
+      {#each seen as one (one.key)}
+        {@const kin = siblings(one)}
+        {@const label = told.get(one.key)}
+        <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px"
+          role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label="{one.role === 'user' ? 'Asked' : 'Answered'}{one.share !== null ? `, ${percent(one.share)} likely` : ''}: {one.text.slice(0, 200)}">
+          <div class="in" in:fadeIn={{ duration: 260 }}>
+            {#if (headed(one) || (one.side && one.after)) && near > 0.02}
+              <p class="head">{#if one.starred}<Icon name="star" size={13} />{/if}{#if one.share !== null}<span>{percent(one.share)}</span>{/if}{#if one.side && one.after}<span>{one.after} more after it</span>{/if}{#if one.steered}<b>{formatSteeringSummary(one.steered)}</b>{/if}{#if one.note}<em>{one.note}</em>{/if}</p>
+            {/if}
+            {#if near > 0.02}
+              {@const stop = one === inHand && parted !== null ? one.starts[parted + 1] ?? one.text.length : Infinity}
+              <div class="lines">{#each one.lines as line, i (i)}<div class:more={line.at < 0} class:rest={line.at >= stop}>{#if line.at >= 0 && line.at < stop && line.at + line.text.length > stop}{line.text.slice(0, stop - line.at)}<span class="rest">{line.text.slice(stop - line.at)}</span>{:else}{line.text}{/if}</div>{/each}{#if one.live}<i class="caret" style:left="{(one.lines.at(-1)?.wide ?? 0) + 3}px"></i>{/if}</div>
+            {/if}
+            {#if label}<div class="brief" style:width="{label.wide}px" style:--lines={label.lines} in:fadeIn={{ duration: 180 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 160)}</div>{/if}
+            {#if one === inHand && parted !== null}{@const box = boxAt(one, parted)}{#if box}<i class="caret" style:left="{box.x + box.w + 1}px" style:top="{box.y + 2}px" in:rise></i>{/if}{/if}
+            {#if pressed?.key === one.key}{@const box = boxAt(one, pressed.n)}{#if box}<span class="pressed" style:left="{box.x - 4}px" style:top="{box.y - 1}px" style:width="{box.w + 8}px">{box.text}</span>{/if}
+            {:else if over?.key === one.key && over.word !== null}{@const box = boxAt(one, over.word)}{#if box}<span class="under" style:left="{box.x - 3}px" style:top="{box.y}px" style:width="{box.w + 6}px"></span>{/if}{/if}
+          </div>
+        </div>
+      {/each}
+    </div>
+  </div>
+  {/if}
+
+  {#if empty}
+    <div class="none" in:rise style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>Ask something below. Every way the answer goes is kept here, to go back to or go on from.</p></div>
+  {/if}
+
+  {#if preview}<div class="preview" class:below={preview.under} style:left="{preview.x}px" style:top="{preview.y}px" transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
+
+  {#if tools && inHand && !finding}
+    <div class="tools keep" style:left="{tools.x}px" style:top="{tools.y}px" in:rise={{ y: 4 }} out:fadeOut>
+      {#if noting}
+        {@const id = endOf(inHand) ?? inHand.knots[0]}
+        <!-- svelte-ignore a11y_autofocus -->
+        <form onsubmit={(event) => { event.preventDefault(); void note(inHand!, new FormData(event.currentTarget).get("note") as string); noting = false; }}><input name="note" autofocus value={node(id)?.notes ?? ""} placeholder="A note on this passage" aria-label="Note" maxlength="400" onkeydown={(event) => { if (event.key === "Escape") { event.stopPropagation(); noting = false; } }} onblur={(event) => { if (noting) { void note(inHand!, event.currentTarget.value); noting = false; } }} /></form>
+      {:else}
+        <IconButton icon="star" label={inHand.starred ? "Take the mark off" : "Mark it"} pressed={inHand.starred} onclick={() => void star(inHand!)} />
+        <IconButton icon="pencil" label="Write a note" onclick={() => { noting = true; }} />
+        <IconButton icon="trash" label="Cut it, and what follows" disabled={inHand.knots.some(loomNodeIntersectsGeneration)} onclick={() => void remove(inHand!)} />
+      {/if}
+    </div>
+  {/if}
+
+  {#if run !== "down"}
+    <div class="eye keep" style:right="{place.w - room.right + (place.narrow ? 12 : 24)}px" style:bottom="{beside ? foot + 14 : 28}px">
+      {#if !round}
+        <IconButton icon="search" label="Find a passage (/)" pressed={finding} onclick={find} />
+        <IconButton icon="plus" label="Nearer (+)" onclick={() => nearer(1.35)} /><IconButton icon="minus" label="Farther (−)" onclick={() => nearer(1 / 1.35)} />
+        <IconButton icon="focus" label="See all of it (0)" onclick={all} />
+      {/if}
+      <IconButton icon="globe" label={round ? "Back to the map" : "See it round"} pressed={round} onclick={() => setSimpleSurface(round ? "loom" : "immersive")} />
+    </div>
+  {/if}
+
+  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found) => { sought = found; }} ongo={(one) => choose(one)} onclose={() => { finding = false; sought = null; host.focus({ preventScroll: true }); }} />{/if}
+
+  {#if cut}<div class="cut keep" style:left="{middle[0]}px" style:bottom="{foot + 18}px" in:rise out:fadeOut><span>{cut.n === 1 ? "One passage cut" : `${cut.n} passages cut`}</span><button type="button" onclick={undo}>Undo</button></div>{/if}
+</div>
+
+<style>
+  .loom { position: fixed; inset: 0; overflow: hidden; outline: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .loom.hand { cursor: pointer; }
+  .loom.dragging { cursor: grabbing; }
+  .scene, .ground { position: absolute; inset: 0; }
+  .round { position: absolute; inset: 0; pointer-events: none; }
+  .scene, .round { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)); mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)); }
+  .walled { -webkit-mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); mask-image: linear-gradient(transparent calc(var(--top) - 34px), #000 calc(var(--top) + 6px)), linear-gradient(to right, #000 calc(var(--wall) - 56px), transparent var(--wall)); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .ground { width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+  .passage { position: absolute; left: 0; top: 0; color: var(--ink3); transition: color var(--glide) var(--ease), opacity var(--glide) var(--ease); }
+  .on { color: var(--ink); }
+  .told { z-index: 1; }
+  .over:not(.on) { color: var(--ink2); }
+  .dim { opacity: 0.35; }
+  .in { position: absolute; inset: 0; }
+  .question .in::before { content: ""; position: absolute; inset: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) 7%, var(--wash)); transition: background-color var(--glide) var(--ease); }
+  .question.on .in::before { background: color-mix(in oklab, var(--tint) 16%, var(--wash)); }
+  .held:not(.question) .in::before { content: ""; position: absolute; inset: -7px -13px 0 -11px; border-radius: 14px; background: color-mix(in oklab, var(--tint) 9%, transparent); opacity: var(--near); }
+  .held.headed:not(.question) .in::before { top: -27px; }
+  .lines { position: absolute; inset: 0; opacity: var(--near); font: 400 16px/24px var(--text); white-space: pre; }
+  .question .lines { padding: 10px 16px; }
+  .more { color: var(--tint); font-weight: 500; }
+  .head { position: absolute; left: 0; bottom: calc(100% + 3px); display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0; color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: var(--near); }
+  .on .head { color: var(--ink2); }
+  .head b { overflow: hidden; color: var(--tint); font-weight: 500; text-overflow: ellipsis; }
+  .head em { overflow: hidden; font-style: normal; text-overflow: ellipsis; }
+  .question .head { left: 14px; }
+  /* (A label keeps its size on the screen, whatever the loom's is.) */
+  .brief { position: absolute; left: 0; bottom: calc(-10px + 7px / var(--z)); display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); line-clamp: var(--lines); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; opacity: var(--brief); font: 500 13px/17px var(--text); white-space: normal; overflow-wrap: anywhere; }
+  .question .brief { left: 50%; top: 50%; bottom: auto; display: block; height: 24px; padding: 0 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); transform: translate(-50%, -50%) scale(calc(1 / var(--z))); transform-origin: 50% 50%; line-height: 24px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  .question.on .brief { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
+  .down .brief { top: 50%; bottom: auto; display: block; text-overflow: ellipsis; white-space: nowrap; transform: translateY(-50%) scale(calc(1 / var(--z))); transform-origin: 0 50%; }
+  .down .question .brief { left: 0; text-align: left; }
+  .tag, .card { position: absolute; left: 0; top: 0; }
+  .tag { overflow: hidden; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 66%, transparent); color: var(--ink2); font: 500 13px/20px var(--text); text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: var(--o); }
+  .tag.on, .tag.over { color: var(--ink); }
+  .tag.dim { opacity: calc(0.3 * var(--o)); }
+  .tag.asks { padding: 0 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); line-height: 24px; }
+  .tag.asks.on { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
+  .card { padding: 12px 16px 13px; border-radius: 20px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: var(--ink); }
+  .card .head { position: static; margin-bottom: 4px; opacity: 1; }
+  .said { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; font: 400 15px/23px var(--text); white-space: pre-line; }
+  .rest { opacity: 0.38; }
+  .caret { position: absolute; bottom: 3px; width: 6px; height: 19px; border-radius: 3px; background: var(--tint); }
+  .pressed { position: absolute; height: 26px; padding: 0 4px; border-radius: 7px; background: var(--tint); color: var(--paper); font: 400 16px/26px var(--text); white-space: pre; }
+  .under { position: absolute; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 24%, transparent); }
+
+  .none { position: absolute; width: min(420px, 84vw); translate: -50% -50%; text-align: center; }
+  .none h2 { margin: 0 0 8px; color: var(--ink); font: 600 28px/1.2 var(--display); letter-spacing: -0.01em; }
+  .none p { margin: 0; color: var(--ink2); font: 400 16px/25px var(--text); text-wrap: balance; }
+  .tools, .eye, .cut { position: absolute; z-index: 22; display: flex; align-items: center; padding: 4px; border-radius: 24px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); cursor: default; }
+  .tools { translate: -100% -100%; }
+  .tools input { width: 240px; height: 40px; padding: 0 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 500 15px/20px var(--text); }
+  .eye { flex-direction: column; }
+  .cut { gap: 12px; padding: 6px 6px 6px 18px; translate: -50% 0; color: var(--ink); font: var(--type-control); }
+  .cut button { height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--ink); color: var(--paper); font: inherit; cursor: pointer; }
+  .preview { position: absolute; z-index: 21; width: max-content; max-width: 320px; margin-top: -12px; padding: 12px 16px; translate: -50% -100%; border-radius: 16px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); font: 400 14.5px/21px var(--text); white-space: pre-wrap; pointer-events: none; }
+  .preview.below { translate: -50% 0; margin-top: 18px; }
+</style>

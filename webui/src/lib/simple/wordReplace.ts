@@ -2,13 +2,14 @@
 // diff detection, and deterministic prompt/title helpers for Simple mode.
 
 import type { LoomTreeJSON, TokenScore } from "../types";
-import { reducedMotion } from "./layout";
+import { parseUnit, unitTitle } from "../units";
+import { reducedMotion } from "@stdlogits/logprob";
 
 export const OPENING_PROMPTS: readonly string[] = [
   "Why does ice float on water?",
-  "Write a four-line poem about a lighthouse.",
-  "Explain why the sky turns red at sunset.",
-  "Continue this story: The train stopped in the middle of the bridge.",
+  "Write a short poem about a lighthouse.",
+  "Why is the sky red at sunset?",
+  "Start a story on a stopped train.",
 ];
 
 export const BASE_OPENING_PROMPTS: readonly string[] = [
@@ -69,63 +70,6 @@ export function regroupTurns(
       if (activeRegroups.get(key) === anim) activeRegroups.delete(key);
     });
   }
-}
-
-/** Glide a chosen alternative word from the Reading panel onto its target word slot in the reply. */
-export function glideReplacementWord(
-  fromEl: HTMLElement | null,
-  toEl: HTMLElement | null,
-  label: string,
-  targetShiftX = 0,
-): void {
-  if (!fromEl || !toEl || reducedMotion()) return;
-  const from = fromEl.getBoundingClientRect();
-  const to = toEl.getBoundingClientRect();
-  if (!from.width || !to.width) return;
-  const ghost = document.createElement("span");
-  ghost.textContent = label;
-  ghost.setAttribute("aria-hidden", "true");
-  const computed = getComputedStyle(toEl);
-  Object.assign(ghost.style, {
-    position: "fixed",
-    left: `${from.left}px`,
-    top: `${from.top}px`,
-    zIndex: "90",
-    pointerEvents: "none",
-    font: computed.font,
-    color: computed.color,
-    whiteSpace: "pre",
-    willChange: "transform, opacity",
-  });
-  document.body.appendChild(ghost);
-  const dx = to.left + targetShiftX - from.left;
-  const dy = to.top - from.top;
-  const anim = ghost.animate(
-    [
-      { transform: "translate(0px, 0px) scale(0.96)", opacity: 0.95 },
-      { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 1, offset: 0.78 },
-      { transform: `translate(${dx}px, ${dy}px) scale(1)`, opacity: 0 },
-    ],
-    { duration: 360, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" },
-  );
-  void anim.finished.finally(() => ghost.remove());
-}
-
-/** First token index where two token streams diverge, or -1 if identical. */
-export function firstDiffTokenIndex(
-  a: readonly TokenScore[] | undefined,
-  b: readonly TokenScore[] | undefined,
-): number {
-  if (!a || !b) return -1;
-  const len = Math.min(a.length, b.length);
-  for (let i = 0; i < len; i += 1) {
-    if (a[i].tokenId !== undefined && b[i].tokenId !== undefined) {
-      if (a[i].tokenId !== b[i].tokenId) return i;
-    } else if (a[i].text !== b[i].text) {
-      return i;
-    }
-  }
-  return a.length === b.length ? -1 : len;
 }
 
 /** First character index where two plain texts diverge, or -1 if identical. */
@@ -199,18 +143,13 @@ export function formatSteeringSummary(raw: string | null | undefined): string {
       const sign = val >= 0 ? "+" : "−";
       return `${conceptMatch[3].replaceAll("_", " ")} (${sign}${Math.abs(val).toFixed(2)})`;
     }
-    const unitMatch = /^([+-]?\d+(?:\.\d+)?)\s+(L\d+)\/(mlp|ov|qk|Q|V)(\d+)$/i.exec(p);
-    if (unitMatch) {
+    const unitMatch = /^([+-]?\d+(?:\.\d+)?)\s+(L\d+\/\w+)$/.exec(p);
+    if (unitMatch && parseUnit(unitMatch[2])) {
       const val = Number(unitMatch[1]);
-      const sign = val >= 0 ? "+" : "−";
-      const sp = /^[A-Z]/.test(unitMatch[3]) ? "" : " ";
-      return `${unitMatch[2]}${sp}${unitMatch[3]}${unitMatch[4]} (${sign}${Math.abs(val).toFixed(1)})`;
+      return `${unitTitle(unitMatch[2])} (${val >= 0 ? "+" : "−"}${Math.abs(val).toFixed(1)})`;
     }
-    const ablateMatch = /^ablate\s+(L\d+)\/(mlp|ov|qk|Q|V)(\d+)$/i.exec(p);
-    if (ablateMatch) {
-      const sp = /^[A-Z]/.test(ablateMatch[2]) ? "" : " ";
-      return `silenced ${ablateMatch[1]}${sp}${ablateMatch[2]}${ablateMatch[3]}`;
-    }
+    const silenced = /^!(L\d+\/\w+)$/.exec(p);
+    if (silenced && parseUnit(silenced[1])) return `silenced ${unitTitle(silenced[1])}`;
     return p;
   });
   return parts.join(" · ");

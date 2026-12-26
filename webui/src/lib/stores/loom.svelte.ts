@@ -118,6 +118,7 @@ export function tokenRowToScore(row: NonNullable<LoomNodeJSON["tokens"]>[number]
   if (row.sampler_entropy !== undefined) out.samplerEntropy = row.sampler_entropy;
   if (row.perplexity !== undefined) out.perplexity = row.perplexity;
   if (row.top_alts) out.topAlts = row.top_alts;
+  if (row.odds) out.odds = row.odds;
   if (row.raw_index !== undefined) out.rawIndex = row.raw_index;
   if (m?.scores) out.probes = m.scores;
   if (m) out.measurements = m;

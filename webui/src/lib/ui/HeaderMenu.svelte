@@ -154,6 +154,8 @@
   .item:disabled { opacity: 0.4; cursor: default; }
   .item:focus-visible { outline-offset: -2px; }
   @media (hover: hover) { .item:hover:not(:disabled) { color: var(--ink); background: var(--paper); } }
-  .extra { display: flex; align-items: center; justify-content: space-between; padding: var(--s1) var(--s1) var(--s1) var(--s3); color: var(--ink2); font: var(--type-control); }
+  .extra { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1); padding: var(--s1) var(--s1) var(--s1) var(--s3); color: var(--ink2); font: var(--type-control); }
+  .extra > :global(:nth-child(even)) { justify-self: end; }
+  .extra :global(.seg button) { padding: 0 var(--s3); }
   @media (pointer: coarse) { .menu-button { width: 44px; height: 44px; } .item { min-height: 44px; } }
 </style>

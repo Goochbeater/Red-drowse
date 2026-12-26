@@ -620,6 +620,7 @@ function handleWsMessage(msg: WSServerMessage, receivedAt = performance.now()): 
         samplerEntropy: msg.sampler_entropy ?? null,
         perplexity: msg.perplexity ?? null,
         topAlts: msg.top_alts ?? null,
+        odds: msg.odds ?? null,
         // Raw decode-step index — the join key the logit fork slices
         // ``raw_token_ids`` on.  Rides the WS ``token`` event directly.
         rawIndex: msg.raw_index ?? null,
@@ -843,8 +844,9 @@ function handleWsMessage(msg: WSServerMessage, receivedAt = performance.now()): 
       abState.pendingRoleLabel = null;
       // Drain the next pending action even on error so the UI doesn't
       // get stuck in "changes pending" forever.  The failed send
-      // already surfaced as the system message above.
-      if (!msg.request_id) void drainNextPendingAction();
+      // already surfaced as the system message above.  (Not before the
+      // failed one has given up its place, or nothing would be drained.)
+      if (!msg.request_id) setTimeout(() => void drainNextPendingAction(), 0);
       return;
     }
     case "request_complete": {
@@ -880,6 +882,11 @@ export interface SendGenerateOpts {
   /** Loom phase 5: recipe-override modifier — mode string or partial
    *  recipe expression. */
   recipe_override?: string | null;
+  /** This one's own length and seed, over the composer's. */
+  max_tokens?: number;
+  seed?: number | null;
+  /** What it is called while it waits its turn. */
+  label?: string;
 }
 
 export interface SendSubmitOpts {
@@ -913,7 +920,7 @@ function buildSubmitPending(
     id: nextPendingId(),
     label: submitLabel(text, generatedRole),
     text,
-    apply: () => sendSubmitNow(text, authoredRole, generatedRole, opts),
+    apply: () => sendSubmitNow(text, authoredRole, generatedRole, opts, true),
     awaitsGen: true,
     rebuild: text === null
       ? null
@@ -969,6 +976,7 @@ async function sendSubmitNow(
   authoredRole: ChatRole | null,
   generatedRole: ChatRole | null,
   opts: Omit<SendSubmitOpts, "replaceSlot"> = {},
+  later = false,
 ): Promise<void> {
   return dispatchUiGeneration(async () => {
   if (!loomTree.loaded) {
@@ -1005,7 +1013,7 @@ async function sendSubmitNow(
       : {}),
   };
   channel.send(payload);
-  });
+  }, later);
 }
 
 /** Send a bare-continuation generate request over the WS — the
@@ -1021,7 +1029,7 @@ async function sendSubmitNow(
 export async function sendGenerate(
   opts: SendGenerateOpts = {},
 ): Promise<void> {
-  return queueUiGeneration("generate", async () => {
+  return queueUiGeneration(opts.label ?? "generate", async () => {
   // The first server snapshot may legitimately be revision 0.  Require the
   // explicit readiness bit instead of guessing from the revision, and retain
   // this defensive fetch even though App gates user interaction during boot:
@@ -1039,10 +1047,14 @@ export async function sendGenerate(
   // stop, logit-bias, return_top_k).  temperature / top-p / top-k /
   // max-tokens are PATCHed to the session as the user edits them, so the
   // server reads its own (now-updated) defaults for those.
-  const sampling = buildSamplingPayload();
+  const sampling = {
+    ...buildSamplingPayload(),
+    ...(opts.max_tokens !== undefined ? { max_tokens: opts.max_tokens } : {}),
+    ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+  };
   // Update genStatus.maxTokens locally so the progress bar widths know
   // their target before the first token lands.
-  genStatus.maxTokens = sampling?.max_tokens ?? samplingState.max_tokens;
+  genStatus.maxTokens = sampling.max_tokens ?? samplingState.max_tokens;
   const payload: WSClientMessage = {
     type: "generate",
     ...(opts.append_same_role !== undefined ? { append_same_role: opts.append_same_role } : {}),
@@ -1080,16 +1092,18 @@ export async function sendGenerate(
  *  recipe (steering / sampling / seed / thinking) and replays its raw
  *  decode sequence up to ``rawIndex``, forcing ``altTokenId`` there
  *  before sampling the continuation. ``resample`` gives Continue a fresh
- *  seed; replacements keep the original seed. Streams in like any regen: the
- *  new sibling lands via the WS ``tree_mutated`` / ``token`` / ``done``
- *  events and becomes the active branch. */
+ *  seed; replacements keep the original seed. ``maxTokens`` is how much to
+ *  write after it (the recipe's own budget otherwise). Streams in like any
+ *  regen: the new sibling lands via the WS ``tree_mutated`` / ``token`` /
+ *  ``done`` events and becomes the active branch. */
 export async function sendFork(
   nodeId: string,
   rawIndex: number,
   altTokenId: number,
   resample = false,
+  { maxTokens, label = "token fork" }: { maxTokens?: number; label?: string } = {},
 ): Promise<void> {
-  return queueUiGeneration("token fork", async () => {
+  return queueUiGeneration(label, async () => {
   const channel = await ensureRuntimeChannel();
   const payload: WSClientMessage = {
     type: "generate",
@@ -1097,6 +1111,7 @@ export async function sendFork(
     fork_raw_index: rawIndex,
     fork_alt_token_id: altTokenId,
     ...(resample ? { fork_seed: crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff } : {}),
+    ...(maxTokens !== undefined ? { fork_max_tokens: maxTokens } : {}),
   };
   channel.send(payload);
   });
@@ -1123,15 +1138,18 @@ export async function sendTextFork(
 
 function queueUiGeneration(label: string, send: () => Promise<void>): Promise<void> {
   if (isPendingBusy()) {
-    enqueuePending({ label, text: null, apply: () => dispatchUiGeneration(send),
+    enqueuePending({ label, text: null, apply: () => dispatchUiGeneration(send, true),
       awaitsGen: true, rebuild: null });
     return Promise.resolve();
   }
   return dispatchUiGeneration(send);
 }
 
-async function dispatchUiGeneration(send: () => Promise<void>): Promise<void> {
+/** `later`: it was waiting for the reply before it. The runtime reports a reply as done a moment
+ *  before it can take the next one, so what waited lets it finish. */
+async function dispatchUiGeneration(send: () => Promise<void>, later = false): Promise<void> {
   const release = reservePendingGeneration();
+  if (later) await new Promise((resolve) => setTimeout(resolve, 0));
   const unsubscribe = onWsMessage((message) => {
     if ((message.type === "started" || message.type === "error") && !message.request_id) {
       release();
