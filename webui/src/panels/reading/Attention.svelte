@@ -67,7 +67,7 @@
           <li style:top="{top + y}px" style:height="{height}px" style:width="{starts}px" in:rise={{ delay: 60 + stagger(i) * 1.4 }} onpointerenter={() => { over = row; }} onpointerleave={() => { over = null; }}><span class="word" style:font-size="{size}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span><span class="p">{percent(weight)}</span></li>
         {/each}
       </ul>
-      {#if !narrow}<p class="own" style:left="{ends + 8}px" style:top="{joins}px" in:rise={{ delay: 420 }}>{word}</p>{/if}
+      {#if !narrow}<p class="own" style:left="{ends + 8}px" style:top="{joins}px" style:font-size="{Math.min(24, (w - ends - 8) / Math.max(1, word.length * 0.6))}px" in:rise={{ delay: 420 }}>{word}</p>{/if}
       {#if seen.sink > 0.02 && top + rows.high + (narrow ? 56 : 40) < h}<p class="sink" style:top="{top + rows.high + 14}px" in:fadeIn={{ delay: 400 }}>{percent(seen.sink)} went to the very first token, where a head leaves what it has no use for.</p>{/if}
     {/key}
   {:else}<p class="wait" in:rise={{ delay: 200 }}>{data.loading ? "Finding where it looked" : data.error ?? "This model's attention can't be read here."}</p>{/if}

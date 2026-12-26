@@ -130,8 +130,11 @@
     h2 { font-size: 32px; }
     p { margin-top: 4px; font-size: 15px; line-height: 22px; }
     .open, .narrow .open { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .opening { min-height: 40px; padding: 8px 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    /* (Wide enough for each to say all of it, whatever the field's own width is.) */
+    .open, .narrow .open, .middle .open { width: min(640px, 100% - 32px); margin-left: calc((100% - min(640px, 100% - 32px)) / 2); padding-bottom: 8px; }
+    .opening { min-height: 40px; padding: 8px 14px; white-space: nowrap; }
     .first { margin-top: 0; }
   }
+  @media (max-height: 560px) and (max-width: 640px) { .open, .narrow .open { grid-template-columns: auto auto; } .opening { padding: 8px 12px; font-size: 14.5px; } }
   @media (max-height: 380px) { p { display: none; } }
 </style>

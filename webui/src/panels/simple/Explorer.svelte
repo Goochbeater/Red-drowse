@@ -58,6 +58,12 @@
   const traced = $derived(reply && ref && inside && (ref.kind === "mlp" || ref.kind === "head") ? { units: [ref.id], top: 1 } : null);
   $effect(() => { if (reply && !genStatus.active) { if (traced) requestNodeActivity(reply.nodeId, traced); else requestNodeActivity(reply.nodeId, { top: 24 }); } });
   const active = $derived(reply && traced ? nodeActivity(reply.nodeId, traced) : null), trace = $derived(ref && active?.value ? active.value.traces[ref.id] ?? null : null);
+  /** Where a line about it begins: late enough for the word it is about to be on it. */
+  function begins(one: { from: number; at: number }): number {
+    let from = one.from, before = texts.slice(from, one.at).reduce((sum, { token }) => sum + token.length, 0);
+    while (from < one.at && before > (place.narrow || place.w < 1240 ? 20 : 44)) { before -= texts[from].token.length; from += 1; }
+    return from;
+  }
   const fired = $derived(trace ? firings(trace, poled ? (side === "+" ? 1 : -1) : 0) : []);
   const texts = $derived(active?.value?.tokens ?? []);
   // It opens on the side it was opened on, or on the one that fired here.
@@ -177,7 +183,7 @@
               <h3>In this chat</h3>
               {#if !trace}<p in:fadeIn={{ delay: 200 }}>Looking through the last answer</p>
               {:else if !fired.length}<p>It stayed quiet in the last answer.</p>
-              {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(one.from, one.to) as { token }, i (i)}{#if one.from + i === one.at}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{token.replace(/\n+/g, " ")}</mark>{:else}{token.replace(/\n+/g, " ")}{/if}{/each}</span></button>{/each}{/if}
+              {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(begins(one), one.to) as { token }, i (i)}{@const flat = token.replace(/\n+/g, " ").replace(/\*\*|^#+ /g, "")}{#if begins(one) + i === one.at}{flat.startsWith(" ") ? " " : ""}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{flat.trim() || flat}</mark>{:else}{flat}{/if}{/each}</span></button>{/each}{/if}
             </div>
           {/if}
           {#if isTapped(ref.kind)}

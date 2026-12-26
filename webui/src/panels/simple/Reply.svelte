@@ -109,7 +109,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div bind:this={host} class="reply" class:reads={known && onpress} role="group" aria-label={known && onpress ? "Reply. Arrow keys move between its words, Enter reads one." : "Reply"} tabindex={known && onpress ? 0 : undefined} onclick={press} onkeydown={key} onblur={() => { at = null; }}>
-  {#if chip}<i class="chip" class:goes style:left="{chip.x - 5}px" style:top="{chip.y - 2}px" style:width="{chip.w + 10}px" style:height="{chip.h + 4}px" in:fadeIn out:fadeOut></i>{/if}
+  {#if chip}<i class="chip" class:goes style:left="{chip.x - 2.5}px" style:top="{chip.y - 1}px" style:width="{chip.w + 5}px" style:height="{chip.h + 2}px" in:fadeIn out:fadeOut></i>{/if}
   {#each blocks as block (block.at)}
     {#if block.kind === "h"}<h3 class="h{Math.min(4, block.level)}">{@render set(block.pieces)}</h3>
     {:else if block.kind === "li"}<div class="li" style:--level={block.level}><span class="mark" class:num={block.mark !== "•"} data-t>{block.mark === "•" ? "" : block.mark}</span><div>{@render set(block.pieces)}</div></div>
@@ -144,11 +144,12 @@
   .w:global([data-ink]) { background-image: none; }
   @media (hover: hover) { .w:hover { background-color: color-mix(in oklab, var(--tint) 15%, transparent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--tint) 15%, transparent); } }
   .at { background-color: color-mix(in oklab, var(--tint) 15%, transparent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--tint) 15%, transparent); }
-  .w.on { background: none; box-shadow: none; }
+  /* (Its color waits for the mark that comes under it, and the word beside it keeps its room.) */
+  .w.on { background: none; box-shadow: none; color: var(--paper); transition: color var(--fast) var(--ease) 80ms; }
   .parts { background-color: color-mix(in oklab, var(--tint) 24%, transparent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--tint) 24%, transparent); }
   .later { color: var(--ink3); }
   /* What marks the pressed word goes from one to the next along the line. */
-  .chip { position: absolute; border-radius: 7px; background: color-mix(in oklab, var(--tint) 22%, var(--paper)); box-shadow: inset 0 0 0 2px var(--tint); pointer-events: none; }
+  .chip { position: absolute; border-radius: 6px; background: var(--tint); pointer-events: none; }
   .chip.goes { transition: left var(--settle) var(--ease), top var(--settle) var(--ease), width var(--settle) var(--ease), height var(--settle) var(--ease); }
   @media (max-width: 720px) { .reply { font-size: 16.5px; line-height: 27px; } }
 </style>

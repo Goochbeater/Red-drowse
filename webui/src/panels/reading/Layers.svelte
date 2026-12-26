@@ -79,7 +79,7 @@
 <style>
   .layers { position: absolute; inset: 0; }
   .way { position: relative; border-radius: var(--r-row); outline-offset: 4px; cursor: ew-resize; touch-action: pan-y; }
-  .name { position: absolute; translate: -50% -50%; color: var(--ink); font: 500 14px/18px var(--text); white-space: pre; text-shadow: 0 0 5px var(--under), 0 0 2px var(--under), 0 0 9px var(--under); pointer-events: none; transition: opacity var(--fast) var(--ease); }
+  .name { position: absolute; translate: -50% -50%; color: var(--ink); font: 500 14px/18px var(--text); white-space: pre; text-shadow: 0 0 2px var(--under), 0 0 3px var(--under), 0 0 4px var(--under), 0 0 6px var(--under), 0 0 8px var(--under), 0 0 12px var(--under); pointer-events: none; transition: opacity var(--fast) var(--ease); }
   .under { opacity: 0; }
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
   .said { position: absolute; left: 0; right: 0; }
