@@ -68,7 +68,7 @@
   .heading { position: sticky; top: var(--s5); display: grid; justify-items: start; gap: var(--s4); }
   h1 { color: var(--ink); font: var(--type-title); letter-spacing: -0.04em; }
   .intro { color: var(--ink2); font: var(--type-lead); }
-  .email-option { display: flex; flex-wrap: wrap; gap: var(--s2); color: var(--ink3); font: var(--type-small); }
+  .email-option { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); color: var(--ink3); font: var(--type-small); }
   .email-option a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; overflow-wrap: anywhere; transition: color var(--fast) var(--ease); }
   @media (pointer: coarse) { .email-option a { padding-block: 12px; } }
   @media (hover: hover) { .email-option a:hover { color: var(--ink); } }
