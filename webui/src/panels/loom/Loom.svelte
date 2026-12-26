@@ -171,7 +171,7 @@
     held.ends = tree.all.filter((own) => !own.kids.length && !own.live && !finished(own)).map(startOf).filter((start): start is Start => start !== null);
     simpleUi.loomFocusNodeId = one ? endOf(one) : null;
   });
-  held.follow = () => { following = true; };
+  held.follow = () => { following = true; fresh = false; };
   $effect(() => { held.far = near < 0.5; });
   onDestroy(() => { held.from = null; held.ends = []; held.follow = null; held.part = held.far = false; });
 
@@ -230,6 +230,8 @@
   /** What stands at the foot leaves no room beside it for what the loom is looked at with. */
   const crowded = $derived((place.w - (bench ? 680 : place.own + 24)) / 2 < 74);
   let following = false, looked = false;
+  /** Nobody has moved it since it was opened: it still fits itself to the room there is. (The field grows a line as the loom comes.) */
+  let fresh = true;
   $effect(() => { if (scene) { scene.ceiling = place.top + 4; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
 
   /** Where to look for one column to stand at the window's left, at a zoom. */
@@ -247,7 +249,8 @@
   /** Look at a part of it: as near as shows all of it, but no nearer than reads well. */
   function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5, past = 0 }: { most?: number; least?: number; takes?: number; /** How much is left free at the right for what is told of the last of them. */ past?: number } = {}): void {
     if (!Number.isFinite(box.left)) return;
-    const pad = place.narrow ? 26 : 64, w = room.right - room.left - 2 * pad - past, h = room.bottom - room.top - 2 * Math.min(pad, 40), zoom = clamp(Math.min(w / Math.max(60, box.right - box.left), h / Math.max(40, box.bottom - box.top)), least, most);
+    // (The margin over and under it gives way before the text gets smaller than it should.)
+    const pad = place.narrow ? 26 : 64, w = room.right - room.left - 2 * pad - past, high = room.bottom - room.top, h = Math.max(high - 2 * Math.min(pad, 40), Math.min(high - 24, (box.bottom - box.top) * least)), zoom = clamp(Math.min(w / Math.max(60, box.right - box.left), h / Math.max(40, box.bottom - box.top)), least, most);
     const go = { x: (box.left + box.right + past / zoom) / 2, y: (box.top + box.bottom) / 2, zoom, fx: middle[0], fy: middle[1] };
     if (run === "down") { go.zoom = clamp(h / Math.max(40, box.bottom - box.top), least, most); go.x = column(go.zoom); if ((box.bottom - box.top) * go.zoom > h + 2) go.y = box.bottom - h / 2 / go.zoom; if (looked) cam.go(go, takes); else cam.set(go); looked = true; wake(); return; }
     // (What doesn't fit is seen from where it begins.)
@@ -258,7 +261,7 @@
     wake();
   }
   export function all(): void {
-    following = false;
+    following = fresh = false;
     if (round) { big = 1; if (tree.first[0]) ball.go(tree.first[0].key); wake(); return; }
     // (Asked for again it goes back to what is being read.)
     const whole = Math.min(1, (room.bottom - room.top - 60) / Math.max(40, laid.box.bottom - laid.box.top));
@@ -275,10 +278,11 @@
   }
   /** Look at what is in hand. */
   export function here(): void { if (inHand) bring(inHand); }
-  export function zoomTo(zoom: number): void { following = false; cam.go({ zoom }); wake(); }
+  export function zoomTo(zoom: number): void { following = fresh = false; cam.go({ zoom }); wake(); }
   export const looking = (): { zoom: number; x: number; y: number } => { const { zoom, x, y } = cam.now; return { zoom, x, y }; };
   /** Move only as far as it takes to see a passage whole. */
   function bring(one: Passage): void {
+    fresh = false;
     if (round) { ball.go(one.key); wake(); return; }
     const aim = cam.aim, z = aim.zoom < READS - 0.05 ? 0.86 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
     if (run === "down") { const y = one.y + one.h / 2, tall = one.h * z > 2 * half[1] * z - 120; cam.go({ zoom: 1, x: column(1), y: tall ? one.y + half[1] - 60 : clamp(aim.y, y - half[1] + one.h / 2 + 70, y + half[1] - one.h / 2 - 90), fx: middle[0], fy: middle[1] }); wake(); return; }
@@ -333,7 +337,7 @@
   // The room changed: what was in its middle stays there. (Laid out the other way, that is somewhere else.)
   // (And what is in hand stays in sight, if it was.)
   let ranAs: Run | null = null, turning = 0, inSight = false;
-  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
+  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; if (fresh && !round && !anew) { first(); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) { bring(read); fresh = true; } return; } cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
 
   // ---- drawing it ----------------------------------------------------------------------------------------
 
@@ -642,7 +646,7 @@
     if (far < (event.pointerType === "mouse" ? 4 : 9)) return;
     clearTimeout(hold);
     dragging = true;
-    following = false;
+    following = fresh = false;
     over = null;
     if (round) { ball.pull(to[0] - mid[0], to[1] - mid[1]); big = clamp(big * (wider / Math.max(1, apart)), 0.75, 3); }
     else cam.pull(mid, to, wider / Math.max(1, apart));
@@ -666,7 +670,7 @@
   function wheel(event: WheelEvent): void {
     if ((event.target as Element).closest(".keep")) return;
     event.preventDefault();
-    following = false;
+    following = fresh = false;
     const at = own(event), unit = event.deltaMode === 1 ? 18 : 1;
     if (round) { if (event.ctrlKey || event.metaKey) big = clamp(big * Math.exp(-event.deltaY * unit * (Math.abs(event.deltaY) > 40 ? 0.0022 : 0.011)), 0.75, 3); else ball.pull(-event.deltaX * unit, -event.deltaY * unit); wake(); return; }
     if (event.ctrlKey || event.metaKey) cam.pull(at, at, Math.exp(-event.deltaY * unit * (Math.abs(event.deltaY) > 40 ? 0.0022 : 0.011)));
@@ -679,7 +683,7 @@
     const found = hit(...at), next = found ? { key: found.one.key, word: near > 0.7 && found.one.on && !round && found.word !== null && found.one.words[found.word].raw !== null ? found.word : null } : null;
     if (next?.key !== over?.key || next?.word !== over?.word) over = next;
   }
-  const nearer = (by: number) => { if (round) { big = clamp(big * by, 0.75, 3); wake(); return; } const { zoom } = cam.aim; cam.go({ zoom: zoom * by }); following = false; wake(); };
+  const nearer = (by: number) => { if (round) { big = clamp(big * by, 0.75, 3); wake(); return; } const { zoom } = cam.aim; cam.go({ zoom: zoom * by }); following = fresh = false; wake(); };
 
   /** A passage said in words; and the one the keys went to last, for those who hear the loom. */
   let spoken = $state("");
