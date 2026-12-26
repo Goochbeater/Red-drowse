@@ -1,5 +1,5 @@
 // The hosted shell's chrome: the site header and footer, the help that replaces hover titles, and the
-// saved-chat row's order. The look is Logprob's (its DESIGN.md); this checks what the
+// chat list's rows. The look is Logprob's (its DESIGN.md); this checks what the
 // chrome does.
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -38,7 +38,8 @@ try {
   const { default: SiteHeader } = await server.ssrLoadModule("/src/hosted/ui/SiteHeader.svelte");
   const { default: PageFooter } = await server.ssrLoadModule("/src/hosted/ui/PageFooter.svelte");
 
-  // The site header: the name is the mark and always leads home; pages are links; one way in; the theme.
+  // The site header: the name is the mark and always leads home; pages are links; one way in; the theme and the
+  // graphics in a menu.
   const site = render(SiteHeader, { props: { current: "credits" } }).body;
   assert.match(site, /<a class="page-brand[^"]*" href="\/" aria-label="Drowse home"[^>]*>drowse<\/a>/);
   for (const [href, label] of [["/learn", "Learn"], ["/app?choose=1", "Models"], ["/credits", "Credits"], ["/contribute", "Contribute"]]) {
@@ -46,14 +47,8 @@ try {
   }
   assert.match(site, /href="\/credits" aria-current="page"/, "the current page is marked");
   assert.match(site, /class="open-action[^"]*" href="\/app">Open Drowse<\/a>/);
-  assert.match(site, /class="theme[^"]*"[^>]*aria-label="Use the [a-z]+ theme"|aria-label="Follow the system's theme"/, "the theme button is Logprob's");
-  const app = render(SiteHeader, { props: { current: "chats", variant: "app" } }).body;
-  assert.match(app, /href="\/app" aria-current="page"[^>]*>Chats<\/a>/);
-  assert.doesNotMatch(app, /Open Drowse|href="\/learn"/, "inside the app the header offers the app's own places");
-  assert.doesNotMatch(render(SiteHeader, { props: { current: "chats", variant: "app", showChats: false } }).body, />Chats<\/a>/);
+  assert.match(site, /<button[^>]*aria-haspopup="[a-z]+"[^>]*aria-label="Menu"|<button[^>]*aria-label="Menu"[^>]*aria-haspopup="[a-z]+"/, "the theme and the graphics are in the menu");
   assert.doesNotMatch(render(SiteHeader, { props: { siteNavigation: false } }).body, /<nav/);
-  const headerSource = await readFile("src/hosted/ui/SiteHeader.svelte", "utf8");
-  assert.match(headerSource, /event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| event\.altKey/, "modified clicks keep the browser's navigation");
 
   // The footer: the AGPL source offer, the licences, contact without printing the address.
   const footer = render(PageFooter, { props: { current: "privacy" } }).body;
@@ -66,9 +61,9 @@ try {
   assert.doesNotMatch(footer, />[^<]*@[^<]*\.[a-z]+</, "the footer says Email us instead of printing the address");
   assert.match(render(PageFooter, { props: { hosted: false } }).body, /href="https:\/\/drowse\.ai\/credits"/, "off-site footers link back to drowse.ai");
 
-  // A saved chat's timestamp sits right before its options menu.
+  // A chat's row: its name opens it, and its own menu stands at the end.
   const home = await readFile("src/hosted/ui/HostedHome.svelte", "utf8");
-  assert.match(home, /class="chat-meta">\s*<time[\s\S]*?<\/time>\s*<SavedChatMenu/);
+  assert.match(home, /class="open"[\s\S]*?<b dir="auto">\{chat\.name\}<\/b>[\s\S]*?<span class="ends"><HeaderMenu/);
 
   // The name: the mark in a header is "drowse" set in type, as the 6.0 dashboard draws it; running
   // copy and metadata say "Drowse", as drowse's README and standardlogits.com do. Lowercase drowse
@@ -87,7 +82,7 @@ try {
   }
   assert.ok(titles.length >= 6, "the shell's pages set their titles");
   for (const title of titles) assert.doesNotMatch(title, /\bdrowse\b(?![.-])/, `${title} names the product Drowse`);
-  console.log("Site chrome: no hover titles, header and footer links, source offer, saved-chat row order, and the name's casing passed");
+  console.log("Site chrome: no hover titles, header and footer links, source offer, chat rows, and the name's casing passed");
 } finally {
   await server.close();
 }

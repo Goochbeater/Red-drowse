@@ -1,9 +1,16 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { Icon, MorphText, Token, glide, tips } from "@stdlogits/logprob";
+  import type { Component } from "svelte";
+  import { Icon, tips } from "@stdlogits/logprob";
+  import Sheet from "@stdlogits/drowse/webui/lib/ink/Sheet.svelte";
+  import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
   import CapabilityDemo from "./CapabilityDemo.svelte";
+  import Later from "../landing/Later.svelte";
+  import type HeroLight from "../landing/HeroLight.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
+  import { shapeOf } from "./modelShapes";
+  import { view } from "./door.svelte";
   import { siteTitle, sourceRepository } from "../../../scripts/site-metadata.mjs";
 
   // The hero's reading: one real prediction from the recorded example below (src/hosted/data/
@@ -22,7 +29,6 @@
     { token: " settled", p: 0.0919 },
     { token: " like", p: 0.0357 },
   ];
-  const heroMax = Math.max(...heroNext.map((next) => next.p));
   const percent = (p: number) => `${(p * 100).toFixed(1)}%`;
   const written = heroNext.find((next) => next.wrote)!;
   let chosen = $state.raw(written);
@@ -32,6 +38,22 @@
     const into = event.relatedTarget;
     if (!(into instanceof Node) || !(event.currentTarget as HTMLElement).contains(into)) pointed = null;
   }
+
+  // The river of the first picture is laid along the words where they stand, once there is one.
+  let Light = $state.raw<Component<Parameters<typeof HeroLight>[1]> | null>(null);
+  let figure: HTMLElement, said: HTMLElement, across = $state(0), high = $state(0), typeset = $state(0);
+  const rows: HTMLElement[] = $state([]);
+  const wide = $derived(across < 720 ? 62 : Math.min(124, 52 + across * 0.04));
+  const laid = $derived.by(() => {
+    void across; void high; void typeset;
+    if (!across || !rows[0]) return null;
+    const from = figure.getBoundingClientRect(), text = said.getBoundingClientRect(), narrow = across < 720;
+    const level = text.bottom - from.top + (narrow ? 12 : 20) + wide / 2;
+    return {
+      from: [-90, level + (narrow ? 0 : 84)] as const, knot: [narrow ? 20 : text.right - from.left - 40, level] as const, wide, picked: shown.token, pointed: pointed !== null,
+      words: rows.map((row, i) => { const box = row.getBoundingClientRect(); return { key: heroNext[i].token, p: heroNext[i].p, x: box.left - from.left - 12, y: box.top - from.top + box.height / 2 }; }),
+    };
+  });
 
   // The prerendered page states the requirement; the probe only replaces it with a result.
   let webGpu = $state<"unknown" | "available" | "unavailable">("unknown");
@@ -79,7 +101,10 @@
     let active = true;
     void probeWebGpu().then((result) => { if (active) webGpu = result; });
     requestAnimationFrame(restoreHash);
-    return () => { active = false; };
+    void import("../landing/HeroLight.svelte").then((module) => { if (active) Light = module.default; }).catch(() => { /* (The words stand without it.) */ });
+    const set = () => { typeset += 1; };
+    document.fonts?.addEventListener("loadingdone", set);
+    return () => { active = false; document.fonts?.removeEventListener("loadingdone", set); };
   });
 
   const requirement = $derived(
@@ -166,6 +191,10 @@
     { term: "Base model", definition: "A model trained only to continue text, without chat tuning. It predicts what comes next instead of following requests." },
   ];
 
+  // The model at rest, at the end of the page: there while it is in view.
+  let closing: HTMLElement, ending = $state(false);
+  onMount(() => { const watch = new IntersectionObserver(([one]) => { ending = one.isIntersecting; }, { threshold: 0.12 }); watch.observe(closing); return () => watch.disconnect(); });
+
   const pythonInstall = `${sourceRepository}#installation`;
 
   // Answers that hold a link are split around it.
@@ -181,40 +210,45 @@
   ];
 </script>
 
-<a class="skip-link" href="#main">Skip to content</a>
+{#snippet glyph(id: string)}{@const { layers, each } = shapeOf(id)}{@const tall = 34 * (Math.sqrt(each) / Math.sqrt(10240))}<svg class="glyph" viewBox="0 0 112 36" width="112" height="36" aria-hidden="true">{#each { length: layers } as _, i (i)}<rect x={1 + i * 3} y={18 - tall / 2} width="2" height={tall} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>{/snippet}
 
+<a class="skip-link" href="#main">Skip to content</a>
+<Sheet />
 <div class="landing-shell" use:tips>
   <SiteHeader current="home" />
 
   <main id="main" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <h1 id="hero-title">See inside<br />your model.</h1>
-        <p class="lede">
-          Run a language model on your device. Inspect its predictions and test
-          how changes to its internal activity affect its replies.
-        </p>
-        <div class="hero-action-row">
-          <a class="primary-action" href="/app">Open Drowse</a>
-          <span class="requirement" data-webgpu={webGpu}>{requirement}</span>
-        </div>
-        <p class="trust-line">Open source. Inference and saved work stay on your device. <a href="/privacy">What leaves your device <span aria-hidden="true">→</span></a></p>
-        <p class="audience">For researchers, students, educators, and anyone curious about how language models work.</p>
+      <h1 id="hero-title">See inside <br />your model.</h1>
+      <p class="lede">
+        Run a language model on your device. Inspect its predictions and test
+        how changes to its internal activity affect its replies.
+      </p>
+      <div class="hero-action-row">
+        <a class="primary-action" href="/app">Open Drowse</a>
+        <span class="requirement" data-webgpu={webGpu}>{requirement}</span>
       </div>
-      <figure class="reading rise" style:--i={1} aria-labelledby="reading-title">
-        <figcaption id="reading-title"><span>{heroModel}</span><span>{heroSteering}</span></figcaption>
-        <p class="said">{heroContext} <span class="slot" data-tip-title={shown.token.trim()} data-tip={`${percent(shown.p)}${shown.wrote ? ", the token it wrote" : ""}`} data-tip-sub={heroModel}><MorphText text={shown.token.trim()} numbers={false} /></span></p>
-        <div class="next" role="group" aria-label={`What ${heroModel} expected after “${heroContext}”. Choose one to put it in the sentence.`} use:glide onpointerleave={() => (pointed = null)} onfocusout={leave}>
+      <figure class="reading" aria-labelledby="reading-title" bind:this={figure} bind:clientWidth={across} bind:clientHeight={high}>
+        {#if Light && laid}<Light {...laid} />{/if}
+        <div class="sentence">
+          <p class="from" id="reading-title"><span>{heroModel}</span><span>{heroSteering}</span></p>
+          <p class="said" bind:this={said}>{heroContext} <span class="slot" aria-live="polite" use:sheet.says={shown.token.trim()}>{written.token.trim()}</span></p>
+        </div>
+        <div class="next" role="group" aria-label={`What ${heroModel} expected after “${heroContext}”. Choose one to put it in the sentence.`} onpointerleave={() => (pointed = null)} onfocusout={leave}>
           {#each heroNext as next, i (next.token)}
-            <button type="button" class="row" aria-pressed={next === chosen} style:--i={i} onclick={() => (chosen = next)} onpointerenter={() => (pointed = next)} onfocus={() => (pointed = next)}>
-              <Token token={next.token} {i} />
-              <span class="bar" aria-hidden="true"><i style:--w={next.p / heroMax}></i></span>
-              <span class="pct">{next.wrote ? "wrote · " : ""}<b>{percent(next.p)}</b></span>
+            <button type="button" class="row" bind:this={rows[i]} aria-pressed={next === chosen} class:on={next === shown} style:--p={next.p} style:--size={Math.sqrt(next.p / heroNext[0].p)} onclick={() => (chosen = next)} onpointerenter={() => (pointed = next)} onfocus={() => (pointed = next)}>
+              <span class="word">{next.token.trim()}</span>
+              <span class="pct">{percent(next.p)}{next.wrote ? ", it wrote this" : ""}</span>
             </button>
           {/each}
         </div>
       </figure>
     </section>
+
+    <div class="who">
+      <p class="audience">For researchers, students, educators, and anyone curious about how language models work.</p>
+      <p class="trust-line">Open source. Inference and saved work stay on your device. <a href="/privacy">What leaves your device <span aria-hidden="true">→</span></a></p>
+    </div>
 
     <section class="capabilities" id="what-you-can-do" aria-labelledby="capabilities-title">
       <div class="section-intro">
@@ -222,14 +256,15 @@
         <p class="section-description">Ask a question, then try it with different response controls. Compare the predictions and replies in your browser, with no notebook or server to set up.</p>
       </div>
       <ol>
-        {#each capabilities as capability (capability.title)}
+        {#each capabilities as capability, i (capability.title)}
           <li>
-            <h3>{capability.title}</h3>
-            <p>{capability.body}</p>
+            <div class="told"><h3>{capability.title}</h3><p>{capability.body}</p></div>
+            {#if i === 0}<Later load={() => import("../sample/Sample.svelte")} props={{ technical: view.mode === "technical" }} high="560px" />
+            {:else if i === 1}<div class="demo-panel"><CapabilityDemo onready={demoReady} /></div>
+            {:else}<Later load={() => import("../landing/Ways.svelte")} props={{}} high="560px" />{/if}
           </li>
         {/each}
       </ol>
-      <div class="demo-panel"><CapabilityDemo onready={demoReady} /></div>
     </section>
 
     <section class="models" id="models" aria-labelledby="models-title">
@@ -241,11 +276,12 @@
         {#each modelGroups as group (group.id)}
           <section class="model-group" aria-labelledby={`${group.id}-title`}>
             <h3 id={`${group.id}-title`}>{group.title}</h3>
-            <p>{group.description[0]}<br />{group.description[1]}</p>
+            <p>{group.description[0]} {group.description[1]}</p>
             <ul class="model-list">
               {#each group.models as model (model.id)}
                 <li>
                   <a class="model-row" href={`/app?choose=1&model=${encodeURIComponent(model.id)}`} data-model={model.id}>
+                    {@render glyph(model.id)}
                     <span class="model-copy"><strong>{model.name}</strong><span>{model.provider}</span></span>
                     <Icon name="right" />
                   </a>
@@ -258,11 +294,19 @@
       <p class="model-note">Gemma 3 270M keeps 16-bit weights where the larger models use 4-bit, so its download is nearly the size of Gemma 3 1B's.</p>
     </section>
 
+    <section class="looks" id="looks" aria-labelledby="looks-title">
+      <div class="section-intro">
+        <h2 id="looks-title">Choose how it looks.</h2>
+        <p class="section-description">Start simple or see every number, with pictures drawn in light or in plain lines. This page changes with it, and so does the app.</p>
+      </div>
+      <Later load={() => import("./LookChoice.svelte")} props={{}} high="240px" />
+    </section>
+
     <section class="guide" id="requirements" aria-labelledby="requirements-title">
       <h2 id="requirements-title">What you need.</h2>
-      <ul class="guide-grid">
+      <ul class="facts">
         {#each requirements as item (item.title)}
-          <li class="guide-panel">
+          <li>
             <h3>{item.title}</h3>
             <p>{item.body}</p>
           </li>
@@ -272,9 +316,9 @@
 
     <section class="guide" id="glossary" aria-labelledby="glossary-title">
       <h2 id="glossary-title">Words you'll see.</h2>
-      <dl class="guide-grid">
+      <dl class="words">
         {#each glossary as entry (entry.term)}
-          <div class="guide-panel">
+          <div>
             <dt>{entry.term}</dt>
             <dd>{entry.definition}</dd>
           </div>
@@ -295,12 +339,16 @@
       </div>
     </section>
 
-    <section class="guide closing" id="python" aria-labelledby="python-title">
+    <section class="guide" id="python" aria-labelledby="python-title">
+      <h2 id="python-title">Need more models?</h2>
       <div class="python-band">
-        <h2 id="python-title">Need more models?</h2>
         <p>The Python edition runs supported Hugging Face models, fits your own lenses, trains SAEs, and serves OpenAI- and Ollama-compatible APIs.</p>
         <a class="text-link" href={pythonInstall}>Install with pip <span aria-hidden="true">↗</span></a>
       </div>
+    </section>
+
+    <section class="closing" bind:this={closing} aria-label="Open the app">
+      {#if ending}<Later load={() => import("../landing/Rest.svelte")} props={{}} />{/if}
       <div class="closing-action">
         <a class="primary-action" href="/app">Open Drowse</a>
         <p>Choose your model and tools inside the app.</p>
@@ -312,115 +360,112 @@
 </div>
 
 <style>
-  /* The landing in Logprob: paper, the hero's copy beside one recorded reading, then the parts of
-     the page as captions over rows of wash. */
+  /* The homepage: words on paper, and under them one river. It comes in under a sentence and parts among the words that
+     could follow it; further down it is a reply's layers, a reply's ways, and at the end the model as it lies at rest. */
   .skip-link { position: fixed; z-index: 60; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }
   .skip-link:focus { translate: 0 0; }
   .landing-shell { display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s9); width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--s6) var(--gutter) var(--s9); }
+  main { --in: max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(88px, 13vh, 168px); }
   main:focus { outline: none; }
-  a { transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), opacity var(--fast) var(--ease), scale var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
+  main > :not(.hero, .closing) { padding-inline: var(--in); }
+  a { transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
+  h1 { color: var(--ink); font: 600 clamp(52px, 8.4vw, 148px)/0.98 var(--display); letter-spacing: -0.035em; }
+  h2 { color: var(--ink); font: 600 clamp(34px, 4.4vw, 68px)/1.04 var(--display); letter-spacing: -0.025em; text-wrap: balance; }
+  h3, dt { color: var(--ink); font: 600 18px/26px var(--display); letter-spacing: -0.005em; }
 
-  .hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: var(--s7); padding-block: var(--s6) var(--s4); }
-  .hero-copy { display: grid; justify-items: start; gap: var(--s5); }
-  h1 { color: var(--ink); font: var(--type-title); letter-spacing: -0.04em; overflow-wrap: anywhere; }
-  .lede { max-width: 34ch; color: var(--ink2); font: var(--type-lead); }
-  .hero-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); }
-  .primary-action { display: inline-flex; align-items: center; height: 44px; padding: 0 var(--s5); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); white-space: nowrap; }
+  .hero { display: grid; justify-items: center; align-content: start; grid-template-rows: auto auto auto 1fr; min-height: calc(100svh - 72px); padding-top: clamp(20px, 6.4vh, 84px); text-align: center; }
+  .lede { max-width: 34em; margin: clamp(14px, 2.2vh, 24px) var(--gutter) 0; color: var(--ink2); font: 500 clamp(17px, 1.35vw, 21px)/1.5 var(--text); text-wrap: balance; }
+  .hero-action-row { display: grid; justify-items: center; gap: 12px; margin: clamp(18px, 3vh, 32px) var(--gutter) 0; }
+  .primary-action { display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 26px; background: var(--ink); color: var(--paper); font: 600 17px/24px var(--text); white-space: nowrap; }
   .primary-action:active { scale: 0.97; }
-  .requirement { max-width: 36ch; color: var(--ink3); font: var(--type-meta); }
-  .trust-line, .audience { max-width: 52ch; color: var(--ink3); font: var(--type-small); }
-  .trust-line a, .text-link, .faq a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
-  /* The reading: the model's own prediction, so the last layer's place on the depth ramp. */
-  .reading { --tint: var(--late); display: grid; gap: var(--s4); min-width: 0; margin: 0; }
-  figcaption { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); color: var(--ink3); font: var(--type-meta); }
-  figcaption span:first-child { color: var(--ink2); }
-  .said { color: var(--ink); font: var(--type-lead); text-wrap: pretty; }
-  /* The slot: the token the list is about, marked as a unit's firing is, grown by its own shadow. */
-  .slot { --mark: color-mix(in oklch, var(--tint) 22%, transparent); border-radius: var(--r-col); background: var(--mark); box-shadow: 0 0 0 2px var(--mark); cursor: help; }
-  /* The rows share one grid (subgrid), so every bar has the same track and the numbers size the
-     last column. */
-  .next { --glide-bg: var(--wash); --glide-radius: var(--r-box); display: grid; grid-template-columns: minmax(0, 120px) minmax(0, 1fr) auto; gap: 2px var(--s4); margin-inline: calc(var(--s3) * -1); }
-  .row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; width: 100%; padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: var(--ink); font: var(--type-small); text-align: start; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
-  .row:active { scale: 0.99; }
-  .row > :global(.tok) { justify-self: start; }
-  .row[aria-pressed="true"] > :global(.tok) { background: var(--wash2); }
-  /* Flat bars in the accent on a wash, as wide as each token's probability against the likeliest. */
-  .bar { position: relative; height: 4px; border-radius: 2px; background: var(--wash); }
-  .bar i { position: absolute; inset: 0 auto 0 0; width: max(2px, calc(var(--w) * 100%)); border-radius: 2px; background: var(--tint); transform-origin: left; animation: fill var(--glide) var(--ease) backwards; animation-delay: calc(80ms + var(--i, 0) * 24ms); }
-  @keyframes fill { from { transform: scaleX(0); } }
-  .pct { color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
-  .pct b { color: var(--ink); font-weight: 600; }
+  .requirement { max-width: 46em; color: var(--ink3); font: var(--type-small); text-wrap: balance; }
 
-  h2 { color: var(--ink); font: var(--type-heading); letter-spacing: -0.02em; }
-  h3 { color: var(--ink); font: var(--type-label); }
-  .section-intro { display: grid; gap: var(--s3); max-width: 60ch; }
-  .section-description { color: var(--ink2); font: var(--type-body); }
+  .reading { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.44fr); align-items: stretch; justify-self: stretch; box-sizing: border-box; min-height: clamp(340px, 46vh, 560px); margin: clamp(-90px, -8vh, -30px) 0 0; padding-inline: var(--in); text-align: start; }
+  .sentence { position: relative; z-index: 1; align-self: center; justify-self: start; padding-bottom: 6vh; }
+  .from { display: flex; flex-wrap: wrap; gap: 0 12px; margin-bottom: 6px; color: var(--ink3); font: var(--type-small); }
+  .from span:first-child { color: var(--ink2); }
+  .said { width: fit-content; margin: 0; color: var(--ink); font: 500 clamp(22px, 2.3vw, 36px)/1.3 var(--display); letter-spacing: -0.012em; white-space: nowrap; }
+  /* The word it has now: whichever is looked at below. */
+  .slot { display: inline-block; min-width: 4.4em; color: var(--tint); }
+  .next { position: relative; z-index: 1; display: flex; flex-direction: column; min-width: 0; padding-top: 22px; }
+  .row { display: flex; flex: calc(0.13 + var(--p)) 1 0; align-items: center; min-height: 44px; gap: 14px; padding: 0; border: 0; background: none; color: var(--ink2); text-align: start; cursor: pointer; transition: color var(--glide) var(--ease); }
+  .word { font: 600 calc(clamp(19px, 1.5vw, 24px) + var(--size) * clamp(12px, 3.1vw, 50px))/1.04 var(--display); letter-spacing: -0.02em; transition: translate var(--glide) var(--ease); }
+  .pct { padding-top: 0.5em; color: var(--ink3); font: 500 14.5px/20px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .on { color: var(--ink); }
 
-  .capabilities { display: grid; gap: var(--s6); }
-  .capabilities ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
-  .capabilities li, .guide-panel { display: grid; align-content: start; gap: var(--s2); padding: var(--s5); border-radius: var(--r-row); background: var(--wash); }
-  .capabilities li p, .guide-panel p, dd { margin: 0; color: var(--ink2); font: var(--type-small); }
-  .demo-panel { padding: var(--s6); border-radius: var(--r-row); background: var(--wash); --field: var(--wash2); --field-hover: var(--paper); }
+  main > .who { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 48px; margin-top: clamp(-96px, -8vh, -40px); }
+  .audience, .trust-line { max-width: 34em; color: var(--ink2); font: 500 17px/26px var(--text); text-wrap: balance; }
+  .trust-line a, .text-link, .faq a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
-  .models { display: grid; gap: var(--s6); }
-  .model-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5) var(--s6); }
-  .model-group { display: grid; align-content: start; gap: var(--s3); }
-  .model-group > p { color: var(--ink3); font: var(--type-small); }
-  .model-list { display: grid; gap: var(--s2); }
-  .model-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); }
-  .model-row:active { scale: 0.99; }
-  .model-row > :global(svg) { flex: none; color: var(--ink3); }
-  .model-copy { display: grid; gap: 2px; min-width: 0; }
-  .model-copy strong { font: var(--type-control); }
-  .model-copy span { color: var(--ink3); font: var(--type-meta); }
-  .model-note { color: var(--ink3); font: var(--type-small); }
+  .section-intro { display: grid; gap: 16px; max-width: 820px; }
+  .section-description { max-width: 38em; color: var(--ink2); font: 500 clamp(17px, 1.3vw, 20px)/1.5 var(--text); text-wrap: pretty; }
+  .capabilities, .models, .looks, .guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 4.4vh, 56px); }
+  .capabilities ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(72px, 11vh, 136px); }
+  .capabilities li { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 4vh, 48px); }
+  .told { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr); gap: 8px clamp(32px, 6vw, 88px); align-items: baseline; }
+  .told h3 { font: 600 clamp(24px, 2.3vw, 34px)/1.2 var(--display); letter-spacing: -0.015em; }
+  .told p { max-width: 40em; color: var(--ink2); font: 500 17px/27px var(--text); text-wrap: pretty; }
 
-  .guide { display: grid; gap: var(--s5); }
-  .guide-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--s2); margin: 0; }
-  dt { color: var(--ink); font: var(--type-label); }
+  .model-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(32px, 6vw, 88px); }
+  .model-group { display: grid; align-content: start; gap: 4px; }
+  .model-group > p { color: var(--ink2); font: 500 16px/24px var(--text); }
+  .model-list { display: grid; gap: 2px; margin: 12px -16px 0; }
+  .model-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 24px; min-height: 68px; padding: 6px 16px; border-radius: 18px; color: var(--ink); }
+  .model-row > :global(svg:last-child) { color: var(--ink3); transition: translate var(--glide) var(--ease); }
+  .glyph rect { fill: color-mix(in oklch, var(--deep), var(--late) calc(var(--i) * 100%)); }
+  .model-copy { display: grid; min-width: 0; }
+  .model-copy strong { font: 600 18px/25px var(--display); }
+  .model-copy span { color: var(--ink2); font: 500 14.5px/20px var(--text); }
+  .model-note { max-width: 44em; color: var(--ink3); font: var(--type-small); text-wrap: pretty; }
 
-  .faq { display: grid; gap: var(--s2); max-width: 820px; }
-  details { border-radius: var(--r-box); background: var(--wash); interpolate-size: allow-keywords; }
-  summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-height: 48px; padding: var(--s3) var(--s4); border-radius: var(--r-box); color: var(--ink); font: var(--type-control); list-style: none; cursor: pointer; }
+  .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px clamp(20px, 3vw, 44px); }
+  .facts p, dd { margin: 4px 0 0; color: var(--ink2); font: 500 16px/25px var(--text); text-wrap: pretty; }
+  .words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px clamp(32px, 6vw, 88px); margin: 0; }
+
+  .faq { display: grid; gap: 2px; max-width: 900px; margin-inline: -18px; }
+  details { border-radius: 18px; interpolate-size: allow-keywords; transition: background-color var(--glide) var(--ease); }
+  details[open] { background: var(--wash); }
+  summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 10px 18px; box-sizing: border-box; border-radius: 18px; color: var(--ink); font: 600 18px/26px var(--display); list-style: none; cursor: pointer; }
   summary::-webkit-details-marker { display: none; }
   summary > :global(svg) { flex: none; color: var(--ink3); transition: rotate var(--glide) var(--ease); }
   details[open] summary > :global(svg) { rotate: 180deg; }
   details::details-content { block-size: 0; overflow: hidden; opacity: 0; transition: block-size var(--glide) var(--ease), opacity var(--glide) var(--ease), content-visibility var(--glide) allow-discrete; }
   details[open]::details-content { block-size: auto; opacity: 1; }
-  details p { padding: 0 var(--s4) var(--s4); color: var(--ink2); font: var(--type-small); }
+  details p { max-width: 44em; padding: 0 18px 20px; color: var(--ink2); font: 500 16.5px/26px var(--text); text-wrap: pretty; }
 
-  .closing { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s5) var(--s7); }
-  .python-band { display: grid; justify-items: start; gap: var(--s3); max-width: 60ch; }
-  .python-band p { color: var(--ink2); }
-  .closing-action { display: grid; justify-items: start; gap: var(--s2); }
-  .closing-action p { color: var(--ink3); font: var(--type-small); }
+  .python-band { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 40px; }
+  .python-band p { max-width: 38em; color: var(--ink2); font: 500 17px/27px var(--text); text-wrap: pretty; }
+  .text-link { font: 600 17px/27px var(--text); white-space: nowrap; }
 
+  .closing { position: relative; display: grid; place-items: center; min-height: clamp(460px, 74vh, 760px); }
+  .closing > :global(div:first-child:not(.closing-action)) { position: absolute; inset: 120px 0 0; }
+  .closing-action { position: relative; z-index: 1; align-self: start; display: grid; justify-items: center; gap: 12px; }
+  .closing-action p { color: var(--ink2); font: 500 16px/24px var(--text); }
+
+  @media (min-width: 900px) { h1 :global(br) { display: none; } }
   @media (hover: hover) {
-    .primary-action:hover { opacity: 0.86; }
-    .trust-line a:hover, .text-link:hover, .faq a:hover { color: var(--ink); text-decoration-color: var(--ink3); }
-    .model-row:hover { background: var(--wash2); }
-    .row:not([aria-pressed="true"]):hover { background: color-mix(in oklch, var(--wash) 60%, transparent); }
-    .row:hover > :global(.tok) { background: var(--wash2); }
-    summary:hover { background: var(--wash2); }
+    .primary-action:hover { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
+    .trust-line a:hover, .text-link:hover, .faq a:hover { text-decoration-color: var(--ink3); }
+    .model-row:hover, summary:hover { background: var(--wash); }
+    .model-row:hover > :global(svg:last-child) { translate: 4px 0; }
+    .row:hover .word { translate: 5px 0; }
   }
+  @media (max-width: 1000px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 900px) {
-    main { gap: var(--s8); }
-    .hero { grid-template-columns: minmax(0, 1fr); padding-block: 0; }
-    .reading { max-width: 560px; }
-    .capabilities ol, .model-groups { grid-template-columns: minmax(0, 1fr); }
-    .closing { grid-template-columns: minmax(0, 1fr); }
+    .told, .model-groups, .words { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 720px) {
-    main { padding-top: var(--s4); }
-    .demo-panel { padding: var(--s4); }
+    main { gap: 88px; }
+    .hero { min-height: calc(100svh - 64px); padding-top: clamp(8px, 3vh, 28px); }
+    h1 { font-size: clamp(44px, 15.2vw, 96px); }
+    .reading { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 380px; margin-top: 28px; }
+    .sentence { padding-bottom: 0; }
+    .next { margin: 34px 0 0 46%; }
+    .row { min-height: 44px; }
+    main > .who { margin-top: -40px; }
+    .model-row { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 16px; }
+    .glyph { width: 92px; }
   }
-  @media (max-width: 520px) { .next { grid-template-columns: max-content minmax(0, 1fr) auto; column-gap: var(--s3); } }
-  @media (prefers-reduced-motion: reduce) { .bar i { animation: none; } }
-  @media (forced-colors: active) {
-    .primary-action { border: 1px solid ButtonText; }
-    .slot { outline: 2px solid Highlight; box-shadow: none; }
-    .bar i { forced-color-adjust: none; background: Highlight; }
-    .row[aria-pressed="true"] { outline: 1px solid Highlight; }
-  }
+  @media (max-width: 480px) { .facts { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
+  @media (forced-colors: active) { .primary-action { border: 1px solid ButtonText; } .row[aria-pressed="true"] { outline: 1px solid Highlight; } }
 </style>

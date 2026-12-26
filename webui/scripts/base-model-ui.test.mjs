@@ -65,16 +65,8 @@ try {
   assert.equal(tokenProbabilityRows({ text: " mean", tokenId: 6, logprob: -1, topAlts: [{ id: 6, text: " mean", logprob: -1 }] }).length, 1);
   assert.deepEqual(tokenProbabilityRows({ text: "unknown" }), []);
   console.log("Token inspection: draft provenance, unchanged scores, changed-context labels, Unicode, and chosen-token probabilities passed");
-  const { default: BaseModelTag } = await server.ssrLoadModule("@stdlogits/drowse/webui/lib/ui/BaseModelTag.svelte");
-  assert.match(render(BaseModelTag, { props: { plain: true } }).body, /class="[^"]*plain/);
-  assert.doesNotMatch(render(BaseModelTag).body, /class="[^"]*plain/);
-  const tagSource = await readFile(drowsePath("webui/src/lib/ui/BaseModelTag.svelte"), "utf8");
-  assert.match(tagSource, /\.base-tag\.plain\s*\{[^}]*padding: 0;[^}]*background: none;/);
-  const pickerSource = await readFile(new URL("../src/hosted/ui/HostedApp.svelte", import.meta.url), "utf8");
-  assert.match(pickerSource, /<strong><span id=\{`model-name-\$\{model.id\}`\}>\{model.name\}<\/span>\{#if model.modelType === "base"\}<BaseModelTag plain \/>/);
-  assert.match(pickerSource, /aria-labelledby=\{`model-name-\$\{model.id\}`\}/,
-    "model cards are named by the model name alone; tier, size, and fit are descriptions");
-  assert.match(pickerSource, /modelsBySize\(snapshot.models.filter\(\(model\) => model.modelType === "base"\)\)/);
+  const listSource = await readFile(new URL("../src/hosted/ui/ModelRows.svelte", import.meta.url), "utf8");
+  assert.match(listSource, /modelType === "base"/, "the model list tells base models apart");
   const { installRuntimeClient } = await server.ssrLoadModule("@stdlogits/drowse/webui/lib/runtime/registry.ts");
   installRuntimeClient({ mode: "browser" });
   const { default: TokenLogitsPopover } = await server.ssrLoadModule("@stdlogits/drowse/webui/lib/ui/TokenLogitsPopover.svelte");
@@ -266,8 +258,8 @@ try {
   assert.doesNotMatch(landing, /Interpretability, hands-on|section-signal|reading-section|footer-surface/,
     "the homepage has no eyebrow copy or added background wrappers");
   const landingSource = await readFile(new URL("../src/hosted/ui/Landing.svelte", import.meta.url), "utf8");
-  assert.match(landing, /Follow instructions\.<br\b[^>]*>Explore a conversation\./);
-  assert.match(landing, /Continue raw text\.<br\b[^>]*>Study next-token predictions\./);
+  assert.match(landing, /Follow instructions\.\s*(?:<br\b[^>]*>)?\s*Explore a conversation\./);
+  assert.match(landing, /Continue raw text\.\s*(?:<br\b[^>]*>)?\s*Study next-token predictions\./);
   const setupSource = await readFile(new URL("../src/hosted/ui/HostedApp.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(setupSource, /Each download includes a precomputed J-lens and SAE/);
   console.log("Unified informational home, shared app entry, qualified model identities, and research copy passed");

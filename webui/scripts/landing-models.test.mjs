@@ -56,10 +56,12 @@ try {
   assert.match(html, /href="\/privacy"[^>]*>What leaves your device/);
   assert.match(html, /href="https:\/\/github\.com\/[^"]+#installation"[^>]*>Install with pip/);
   assert.match(html, /<main id="main" tabindex="-1"[\s>]/);
+  assert.match(html, /<h1 id="hero-title"[^>]*>See inside <br[^>]*>your model\.<\/h1>/);
   assert.doesNotMatch(landingSource, /scrollbar-width: none|::-webkit-scrollbar\) \{\s*display: none/);
 
-  // The hero is static Logprob: type and one real reading, no shader, video or loop.
-  assert.doesNotMatch(landingSource, /HeroShader|<canvas|<video|requestAnimationFrame\(\s*(?:render|loop|tick)/);
+  // The hero's words are the page's own, before and without its light, which is fetched after them.
+  assert.doesNotMatch(landingSource, /<canvas|<video|import HeroLight from|river\/engine/);
+  assert.match(landingSource, /void import\("\.\.\/landing\/HeroLight\.svelte"\)/);
   assert.doesNotMatch(landingSource, /animation:[^;]*infinite/, "nothing on the landing loops");
   // Every number in the hero's reading is the recording's: the run steered toward welcoming at 0.10,
   // token 22, its five likeliest next tokens and the one it wrote.
@@ -78,7 +80,7 @@ try {
     assert.equal(next.wrote, next.token === written.text, `${next.token} ${next.wrote ? "is" : "is not"} the token written`);
   }
   assert.match(html, /<figure class="reading[^"]*"/);
-  assert.match(html, /We’d love for you to feel <span class="slot[^"]*"[^>]*>[\s\S]*?at[\s\S]*?<\/span><\/p>/);
+  assert.match(html, /We’d love for you to feel <span class="slot[^"]*"[^>]*>at<\/span><\/p>/);
   assert.equal((html.match(/<button type="button" class="row[^"]*" aria-pressed="true"/g) ?? []).length, 1, "the written token starts chosen");
 } finally {
   await server.close();
