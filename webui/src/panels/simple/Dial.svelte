@@ -6,8 +6,8 @@
     min?: number;
     max?: number;
     step?: number;
-    /** How far a press on an end's name goes. */
-    start: number;
+    /** How far a press on an end's name goes; for each end, the left one first, where they differ. */
+    start: number | readonly [number, number];
     /** What each end is toward: the left one below nothing, the right one above. An end without a name isn't there. */
     ends: readonly [string | null, string];
     /** What it is, for someone who can't see it. */
@@ -26,7 +26,7 @@
     if (next === 0) event.currentTarget.value = "0";
     onset(next);
   }
-  const go = (side: 1 | -1) => onset(Math.sign(value) === side ? 0 : side * start);
+  const go = (side: 1 | -1) => onset(Math.sign(value) === side ? 0 : side * (typeof start === "number" ? start : start[side < 0 ? 0 : 1]));
 </script>
 
 <div class="dial" class:on={value !== 0} class:one={min >= 0} class:snug style:--own={tint}>

@@ -20,7 +20,7 @@
   import { capital } from "../../lib/simple/explore";
   import { Finder } from "../../lib/simple/finder.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
-  import { strengthOf } from "../../lib/simple/strengths";
+  import { load, pressed, strengthOf } from "../../lib/simple/strengths";
   import type { Place } from "../../lib/simple/place";
   import Beside from "./Beside.svelte";
   import Dial from "./Dial.svelte";
@@ -110,6 +110,11 @@
     setSteerLabel(one.key, one.labels.length === 2 && value < 0 ? one.labels[1] : one.labels[0]);
     setSteerAlong(one.key, Number((one.labels.length === 2 ? Math.abs(value) : value).toFixed(2)));
   }
+  /** How much of what the model stands is used up by each trait that is on, and by all of them. */
+  const used = $derived(new Map(concepts.flatMap((one) => { const value = lean(one), end = value < 0 ? one.labels[1] ?? `-${one.labels[0]}` : one.labels[0]; return value ? [[one.key, load([{ value, most: strengthOf(model, one.key, end).most }])] as const] : []; })));
+  const total = $derived([...used.values()].reduce((sum, own) => sum + own, 0)), heavy = $derived(used.size > 1 && total > 1.15);
+  /** Bring all of them down together until the model stands it. */
+  function ease(): void { const by = 1 / total; for (const one of concepts) { const value = lean(one); if (value) turn(one, Math.sign(value) * Math.max(0.05, Math.abs(value) * by), one.labels.length > 2 ? undefined : one.labels[value < 0 ? 1 : 0]); } }
   async function keep(key: string, own: string, value: number): Promise<void> {
     if (value === 0) { removeSteerEntry(key); return; }
     if (!steerRack.entries.has(key)) {
@@ -138,7 +143,7 @@
   onDestroy(() => finder.stop());
 </script>
 
-<Beside {place} label="Steer the next answer" foot={active.length || steerRack.readOnlyRecipe ? 60 : 0} onclose={() => { simpleUi.steerOpen = false; }}>
+<Beside {place} label="Steer the next answer" foot={active.length || steerRack.readOnlyRecipe ? heavy ? 108 : 60 : 0} onclose={() => { simpleUi.steerOpen = false; }}>
   {#snippet head()}
     <div class="top"><h2>Steer</h2><div class="ends"><IconButton icon="close" label="Close (Esc)" onclick={() => { simpleUi.steerOpen = false; }} /></div></div>
     <p>Turn something up, then ask again.</p>
@@ -159,7 +164,9 @@
                 {@const [up, down] = row.labels}
                 {@const right = strengthOf(model, row.key, up)}
                 {@const left = strengthOf(model, row.key, down ?? `-${up}`)}
-                <Dial value={lean(row)} min={-Math.max(left.most, right.most)} max={Math.max(left.most, right.most)} start={Math.min(right.most, right.first * 1.4)} ends={[down ? capital(plain(down)) : "Less", capital(plain(up))]} name={down ? `${plain(down)} or ${plain(up)}` : plain(up)} amount={Math.abs(lean(row)).toFixed(2)} tint={tintOf(row.key)} onset={(value) => turn(row, value)} />
+                {@const others = total - (used.get(row.key) ?? 0)}
+                <!-- (Each side goes as far as the model stands it, so a dial's end means the same on all of them.) -->
+                <Dial value={lean(row) / (lean(row) < 0 ? left : right).most} start={[pressed(left, others) / left.most, pressed(right, others) / right.most]} ends={[down ? capital(plain(down)) : "Less", capital(plain(up))]} name={down ? `${plain(down)} or ${plain(up)}` : plain(up)} amount={Math.abs(lean(row)).toFixed(2)} tint={tintOf(row.key)} onset={(value) => turn(row, value * (value < 0 ? left : right).most)} />
               {:else if row.kind === "word"}
                 <Dial value={alphaOf(row.key)} min={0} max={0.5} start={0.25} ends={[null, `“${row.word}”`]} name="How much it keeps “{row.word}” in mind" amount={alphaOf(row.key).toFixed(2)} tint={tintOf(row.key)} onset={(value) => void keep(row.key, row.word, value)} />
               {:else if row.kind === "unit"}
@@ -184,8 +191,9 @@
       {#if steerRack.readOnlyRecipe}<p class="note">Steering by a recipe: <code>{steerRack.readOnlyRecipe}</code></p>{/if}
     </div>
     {#if active.length || steerRack.readOnlyRecipe}
-      <div class="foot" in:rise>
-        <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : "Try it on a question"}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>
+      <div class="foot" class:heavy in:rise>
+        {#if heavy}<p in:fadeIn>Together these may be too much, and the answer can fall apart.</p>{/if}
+        <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : "Try it on a question"}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>{#if heavy}<button type="button" in:fadeIn onclick={ease}>Ease them</button>{/if}
       </div>
     {/if}
   {/snippet}
@@ -215,8 +223,11 @@
   .many button[aria-pressed="true"] { background: color-mix(in oklab, var(--tint) 30%, transparent); color: var(--ink); }
   .note { margin: 0; color: var(--ink3); font: var(--type-body); text-wrap: pretty; }
   code { color: var(--ink2); overflow-wrap: anywhere; }
-  .foot { position: absolute; left: 0; right: 0; bottom: -56px; display: flex; gap: 8px; }
+  .foot { position: absolute; left: 0; right: 0; bottom: -56px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .foot.heavy { bottom: -104px; }
+  .foot p { width: 100%; margin: 0; color: var(--ink2); font: 500 14px/20px var(--text); text-wrap: pretty; }
   .foot button { height: 44px; padding: 0 18px; border-radius: 22px; }
+  .foot button:not(.go) { background: var(--wash2); }
   .foot .go { background: var(--ink); color: var(--paper); }
   .foot .go:disabled { opacity: 0.5; }
 </style>
