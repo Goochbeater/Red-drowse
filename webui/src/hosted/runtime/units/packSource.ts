@@ -99,7 +99,7 @@ export function compilerUnitsPackSource(
     const descriptor = packs.unitsPack();
     if (descriptor === null) {
       if (!packs.offersPack("units")) throw unpublishedPacksError(packs)!;
-      throw packError("UNITS_PACK_UNAVAILABLE", "Install the units pack for this model to read neurons and heads");
+      throw packError("UNITS_PACK_UNAVAILABLE", "What neurons and heads are read with is not on this device yet. It comes when you open the model again while online");
     }
     return descriptor;
   };

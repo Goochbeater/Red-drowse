@@ -151,6 +151,9 @@ const idleTakeover: NonNullable<HostedShellSnapshot["takeover"]> = {
   reason: null,
 };
 
+const LEFT_OUT_BYTES = 8 * 1024 * 1024;
+const LEFT_OUT_MS = 8000;
+
 interface PendingBusyTakeover {
   decision: Promise<boolean>;
   resolveDecision(value: boolean): void;
@@ -233,6 +236,24 @@ export function createShellController(
     usageBytes: storage.usageBytes ?? undefined,
     persisted,
   });
+
+  /** The additions somebody has turned off here. */
+  const declined = new Set<string>();
+  /** What a first setup that was cut off, or one from before there was such a pack, has left out: the early layers' lens and
+   *  the units, a few megabytes without which no neuron can be read. An open model can't take them in, so they come before
+   *  it is opened. It opens without them where they don't come soon. */
+  const fetchLeftOut = async (model: HostedModelOption): Promise<void> => {
+    if (model.modelType === "base" || navigator.onLine === false) return;
+    const packs = model.firstRunPacks.filter((pack) =>
+      (pack.kind === "slens" || pack.kind === "units") && !pack.installed && !declined.has(pack.id) &&
+      pack.bytes <= LEFT_OUT_BYTES);
+    if (packs.length === 0) return;
+    let late = false;
+    const timer = setTimeout(() => { late = true; void runtime.cancelDownload().catch(() => {}); }, LEFT_OUT_MS);
+    try {
+      for (const pack of packs) if (late || !(await runtime.downloadPack(model.id, pack.id)).installed) return;
+    } catch { /* The model page offers them. */ } finally { clearTimeout(timer); }
+  };
 
   const refreshStorageEstimate = async () => {
     try {
@@ -499,6 +520,7 @@ export function createShellController(
         throw new Error("Remove an installed addition from Model info");
       }
 
+      if (selected) declined.delete(packId); else declined.add(packId);
       let nextPacks = model.firstRunPacks;
       if (selected) {
         const selectedIds = new Set(
@@ -833,6 +855,7 @@ export function createShellController(
         },
       });
       try {
+        await fetchLeftOut(model);
         await runtime.load(modelVariantId, model.contextTokens, {
           explicitUnsafeOverride: model.fit === "uncertain",
           resetSession: options.resetSession === true,
@@ -1055,6 +1078,11 @@ function modelFromRecommendation(
       );
   const compatibleJlens = compatiblePacks.find((pack) => pack.kind === "jlens");
   const baseModel = model.modelType === "base";
+  // (Cut off after the model itself had come: the rest of it is still to be set up.)
+  const cutOff = recommendation.installed && ["jlens", "sae"].some((kind) => {
+    const own = compatiblePacks.filter((pack) => pack.kind === kind);
+    return own.length > 0 && !own.some((pack) => installedPackIds.includes(pack.id));
+  });
   const jlensHardwareBlock = compatibleJlens === undefined
     ? null
     : optionalPackHardwareBlock(compatibleJlens, variant, capabilities, []);
@@ -1102,7 +1130,7 @@ function modelFromRecommendation(
       (pack.kind === "sae" && !sameKindSelected);
     const selected = installed || (
       (requiredForSetup ||
-        (!baseModel && !recommendation.installed)) &&
+        (!baseModel && (!recommendation.installed || cutOff))) &&
       !sameKindSelected &&
       optionalPackHardwareBlock(
         pack,

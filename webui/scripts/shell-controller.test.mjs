@@ -1935,6 +1935,47 @@ try {
     assert.ok(calls.includes("load:smollm2-360m-q4f32:2048"));
   });
 
+  test("a setup that was cut off keeps its additions, and one without them gets them before it is opened", async () => {
+    const document = catalogFixture();
+    const variant = document.models[0].variants[0];
+    variant.packs.push(
+      optionalInstrumentPack(variant, "fixture-slens", "slens", 50, "e".repeat(64)),
+      optionalInstrumentPack(variant, "fixture-units", "units", 10, "f".repeat(64)),
+    );
+    const recommend = (catalog) => [{ ...recommendation(catalog), installed: true }];
+    const packs = (shell) => Object.fromEntries(shell.current().models[0].firstRunPacks.map(({ id, selected }) => [id, selected]));
+
+    const cut = createBundle({ recommend }, document);
+    const resumed = createShellController(cut.bundle);
+    await resumed.check();
+    assert.deepEqual(packs(resumed), { "smollm2-jlens": true, "fixture-slens": true, "fixture-units": true });
+
+    const older = createBundle({ recommend }, document);
+    older.emitRuntime({ installedModelVariantIds: [variant.id], installedPackIds: ["smollm2-jlens"] });
+    const shell = createShellController(older.bundle);
+    await shell.check();
+    assert.equal(shell.current().models[0].setupComplete, true);
+    await shell.open(variant.id);
+    const fetched = [`download-pack:${variant.id}:fixture-slens`, `download-pack:${variant.id}:fixture-units`];
+    assert.deepEqual(older.calls.filter((call) => /^(load|download)/.test(call)), [...fetched, `load:${variant.id}:2048`]);
+
+    const failing = createBundle({ recommend, async downloadPack() { throw new Error("offline"); } }, document);
+    failing.emitRuntime({ installedModelVariantIds: [variant.id], installedPackIds: ["smollm2-jlens"] });
+    const without = createShellController(failing.bundle);
+    await without.check();
+    await without.open(variant.id);
+    assert.equal(without.current().runtime.phase, "ready");
+
+    const refused = createBundle({ recommend }, document);
+    refused.emitRuntime({ installedModelVariantIds: [variant.id], installedPackIds: ["smollm2-jlens"] });
+    const own = createShellController(refused.bundle);
+    await own.check();
+    own.setOptionalPackSelected(variant.id, "fixture-units", true);
+    own.setOptionalPackSelected(variant.id, "fixture-units", false);
+    await own.open(variant.id);
+    assert.deepEqual(refused.calls.filter((call) => call.startsWith("download-pack")), fetched.slice(0, 1));
+  });
+
   test("open rejects uninstalled and runtime-disabled models", async () => {
     const ordinary = createBundle();
     const shell = createShellController(ordinary.bundle);

@@ -709,7 +709,7 @@ export class BrowserInstrumentRegistry {
 
   private requireUnits(): BrowserUnits {
     if (this.units === null) {
-      throw instrumentError("UNITS_PACK_UNAVAILABLE", "Install the units pack for this model to read neurons and heads");
+      throw instrumentError("UNITS_PACK_UNAVAILABLE", "What neurons and heads are read with is not on this device yet. It comes when you open the model again while online");
     }
     return this.units;
   }
