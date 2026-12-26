@@ -1,5 +1,5 @@
 // The worker side of drowse 6.0's units members (`instruments.tokenAnatomy`, `unitActivity`,
-// `unitRead`, `unitTop`, `unitFind`, `unitCatalog`, `unitLabels`): request parsing as native's
+// `unitRead`, `unitTop`, `unitFind`, `unitCatalog`, `unitLabels`, `unitCatalogEntry`, `lensGrid`, `headPattern`): request parsing as native's
 // routes do it, the host ports over the loaded model's block-sites backend, B6's packs, and
 // the loom's node replays. A model without unit sites answers native's 422 refusal.
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
@@ -18,6 +18,7 @@ import type { BlockSpec } from "./blockSpec";
 import type { ReplayProgram } from "./replayProgram";
 import { checkAnatomyOptions, tokenAnatomy, warmAnatomy, type AnatomyForward } from "./anatomy";
 import { DEFAULT_LENS_BAND, LENS_CHUNK, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
+import { checkGridKnobs, headPattern, lensGrid, type LensGridKnobs } from "./lensGrid";
 import { checkActivityOptions, readOn, unitActivity, type HeldActivity, type NodeReplayForward } from "./nodeReplay";
 import { noLensText } from "./referenceContext";
 import { readingScales, type UnitScales, type UnitStatistics } from "./scales";
@@ -37,6 +38,7 @@ import {
   type UnitLayerArtifacts,
 } from "./unitReader";
 import { fetchNeuronLensLabels } from "./neuronLensLabels";
+import { fetchUnitCatalogEntry } from "./neuronLensEntry";
 
 export const UNITS_SERVICE_METHODS = Object.freeze([
   "tokenAnatomy",
@@ -46,11 +48,19 @@ export const UNITS_SERVICE_METHODS = Object.freeze([
   "unitFind",
   "unitCatalog",
   "unitLabels",
+  "unitCatalogEntry",
+  "lensGrid",
+  "headPattern",
 ] as const);
 export type UnitsServiceMethod = (typeof UNITS_SERVICE_METHODS)[number];
 
 export function isUnitsServiceMethod(method: string): method is UnitsServiceMethod {
   return (UNITS_SERVICE_METHODS as readonly string[]).includes(method);
+}
+
+/** Members that read the catalog alone, so they never wait for the model. */
+export function readsCatalogOnly(method: UnitsServiceMethod): boolean {
+  return method === "unitCatalog" || method === "unitLabels" || method === "unitCatalogEntry";
 }
 
 /** Units one `unitLabels` request may name (native `MAX_LABEL_UNITS`). */
@@ -589,6 +599,8 @@ export class BrowserUnitsService {
         return this.catalog();
       case "unitLabels":
         return this.labels(args[0]);
+      case "unitCatalogEntry":
+        return this.catalogEntry(args[0]);
       case "unitRead": {
         const options = optionalRecord(args[1], "unit read options");
         const session = await this.open();
@@ -607,6 +619,10 @@ export class BrowserUnitsService {
         return this.anatomy(args[0], args[1], args[2], context.lensProbes ?? [], context.onProgress);
       case "unitActivity":
         return this.activity(args[0], args[1]);
+      case "lensGrid":
+        return this.grid(args[0], args[1], context.onProgress);
+      case "headPattern":
+        return this.pattern(args[0], args[1], args[2]);
     }
   }
 
@@ -629,6 +645,12 @@ export class BrowserUnitsService {
       return { unit: unitName(ref), ...ref };
     });
     return fetchNeuronLensLabels(this.options.modelId, refs, undefined, layers);
+  }
+
+  private async catalogEntry(value: unknown): Promise<unknown> {
+    const { spec } = this.requireUnits(), layers = this.options.blockSites().capabilities()!.layerCount;
+    const ref = parseUnit(text(value, "unit"), spec, layers);
+    return fetchUnitCatalogEntry(this.options.modelId, { unit: unitName(ref), ...ref }, undefined, layers);
   }
 
   private async find(value: unknown): Promise<Record<string, unknown>> {
@@ -703,6 +725,59 @@ export class BrowserUnitsService {
         anatomy,
       },
     };
+  }
+
+  private async grid(
+    nodeId: unknown,
+    value: unknown,
+    onProgress: (event: RuntimeProgressEvent) => void = () => undefined,
+  ): Promise<unknown> {
+    const options = optionalRecord(value, "lens grid options");
+    const watch = options.watch ?? [];
+    if (!Array.isArray(watch)) throw badRequest("watch must be a list of token ids");
+    const knobs: LensGridKnobs = {
+      family: (options.family ?? "R") as LensFamilyName,
+      site: (options.site ?? "out") as LensSite,
+      start: options.start === undefined || options.start === null ? null : integer(options.start, 0, "start"),
+      stop: options.stop === undefined || options.stop === null ? null : integer(options.stop, 0, "stop"),
+      k: integer(options.k, 4, "k"),
+      watch,
+    };
+    const session = await this.open();
+    checkGridKnobs(knobs, session.context.vocabSize);
+    const node = await this.replay().nodeForward(text(nodeId, "node id"), null, {
+      steered: bool(options.steered, true, "steered"),
+      raw: bool(options.raw, false, "raw"),
+      label: "session.lens_grid",
+      produced: true,
+    });
+    await this.prepare(Infinity, (completed, total) => onProgress({
+      event: "progress",
+      data: anatomyProgress(nodeId, null, "loading", completed, total),
+    }));
+    const grid = await lensGrid(session.context, session.backend, node.forward, node.program, knobs, {
+      source: session.sources[knobs.family],
+      canThink: node.canThink,
+    });
+    return { node_id: nodeId, steering: node.steering, ...grid };
+  }
+
+  private async pattern(nodeId: unknown, unit: unknown, value: unknown): Promise<unknown> {
+    const options = optionalRecord(value, "head pattern options");
+    const replayOptions = {
+      steered: bool(options.steered, true, "steered"),
+      raw: bool(options.raw, false, "raw"),
+      label: "session.head_pattern",
+      produced: true,
+    };
+    const session = await this.open();
+    let steering: string | null = null;
+    const pattern = await headPattern(session.context, session.backend, session.spec, text(unit, "unit"), async () => {
+      const node = await this.replay().nodeForward(text(nodeId, "node id"), null, replayOptions);
+      steering = node.steering;
+      return node;
+    });
+    return { node_id: nodeId, steering, ...pattern };
   }
 
   private async activity(nodeId: unknown, value: unknown): Promise<unknown> {

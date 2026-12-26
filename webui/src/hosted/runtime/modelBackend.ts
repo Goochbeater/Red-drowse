@@ -330,6 +330,11 @@ export function validateReplayRequest(capabilities: BlockSitesCapabilities, requ
       throw new RangeError("The population row is outside the node");
     }
   }
+  const residuals = request.residuals;
+  if (residuals && !(residuals.layers.length > 0 && residuals.layers.every((layer) => layer >= 0 && layer < capabilities.layerCount) &&
+    residuals.start >= 0 && residuals.start < residuals.stop && residuals.stop <= tokenCount)) {
+    throw new RangeError("The residual positions are outside the replay");
+  }
   const layers = request.patternLayers;
   if (layers !== null) {
     if (layers.length === 0 || layers.length > limits.maxPatternLayers) {
@@ -422,9 +427,23 @@ export interface BlockSitesReplayRequest {
    *  still holds some of them, from the generation or from an earlier replay, may start the replay
    *  after those (`BrowserBlockSitesReplay.start`). Absent: from position 0. */
   readonly prefix?: Int32Array;
+  /** Every one of `layers`' residual at positions `[start, stop)`: a block's output, after the
+   *  steering (`out`), or its state between the attention and the MLP (`mid`). */
+  readonly residuals?: {
+    readonly site: LensSite;
+    readonly layers: readonly number[];
+    readonly start: number;
+    readonly stop: number;
+  } | null;
+  /** One attention head's whole pattern over the positions the replay feeds. */
+  readonly headPattern?: { readonly layer: number; readonly head: number } | null;
 }
 
 export interface BlockSitesReplayResult {
+  /** `[layers, stop − start, d]` as `residuals` asked, or null. */
+  readonly residuals?: F32Tensor | null;
+  /** `headPattern`'s lower triangle row by row, or null. */
+  readonly headPattern?: F32Tensor | null;
   /** `[L, ANATOMY_STRIDE]` at `anatomyPosition` (`anatomyTapLayout`), or null. */
   readonly anatomyTaps: F32Tensor | null;
   readonly activity: {
@@ -560,6 +579,21 @@ export interface BrowserBlockSitesBackend {
     readonly logits: F32Tensor;
     readonly logSumExp: F32Tensor;
   }>;
+  /** A lens grid's cells: `rows [n, d]`, each through its own lens `J` as `rows · Jᵀ` (null: none,
+   *  the logit lens), read as `vocabReadoutTopK` reads them: `[n, k]` ids and probabilities, and
+   *  for each of a row's own `ids` (`[n, m]`, m from 1 to 9) its probability and rank, the number
+   *  of tokens with a strictly greater logit. */
+  gridReadout(
+    rows: F32Tensor,
+    lenses: readonly (BlockSitesLensLayer | null)[],
+    ids: Uint32Array,
+    k: number,
+  ): Promise<{
+    readonly ids: I32Tensor;
+    readonly probabilities: F32Tensor;
+    readonly rowProbabilities: F32Tensor;
+    readonly rowRanks: Uint32Array;
+  }>;
   /** §4.1 `drowse_vocab_token_logits`: the same path at `ids [n, j]` → logits `[n, j]`. */
   vocabTokenLogits(rows: F32Tensor, ids: I32Tensor): Promise<{
     readonly logits: F32Tensor;
@@ -572,12 +606,20 @@ export interface BrowserBlockSitesBackend {
     statistics?: BlockSitesResident<"embedding_statistics">,
   ): Promise<F32Tensor>;
   /** §4.1/§5.1 `drowse_footprint_topk`: `z_v = (s_E·(u·E[v]) − u·mean_E) / sqrt(max(uᵀΣ_E u,
-   *  1e-30))`, masked ids `−∞`; top `k ≤ maxLensReadTopK`, z desc, id asc. `u [n, d]`. */
+   *  1e-30))`, masked ids `−∞`; top `k ≤ maxLensReadTopK`, z desc, id asc. `u [n, d]`. With each
+   *  row's own `rowIds` (`[n, m]`, m from 1 to 9): their `z`, masked or not, and rank, the number
+   *  of kept ids with a strictly greater one. */
   footprintTopK(
     u: F32Tensor,
     k: number,
     statistics: BlockSitesResident<"embedding_statistics">,
-  ): Promise<{ readonly ids: I32Tensor; readonly z: F32Tensor }>;
+    rowIds?: Uint32Array,
+  ): Promise<{
+    readonly ids: I32Tensor;
+    readonly z: F32Tensor;
+    readonly rowZ?: F32Tensor;
+    readonly rowRanks?: Uint32Array;
+  }>;
   /** §4.1 `drowse_unembed_cotangent`: `u = rsqrt(mean(h²) + ε_f) · γ_f ⊙ W_U[v]`;
    *  `hFinal [n, d]`, `ids [n]` → `[n, d]`. */
   unembedCotangent(hFinal: F32Tensor, ids: Int32Array): Promise<F32Tensor>;
@@ -643,6 +685,7 @@ export const BLOCK_SITES_BACKEND_MEMBERS = Object.freeze([
   "headWriteNorms",
   "vocabRowsTimes",
   "vocabReadoutTopK",
+  "gridReadout",
   "vocabTokenLogits",
   "vocabLogitMoments",
   "footprintTopK",

@@ -1487,7 +1487,7 @@ try {
 
     // The unit and anatomy reads route to the loaded model (its load wires BrowserUnitsService),
     // so the client the UI holds offers them and its capability checks see them.
-    const unitMembers = ["tokenAnatomy", "unitActivity", "unitRead", "unitTop", "unitFind", "unitCatalog", "unitLabels"];
+    const unitMembers = ["tokenAnatomy", "unitActivity", "unitRead", "unitTop", "unitFind", "unitCatalog", "unitLabels", "unitCatalogEntry", "lensGrid", "headPattern"];
     for (const method of unitMembers) {
       assert.equal(
         operationPolicyModule.runtimeServiceRoute({ service: "instruments", method, args: [] }),
@@ -1498,6 +1498,8 @@ try {
     assert.deepEqual(contracts.replayCapabilities(client.instruments), {
       tokenAnatomy: true,
       unitActivity: true,
+      lensGrid: true,
+      headPattern: true,
     });
     assert.equal(contracts.unitReadsAvailable(client), true);
     scope.send(request("unloaded-units", "request", {
@@ -1528,6 +1530,7 @@ try {
     assert.equal(found.layers["2"].neurons.length, 3);
     assert.equal((await fixture.instruments.unitCatalog()).available, false);
     assert.deepEqual((await fixture.instruments.unitLabels(["L1/n5"])).labels, []);
+    assert.equal(await fixture.instruments.unitCatalogEntry("L1/n5"), null);
     await assert.rejects(fixture.instruments.unitRead("L9/n0"), { status: 400 });
     await assert.rejects(fixture.instruments.sources("units"), { code: "INSTRUMENT_FAMILY_UNAVAILABLE" });
     await fixture.dispose();

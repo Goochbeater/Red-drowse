@@ -279,11 +279,14 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       // reference backend (units/fixtureUnits.ts): drowse-shaped, deterministic answers.
       tokenAnatomy: async (...args: unknown[]) => this.units().request("tokenAnatomy", args) as never,
       unitActivity: async (...args: unknown[]) => this.units().request("unitActivity", args) as never,
+      lensGrid: async (...args: unknown[]) => this.units().request("lensGrid", args) as never,
+      headPattern: async (...args: unknown[]) => this.units().request("headPattern", args) as never,
       unitRead: async (...args: unknown[]) => this.units().request("unitRead", args) as never,
       unitTop: async (...args: unknown[]) => this.units().request("unitTop", args) as never,
       unitFind: async (...args: unknown[]) => this.units().request("unitFind", args) as never,
       unitCatalog: async (...args: unknown[]) => this.units().request("unitCatalog", args) as never,
       unitLabels: async (...args: unknown[]) => this.units().request("unitLabels", args) as never,
+      unitCatalogEntry: async (...args: unknown[]) => this.units().request("unitCatalogEntry", args) as never,
     } satisfies RuntimeInstrumentsService;
     this.events = new FakeEventChannel(
       (request, emit) => this.generate(request, emit),

@@ -441,6 +441,51 @@ try {
     await assert.rejects(sites.attentionRows(result.patterns, [{ layer: 1, head: 0 }]), /not a resident pattern_capture/u);
   }
 
+  // A lens grid's residuals (every asked layer at a run of positions, across chunks) and one
+  // head's whole pattern, whose rows are the pattern reads at each position.
+  {
+    const run = async (backend, request) => {
+      const replay = await backend.openReplay({ program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 5, ...request });
+      await replay.forward({ tokenIds: Int32Array.of(0, 1, 2, 3, 4), frame: new Uint8Array(0) });
+      return replay.finish();
+    };
+    for (const [asked, site] of [["out", "resid_post"], ["mid", "resid_mid"]]) {
+      const { residuals } = await run(sites, { residuals: { site: asked, layers: [0, 1], start: 1, stop: 4 } });
+      assert.deepEqual(residuals.shape, [2, 3, D]);
+      near(residuals.data, Array.from({ length: 2 * 3 * D }, (_, at) =>
+        readValue(site, Math.floor(at / (3 * D)), 1 + Math.floor(at / D) % 3, at % D, false)));
+    }
+    const rows = [];
+    for (let position = 0; position < 5; position += 1) {
+      const { patterns } = await run(sites, { anatomyPosition: position, patternLayers: [1] });
+      rows.push(...(await sites.attentionRows(patterns, [{ layer: 1, head: 1 }])).data);
+      await sites.release(patterns);
+    }
+    const whole = await run(sites, { headPattern: { layer: 1, head: 1 } });
+    near(whole.headPattern.data, rows);
+
+    // A model with the pattern as a site: `[1, H, positions, keys]`.
+    class PatternModel extends BlockModel {
+      sites() {
+        return [...super.sites(), ...[0, 1].map((layer) => ({ name: `blocks.${layer}.attn.pattern`, layer, kind: "attn.pattern", shape: [], unit_width: null, description: "" }))];
+      }
+      async forward(ids, options) {
+        const first = options.session?.pos ?? 0;
+        const result = await super.forward(ids, { ...options, hooks: undefined });
+        const keys = first + ids.length;
+        for (const action of options.hooks.wire.actions) {
+          const data = Float32Array.from({ length: H * ids.length * keys }, (_, at) =>
+            100 * Math.floor(at / (ids.length * keys)) + 10 * (first + Math.floor(at / keys) % ids.length) + (at % keys));
+          result.reads[action.tag] = { data, shape: [1, H, ids.length, keys] };
+        }
+        return result;
+      }
+    }
+    const direct = blockSites.melatoninBlockSitesBackend({ model: new PatternModel(), context, spec, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core });
+    const { headPattern } = await run(direct, { headPattern: { layer: 0, head: 1 } });
+    assert.deepEqual(Array.from(headPattern.data), [100, 110, 111, 120, 121, 122, 130, 131, 132, 133, 140, 141, 142, 143, 144]);
+  }
+
   // One replay at a time; a replay fed short does not finish; cancelling frees it.
   {
     const first = await sites.openReplay({ program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 3 });
@@ -934,6 +979,12 @@ try {
       const mid = blockIn.map((x, i) => x + readValue("attn.out", layer, 2, i, false));
       near(taps.subarray(layer * nxLayout.stride + nxLayout.mid, layer * nxLayout.stride + nxLayout.mid + D), mid);
     }
+    const grid = await nxSites.openReplay({
+      program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 3,
+      residuals: { site: "mid", layers: [1], start: 2, stop: 3 },
+    });
+    await grid.forward({ tokenIds: Int32Array.of(0, 1, 2), frame: new Uint8Array(0) });
+    near((await grid.finish()).residuals.data, taps.subarray(nxLayout.stride + nxLayout.mid, nxLayout.stride + nxLayout.mid + D));
 
     const ref = { kind: "mlp", layer: 1, index: 2 };
     const down = Array.from({ length: D }, (_, i) => weight(3, 1, 2, i));

@@ -170,7 +170,7 @@ const manifestCache = new Map<string, Promise<Record<string, string>>>();
 const headsCache = new Map<string, Promise<Map<string, RawHeadRow>>>();
 const layerCache = new Map<string, Promise<Map<number, RawUnitRow>>>();
 
-function padLayer(layer: number): string {
+export function padLayer(layer: number): string {
   return String(layer).padStart(2, "0");
 }
 
@@ -195,7 +195,7 @@ async function fetchCachedJson<T>(url: string, signal?: AbortSignal): Promise<T>
   return (await response.json()) as T;
 }
 
-function loadManifest(entry: CatalogEntry, signal?: AbortSignal): Promise<Record<string, string>> {
+export function loadManifest(entry: CatalogEntry, signal?: AbortSignal): Promise<Record<string, string>> {
   const key = `${entry.slug}@${entry.build}`;
   let pending = manifestCache.get(key);
   if (!pending) {

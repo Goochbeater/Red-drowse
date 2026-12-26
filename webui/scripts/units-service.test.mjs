@@ -219,6 +219,99 @@ try {
     assert.deepEqual([...topIndices(length, count, (i) => scores[i])], sorted, `${count} of ${length}`);
   }
   console.log("units service: residency, reading ahead, held activity and partial ranking pass");
+  // The lens grid's cell at (layer, the position of the token before row `i`) is what that token's
+  // anatomy reads, and a head's pattern holds the anatomy's row at that position.
+  {
+    const { service } = fresh();
+    const call = (method, ...args) => service.request(method, ["node", ...args]);
+    const total = prompt.length + rows.length - 1;
+    const grids = {};
+    for (const family of ["R", "S"]) {
+      grids[family] = await call("lensGrid", { family, start: 0, stop: 64, k: 4, watch: [rows[0]] });
+      assert.equal(grids[family].total, total, "a stop past the end is the end");
+      assert.equal(grids[family].columns.length, total);
+      assert.equal(grids[family].columns[prompt.length - 1].raw_index, 0);
+      assert.equal(grids[family].columns[prompt.length - 2].raw_index, null);
+      assert.equal(grids[family].columns.at(-1).next_id, rows.at(-1));
+      assert.equal(grids[family].ids.length, grids[family].layers.length * total * 4);
+    }
+    const float16 = (text) => {
+      const bytes = Buffer.from(text, "base64");
+      return Array.from({ length: bytes.length / 2 }, (_, i) => {
+        const bits = bytes.readUInt16LE(2 * i);
+        const exponent = (bits >> 10) & 31;
+        const fraction = bits & 1023;
+        return exponent === 0 ? fraction * 2 ** -24 : (1024 + fraction) * 2 ** (exponent - 25);
+      });
+    };
+    const heads = new Map();
+    for (const rawIndex of [0, 1, 4, 9, 12, rows.length - 1]) {
+      const column = prompt.length - 1 + rawIndex;
+      const { anatomy } = (await call("tokenAnatomy", rawIndex, options)).measurements;
+      for (const family of ["R", "S"]) {
+        const grid = grids[family];
+        grid.layers.forEach(({ layer }, l) => {
+          const read = anatomy.layers[layer].reads_as[family.toLowerCase()];
+          if (read.absent !== null) return;
+          const at = (l * total + column) * 4;
+          assert.deepEqual(grid.ids.slice(at, at + 4), read.tokens.map((t) => t.token_id), `${family} L${layer} row ${rawIndex}`);
+          read.tokens.forEach((t, j) => assert.ok(Math.abs(grid.values[at + j] - t.value) < 2e-5));
+          assert.equal(grid.tokens[grid.ids[at]], read.tokens[0].token);
+          assert.equal(grid.layers[l].lens, read.lens);
+        });
+      }
+      for (const pattern of anatomy.patterns) heads.set(pattern.unit, [...(heads.get(pattern.unit) ?? []), { column, weights: pattern.weights }]);
+    }
+    assert.ok(heads.size > 0);
+    for (const [unit, expected] of heads) {
+      const pattern = await call("headPattern", unit, {});
+      const weights = float16(pattern.weights);
+      assert.equal(weights.length, (total * (total + 1)) / 2);
+      assert.equal(pattern.columns.length, total);
+      for (const { column, weights: row } of expected) {
+        row.forEach((weight, j) => assert.ok(Math.abs(weights[(column * (column + 1)) / 2 + j] - weight) < 6e-4, `${unit} at ${column}`));
+      }
+    }
+
+    // Ranks and values of watched ids against a count over the whole vocabulary.
+    for (const family of ["R", "S"]) {
+      const at = { family, start: 3, stop: 8, k: 1 };
+      const first = await call("lensGrid", at);
+      const values = [];
+      for (let id = 0; id < model.vocabSize; id += 8) {
+        const watch = Array.from({ length: Math.min(8, model.vocabSize - id) }, (_, j) => id + j);
+        const grid = await call("lensGrid", { ...at, watch });
+        grid.watch.forEach((track) => values.push(track));
+      }
+      const kept = family === "S" ? new Set((await service.request("lensGrid", ["node", { ...at, k: 16 }])).ids) : null;
+      const cells = first.layers.length * 5;
+      for (let cell = 0; cell < cells; cell += 1) {
+        // S ranks among the token mask, whose members are the ids that can top a cell.
+        const top = first.ids[cell];
+        assert.equal(values[top].ranks[cell], 0, `${family} top-1 has rank 0`);
+        if (family === "R") {
+          for (const id of [0, 7, rows[2], model.vocabSize - 1]) {
+            const above = values.filter((track) => track.values[cell] > values[id].values[cell]).length;
+            assert.equal(values[id].ranks[cell], above);
+          }
+        }
+        assert.ok(kept === null || kept.has(top));
+      }
+    }
+
+    const last = await call("lensGrid", {});
+    assert.deepEqual([last.columns[0].position, last.columns.length], [Math.max(0, total - 32), Math.min(32, total)]);
+    const mid = await call("lensGrid", { site: "mid", start: 0, stop: 2 });
+    assert.equal(mid.columns.length, 2);
+    await assert.rejects(call("lensGrid", { start: total }), /start must be below/u);
+    await assert.rejects(call("lensGrid", { start: -1 }), /start must be at least 0/u);
+    await assert.rejects(call("lensGrid", { start: 4, stop: 4 }), /stop must be greater than start/u);
+    await assert.rejects(call("lensGrid", { start: 0, stop: 65 }), /at most 64 positions/u);
+    await assert.rejects(call("lensGrid", { k: 17 }), /k must be in/u);
+    await assert.rejects(call("lensGrid", { watch: [model.vocabSize] }), /watch ids/u);
+    await assert.rejects(call("headPattern", "L1/n3", {}), /is not a head/u);
+  }
+
 } finally {
   await server.close();
 }

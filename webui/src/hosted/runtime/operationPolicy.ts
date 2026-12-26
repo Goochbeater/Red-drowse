@@ -99,11 +99,14 @@ export const RUNTIME_SERVICE_ROUTES = Object.freeze({
     saeFeaturesMetadata: "model",
     tokenAnatomy: "model",
     unitActivity: "model",
+    lensGrid: "model",
+    headPattern: "model",
     unitRead: "model",
     unitTop: "model",
     unitFind: "model",
     unitCatalog: "model",
     unitLabels: "model",
+    unitCatalogEntry: "model",
   }),
 }) satisfies {
   [Service in RuntimeServiceName]: Readonly<

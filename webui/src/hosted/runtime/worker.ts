@@ -19,7 +19,7 @@ import type {
   WorkerRequest,
   WorkerSuccessResponse,
 } from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import { anatomyProgress, isUnitsServiceMethod, unitReadProgress } from "./units/unitsService";
+import { anatomyProgress, isUnitsServiceMethod, readsCatalogOnly, unitReadProgress } from "./units/unitsService";
 import { parseUnitRef } from "./steeringExpression";
 import { LensPreparation, type LensFiles } from "./lensPreparation";
 import {
@@ -405,9 +405,10 @@ export class HostedRuntimeWorker {
       }
       if (
         request.command === "request" && this.lensFilesMissing && this.snapshot.lifecycle === "ready" &&
-        request.payload.service === "instruments" && request.payload.method === "tokenAnatomy"
+        request.payload.service === "instruments" && (request.payload.method === "tokenAnatomy" || request.payload.method === "lensGrid")
       ) {
-        void this.enqueueWithLensFiles(request, request.payload.args);
+        const [nodeId, rawIndex] = request.payload.args;
+        void this.enqueueWithLensFiles(request, nodeId, request.payload.method === "tokenAnatomy" ? rawIndex : null);
         return;
       }
       if (
@@ -517,9 +518,9 @@ export class HostedRuntimeWorker {
     }
   }
 
-  /** A word read before its lens files are on the device waits for them outside the queue, so the
+  /** A word or a lens grid read before its lens files are on the device waits for them outside the queue, so the
    *  chat goes on, and says how far they are. */
-  private async enqueueWithLensFiles(request: WorkerRequest, [nodeId, rawIndex]: readonly unknown[]): Promise<void> {
+  private async enqueueWithLensFiles(request: WorkerRequest, nodeId: unknown, rawIndex: unknown): Promise<void> {
     try {
       await this.lensPreparation.fetched(({ progress }) => {
         if (progress?.unit !== "bytes") return;
@@ -3706,5 +3707,5 @@ function capabilitiesWithoutStorageAdmission(
 function waitsForModelUse(request: RuntimeServiceRequest): boolean {
   return request.service === "instruments" &&
     (request.method === "tokenReadout" ||
-      (isUnitsServiceMethod(request.method) && request.method !== "unitCatalog" && request.method !== "unitLabels"));
+      (isUnitsServiceMethod(request.method) && !readsCatalogOnly(request.method)));
 }
