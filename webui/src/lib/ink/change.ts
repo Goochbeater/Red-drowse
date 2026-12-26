@@ -39,6 +39,9 @@ class Sheet {
   private ink: Ink | null = null;
   /** How fast its clock runs: slower, to look closely. */
   rate = 1;
+  private canvas: HTMLCanvasElement | null = null;
+  /** How far down its page the canvas has been moved to lie over the window. */
+  private down = 0;
   private frame = 0;
   private last = 0;
   private carried = new Map<HTMLElement, Carried>();
@@ -51,6 +54,8 @@ class Sheet {
     const ink = new Ink(canvas);
     if (!ink.able) return () => {};
     this.ink = ink;
+    this.canvas = canvas;
+    this.down = 0;
     // (As large as the canvas is, which on a phone goes on behind the browser's own bars: a word would land lower than it stands.)
     const size = () => ink.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, Math.min(3, devicePixelRatio || 1)), sized = new ResizeObserver(size);
     sized.observe(canvas);
@@ -77,6 +82,8 @@ class Sheet {
     this.ink.draw();
   }
   private place(ink: Ink): void {
+    const off = this.canvas!.getBoundingClientRect().top;
+    if (off) this.canvas!.style.translate = `0 ${this.down -= off}px`;
     for (const own of this.carried.values()) this.carry(own);
     for (const word of ink.words) this.track(word);
   }
