@@ -25,7 +25,7 @@ import { sessionState } from "./session.svelte";
 import { attachProbe, detachProbe, probeRack } from "./probes.svelte";
 import { patchSteerEntry, steerRack } from "./steering.svelte";
 import { pushToast } from "./toasts.svelte";
-import { isPoledRead, labelText } from "../units";
+import { isPoledRead, labelText, parseUnit } from "../units";
 import { patternOf, type HeadPattern } from "../headPattern";
 import { type UnitTerm, UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA } from "../unitTerms";
 
@@ -73,6 +73,7 @@ export function forgetUnits(): void {
   patterns.clear();
   entries.clear();
   labels.clear();
+  asked.clear();
   unitsState.catalog = null;
   unitsState.catalogRead = false;
 }
@@ -141,10 +142,35 @@ export function requestUnitRead(id: string, hideHubs: boolean): void {
   });
 }
 
+/** The units whose label has been asked for by itself. */
+const asked = new Set<string>();
+let asking: string[] = [];
+
+/** Ask the catalog for a unit's label: what is asked for at once goes in one request. */
+function askLabel(id: string): void {
+  if (asked.has(id) || !parseUnit(id) || !runtimeClient.instruments.unitLabels) return;
+  asked.add(id);
+  if (asking.push(id) > 1) return;
+  queueMicrotask(() => {
+    const ids = asking, own = sessionState.info?.model_id;
+    asking = [];
+    runtimeClient.instruments.unitLabels!(ids).then(({ labels: rows }) => {
+      if (sessionState.info?.model_id !== own) return;
+      for (const { unit, pole, label } of rows) {
+        const text = labelText(label);
+        if (text) labels.set(labelKey(unit, pole === "-" ? "-" : "+"), text);
+      }
+    }).catch(() => { /* A row without its label says what kind of unit it is. */ });
+  });
+}
+
 /** The catalog label of a unit's ``pole`` (a neuron's; a head has one), once a read or a hit carried
- *  it. A neuron's ID wears its + pole's; a row or summary on the side that fired asks for that side. */
+ *  it, or the catalog answered for it. A neuron's ID wears its + pole's; a row or summary on the side
+ *  that fired asks for that side. */
 export function unitLabelFor(id: string, pole: "+" | "-" = "+"): string | null {
-  return labels.get(labelKey(id, pole)) ?? null;
+  const known = labels.get(labelKey(id, pole));
+  if (known === undefined) askLabel(id);
+  return known ?? null;
 }
 
 /** The catalog label of the pole a racked unit term pushes (a head's, and an ablation's, under

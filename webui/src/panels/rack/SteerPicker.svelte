@@ -43,7 +43,6 @@
   import { pushConcept, pushFeature, pushLensToken, pushPosition, pushUnit, silenceUnit } from "../../lib/steerActions";
   import { labelText, parseQuery, signedValue, unitTitle, type UnitKind, type UnitRef } from "../../lib/units";
   import { UNIT_NOUNS, canPush, isTapped } from "../../lib/unitTerms";
-  import { UnitLabels } from "../../drawers/token/labels.svelte";
   import type { UnitLabelJSON, Variant } from "../../lib/types";
 
   let { onpicked }: { onpicked: () => void } = $props();
@@ -127,19 +126,13 @@
   });
   const writers = $derived(word ? unitsForWord(word, "writes", 48) : null);
   const labelOf = (id: string, pole: "+" | "-", label?: UnitLabelJSON | null) => labelText(label) ?? unitLabelFor(id, pole);
-  /** The catalog's label for a unit named by its ID (a search hit carries its own). */
-  const catalog = new UnitLabels();
-  const named = $derived(uq?.mode === "id" && uq.ref && exists(uq.ref) ? uq.ref : null);
-  $effect(() => {
-    if (named) catalog.want([{ unit: named.id }]);
-  });
 
   const unitPicks = $derived.by((): UnitPick[] => {
     if (!uq) return [];
     if (uq.mode === "id") {
       if (!uq.ref || !exists(uq.ref)) return [];
       const id = uq.ref.id;
-      return [{ id, kind: uq.ref.kind, pole: "+", label: catalog.label(id, uq.ref.kind, "+")?.text ?? unitLabelFor(id), value: null }];
+      return [{ id, kind: uq.ref.kind, pole: "+", label: labelOf(id, "+"), value: null }];
     }
     if (uq.mode === "word") {
       return (writers?.value?.hits ?? []).slice(0, 8).map((h) => {
