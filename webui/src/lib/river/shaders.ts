@@ -424,7 +424,9 @@ void main() {
       if (dark > .5) {
         seen *= 1. - .45*rim*rim;
         // (A large clear one has a thinner skin: its streams are what is seen, not its shine.)
-        seen += ink*(sky*mix(.30, .085, clear) + low*mix(.10, .05, clear) + mix(.15, .055, clear)*fres*(.6 - .4*q.y) + edge*(.34 + .26*side)*mix(1., .8, clear)) + mix(ink, seen, .5)*arc*mix(.2, .07, clear);
+        // (What it mirrors is a night sky: blue, and near white only along the very edge.)
+        vec3 air = ink*mix(vec3(.5, .68, 1.12), vec3(.86, .93, 1.05), edge);
+        seen += air*(sky*mix(.30, .085, clear) + low*mix(.10, .05, clear) + mix(.15, .055, clear)*fres*(.6 - .4*q.y) + edge*(.34 + .26*side)*mix(1., .8, clear)) + mix(air, seen, .5)*arc*mix(.2, .07, clear);
       } else {
         seen *= 1. - vec3(.30, .26, .20)*(.5*rim*rim + .9*edge*(.65 + .35*side) + .1*r*r);
         seen = mix(seen, vec3(1.), clamp(sky*.9 + low*.35 + arc*.6, 0., 1.));
