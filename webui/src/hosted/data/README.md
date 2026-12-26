@@ -27,3 +27,14 @@ The recording was made on the MLC runtime; its recorder and preparation step (wh
 cd webui
 node scripts/not-found-recording.test.mjs
 ```
+
+# Recorded reply on the models page
+
+`sea.json` is one reply of Qwen3 1.7B to "Describe the sea at night in one sentence.", recorded on 2026-12-25 in Drowse itself (Chrome, WebGPU, melatonin; temperature 1, top-p 0.95, seed 1, no steering). It is what someone reads while a model downloads. Nothing in it is written or changed by hand.
+
+- `reply` and `odds`: its tokens, and at each the model's own probabilities at temperature 1, before top-p (the eight likeliest, and the token that was drawn).
+- `layers`: for each layer the four likeliest words of the R lens at every position, the R lens's share of the depth rule (`trust`), the reply's own token there, and in the first layers, where that share is under one half, the five words the S lens puts first.
+- `push`: the five units with the largest contribution to each token (direct logit attribution, in logits), with their label where one is known well enough.
+- `ways`: 34 forks, each the reply up to one token, another token put in its place, and what the model wrote after it.
+
+Probabilities are rounded to 1e-4. The R lens at the last layer equals the recorded odds to within 1.2e-5. Labels are Neuron Lens's, by Claude Haiku 5.5. `sample/sea.ts` reads the file.

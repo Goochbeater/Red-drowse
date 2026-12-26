@@ -1,41 +1,28 @@
 <script lang="ts">
-  import { onConversationLibraryChanged } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
-  import { registerHomeController } from "@stdlogits/drowse/webui/lib/homeController";
-  import { Expander, GLIDE, Icon, MorphText, ease, expand, fadeOut, reducedMotion, rise, tips } from "@stdlogits/logprob";
-  import BaseModelTag from "@stdlogits/drowse/webui/lib/ui/BaseModelTag.svelte";
+  // The chats on this device. One field to begin something new, with whichever model; under it what was talked about, by
+  // day. A chat is opened by pressing it, named by pressing its name in its menu, and let go of with ten seconds to think
+  // again. Where its model isn't here any more, pressing it fetches the model first, and the chat opens after.
   import { onDestroy, onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { flip } from "svelte/animate";
-
-  import { ConversationLibraryError, displayModelName, summarizeConversation, type SavedConversationIssue, type SavedConversationRecord, type SavedConversationSummary } from "@stdlogits/drowse/webui/lib/conversationLibrary";
-  import { conversationLibrary, flushConversationAutosave, requestPersistentConversationStorage } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
-  import { downloadAllChatBackups, downloadChatBackup, findImportedChat, readChatBackupFiles, saveChatImport } from "@stdlogits/drowse/webui/lib/chatBackup";
+  import { Icon, Pane, expand, fadeIn, fadeOut, rise, stagger, tips } from "@stdlogits/logprob";
   import Select from "@stdlogits/drowse/webui/lib/Select.svelte";
-  import SiteHeader from "./SiteHeader.svelte";
-  import PageFooter from "./PageFooter.svelte";
-  import SavedChatMenu from "./SavedChatMenu.svelte";
-  import ModelDownloadChoices from "./ModelDownloadChoices.svelte";
+  import HeaderMenu, { type MenuGroup } from "@stdlogits/drowse/webui/lib/ui/HeaderMenu.svelte";
+  import { registerHomeController } from "@stdlogits/drowse/webui/lib/homeController";
+  import { CONVERSATION_ACCENTS, ConversationLibraryError, displayModelName, summarizeConversation, type ConversationAccent, type SavedConversationIssue, type SavedConversationRecord, type SavedConversationSummary } from "@stdlogits/drowse/webui/lib/conversationLibrary";
+  import { conversationLibrary, flushConversationAutosave, onConversationLibraryChanged, requestPersistentConversationStorage } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
+  import { downloadAllChatBackups, downloadChatBackup, findImportedChat, readChatBackupFiles, saveChatImport } from "@stdlogits/drowse/webui/lib/chatBackup";
   import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
+  import { clearConversationOpen, queueConversationOpen } from "@stdlogits/drowse/webui/lib/conversationOpen";
+  import type { HostedModelOption, HostedShellController, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
   import { reloadInstructions, appRefreshSafetyMessage } from "../runtime/chunkRecovery";
-  import { formatEtaRange } from "../../lib/runtime/eta";
-  import {
-    clearConversationOpen,
-    queueConversationOpen,
-  } from "@stdlogits/drowse/webui/lib/conversationOpen";
+  import { formatBytes } from "../../lib/format/bytes";
+  import DoorHeader from "./DoorHeader.svelte";
+  import PageFooter from "./PageFooter.svelte";
+  import { keepMessage } from "./door.svelte";
   import { readEntryMemory } from "./entryMemory";
   import { NO_LEGACY_CHATS, deleteLegacyChats, dismissLegacyChats, downloadLegacyChats, findLegacyChats, legacyChatsTitle, legacyNoticeShown, readDismissedLegacyChats, type LegacyChats } from "./legacyChats";
-  import type { HostedModelOption, HostedShellController, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
 
-  let {
-    controller,
-    snapshot,
-    onChooseModels,
-    onChats,
-    workbenchError = null,
-    workbenchNeedsReload = false,
-    workbenchReloading = false,
-    onRetryWorkbench,
-  }: {
+  let { controller, snapshot, onChooseModels, onChats, workbenchError = null, workbenchNeedsReload = false, workbenchReloading = false, onRetryWorkbench }: {
     controller: HostedShellController;
     snapshot: HostedShellSnapshot;
     onChooseModels: (modelVariantId?: string, conversation?: SavedConversationSummary) => void;
@@ -47,1266 +34,357 @@
     onRetryWorkbench?: () => void;
   } = $props();
 
-  let conversations: SavedConversationSummary[] = $state([]);
-  let issues: SavedConversationIssue[] = $state([]);
-  // Chats saved before Drowse 6.0 (pre-v8 library rows and stashed 5.x autosaves): one notice offers
-  // them as a file, so the old rows leave the list of unreadable chats.
-  let legacyChats = $state.raw<LegacyChats>(NO_LEGACY_CHATS);
-  let legacyDismissed = $state.raw(readDismissedLegacyChats());
-  let legacyDownloading = $state(false);
-  let legacyConfirming = $state(false);
-  let legacyDeleting = $state(false);
-  let legacyResult = $state("");
-  let loading = $state(true);
-  let error = $state<string | null>(null);
-  let openingId = $state<string | null>(null);
-  let changingId = $state<string | null>(null);
-  let duplicatingId = $state<string | null>(null);
-  let confirmDeleteId = $state<string | null>(null);
-  let editingId = $state<string | null>(null);
-  let editingName = $state("");
-  let renameInput: HTMLInputElement | null = $state(null);
-  let newChatModelId = $state<string | null>(null);
-  let persistenceRequesting = $state(false);
-  let persistenceAttempted = $state(false);
-  let storageGuideOpen = $state(false);
-  let importing = $state(false);
-  let importInput: HTMLInputElement | null = $state(null);
-  let backupNotice = $state("");
-  const selectedRecoveryIds = new SvelteSet<string>();
-  const approvedRecoveryIds = new Set<string>();
-  let recoveryQueue: string[] = $state([]);
-  let activeRecoveryId = $state<string | null>(null);
-  let recovering = $state(false);
-  let recoveryError = $state<string | null>(null);
-  let recoveryWarning = $state<HostedModelOption | null>(null);
-  let recoveryChat: SavedConversationSummary | null = null;
-  let recoveryNotice: HTMLElement | null = $state(null);
+  let chats = $state.raw<SavedConversationSummary[]>([]), issues = $state.raw<SavedConversationIssue[]>([]), loaded = $state(false);
+  let error = $state<string | null>(null), notice = $state("");
+  let opening = $state<string | null>(null), changing = $state<string | null>(null), naming = $state<string | null>(null), name = $state(""), coloring = $state<string | null>(null), asked = $state<string | null>(null);
   let destroyed = false;
-  const entryMemory = readEntryMemory();
-  const persistenceRequestAvailable = typeof navigator.storage?.persist === "function";
+  const memory = readEntryMemory();
 
-  const SORT_KEY = "drowse.chat-sort.v1";
-  const LAST_BACKUP_KEY = "drowse.last-backup.v1";
-  const RECOVERY_DISMISSED_KEY = "drowse.recovery-dismissed.v1";
-  const UNDO_MS = 10_000;
-  type ChatSort = "recent" | "name" | "created";
-  type UndoItem = {
-    key: string;
-    message: string;
-    undo: () => Promise<void> | void;
-    commit?: () => Promise<void> | void;
-    timer: number;
-  };
-  type ImportDuplicate = { label: string; name: string; existing: SavedConversationSummary };
+  // ---- the models ---------------------------------------------------------------------------------------------
 
-  let now = $state(Date.now());
-  let backingUpAll = $state(false);
-  let lastBackupAt = $state(readStoredNumber(LAST_BACKUP_KEY));
-  let searchQuery = $state("");
-  let sortOrder = $state<ChatSort>(readStoredSort());
-  let modelFilter = $state("all");
-  let undoItems: UndoItem[] = $state([]);
-  const pendingDeleteIds = new SvelteSet<string>();
-  let importDuplicates: ImportDuplicate[] = $state([]);
-  let recoveryDismissedFor = $state(readStoredString(RECOVERY_DISMISSED_KEY));
+  const checking = $derived(snapshot.phase === "idle" || snapshot.phase === "checking");
+  const here = $derived(snapshot.models.filter((model) => model.setupComplete && model.fit !== "blocked" && snapshot.runtime.available));
+  let picked = $state<string | null>(null);
+  const model = $derived(here.find(({ id }) => id === picked) ?? here.find(({ id }) => id === memory?.lastModelVariantId) ?? here.find(({ id }) => id === snapshot.selectedModelVariantId) ?? here[0] ?? null);
+  const modelOf = (chat: SavedConversationSummary): HostedModelOption | null => snapshot.models.find(({ id, modelId }) => id === chat.modelId || modelId === chat.modelId) ?? null;
+  const nameOf = (chat: SavedConversationSummary): string => modelOf(chat)?.name ?? displayModelName(chat.modelId);
+  const fetching = $derived(["requesting_persistence", "downloading", "cancelling"].includes(snapshot.download.phase));
 
-  function readStoredString(key: string): string | null {
-    try { return localStorage.getItem(key); } catch { return null; }
-  }
-  function readStoredNumber(key: string): number | null {
-    const value = Number(readStoredString(key));
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  }
-  function readStoredSort(): ChatSort {
-    const value = readStoredString(SORT_KEY);
-    return value === "name" || value === "created" ? value : "recent";
-  }
-  function writeStored(key: string, value: string | null): void {
-    try {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-    } catch {}
-  }
+  // ---- something new ------------------------------------------------------------------------------------------
 
-  const installedModels = $derived(
-    snapshot.models.filter((model) =>
-      model.setupComplete && model.fit !== "blocked" && snapshot.runtime.available
-    ),
-  );
-  const continueModel = $derived(
-    installedModels.find((model) => model.id === entryMemory?.lastModelVariantId) ??
-      installedModels.find((model) => model.id === snapshot.selectedModelVariantId) ??
-      installedModels[0] ?? null,
-  );
-  // Until the device check finishes, model install state is unknown. The page
-  // still lists chats, but open and recovery actions wait for the check.
-  const deviceChecking = $derived(snapshot.phase === "idle" || snapshot.phase === "checking");
-  const visibleConversations = $derived(conversations.filter(record => !pendingDeleteIds.has(record.id)));
-  const legacyIds = $derived(new Set(legacyChats.conversationIds));
-  const unreadable = $derived(issues.filter((issue) => !legacyIds.has(issue.id)));
-  const legacyShown = $derived(legacyNoticeShown(legacyChats, legacyDismissed));
-  const missingChats = $derived(
-    deviceChecking ? [] : visibleConversations.filter((record) => modelForConversation(record)?.setupComplete !== true),
-  );
-  const missingModels = $derived(
-    snapshot.models.filter(model => !model.setupComplete
-      && missingChats.some(chat => modelForConversation(chat)?.id === model.id)),
-  );
-  // The notice a model's license asks to travel with its weights (Gemma's), once per notice.
-  const recoveryNotices = $derived([...new Map(missingModels.flatMap(model =>
-    model.fit !== "blocked" && model.license?.notice ? [[model.license.notice, model.license] as const] : [],
-  )).values()]);
-  const recoverySignature = $derived(missingChats.map(chat => chat.id).sort().join(","));
-  const showRecovery = $derived(
-    recoveryQueue.length > 0 || (missingChats.length > 0 && recoveryDismissedFor !== recoverySignature),
-  );
-  const chatModelOptions = $derived.by(() => {
-    const seen = new Map<string, string>();
-    for (const record of visibleConversations) {
-      if (!seen.has(record.modelId)) seen.set(record.modelId, modelForConversation(record)?.name ?? displayModelName(record.modelId));
-    }
-    return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
+  let text = $state(""), field: HTMLTextAreaElement | null = $state(null);
+  function fit(): void { if (!field) return; field.style.height = "auto"; field.style.height = `${Math.min(176, field.scrollHeight)}px`; }
+  $effect(() => { void text; void field; void tick().then(fit); });
+  async function begin(event?: Event): Promise<void> {
+    event?.preventDefault();
+    if (!model || opening) return;
+    const said = text.trim();
+    opening = "new"; error = null;
+    clearConversationOpen();
+    keepMessage(said || null);
+    try { await controller.open(model.id, { resetSession: true }); }
+    catch (cause) { keepMessage(null); error = userFacingError(cause, `${model.name} could not be opened. Try again.`); opening = null; }
+  }
+  const key = (event: KeyboardEvent) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) void begin(event); };
+
+  // ---- the chats ----------------------------------------------------------------------------------------------
+
+  const SORT = "drowse.chat-sort.v1", BACKED_UP = "drowse.last-backup.v1", UNDO_MS = 10_000;
+  type Sort = "recent" | "name" | "created";
+  const kept = (what: string): string | null => { try { return localStorage.getItem(what); } catch { return null; } };
+  const keep = (what: string, value: string): void => { try { localStorage.setItem(what, value); } catch { /* (It is only forgotten.) */ } };
+  let query = $state(""), sort = $state<Sort>((["name", "created"] as const).find((own) => own === kept(SORT)) ?? "recent"), only = $state("all"), now = $state(Date.now()), backedUp = $state(Number(kept(BACKED_UP)) || null);
+  const leaving = new SvelteSet<string>();
+  const shown = $derived(chats.filter(({ id }) => !leaving.has(id)));
+  const models = $derived([...new Map(shown.map((chat) => [chat.modelId, nameOf(chat)]))].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)));
+  const found = $derived.by(() => {
+    const q = query.trim().normalize("NFC").toLocaleLowerCase(), rows = shown.filter((chat) => (only === "all" || chat.modelId === only) && (!q || chat.name.normalize("NFC").toLocaleLowerCase().includes(q)));
+    if (sort === "name") return rows.toSorted((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
+    return sort === "created" ? rows.toSorted((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)) : rows.toSorted((a, b) => b.updatedAt - a.updatedAt);
   });
-  const shownConversations = $derived.by(() => {
-    const query = searchQuery.trim().normalize("NFC").toLocaleLowerCase();
-    const rows = visibleConversations.filter(record =>
-      (modelFilter === "all" || record.modelId === modelFilter)
-      && (!query || record.name.normalize("NFC").toLocaleLowerCase().includes(query)));
-    if (sortOrder === "name") return [...rows].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
-    if (sortOrder === "created") return [...rows].sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-    return rows;
+  /** Under the day they were last talked in, or begun; by name they are one list. */
+  const days = $derived.by(() => {
+    if (sort === "name") return found.length ? [{ name: "", list: found }] : [];
+    const today = new Date(now); today.setHours(0, 0, 0, 0);
+    const out: { name: string; list: SavedConversationSummary[] }[] = [];
+    for (const chat of found) {
+      const at = sort === "created" ? chat.createdAt : chat.updatedAt, ago = Math.ceil((today.getTime() - at) / 86_400_000), date = new Date(at);
+      const day = ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : ago < 7 ? "This week" : date.toLocaleDateString("en-US", { month: "long", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
+      if (out.at(-1)?.name !== day) out.push({ name: day, list: [] });
+      out.at(-1)!.list.push(chat);
+    }
+    return out;
   });
-  const filtering = $derived(searchQuery.trim() !== "" || modelFilter !== "all");
-  const recoveryModel = $derived(snapshot.models.find(model => model.id === activeRecoveryId));
-  const recoveryDownload = $derived(snapshot.download.modelVariantId === activeRecoveryId ? snapshot.download : null);
-  const recoveryProgress = $derived(recoveryDownload?.progress);
-  const recoveryPercent = $derived(recoveryProgress && recoveryProgress.bytesTotal > 0
-    ? Math.min(100, Math.round(recoveryProgress.bytesReceived / recoveryProgress.bytesTotal * 100)) : 0);
-  const downloadBusy = $derived(["requesting_persistence", "downloading", "cancelling"].includes(snapshot.download.phase));
-  const recoveryBlocked = $derived(recovering || downloadBusy || openingId !== null || !snapshot.download.available);
-  const recoveryStatus = $derived(
-    recoveryError ? "Download failed"
-      : recoveryDownload?.phase === "paused" ? "Download paused"
-      : recoveryDownload?.phase === "cancelling" ? "Pausing…"
-      : recoveryDownload?.phase === "requesting_persistence" ? "Preparing download…"
-      : recoveryProgress?.offline ? "Offline. Waiting for a connection"
-      : recoveryProgress?.stalled ? "Waiting for data…"
-      : recoveryProgress && recoveryPercent === 100 ? "Verifying files…"
-      : recoveryProgress?.etaSeconds ? `${formatEtaRange(recoveryProgress.etaSeconds)} remaining`
-      : "Downloading…",
-  );
-  const storageUnprotected = $derived(snapshot.storage !== undefined && snapshot.storage.persisted !== true);
-  const newChatModel = $derived(
-    installedModels.find((model) => model.id === newChatModelId) ?? null,
-  );
-  const openingModel = $derived(snapshot.models.find(model =>
-    openingId === `new:${model.id}` || openingId === `continue:${model.id}`
-    || (openingId !== null && snapshot.runtime.modelVariantId === model.id),
-  ));
-  $effect(() => {
-    document.title = openingId !== null && !workbenchError ? `${openingStatus} · Drowse` : "Your chats · Drowse";
-  });
-  const openingStatus = $derived(snapshot.runtime.phase === "ready"
-    ? "Opening your chat…" : `Loading ${openingModel?.name ?? "your model"}…`);
+  const when = (at: number) => { const then = new Date(at), today = new Date(now); return then.toDateString() === today.toDateString() ? then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : then.toLocaleDateString([], { month: "short", day: "numeric" }); };
+  const ways = (chat: SavedConversationSummary) => (chat.threadCount > 1 ? `${chat.threadCount} ways it went` : null);
 
-  onMount(() => {
-    void refreshChats();
-  });
-
-  // Keep relative times ("2 minutes ago") current while the page is visible.
-  onMount(() => {
-    let timer: number | undefined;
-    const sync = () => {
-      window.clearInterval(timer);
-      timer = undefined;
-      if (document.hidden) return;
-      now = Date.now();
-      timer = window.setInterval(() => { now = Date.now(); }, 30_000);
-    };
-    sync();
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  });
-
-  // Leaving the page finishes any deletes still waiting for Undo.
-  onMount(() => {
-    const flush = () => flushUndo();
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
-  });
-
-  onDestroy(() => {
-    destroyed = true;
-    flushUndo();
-  });
-
-  function pushUndo(item: Omit<UndoItem, "timer">): void {
-    dismissUndo(item.key, true);
-    const timer = window.setTimeout(() => dismissUndo(item.key, true), UNDO_MS);
-    undoItems = [...undoItems, { ...item, timer }];
+  async function refresh(): Promise<void> {
+    try { const all = await conversationLibrary.listSummaries(); chats = all.conversations; issues = all.issues; void refreshOld(); }
+    catch (cause) { error = userFacingError(cause, "Your chats could not be read. Nothing was changed."); }
+    finally { loaded = true; }
   }
+  onMount(() => { void refresh(); return onConversationLibraryChanged(refresh); });
+  onMount(() => { const timer = setInterval(() => { if (!document.hidden) now = Date.now(); }, 30_000); return () => clearInterval(timer); });
+  $effect(() => { document.title = opening !== null && !workbenchError ? "Opening · Drowse" : "Chats · Drowse"; });
 
-  function dismissUndo(key: string, commit: boolean): UndoItem | null {
-    const item = undoItems.find(candidate => candidate.key === key) ?? null;
-    if (!item) return null;
-    window.clearTimeout(item.timer);
-    undoItems = undoItems.filter(candidate => candidate.key !== key);
-    if (commit) void item.commit?.();
-    return item;
+  async function open(chat: SavedConversationSummary): Promise<void> {
+    if (checking || opening) return;
+    const own = modelOf(chat);
+    if (!queueConversationOpen(chat.id, chat.modelId)) { error = "This browser could not get the chat ready. Load the page again; the chat was not changed."; return; }
+    if (!own?.setupComplete || own.fit === "blocked" || !snapshot.runtime.available) { onChooseModels(own?.id, chat); return; }
+    opening = chat.id; error = null;
+    try { await controller.open(own.id); }
+    catch (cause) { clearConversationOpen(); error = userFacingError(cause, `“${chat.name}” could not be opened. It was not changed.`); opening = null; }
   }
-
-  function flushUndo(): void {
-    for (const item of [...undoItems]) dismissUndo(item.key, true);
+  async function change(id: string, run: () => Promise<void>, failed: string): Promise<void> {
+    if (changing) return;
+    changing = id; error = null; notice = "";
+    try { await run(); } catch (cause) { error = userFacingError(cause, failed); } finally { changing = null; }
   }
-
-  async function runUndo(key: string): Promise<void> {
-    const item = dismissUndo(key, false);
-    if (!item) return;
-    try {
-      await item.undo();
-    } catch (cause) {
-      error = userFacingError(cause, "That change could not be undone.");
-    }
+  const swap = (updated: SavedConversationRecord) => { chats = chats.map((chat) => (chat.id === updated.id ? summarizeConversation(updated) : chat)); };
+  function rename(chat: SavedConversationSummary): Promise<void> {
+    const next = name.trim();
+    if (naming !== chat.id) return Promise.resolve();
+    naming = null;
+    return !next || next === chat.name ? Promise.resolve() : change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { name: next })), "The chat could not be renamed.");
   }
+  const color = (chat: SavedConversationSummary, accent: ConversationAccent) => { coloring = null; return change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { accent })), "The color could not be kept."); };
+  const copy = (chat: SavedConversationSummary) => change(chat.id, async () => { await flushConversationAutosave(); const made = await conversationLibrary.duplicate(chat.id); chats = [summarizeConversation(made), ...chats]; notice = `“${made.name}” is a copy. The first one is as it was.`; }, "The chat could not be copied. It was not changed.");
+  const download = (chat: SavedConversationSummary) => change(chat.id, async () => { await flushConversationAutosave(); await downloadChatBackup(conversationLibrary, chat.id); marked(); }, "The chat could not be downloaded. It was not changed.");
+  function marked(): void { backedUp = Date.now(); keep(BACKED_UP, String(backedUp)); }
+  const backUp = () => change("all", async () => { await flushConversationAutosave(); const n = await downloadAllChatBackups(conversationLibrary, shown.map(({ id }) => id)); marked(); notice = `${n === 1 ? "One chat is" : `${n} chats are`} in the file that was downloaded. Import it to have them back.`; }, "Your chats could not be backed up. They were not changed.");
 
-  async function recoverModels(ids: string[], chat: SavedConversationSummary | null = null): Promise<void> {
-    if (recoveryBlocked || recoveryQueue.length > 0 || ids.length === 0) return;
-    recoveryQueue = [...new Set(ids)];
-    approvedRecoveryIds.clear();
-    recoveryChat = chat;
-    recoveryError = null;
-    await tick();
-    recoveryNotice?.scrollIntoView({ block: "nearest", behavior: "instant" });
-    await runRecovery();
+  // ---- letting go, with a moment to think again ---------------------------------------------------------------
+
+  interface Undo { id: string; name: string; timer: number }
+  let undos = $state.raw<Undo[]>([]);
+  function remove(chat: SavedConversationSummary): void {
+    asked = null; error = null;
+    leaving.add(chat.id);
+    undos = [...undos, { id: chat.id, name: chat.name, timer: window.setTimeout(() => void gone(chat.id), UNDO_MS) }];
+    document.getElementById("home-title")?.focus({ preventScroll: true });
   }
-
-  async function runRecovery(): Promise<void> {
-    if (recovering || downloadBusy || destroyed) return;
-    recovering = true;
-    recoveryError = null;
-    recoveryWarning = null;
-    try {
-      while (recoveryQueue.length > 0 && !destroyed) {
-        const id = recoveryQueue[0];
-        const model = controller.current().models.find(candidate => candidate.id === id);
-        activeRecoveryId = id;
-        if (!model || model.fit === "blocked") {
-          recoveryError = model?.reason ?? "This model is no longer available.";
-          return;
-        }
-        if (!model.setupComplete) {
-          if ((model.fit === "uncertain" || model.requiresOomRetry) && !approvedRecoveryIds.has(id)) {
-            recoveryWarning = model;
-            return;
-          }
-          await controller.download(id, { explicitUnsafeOverride: approvedRecoveryIds.has(id) });
-          if (destroyed) return;
-          const next = controller.current();
-          if (!next.models.find(candidate => candidate.id === id)?.setupComplete) {
-            if (next.download.phase !== "paused") recoveryError = next.download.reason;
-            return;
-          }
-        }
-        selectedRecoveryIds.delete(id);
-        recoveryQueue = recoveryQueue.slice(1);
-      }
-      if (destroyed) return;
-      activeRecoveryId = null;
-      const chat = recoveryChat;
-      recoveryChat = null;
-      if (chat) {
-        await tick();
-        await openConversation(chat);
-      }
-    } catch (cause) {
-      recoveryError = userFacingError(cause, "Download failed. Try again.");
-    } finally {
-      recovering = false;
-    }
+  async function gone(id: string): Promise<void> {
+    if (!undos.some((one) => one.id === id)) return;
+    undos = undos.filter((one) => { if (one.id === id) clearTimeout(one.timer); return one.id !== id; });
+    try { if (!(await conversationLibrary.delete(id))) throw new ConversationLibraryError("NOT_FOUND", "This chat is no longer there"); chats = chats.filter((chat) => chat.id !== id); }
+    catch (cause) { if (!destroyed) error = userFacingError(cause, "The chat could not be deleted."); }
+    finally { leaving.delete(id); }
   }
+  function back(id: string): void { undos = undos.filter((one) => { if (one.id === id) clearTimeout(one.timer); return one.id !== id; }); leaving.delete(id); }
+  const flush = () => { for (const { id } of undos) void gone(id); };
+  onMount(() => { addEventListener("pagehide", flush); return () => removeEventListener("pagehide", flush); });
+  onDestroy(() => { destroyed = true; flush(); });
+  const drop = (id: string) => change(id, async () => { await conversationLibrary.delete(id); issues = issues.filter((issue) => issue.id !== id); asked = null; }, "The stored data could not be deleted.");
 
-  async function pauseRecovery(): Promise<void> {
-    try {
-      await controller.cancelDownload();
-    } catch (cause) {
-      recoveryError = userFacingError(cause, "The download could not be paused. Try again.");
-    }
-  }
+  // ---- files, and chats from before Drowse 6.0 ----------------------------------------------------------------
 
-  function cancelRecovery(): void {
-    if (recovering) return;
-    recoveryQueue = [];
-    recoveryWarning = null;
-    recoveryError = null;
-    activeRecoveryId = null;
-    recoveryChat = null;
-  }
-
-  function modelForConversation(record: SavedConversationSummary): HostedModelOption | null {
-    return snapshot.models.find((model) =>
-      model.id === record.modelId || model.modelId === record.modelId
-    ) ?? null;
-  }
-
-  onMount(() => onConversationLibraryChanged(refreshChats));
-  onMount(() => registerHomeController({
-    metadataDraft: () => editingId ? { id: editingId, name: editingName, dirty: editingName !== conversations.find(row => row.id === editingId)?.name } : null,
-    metadataState: () => conversations.map(row => [row.id, row.metadataVersion]),
-    busy: () => openingId !== null || changingId !== null || importing || downloadBusy || recovering,
-    open: async (id) => {
-      if (openingId !== null || changingId !== null || importing || downloadBusy || recovering) throw new Error("Finish the current chat or model operation before opening another chat.");
-      if (deviceChecking) throw new Error("Drowse is still checking this device. Try again in a moment.");
-      const record = summarizeConversation(await conversationLibrary.get(id));
-      const model = modelForConversation(record);
-      if (!model?.setupComplete || model.fit === "blocked" || !snapshot.runtime.available) {
-        onChooseModels(model?.id, record);
-        return { state: "model_required", chat_id: id, model_id: record.modelId, model_variant_id: model?.id ?? null };
-      }
-      await openConversation(record);
-      if (error) throw new Error(error);
-      return { state: "opening", chat_id: id, model_id: record.modelId, model_variant_id: model.id };
-    },
-  }));
-
-  async function refreshChats(): Promise<void> {
-    loading = true;
-    error = null;
-    try {
-      const result = await conversationLibrary.listSummaries();
-      conversations = result.conversations;
-      issues = result.issues;
-      void refreshLegacyChats();
-    } catch (cause) {
-      error = userFacingError(cause, "Saved chats could not be opened. Your stored data was not changed.");
-    } finally {
-      loading = false;
-    }
-  }
-
-  async function refreshLegacyChats(): Promise<void> {
-    try {
-      legacyChats = await findLegacyChats();
-    } catch {
-      // Without a count the old rows stay in the list as unreadable chats.
-      legacyChats = NO_LEGACY_CHATS;
-    }
-  }
-
-  async function downloadOldChats(): Promise<void> {
-    legacyDownloading = true;
-    legacyResult = "";
-    try {
-      const file = await downloadLegacyChats();
-      legacyResult = file ? `Downloaded ${file.filename}.` : "There are no old chats left to download.";
-    } catch (cause) {
-      legacyResult = userFacingError(cause, "The old chats could not be downloaded. They are still stored in this browser.");
-    } finally {
-      legacyDownloading = false;
-    }
-  }
-
-  function dismissOldChats(): void {
-    legacyDismissed = dismissLegacyChats(legacyChats);
-    legacyResult = "";
-  }
-
-  async function deleteOldChats(): Promise<void> {
-    legacyDeleting = true;
-    legacyResult = "";
-    try {
-      await deleteLegacyChats(legacyChats, (id) => conversationLibrary.delete(id));
-      legacyConfirming = false;
-      await refreshChats();
-    } catch (cause) {
-      legacyResult = userFacingError(cause, "The old chats could not be deleted.");
-      void refreshLegacyChats();
-    } finally {
-      legacyDeleting = false;
-    }
-  }
-
-  async function downloadBackup(record: SavedConversationSummary): Promise<void> {
-    changingId = record.id;
-    error = null;
-    try {
-      await flushConversationAutosave();
-      await downloadChatBackup(conversationLibrary, record.id);
-      markBackedUp();
-    } catch (cause) {
-      error = userFacingError(cause, "This chat could not be downloaded. Your saved chat was not changed.");
-    } finally { changingId = null; }
-  }
-
-  function markBackedUp(): void {
-    lastBackupAt = Date.now();
-    writeStored(LAST_BACKUP_KEY, String(lastBackupAt));
-  }
-
-  async function backUpAllChats(): Promise<void> {
-    if (backingUpAll || visibleConversations.length === 0) return;
-    backingUpAll = true;
-    error = null;
-    backupNotice = "";
-    try {
-      await flushConversationAutosave();
-      const count = await downloadAllChatBackups(conversationLibrary, visibleConversations.map(record => record.id));
-      markBackedUp();
-      backupNotice = `Downloaded a backup of ${count} ${count === 1 ? "chat" : "chats"}. Use Import chats to restore it.`;
-    } catch (cause) {
-      error = userFacingError(cause, "Your chats could not be backed up. Your saved chats were not changed.");
-    } finally {
-      backingUpAll = false;
-    }
-  }
-
-  async function duplicateConversation(record: SavedConversationSummary): Promise<void> {
-    if (changingId !== null || duplicatingId !== null) return;
-    changingId = record.id;
-    duplicatingId = record.id;
-    error = null;
-    backupNotice = "";
-    try {
-      await flushConversationAutosave();
-      const copy = await conversationLibrary.duplicate(record.id);
-      conversations = [summarizeConversation(copy), ...conversations];
-      backupNotice = `Created “${copy.name}”. The original chat is unchanged.`;
-    } catch (cause) {
-      error = userFacingError(cause, "The chat could not be duplicated. The original chat was not changed.");
-    } finally {
-      changingId = null;
-      duplicatingId = null;
-    }
-  }
-
-  async function importBackup(event: Event): Promise<void> {
-    const input = event.currentTarget as HTMLInputElement;
-    const files = [...(input.files ?? [])];
+  interface Twice { name: string; existing: SavedConversationSummary }
+  let file: HTMLInputElement, twice = $state.raw<Twice[]>([]), importing = $state(false);
+  async function bring(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement, files = [...(input.files ?? [])];
     input.value = "";
-    if (files.length === 0 || importing) return;
-    importing = true;
-    error = null;
-    backupNotice = "";
-    importDuplicates = [];
-    const imported: SavedConversationRecord[] = [];
-    const duplicates: ImportDuplicate[] = [];
-    const failures: string[] = [];
-    const known = [...conversations];
+    if (!files.length || importing) return;
+    importing = true; error = null; notice = ""; twice = [];
+    const got: SavedConversationRecord[] = [], again: Twice[] = [], failed: string[] = [], known = [...chats];
     try {
-      for (const file of files) {
+      for (const one of files) {
         let entries: Awaited<ReturnType<typeof readChatBackupFiles>>;
-        try {
-          entries = await readChatBackupFiles(file);
-        } catch (cause) {
-          failures.push(`${file.name}: ${userFacingError(cause, "This file could not be read.")}`);
-          continue;
-        }
-        for (const failure of entries.failures) {
-          failures.push(`${failure.label}: ${userFacingError(failure.error, "This chat could not be read.")}`);
-        }
+        try { entries = await readChatBackupFiles(one); } catch (cause) { failed.push(`${one.name}: ${userFacingError(cause, "This file could not be read.")}`); continue; }
+        for (const failure of entries.failures) failed.push(`${failure.label}: ${userFacingError(failure.error, "This chat could not be read.")}`);
         for (const { label, candidate } of entries.candidates) {
           try {
             const existing = await findImportedChat(candidate, conversationLibrary, known);
-            if (existing) {
-              duplicates.push({ label, name: candidate.name, existing });
-              continue;
-            }
+            if (existing) { again.push({ name: candidate.name, existing }); continue; }
             const record = await saveChatImport(candidate, conversationLibrary);
-            imported.push(record);
-            known.push(summarizeConversation(record));
-          } catch (cause) {
-            failures.push(`${label}: ${userFacingError(cause, "This chat could not be imported.")}`);
-          }
+            got.push(record); known.push(summarizeConversation(record));
+          } catch (cause) { failed.push(`${label}: ${userFacingError(cause, "This chat could not be imported.")}`); }
         }
       }
-      if (imported.length > 0) {
-        await refreshChats();
-        void requestPersistentConversationStorage();
-      }
-      importDuplicates = duplicates;
-      backupNotice = imported.length === 1
-        ? `Imported “${imported[0].name}”.`
-        : imported.length > 1 ? `Imported ${imported.length} chats.` : "";
-      if (failures.length > 0) {
-        error = `${failures.length === 1 ? "One backup" : `${failures.length} backups`} could not be imported. Existing chats were not changed. ${failures.join(" ")}`;
-      }
+      if (got.length) { await refresh(); void requestPersistentConversationStorage(); }
+      twice = again;
+      notice = got.length === 1 ? `“${got[0].name}” is here.` : got.length ? `${got.length} chats are here.` : "";
+      if (failed.length) error = `${failed.length === 1 ? "One could" : `${failed.length} could`} not be imported. ${failed.join(" ")}`;
     } finally { importing = false; }
   }
+  const second = (one: Twice) => change("import", async () => { const made = await conversationLibrary.duplicate(one.existing.id); twice = twice.filter((other) => other !== one); await refresh(); notice = `“${made.name}” is a copy.`; }, "The copy could not be made.");
 
-  async function importDuplicateCopy(duplicate: ImportDuplicate): Promise<void> {
-    if (importing) return;
-    importing = true;
-    error = null;
-    try {
-      const copy = await conversationLibrary.duplicate(duplicate.existing.id);
-      importDuplicates = importDuplicates.filter(item => item !== duplicate);
-      await refreshChats();
-      backupNotice = `Imported a copy as “${copy.name}”.`;
-    } catch (cause) {
-      error = userFacingError(cause, "The copy could not be imported. Existing chats were not changed.");
-    } finally { importing = false; }
-  }
+  const all = () => change("import", async () => { const n = twice.length; for (const { existing } of twice) await conversationLibrary.duplicate(existing.id); twice = []; await refresh(); notice = `${n} copies were made.`; }, "Not every copy could be made.");
 
-  function openDuplicate(duplicate: ImportDuplicate): void {
-    importDuplicates = importDuplicates.filter(item => item !== duplicate);
-    const current = conversations.find(record => record.id === duplicate.existing.id) ?? duplicate.existing;
-    void openConversation(current);
-  }
+  let old = $state.raw<LegacyChats>(NO_LEGACY_CHATS), dismissed = $state.raw(readDismissedLegacyChats());
+  async function refreshOld(): Promise<void> { try { old = await findLegacyChats(); } catch { old = NO_LEGACY_CHATS; } }
+  const older = $derived(legacyNoticeShown(old, dismissed)), unreadable = $derived(issues.filter(({ id }) => !old.conversationIds.includes(id)));
+  const downloadOld = () => change("old", async () => { const got = await downloadLegacyChats(); notice = got ? `They are in ${got.filename}.` : "There are none left."; }, "The old chats could not be downloaded. They are still here.");
+  const deleteOld = () => change("old", async () => { await deleteLegacyChats(old, (id) => conversationLibrary.delete(id)); asked = null; await refresh(); }, "The old chats could not be deleted.");
 
-  function beginNewChat(): void {
-    newChatModelId = "choose";
-  }
+  let refused = $state(false);
+  const loose = $derived(snapshot.storage !== undefined && snapshot.storage.persisted !== true), asks = typeof navigator.storage?.persist === "function";
+  const protect = () => change("storage", async () => { refused = !(await controller.retryPersistence()); }, "The browser did not answer. Try again.");
+  const ago = $derived(backedUp ? new Date(backedUp).toLocaleDateString("en-US", { month: "long", day: "numeric" }) : null);
 
-  async function openCurrent(model: HostedModelOption): Promise<void> {
-    if (openingId !== null) return;
-    openingId = `continue:${model.id}`;
-    error = null;
-    clearConversationOpen();
-    try {
-      await controller.open(model.id);
-    } catch (cause) {
-      error = userFacingError(cause, `Unable to open ${model.name}. Check the model files and try again.`);
-      openingId = null;
-    }
-  }
+  onMount(() => registerHomeController({
+    metadataDraft: () => (naming ? { id: naming, name, dirty: name !== chats.find(({ id }) => id === naming)?.name } : null),
+    metadataState: () => chats.map(({ id, metadataVersion }) => [id, metadataVersion]),
+    busy: () => opening !== null || changing !== null || importing || fetching,
+    open: async (id) => {
+      if (opening !== null || changing !== null || importing || fetching) throw new Error("Finish the current chat or model operation before opening another chat.");
+      if (checking) throw new Error("Drowse is still checking this device. Try again in a moment.");
+      const chat = summarizeConversation(await conversationLibrary.get(id)), own = modelOf(chat);
+      const ready = own?.setupComplete && own.fit !== "blocked" && snapshot.runtime.available;
+      await open(chat);
+      if (ready && error) throw new Error(error);
+      return { state: ready ? "opening" : "model_required", chat_id: id, model_id: chat.modelId, model_variant_id: own?.id ?? null };
+    },
+  }));
 
-  async function startNewChat(model: HostedModelOption): Promise<void> {
-    if (openingId !== null) return;
-    openingId = `new:${model.id}`;
-    error = null;
-    clearConversationOpen();
-    try {
-      await controller.open(model.id, { resetSession: true });
-    } catch (cause) {
-      error = userFacingError(cause, `Unable to start a new chat with ${model.name}. Try again.`);
-      openingId = null;
-    }
-  }
-
-  async function openConversation(record: SavedConversationSummary): Promise<void> {
-    if (deviceChecking) return;
-    const model = modelForConversation(record);
-    if (model && !model.setupComplete && model.fit !== "blocked" && snapshot.runtime.available) {
-      await recoverModels([model.id], record);
-      return;
-    }
-    if (!queueConversationOpen(record.id, record.modelId)) {
-      error = "This browser could not prepare the saved chat. Reload Drowse and try again; the chat was not changed.";
-      return;
-    }
-    if (!model?.setupComplete || model.fit === "blocked" || !snapshot.runtime.available) {
-      onChooseModels(model?.id, record);
-      return;
-    }
-    openingId = record.id;
-    error = null;
-    try {
-      await controller.open(model.id);
-    } catch (cause) {
-      clearConversationOpen();
-      error = userFacingError(cause, `Unable to open “${record.name}”. Your saved chat was not changed.`);
-      openingId = null;
-    }
-  }
-
-  async function protectStorage(): Promise<void> {
-    persistenceRequesting = true;
-    try {
-      persistenceAttempted = !(await controller.retryPersistence());
-    } catch {
-      persistenceAttempted = true;
-    } finally {
-      persistenceRequesting = false;
-      if (persistenceAttempted) storageGuideOpen = true;
-    }
-  }
-
-  function beginRename(record: SavedConversationSummary): void {
-    confirmDeleteId = null;
-    editingId = record.id;
-    editingName = record.name;
-    void tick().then(() => {
-      renameInput?.focus();
-      renameInput?.select();
-    });
-  }
-
-
-  async function saveRename(record: SavedConversationSummary): Promise<void> {
-    if (changingId !== null || editingId !== record.id || !editingName.trim()) return;
-    changingId = record.id;
-    error = null;
-    try {
-      replaceConversation(await conversationLibrary.update(record.id, { name: editingName }));
-      editingId = null;
-    } catch (cause) {
-      error = userFacingError(cause, "The chat could not be renamed.");
-    } finally {
-      changingId = null;
-    }
-  }
-
-  function focusAfterRemoval(source: HTMLElement): void {
-    const card = source.closest(".chat-card");
-    const adjacent = card?.nextElementSibling ?? card?.previousElementSibling;
-    void tick().then(() => {
-      const focusTarget = adjacent?.isConnected ? adjacent.querySelector<HTMLElement>(".chat-menu-trigger") : null;
-      (focusTarget ?? document.getElementById("home-title"))?.focus();
-    });
-  }
-
-  // Saved chats are hidden first and removed for good after the Undo window.
-  function deleteConversation(record: SavedConversationSummary, source: HTMLElement): void {
-    if (pendingDeleteIds.has(record.id)) return;
-    focusAfterRemoval(source);
-    pendingDeleteIds.add(record.id);
-    confirmDeleteId = null;
-    error = null;
-    if (recoveryChat?.id === record.id) recoveryChat = null;
-    pushUndo({
-      key: `delete:${record.id}`,
-      message: `Deleted “${record.name}”.`,
-      undo: () => { pendingDeleteIds.delete(record.id); },
-      commit: async () => {
-        try {
-          const deleted = await conversationLibrary.delete(record.id);
-          if (!deleted) throw new ConversationLibraryError("NOT_FOUND", "This saved chat no longer exists");
-          conversations = conversations.filter((row) => row.id !== record.id);
-        } catch (cause) {
-          if (!destroyed) error = userFacingError(cause, "The saved chat could not be deleted.");
-        } finally {
-          pendingDeleteIds.delete(record.id);
-        }
-      },
-    });
-  }
-
-  async function deleteIssue(id: string, source: HTMLElement): Promise<void> {
-    changingId = id;
-    error = null;
-    try {
-      const deleted = await conversationLibrary.delete(id);
-      if (!deleted) throw new ConversationLibraryError("NOT_FOUND", "This saved chat no longer exists");
-      issues = issues.filter((issue) => issue.id !== id);
-      confirmDeleteId = null;
-      focusAfterRemoval(source);
-    } catch (cause) {
-      error = userFacingError(cause, "The saved chat could not be deleted.");
-    } finally {
-      changingId = null;
-    }
-  }
-
-  function dismissRecovery(): void {
-    recoveryDismissedFor = recoverySignature;
-    writeStored(RECOVERY_DISMISSED_KEY, recoverySignature);
-  }
-
-  function changeSort(value: ChatSort): void {
-    sortOrder = value;
-    writeStored(SORT_KEY, value);
-  }
-
-  function clearFilters(): void {
-    searchQuery = "";
-    modelFilter = "all";
-  }
-
-  function beginDelete(record: SavedConversationSummary): void {
-    confirmDeleteId = record.id;
-    const card = document.activeElement?.closest(".chat-card");
-    void tick().then(() => card?.querySelector<HTMLButtonElement>("[data-cancel-delete]")?.focus());
-  }
-
-  function cancelDelete(event: MouseEvent): void {
-    const card = (event.currentTarget as HTMLElement).closest(".chat-card");
-    confirmDeleteId = null;
-    void tick().then(() => card?.querySelector<HTMLButtonElement>(".chat-menu-trigger")?.focus());
-  }
-
-  function replaceConversation(updated: SavedConversationRecord): void {
-    conversations = conversations.map((record) => record.id === updated.id ? summarizeConversation(updated) : record);
-  }
-
-  function onRenameKey(event: KeyboardEvent, record: SavedConversationSummary): void {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (editingName.trim()) void saveRename(record);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      editingId = null;
-    }
-  }
-
-  function onRenameBlur(event: FocusEvent, record: SavedConversationSummary): void {
-    if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-cancel-rename]")) return;
-    if (editingName.trim()) void saveRename(record);
-    else editingId = null;
-  }
-
-  let viewportWidth = $state(1024);
-  function relativeTime(timestamp: number, compact: boolean): string {
-    const elapsed = timestamp - now;
-    if (Math.abs(elapsed) < 60_000) return "just now";
-    const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
-      ["year", 365 * 24 * 60 * 60 * 1000],
-      ["month", 30 * 24 * 60 * 60 * 1000],
-      ["day", 24 * 60 * 60 * 1000],
-      ["hour", 60 * 60 * 1000],
-      ["minute", 60 * 1000],
-    ];
-    for (const [unit, duration] of units) {
-      if (Math.abs(elapsed) >= duration || unit === "minute") {
-        return new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: compact ? "narrow" : "long" })
-          .format(Math.round(elapsed / duration), unit);
-      }
-    }
-    return "just now";
-  }
+  const pageGroups = $derived<MenuGroup[]>([{ items: [
+    { label: "Back up all chats", disabled: !shown.length || changing !== null, run: () => void backUp() },
+    { label: "Import chats", disabled: importing || changing !== null, run: () => file.click() },
+    ...(loose && asks && !refused ? [{ label: "Protect storage", disabled: changing !== null, run: () => void protect() }] : []),
+  ] }]);
+  const chatGroups = (chat: SavedConversationSummary): MenuGroup[] => [{ items: [
+    { label: "Rename", run: () => { naming = chat.id; name = chat.name; } }, { label: "Color", run: () => { coloring = chat.id; } },
+    { label: "Make a copy", run: () => void copy(chat) }, { label: "Download", run: () => void download(chat) }, { label: "Delete", run: () => { asked = chat.id; } },
+  ] }];
+  function held(node: HTMLInputElement): void { node.focus(); void tick().then(() => node.select()); }
 </script>
 
-<svelte:window bind:innerWidth={viewportWidth} />
+{#snippet line(role: "status" | "alert", say: string, more?: string)}<div class="say" {role} transition:expand><span>{say}{#if more}<small>{more}</small>{/if}</span></div>{/snippet}
 
-
-<a class="skip-link" href="#saved-chats">Skip to saved chats</a>
-
+<a class="skip-link" href="#saved-chats">Skip to your chats</a>
 <div class="home-shell" use:tips>
-  <SiteHeader current="chats" variant="app" onChats={onChats ?? (() => document.getElementById("home-title")?.focus())} onModels={() => onChooseModels()} />
-
+  <DoorHeader current="chats" onChats={onChats ?? (() => document.getElementById("home-title")?.focus())} onModels={() => onChooseModels()} />
   <main>
-    <section class="hero" aria-labelledby="home-title" data-page-group="0">
-      <div>
-        <h1 id="home-title" tabindex="-1">Your chats</h1>
-      </div>
-      <div class="hero-actions">
-        {#if continueModel}
-          <button
-            type="button"
-            class="secondary"
-            disabled={openingId !== null}
-            onclick={() => void openCurrent(continueModel)}
-          ><MorphText text={openingId === `continue:${continueModel.id}` ? "Opening…" : `Continue with ${continueModel.name}`} numbers={false} /></button>
-        {/if}
-        <button
-          type="button"
-          class="primary"
-          disabled={openingId !== null || deviceChecking}
-          onclick={beginNewChat}
-        >{deviceChecking || installedModels.length > 0 ? "New chat" : "Download a model"}</button>
-      </div>
-    </section>
-
-    {#if deviceChecking}
-      <p class="device-check" role="status">Checking this device…</p>
-    {/if}
+    <h1 id="home-title" tabindex="-1">{opening !== null && !workbenchError ? `Opening ${opening === "new" ? model?.name ?? "it" : "your chat"}` : "Chats"}</h1>
 
     {#if workbenchError}
-      <section class="notice danger" role="alert">
-        <div>
-          <h2>Your chat could not open</h2>
-          <p>{workbenchError}</p>
-          {#if workbenchNeedsReload}
-            <p>{appRefreshSafetyMessage}</p>
-            <p>{reloadInstructions()}</p>
-          {/if}
-        </div>
-        <button type="button" class="secondary" disabled={workbenchReloading} onclick={onRetryWorkbench}>
-          <MorphText text={workbenchReloading ? "Refreshing app…" : workbenchNeedsReload ? "Reload Drowse" : "Try opening chat again"} />
-        </button>
-      </section>
-    {:else if openingId !== null}
-      <section class="notice model-opening" role="status" aria-live="polite">
-        <div>
-          <h2>{openingStatus}</h2>
-          <p>Your conversation will open here when the model is ready. Keep this tab open.</p>
-        </div>
-      </section>
+      <div class="say" role="alert" in:rise><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
     {/if}
-
-    {#if storageUnprotected}
-      <section class="notice storage-notice" role="status" aria-labelledby="storage-title" data-page-group="1">
-        <div>
-          <h2 id="storage-title">Keep your chats and models</h2>
-          {#if visibleConversations.length > 0}
-            <p class="backup-nudge">
-              {lastBackupAt ? `Last backed up ${relativeTime(lastBackupAt, false)}.` : "You haven't backed up your chats in this browser yet."}
-            </p>
-          {/if}
-          <p>
-            {persistenceAttempted
-              ? "Storage protection isn't confirmed. Your chats still save in this browser, but you should keep a backup."
-              : persistenceRequestAvailable
-                ? "Your chats and models are saved in this browser. Ask it to keep them during automatic cleanup, and back up your chats."
-                : "This browser can't request storage protection. Back up your chats to keep a copy outside this browser."}
-          </p>
-          <div class="storage-guide">
-          <Expander label="How to keep your data" bind:open={storageGuideOpen}>
-            <ol>
-              <li>
-                Select Back up all chats, or Download beside a saved chat, to keep a copy. Use Import chats to restore a backup. Autosave alone won't protect against cleared browser data.
-              </li>
-              <li>
-                {persistenceRequestAvailable
-                  ? "Select Protect storage to request protection from automatic cleanup. Your browser may decline the request."
-                  : "This browser doesn't support storage protection. Back up your chats regularly."}
-              </li>
-              <li>
-                Don't clear this site's data. Leave some free space on your device and use a regular browser window instead of private browsing.
-              </li>
-            </ol>
-            <p>Back up your chats before installing the Safari web app. Your existing chats and models won't transfer to it.</p>
-            <p class="storage-sources">
-              Browser help:
-              <a href="https://support.google.com/chrome/answer/14114868?hl=en" target="_blank" rel="noopener noreferrer">Chrome site data settings</a>
-              · <a href="https://support.apple.com/en-us/104996" target="_blank" rel="noopener noreferrer">Safari web apps on Mac</a>.
-            </p>
-          </Expander>
-          </div>
-        </div>
-        {#if persistenceRequestAvailable}
-          <button type="button" class="secondary" aria-busy={persistenceRequesting} disabled={persistenceRequesting} onclick={() => void protectStorage()}>
-            {persistenceRequesting ? "Requesting protection…" : "Protect storage"}
-          </button>
-        {/if}
-      </section>
-    {/if}
-
-    {#if newChatModelId !== null}
-      <section class="new-chat-panel" aria-labelledby="new-chat-title" in:expand out:expand>
-        {#if newChatModelId === "choose"}
-          <div class="chooser-heading">
-            <h2 id="new-chat-title">Choose a model</h2>
-            <button type="button" class="quiet" disabled={openingId !== null} onclick={() => (newChatModelId = null)}>Cancel</button>
-          </div>
-          <ModelDownloadChoices {controller} {snapshot} disabled={recovering || recoveryQueue.length > 0 || openingId !== null}
-            onSelect={(model) => (newChatModelId = model.id)} />
-        {:else if newChatModel}
-          <div>
-            <h2 id="new-chat-title">Start a new chat with {newChatModel.name}?</h2>
-            <p>This replaces that model’s current autosaved session. Named saved chats are not affected.</p>
-          </div>
-          <div class="panel-actions">
-            <button type="button" class="quiet" disabled={openingId !== null} onclick={() => (newChatModelId = null)}>Cancel</button>
-            <button type="button" class="primary" aria-busy={openingId === `new:${newChatModel.id}`} disabled={openingId !== null} onclick={() => void startNewChat(newChatModel)}>
-              <MorphText text={openingId === `new:${newChatModel.id}` ? "Loading…" : "Start new chat"} />
-            </button>
-          </div>
-        {/if}
-      </section>
-    {/if}
-
-    {#if showRecovery}
-      <section bind:this={recoveryNotice} class="notice model-recovery" aria-labelledby="missing-model-title">
-        <div class="recovery-heading">
-          <div>
-            <h2 id="missing-model-title">{missingModels.length > 1 ? "Models need to be downloaded again" : missingModels.length === 1 || recoveryQueue.length > 0 ? "A model needs to be downloaded again" : "A model is no longer available"}</h2>
-            {#if missingChats.length > 0}<p>{missingChats.length === 1 ? "1 saved chat uses it" : `${missingChats.length} saved chats use ${missingModels.length > 1 ? "them" : "it"}`}. Your saved chats are safe.</p>{/if}
-          </div>
-          {#if recoveryQueue.length === 0}
-            <button type="button" class="quiet" onclick={dismissRecovery}>Dismiss</button>
-          {/if}
-        </div>
-        {#if recoveryQueue.length > 0}
-          <div class="recovery-progress">
-            <strong>{recoveryModel?.name ?? "Model download"}</strong>
-            {#if recoveryWarning}
-              <p class="recovery-warning" role="alert">{recoveryWarning.reason} The browser may run out of memory.</p>
-              <div class="panel-actions">
-                <button type="button" class="secondary" onclick={cancelRecovery}>Cancel</button>
-                <button type="button" class="primary" onclick={() => {
-                  approvedRecoveryIds.add(recoveryWarning!.id);
-                  void runRecovery();
-                }}>Download anyway</button>
-              </div>
-            {:else}
-              <div class="progress-track" role="progressbar" aria-label={`Download ${recoveryModel?.name ?? "model"}`}
-                aria-valuemin="0" aria-valuemax="100" aria-valuenow={recoveryProgress ? recoveryPercent : undefined}
-                aria-valuetext={recoveryProgress ? `${recoveryPercent}% · ${recoveryStatus}` : recoveryStatus}>
-                <span class:indeterminate={!recoveryProgress} style:width={`${recoveryProgress ? recoveryPercent : 18}%`}></span>
-              </div>
-              <p class="progress-copy" role="status">{#if recoveryProgress}{recoveryPercent}% · {/if}{recoveryStatus}</p>
-              {#if recoveryQueue.length > 1}<p>{recoveryQueue.length - 1} queued</p>{/if}
-              {#if recoveryError}<p class="error" role="alert">{recoveryError}</p>{/if}
-              <div class="panel-actions">
-                {#if recovering}
-                  <button type="button" class="secondary" disabled={recoveryDownload?.phase !== "downloading"} onclick={() => void pauseRecovery()}>
-                    <MorphText text={recoveryDownload?.phase === "cancelling" ? "Pausing…" : "Pause download"} />
-                  </button>
-                {:else}
-                  <button type="button" class="primary" disabled={!snapshot.download.available || downloadBusy} onclick={() => void runRecovery()}>{recoveryError ? "Retry download" : "Resume download"}</button>
-                  <button type="button" class="quiet" onclick={cancelRecovery}>Cancel</button>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {:else if missingModels.length > 1}
-          <fieldset class="recovery-choices">
-            <legend>Choose models to download</legend>
-            {#each missingModels as model (model.id)}
-              <label>
-                <input type="checkbox" checked={selectedRecoveryIds.has(model.id)} disabled={recoveryBlocked || model.fit === "blocked"}
-                  onchange={(event) => event.currentTarget.checked ? selectedRecoveryIds.add(model.id) : selectedRecoveryIds.delete(model.id)} />
-                <span>{model.name}<small>{model.fit === "blocked" ? model.reason : model.size}</small></span>
-              </label>
-            {/each}
-          </fieldset>
-          <button type="button" class="primary" disabled={recoveryBlocked || !missingModels.some(model => selectedRecoveryIds.has(model.id) && model.fit !== "blocked")}
-            onclick={() => void recoverModels(missingModels.filter(model => selectedRecoveryIds.has(model.id) && model.fit !== "blocked").map(model => model.id))}>Download selected</button>
-        {:else if missingModels[0]}
-          <p>{missingModels[0].name}</p>
-          <button type="button" class="primary" disabled={recoveryBlocked || missingModels[0].fit === "blocked"}
-            onclick={() => void recoverModels([missingModels[0].id])}>Download model</button>
-          {#if missingModels[0].fit === "blocked"}<p>{missingModels[0].reason}</p>{/if}
-        {:else}
-          <p>This model is no longer in the catalog. You can still back up these chats or delete them.</p>
-          <button type="button" class="secondary" onclick={() => onChooseModels()}>View models</button>
-        {/if}
-        {#each recoveryNotices as license (license.url)}
-          <p class="model-terms">{license.notice} <a href={license.url} target="_blank" rel="noreferrer">{license.name} terms</a></p>
-        {/each}
-        {#if !snapshot.download.available}<p>{snapshot.download.reason}</p>{/if}
-      </section>
-    {/if}
-
     {#if snapshot.phase === "unsupported" || snapshot.phase === "failed"}
-      <section class="notice danger" role="alert">
-        <div>
-          <h2>Drowse cannot open a model in this browser</h2>
-          <p>{snapshot.detail}</p>
+      <div class="say" role="alert" in:rise><span>This browser can't run a model.<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void controller.check()}>Check again</button></div>
+    {:else if model || checking}
+      <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
+        <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? model.modelType === "base" ? "Write the beginning of something" : "Ask something new" : "Checking this device"} aria-label="The first message of a new chat" disabled={!model || opening !== null} onkeydown={key}></textarea>
+        <div class="row">
+          <div class="with">{#if here.length > 1}<Select value={model!.id} ariaLabel="Model" options={here.map(({ id: value, name: label }) => ({ value, label }))} onchange={(id: string) => { picked = id; }} />{:else if model}<span>{model.name}</span>{/if}</div>
+          {#if text.trim()}<button type="submit" class="send" disabled={!model || opening !== null} aria-label="Send" in:fadeIn><Icon name="arrowUp" size={18} /></button>
+          {:else}<button type="submit" class="dw-quiet" disabled={!model || opening !== null}>New chat</button>{/if}
         </div>
-        <button type="button" class="secondary" onclick={() => void controller.check()}>Check again</button>
-      </section>
+      </Pane>
+    {:else}
+      <div class="say" in:rise><span>There is no model on this device.<small>A chat needs one to answer. Your chats are kept either way.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels()}>Choose a model</button></div>
     {/if}
 
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-
-    {#if legacyShown}
-      <section class="notice legacy-chats" aria-labelledby="legacy-chats-title" in:expand out:expand>
-        <div>
-          <h2 id="legacy-chats-title">{legacyChatsTitle(legacyChats.keys.length)}</h2>
-          {#if legacyConfirming}
-            <p>Delete them from this browser? Download them first if you want to keep them. This can’t be undone.</p>
-          {:else}
-            <p>Download them as one file to keep them. Dismissing this leaves them stored in this browser.</p>
-          {/if}
-          {#if legacyResult}<p role="status">{legacyResult}</p>{/if}
-        </div>
-        <div class="panel-actions">
-          {#if legacyConfirming}
-            <button type="button" class="quiet" disabled={legacyDeleting} onclick={() => (legacyConfirming = false)}>Cancel</button>
-            <button type="button" class="delete" aria-busy={legacyDeleting} disabled={legacyDeleting} onclick={() => void deleteOldChats()}>
-              <MorphText text={legacyDeleting ? "Deleting…" : "Delete old chats"} />
-            </button>
-          {:else}
-            <button type="button" class="quiet" onclick={dismissOldChats}>Dismiss</button>
-            <button type="button" class="delete-control" disabled={legacyDownloading} onclick={() => { legacyConfirming = true; legacyResult = ""; }}>Delete</button>
-            <button type="button" class="secondary" aria-busy={legacyDownloading} disabled={legacyDownloading} onclick={() => void downloadOldChats()}>
-              <MorphText text={legacyDownloading ? "Preparing file…" : "Download"} />
-            </button>
-          {/if}
-        </div>
-      </section>
-    {/if}
-
-    <section id="saved-chats" class="chats-section" aria-labelledby="chats-title" data-page-group="2">
-      <div class="section-heading">
-        <div>
-          <h2 id="chats-title">Saved chats</h2>
-        </div>
-        <div class="library-actions">
-          <span>{visibleConversations.length} {visibleConversations.length === 1 ? "chat" : "chats"}</span>
-          {#if visibleConversations.length > 0}
-            <button type="button" class="secondary backup-action" disabled={backingUpAll || importing || changingId !== null} aria-busy={backingUpAll} onclick={() => void backUpAllChats()}>
-              <MorphText text={backingUpAll ? "Preparing backup…" : "Back up all chats"} />
-            </button>
-          {/if}
-          <button type="button" class="secondary backup-action" disabled={importing || changingId !== null} aria-busy={importing} onclick={() => importInput?.click()}>
-            <MorphText text={importing ? "Importing…" : "Import chats"} />
-          </button>
-          <input bind:this={importInput} type="file" multiple accept=".drowsechat,.json,.zip,application/json,application/zip" hidden aria-label="Import chat backup files" onchange={importBackup} />
-        </div>
+    {#if error}{@render line("alert", error)}{/if}
+    {#if notice}{@render line("status", notice)}{/if}
+    {#if twice.length > 2}
+      <div class="say" role="status" transition:expand><span>{twice.length} of them are here already.</span><button type="button" class="dw-quiet" onclick={() => { twice = []; }}>Leave them</button><button type="button" class="dw-quiet" disabled={changing !== null} onclick={() => void all()}>Make copies</button></div>
+    {:else}{#each twice as one (one)}
+      <div class="say" role="status" transition:expand><span>“{one.name}” is here already.</span><button type="button" class="dw-quiet" onclick={() => { twice = twice.filter((other) => other !== one); void open(one.existing); }}>Open it</button><button type="button" class="dw-quiet" onclick={() => void second(one)}>Make a copy</button></div>
+    {/each}{/if}
+    {#if older}
+      <div class="say" transition:expand>
+        {#if asked === "old"}<span>Delete them from this browser?<small>This can't be taken back. Download them first to keep them.</small></span><button type="button" class="dw-button" disabled={changing !== null} onclick={() => void deleteOld()}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep them</button>
+        {:else}<span>{legacyChatsTitle(old.keys.length)}<small>This version can't open them. Download them as one file to keep them.</small></span><button type="button" class="dw-button" disabled={changing !== null} onclick={() => void downloadOld()}>Download</button><button type="button" class="dw-quiet" onclick={() => { asked = "old"; }}>Delete</button><button type="button" class="dw-quiet" onclick={() => { dismissed = dismissLegacyChats(old); }}>Not now</button>{/if}
       </div>
-      {#if backupNotice}<p class="backup-result" role="status">{backupNotice}</p>{/if}
-      {#if importDuplicates.length > 0}
-        <div class="import-duplicates" role="status">
-          {#each importDuplicates as duplicate (duplicate)}
-            <div class="import-duplicate">
-              <span dir="auto">“{duplicate.name}” is already imported.</span>
-              <div class="panel-actions">
-                <button type="button" class="secondary compact" disabled={openingId !== null || deviceChecking} onclick={() => openDuplicate(duplicate)}>Open it</button>
-                <button type="button" class="quiet compact" disabled={importing} onclick={() => void importDuplicateCopy(duplicate)}>Import as a copy</button>
-              </div>
-            </div>
-          {/each}
-          <button type="button" class="quiet compact" onclick={() => (importDuplicates = [])}>Dismiss</button>
+    {/if}
+
+    <section id="saved-chats" aria-label="Your chats">
+      {#if shown.length || unreadable.length}
+        <div class="find">
+          <label><Icon name="search" size={16} /><input type="search" bind:value={query} placeholder="Find a chat" aria-label="Find a chat by its name" autocomplete="off" spellcheck="false" /></label>
+          <Select value={sort} ariaLabel="Order" options={[{ value: "recent", label: "Latest" }, { value: "name", label: "By name" }, { value: "created", label: "Newest" }]} onchange={(next: Sort) => { sort = next; keep(SORT, next); }} />
+          {#if models.length > 1}<Select bind:value={only} ariaLabel="Which model's chats" options={[{ value: "all", label: "Every model" }, ...models]} />{/if}
+          <HeaderMenu groups={pageGroups} label="More for all chats" icon="more" />
         </div>
       {/if}
+      <input bind:this={file} type="file" multiple accept=".drowsechat,.json,.zip,application/json,application/zip" hidden aria-label="Chat files to import" onchange={bring} />
 
-      {#if !loading && visibleConversations.length > 1}
-        <div class="chat-tools" role="search" aria-label="Find saved chats">
-          <label class="chat-search">
-            <span class="sr-only">Search chats by name</span>
-            <Icon name="search" />
-            <input type="search" bind:value={searchQuery} placeholder="Search chats" autocomplete="off" spellcheck="false" />
-          </label>
-          <span class="chat-tool">
-            <span id="chat-sort-label" class="tool-label">Sort</span>
-            <Select value={sortOrder} ariaLabelledby="chat-sort-label" onchange={changeSort}
-              options={[{ value: "recent", label: "Recent" }, { value: "name", label: "Name" }, { value: "created", label: "Created" }]} />
-          </span>
-          {#if chatModelOptions.length > 1}
-            <span class="chat-tool">
-              <span id="chat-model-label" class="tool-label">Model</span>
-              <Select bind:value={modelFilter} ariaLabelledby="chat-model-label"
-                options={[{ value: "all", label: "All models" }, ...chatModelOptions]} />
-            </span>
-          {/if}
-        </div>
+      {#if loaded && !shown.length && !unreadable.length}
+        <div class="none"><p>What you talk about is kept on this device and nowhere else. It will be here.</p><button type="button" class="dw-quiet" disabled={importing} onclick={() => file.click()}>Import chats</button></div>
+      {:else if loaded && !found.length && shown.length}
+        <div class="none" role="status"><p>No chat by that name.</p><button type="button" class="dw-quiet" onclick={() => { query = ""; only = "all"; }}>Show all</button></div>
       {/if}
-
-      {#if loading}
-        <p class="empty" role="status">Loading saved chats…</p>
-      {:else if visibleConversations.length === 0 && unreadable.length === 0}
-        <div class="empty">
-          {#if !deviceChecking && installedModels.length === 0}
-            <strong>No chats yet. Choose a model to start.</strong>
-            <button type="button" class="primary" onclick={() => onChooseModels()}>Choose a model</button>
-          {:else}
-            <strong>No saved chats yet. Start a chat with a model and it autosaves here.</strong>
-            <button type="button" class="primary" disabled={openingId !== null || deviceChecking} onclick={beginNewChat}>New chat</button>
-          {/if}
-        </div>
-      {:else if shownConversations.length === 0 && unreadable.length === 0}
-        <div class="empty" role="status">
-          <strong>No chats match your search.</strong>
-          <button type="button" class="secondary" onclick={clearFilters}>Clear search</button>
-        </div>
-      {:else}
-        {#if filtering}<p class="sr-only" role="status">{shownConversations.length} of {visibleConversations.length} chats shown</p>{/if}
-        <div class="chat-list" role="list" aria-label="Saved chats">
-          {#each shownConversations as record (record.id)}
-            {@const model = modelForConversation(record)}
-            {@const canOpen = model?.setupComplete && model.fit !== "blocked" && snapshot.runtime.available}
-            {@const modelActionUnavailable = deviceChecking || model === null || model.fit === "blocked" || !snapshot.runtime.available}
-            <div animate:flip={{ duration: reducedMotion() ? 0 : GLIDE, easing: ease }} class="chat-card" role="listitem" data-saved-conversation={record.id}>
-              <div class="chat-copy">
-                <div class="chat-title-row">
-                {#if editingId === record.id}
-                  <label class="rename-field">
-                    <span class="sr-only">Chat name</span>
-                    <input bind:this={renameInput} bind:value={editingName} disabled={changingId === record.id} maxlength="120" onkeydown={(event) => onRenameKey(event, record)} onblur={(event) => onRenameBlur(event, record)} />
-                  </label>
-                {:else}
-                  <button type="button" class="chat-name" data-cursor="text" aria-label={`Rename ${record.name}`} disabled={changingId !== null} onclick={() => beginRename(record)}><strong dir="auto"><MorphText text={record.name} numbers={false} /></strong></button>
-                {/if}
-                <div class="chat-meta">
-                  <time datetime={new Date(record.updatedAt).toISOString()}><MorphText text={relativeTime(record.updatedAt, viewportWidth < 480)} /></time>
-                  <SavedChatMenu name={record.name} disabled={changingId !== null || editingId === record.id || confirmDeleteId === record.id}
-                    duplicateDisabled={importing} busy={duplicatingId === record.id}
-                    onduplicate={() => void duplicateConversation(record)} ondelete={() => beginDelete(record)} />
-                </div>
-                </div>
-                <span class="chat-model"><span>{model?.name ?? displayModelName(record.modelId)}{#if (model?.modelType ?? record.modelType) === "base"}<BaseModelTag />{/if}</span></span>
-                <span class="chat-counts"><MorphText text={`${record.messageCount} ${record.messageCount === 1 ? "message" : "messages"} · ${record.threadCount} Loom ${record.threadCount === 1 ? "thread" : "threads"}`} /></span>
-                {#if !deviceChecking && !model?.setupComplete}<span class="missing">Download required</span>{/if}
-              </div>
-              <div class="chat-footer" class:confirming={editingId === record.id || confirmDeleteId === record.id}>
-                {#if editingId !== record.id && confirmDeleteId !== record.id}
-                  <button type="button" class="primary compact" disabled={openingId !== null || modelActionUnavailable || recovering || recoveryQueue.length > 0 || downloadBusy} onclick={() => void openConversation(record)}>
-                    <MorphText text={openingId === record.id
-                      ? "Opening…"
-                      : deviceChecking
-                        ? "Checking device…"
-                      : canOpen
-                        ? (model?.modelType ?? record.modelType) === "base" ? "Open completion" : "Open chat"
-                        : model?.fit === "blocked"
-                          ? "Model not supported"
-                          : !snapshot.runtime.available
-                            ? "Browser not compatible"
-                            : model
-                              ? "Download model"
-                              : "Model unavailable"} />
-                  </button>
-                {/if}
-                <div class="chat-actions">
-                {#if editingId === record.id}
-                  <button type="button" class="quiet" data-cancel-rename disabled={changingId !== null} onpointerdown={(event) => event.preventDefault()} onclick={() => (editingId = null)}>Cancel</button>
-                  <button type="button" class="secondary" disabled={!editingName.trim() || changingId === record.id} onclick={() => void saveRename(record)}>Save name</button>
-                {:else if confirmDeleteId === record.id}
-                  <span>Delete this saved chat? You can undo for 10 seconds.</span>
-                  <button type="button" class="quiet" data-cancel-delete onclick={cancelDelete}>Cancel</button>
-                  <button type="button" class="delete" disabled={changingId === record.id} onclick={(event) => deleteConversation(record, event.currentTarget)}>Delete chat</button>
-                {:else}
-                  <button type="button" class="secondary backup-action" disabled={changingId !== null || importing} aria-label={`Download backup of ${record.name}`} aria-busy={changingId === record.id && duplicatingId === null} onclick={() => void downloadBackup(record)}>
-                    <span class="backup-label"><MorphText text={changingId === record.id && duplicatingId === null ? "Preparing…" : "Download"} /></span>
-                  </button>
-                {/if}
-                </div>
-              </div>
-            </div>
+      {#each days as day (day.name)}
+        {#if day.name}<h2>{day.name}</h2>{/if}
+        <ul>
+          {#each day.list as chat, i (chat.id)}
+            {@const own = modelOf(chat)}{@const missing = !checking && !own?.setupComplete}
+            <li data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:busy={opening === chat.id} in:rise={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
+              {#if naming === chat.id}
+                <form class="name" onsubmit={(event) => { event.preventDefault(); void rename(chat); }}><input use:held bind:value={name} maxlength="120" aria-label="A name for this chat" onblur={() => void rename(chat)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); naming = null; } }} /></form>
+              {:else if asked === chat.id}
+                <div class="ask" in:fadeIn><span>Delete “{chat.name}”?</span><button type="button" class="dw-button" onclick={() => remove(chat)}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button></div>
+              {:else if coloring === chat.id}
+                <div class="ask colors" role="group" aria-label="A color for this chat" in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => void color(chat, accent)}><i></i></button>{/each}<button type="button" class="dw-quiet" onclick={() => { coloring = null; }}>Done</button></div>
+              {:else}
+                <button type="button" class="open" disabled={checking || opening !== null} onclick={() => void open(chat)}><i aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{[nameOf(chat), ways(chat), missing ? own && own.fit !== "blocked" ? `fetches the model first, ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}</small><time datetime={new Date(chat.updatedAt).toISOString()}>{when(sort === "created" ? chat.createdAt : chat.updatedAt)}</time></button>
+                <span class="ends"><HeaderMenu groups={chatGroups(chat)} label="More for “{chat.name}”" icon="more" bare /></span>
+              {/if}
+            </li>
           {/each}
-
-          {#each unreadable as issue (issue.id)}
-            <div class="chat-card unavailable" role="listitem">
-              <div class="chat-copy">
-                <strong>{issue.name || "Unreadable saved chat"}</strong>
-                <span>The stored data has not been removed.</span>
-              </div>
-              <div class="chat-actions">
-                {#if confirmDeleteId === issue.id}
-                  <span>Delete this stored data?</span>
-                  <button type="button" class="quiet" onclick={() => (confirmDeleteId = null)}>Cancel</button>
-                  <button type="button" class="delete" onclick={(event) => void deleteIssue(issue.id, event.currentTarget)}>Delete data</button>
-                {:else}
-                  <span class="issue">This chat could not be read</span>
-                  <button type="button" class="delete-control" onclick={() => (confirmDeleteId = issue.id)}>Delete</button>
-                {/if}
-              </div>
-            </div>
-          {/each}
-        </div>
+        </ul>
+      {/each}
+      {#if unreadable.length}
+        <h2>Can't be read</h2>
+        <ul>{#each unreadable as issue (issue.id)}<li><div class="ask"><span>{issue.name || "A chat"}<small>{asked === issue.id ? "Delete what is stored of it?" : "What is stored of it was left as it is."}</small></span>{#if asked === issue.id}<button type="button" class="dw-button" onclick={() => void drop(issue.id)}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button>{:else}<button type="button" class="dw-quiet" onclick={() => { asked = issue.id; }}>Delete</button>{/if}</div></li>{/each}</ul>
+      {/if}
+      {#if shown.length && loose}
+        <p class="safe">Your chats are only in this browser, which may clear them if it runs low on room{refused ? ". It said no to protecting them for now" : ""}. {ago ? `You last backed them up on ${ago}.` : "You haven't backed them up yet."} <button type="button" class="dw-text" disabled={changing !== null} onclick={() => void backUp()}>Back up now</button></p>
       {/if}
     </section>
   </main>
-
   <PageFooter />
 </div>
 
-<div class="undo-region" role="status" aria-live="polite">
-  {#each undoItems as item (item.key)}
-    <div class="undo-toast" in:rise out:fadeOut>
-      <span dir="auto">{item.message}</span>
-      <button type="button" class="secondary compact" onclick={() => void runUndo(item.key)}>Undo</button>
-    </div>
-  {/each}
+<div class="undos" role="status" aria-live="polite">
+  {#each undos as one (one.id)}<div in:rise={{ y: 12 }} out:fadeOut><Pane radius="26px" pad="0"><span class="undo"><span>“{one.name}” is deleted</span><button type="button" class="dw-text" onclick={() => back(one.id)}>Undo</button></span></Pane></div>{/each}
 </div>
 
 <style>
-  /* Your chats, in Logprob: the saved chats as rows of wash on paper, notices as washes with one
-     plain sentence and one way out, the filled button for the one way forward. */
-  .skip-link { position: fixed; z-index: 1000; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }
-  .skip-link:focus { translate: 0 0; }
-
-  .home-shell { display: flex; flex-direction: column; min-height: 100dvh; }
-  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--s6); width: 100%; max-width: var(--page); margin: 0 auto; padding: var(--s6) var(--gutter) var(--s8); }
-
-  .hero { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--s4) var(--s5); }
-  h1 { color: var(--ink); font: var(--type-title); letter-spacing: -0.04em; }
-  h1:focus { outline: none; }
-  h2 { color: var(--ink); font: var(--type-label); }
-  .hero-actions, .panel-actions, .library-actions, .chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
-
-  /* Buttons: primary is filled ink, secondary a quiet wash, quiet text only. */
-  button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: opacity var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
-  button:disabled { opacity: 0.4; cursor: default; }
-  button:active:not(:disabled) { scale: 0.97; }
-  button.primary, button.delete { padding: 0 var(--s5); background: var(--ink); color: var(--paper); }
-  button.quiet, button.delete-control { padding: 0 var(--s2); background: transparent; color: var(--ink3); }
-  button.compact { height: 32px; padding: 0 var(--s3); }
-  @media (hover: hover) {
-    button:hover:not(:disabled) { background: var(--wash2); }
-    button.primary:hover:not(:disabled), button.delete:hover:not(:disabled) { background: var(--ink); opacity: 0.86; }
-    button.quiet:hover:not(:disabled), button.delete-control:hover:not(:disabled) { background: transparent; color: var(--ink); }
+  .skip-link { position: fixed; left: 16px; top: 12px; z-index: 60; padding: 10px 18px; border-radius: 20px; background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 -80px; }
+  .skip-link:focus { translate: 0; }
+  .home-shell { min-height: 100dvh; }
+  main { box-sizing: border-box; width: min(100%, calc(760px + 2 * var(--gutter))); min-height: calc(100svh - 260px); margin: 0 auto; padding: clamp(20px, 7vh, 72px) var(--gutter) 72px; }
+  h1 { margin: 0 0 22px; color: var(--ink); font: 600 clamp(34px, 4vw, 52px)/1.1 var(--display); letter-spacing: -0.02em; outline: 0; }
+  main :global(form.new-chat) { display: grid; padding: 8px; }
+  main :global(form.new-chat.pane-field::before) { background: var(--pane-bg); }
+  textarea { display: block; width: 100%; max-height: 176px; padding: 9px 12px 5px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/1.5 var(--text); resize: none; scrollbar-width: none; }
+  textarea::placeholder { color: var(--ink3); opacity: 1; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+  .with { min-width: 0; color: var(--ink2); font: var(--type-control); }
+  .with > span { padding-left: 14px; }
+  .send { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; }
+  .say { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 14px; padding: 14px 16px 14px 20px; border-radius: 22px; background: var(--wash); color: var(--ink); font: 500 15.5px/23px var(--text); --ground: var(--wash2); }
+  .say > span { flex: 1 1 300px; }
+  .say .dw-quiet { background: var(--wash2); }
+  small { display: block; color: var(--ink2); font: 500 14px/20px var(--text); }
+  .find { display: flex; align-items: center; gap: 8px; margin: 34px 0 0; }
+  .find label { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 40px; padding: 0 16px; border-radius: 20px; background: var(--wash); color: var(--ink3); }
+  .find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); -webkit-appearance: none; appearance: none; }
+  .find label:focus-within { background: var(--wash2); }
+  /* (A picker is as wide as what it says, and as round as what stands beside it.) */
+  .find :global(.sk-select), .with :global(.sk-select) { flex: none; width: auto; }
+  .find :global(.sk-select-label), .with :global(.sk-select-label) { flex: 1 1 auto; }
+  .find :global(.sk-select-trigger), .with :global(.sk-select-trigger) { min-height: 40px; padding: 0 12px 0 16px; border-radius: 20px; }
+  .find :global(.sk-select-trigger) { background: var(--wash); }
+  .with :global(.sk-select-trigger) { background: none; color: var(--ink2); }
+  .with :global(.sk-select-trigger:hover), .find :global(.sk-select-trigger:hover) { background: var(--wash2); color: var(--ink); }
+  h2 { margin: 30px 0 6px; color: var(--ink3); font: var(--type-control); }
+  ul { display: grid; gap: 2px; margin: 0 -14px; padding: 0; list-style: none; }
+  li { position: relative; min-height: 60px; border-radius: 18px; transition: background-color var(--fast) var(--ease); }
+  .open { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 14px; align-items: center; width: 100%; min-height: 60px; padding: 8px 60px 8px 14px; border: 0; border-radius: 18px; background: none; color: var(--ink); text-align: start; cursor: pointer; }
+  .open:disabled { cursor: default; }
+  .open i { grid-row: 1 / 3; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  b { overflow: hidden; font: 600 16.5px/23px var(--text); white-space: nowrap; text-overflow: ellipsis; }
+  .open small { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  time { grid-column: 3; grid-row: 1 / 3; color: var(--ink3); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
+  .busy { background: color-mix(in oklab, var(--tint) 12%, var(--paper)); }
+  .ends { position: absolute; top: 0; right: 10px; display: flex; align-items: center; height: 60px; }
+  .name, .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 60px; padding: 8px 14px; box-sizing: border-box; }
+  .name input { width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; outline: 0; background: var(--wash2); color: var(--ink); font: 500 16.5px/24px var(--text); }
+  .ask > span { flex: 1; min-width: 200px; color: var(--ink); font: 500 15.5px/22px var(--text); }
+  .colors { gap: 4px; }
+  .colors button:not(.dw-quiet) { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .colors i { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); }
+  .colors [aria-pressed="true"] { background: var(--wash2); }
+  .colors .dw-quiet { margin-left: auto; }
+  .none { display: grid; justify-items: start; gap: 14px; margin-top: 40px; }
+  .none p, .safe { max-width: 36em; margin: 0; color: var(--ink2); font: 500 16px/25px var(--text); text-wrap: pretty; }
+  .safe { margin-top: 36px; color: var(--ink3); font-size: 14.5px; line-height: 22px; }
+  .safe button { color: var(--ink); }
+  .undos { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 45; display: grid; gap: 8px; justify-items: center; width: max-content; max-width: calc(100vw - 32px); translate: -50% 0; }
+  .undo { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 10px 0 22px; color: var(--ink); font: 500 15px/22px var(--text); }
+  .undo > span { max-width: 52vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .undo button { height: 40px; padding: 0 14px; font-weight: 600; color: var(--ink); }
+  @media (hover: hover) { li:hover { background: var(--wash); } .send:hover { opacity: 0.88; } }
+  @media (max-width: 560px) {
+    .find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
+    .find label { grid-area: 1 / 1 / 2 / 3; height: 44px; border-radius: 22px; }
+    .find :global(.menu-host) { grid-area: 1 / 3; }
+    .find :global(.sk-select) { grid-row: 2; }
+    .find :global(.sk-select:last-of-type) { grid-column: 2 / 4; }
+    .find :global(.sk-select-trigger) { min-height: 44px; border-radius: 22px; }
+    .open { column-gap: 12px; }
   }
-
-  .device-check { color: var(--ink3); font: var(--type-small); }
-  .error { color: var(--ink); font: var(--type-small); }
-
-  .notice, .new-chat-panel { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--s3) var(--s5); padding: var(--s5); border-radius: var(--r-row); background: var(--wash); color: var(--ink2); font: var(--type-small); }
-  .notice > div, .new-chat-panel > div:first-child { display: grid; gap: var(--s2); flex: 1 1 320px; min-width: 0; }
-  .notice > div.panel-actions { display: flex; flex: none; }
-  .notice p { max-width: 72ch; }
-  .notice button:not(.primary, .quiet, .delete, .delete-control), .new-chat-panel button:not(.primary, .quiet) { background: var(--paper); }
-  @media (hover: hover) { .notice button:not(.primary, .quiet, .delete, .delete-control):hover:not(:disabled), .new-chat-panel button:not(.primary, .quiet):hover:not(:disabled) { background: var(--wash2); } }
-  .new-chat-panel { display: grid; justify-content: stretch; }
-  .chooser-heading, .recovery-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s2) var(--s4); }
-  .notice.model-recovery { display: grid; justify-content: stretch; }
-  .backup-nudge { color: var(--ink); }
-  .storage-guide { margin-top: var(--s1); }
-  .storage-guide ol { display: grid; gap: var(--s2); margin: var(--s3) 0; padding-inline-start: var(--s5); list-style: decimal; }
-  .storage-guide p { margin-top: var(--s2); }
-  .storage-sources a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
-  @media (hover: hover) { .storage-sources a:hover { color: var(--ink); } }
-
-  .recovery-progress { display: grid; gap: var(--s2); }
-  .recovery-progress strong { color: var(--ink); font: var(--type-label); }
-  .recovery-warning { color: var(--ink); }
-  .recovery-choices { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
-  .recovery-choices legend { margin-bottom: var(--s2); color: var(--ink3); font: var(--type-head); }
-  .recovery-choices label { display: flex; align-items: start; gap: var(--s3); cursor: pointer; }
-  .recovery-choices input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--ink); }
-  .recovery-choices span { display: grid; color: var(--ink); }
-  .recovery-choices small { color: var(--ink3); font: var(--type-meta); }
-  .model-terms { color: var(--ink3); font: var(--type-small); }
-  .model-terms a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; transition: color var(--fast) var(--ease); }
-  @media (hover: hover) { .model-terms a:hover { color: var(--ink); } }
-  .progress-track { position: relative; height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
-  .progress-track span { display: block; height: 100%; border-radius: 2px; background: var(--ink); transition: width var(--glide) var(--ease); }
-  .progress-track span.indeterminate { opacity: 0.35; }
-  .progress-copy { color: var(--ink3); font: var(--type-meta); }
-
-  /* The saved chats. */
-  .chats-section { display: grid; gap: var(--s4); }
-  .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s4); }
-  .section-heading h2 { font: var(--type-heading); letter-spacing: -0.02em; }
-  .library-actions > span { margin-inline-end: var(--s2); color: var(--ink3); font: var(--type-meta); }
-  .backup-result { color: var(--ink2); font: var(--type-small); }
-  .import-duplicates { display: grid; gap: var(--s2); justify-items: start; padding: var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink2); font: var(--type-small); }
-  .import-duplicate { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-  .import-duplicates button:not(.quiet) { background: var(--paper); }
-
-  .chat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-  .chat-search { display: flex; align-items: center; gap: var(--s2); flex: 1 1 240px; height: 36px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--wash); color: var(--ink3); }
-  .chat-search input { flex: 1; min-width: 0; min-height: 0; height: 100%; padding: 0; background: transparent; }
-  .chat-search input:focus { outline: none; }
-  .chat-search:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
-  .chat-tool { display: inline-flex; align-items: center; gap: var(--s2); }
-  .tool-label { color: var(--ink3); font: var(--type-meta); }
-
-  .empty { display: grid; justify-items: start; gap: var(--s3); padding: var(--s6); border-radius: var(--r-row); background: var(--wash); color: var(--ink3); font: var(--type-small); }
-  .empty strong { color: var(--ink2); font-weight: 500; }
-
-  .chat-list { display: grid; gap: var(--s2); }
-  .chat-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3) var(--s5); align-items: center; padding: var(--s4) var(--s5); border-radius: var(--r-row); background: var(--wash); color: var(--ink2); font: var(--type-small); }
-  .chat-card button:not(.primary, .quiet, .delete, .delete-control, .chat-name) { background: var(--paper); }
-  @media (hover: hover) { .chat-card button:not(.primary, .quiet, .delete, .delete-control, .chat-name):hover:not(:disabled) { background: var(--wash2); } }
-  .chat-copy { display: grid; gap: 2px; min-width: 0; }
-  .chat-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-width: 0; }
-  .chat-name { justify-content: start; height: auto; min-width: 0; padding: 0; background: transparent; color: var(--ink); font: var(--type-label); text-align: start; white-space: normal; }
-  .chat-name strong { font-weight: 500; overflow-wrap: anywhere; }
-  @media (hover: hover) { .chat-name:hover:not(:disabled) { background: transparent; opacity: 0.86; } }
-  .chat-meta { display: flex; align-items: center; gap: var(--s2); flex: none; color: var(--ink3); font: var(--type-meta); }
-  .rename-field { flex: 1; min-width: 0; }
-  .rename-field input { width: 100%; background: var(--paper); font: var(--type-label); }
-  .chat-model, .chat-counts { color: var(--ink3); font: var(--type-meta); }
-  .chat-model > span { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); }
-  .missing { color: var(--ink); font: var(--type-meta); }
-  .chat-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: var(--s2); }
-  .chat-footer.confirming { grid-column: 1 / -1; justify-content: start; }
-  .chat-actions > span { color: var(--ink2); }
-  .chat-card.unavailable { color: var(--ink3); }
-  .chat-card.unavailable strong { color: var(--ink2); font-weight: 500; }
-  .issue { color: var(--ink3); }
-
-  .undo-region { position: fixed; z-index: 40; inset: auto var(--s4) max(var(--s4), env(safe-area-inset-bottom)) auto; display: grid; gap: var(--s2); justify-items: end; pointer-events: none; }
-  .undo-toast { display: flex; align-items: center; gap: var(--s4); max-width: min(480px, calc(100vw - var(--s4) * 2)); padding: var(--s2) var(--s2) var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-small); pointer-events: auto; }
-  /* A long chat name wraps inside the toast so Undo stays on screen. */
-  .undo-toast > span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-  .undo-toast button { flex: none; background: var(--paper); color: var(--ink); }
-
-  @media (max-width: 720px) {
-    main { gap: var(--s5); padding-top: var(--s4); }
-    button { height: 44px; }
-    button.compact { height: 44px; }
-    .chat-search { height: 44px; }
-    .chat-card { grid-template-columns: minmax(0, 1fr); padding: var(--s4); }
-    .chat-footer { justify-content: start; }
-    .notice, .new-chat-panel { padding: var(--s4); }
-    .undo-region { inset-inline-start: var(--s4); justify-items: stretch; }
-    .undo-toast { max-width: none; border-radius: var(--r-box); }
-  }
-  @media (forced-colors: active) { .undo-toast { border: 1px solid CanvasText; } }
 </style>

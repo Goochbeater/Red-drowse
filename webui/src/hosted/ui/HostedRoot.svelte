@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, type Component } from "svelte";
-  import { IN, OUT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
+  import { IN, OUT, SHIFT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
+  import { keptMode } from "@stdlogits/drowse/webui/lib/appMode";
   import { createShellController } from "../../../hosted/shell-controller";
   import { mountHostedWebMcp } from "@stdlogits/drowse/webui/lib/webmcp";
   import { registerPageActions } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
@@ -11,8 +12,8 @@
   } from "@stdlogits/drowse/webui/lib/runtime/registry";
   import HostedApp from "./HostedApp.svelte";
   import HostedHome from "./HostedHome.svelte";
-  import SiteHeader from "./SiteHeader.svelte";
-  import PageFooter from "./PageFooter.svelte";
+  import DoorHeader from "./DoorHeader.svelte";
+  import { view } from "./door.svelte";
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
   import { conversationLibrary, flushConversationAutosave } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
   import type { SavedConversationSummary } from "@stdlogits/drowse/webui/lib/conversationLibrary";
@@ -51,7 +52,7 @@
   let runtimeRecovery = $state<string | null>(null);
   let shellSnapshot = $state<HostedShellSnapshot | null>(null);
   let entryView: EntryView = $state("resolving");
-  let loadingStatus = $state("Opening your local workspace…");
+  let loadingStatus = $state("One moment");
   let firstRun = $state(true);
   let runtimeDialog: HTMLElement | null = $state(null);
   let dialogInitialFocus: HTMLButtonElement | null = $state(null);
@@ -95,6 +96,12 @@
     if (route === "resolving") document.title = "Opening workspace · Drowse";
     else if (route === "workbench") document.title = "Drowse";
   });
+
+  /** A page comes up a little; the app is there already, under the page that let it in, whose name and river are its own. */
+  function enter(node: Element): ReturnType<typeof rise> {
+    if (!routeMounted) return rise(node, { duration: 0 });
+    return route === "workbench" ? fadeIn(node, { duration: SHIFT }) : rise(node, { duration: IN });
+  }
 
   const FOCUSABLE = [
     "button:not([disabled])",
@@ -302,13 +309,9 @@
   async function resolveEntryView(): Promise<void> {
     const memory = readEntryMemory();
     let hasSavedChats = false;
-    if (!memory && !requestedModelPicker && !requestedWorkbenchReopen) {
-      try {
-        hasSavedChats = await conversationLibrary.hasAny();
-      } catch {
-        hasSavedChats = false;
-      }
-    }
+    try { hasSavedChats = await conversationLibrary.hasAny(); } catch { /* (Then nothing is known of them.) */ }
+    // Whoever has chats and never chose a view opens in the one they know, as the app itself has it.
+    if (hasSavedChats && keptMode() === null) view.mode = "technical";
     if (disposed || !appController) return;
     // Returning visitors see their chats right away. The device check keeps
     // running in the background; the chats page gates every open on it.
@@ -336,7 +339,7 @@
         installedModel ??
         null;
       if (targetModel && checked.runtime.available) {
-        loadingStatus = `Reopening ${targetModel.name}…`;
+        loadingStatus = targetModel.name;
         void appController.open(targetModel.id).catch(() => {
           if (!disposed && !Workbench) entryView = "models";
         });
@@ -543,7 +546,7 @@
   <div class="route-stage">
   {#key routeKey}
   <div class="page-route" data-route={route}
-    in:rise={{ duration: routeMounted ? IN : 0 }}
+    in:enter
     out:fadeOut={{ duration: routeMounted ? OUT : 0 }}
     onintrostart={enterPage}
     onintroend={(event) => {
@@ -558,11 +561,8 @@
     </div>
   {:else if entryView === "resolving" || shellSnapshot === null}
     <div class="entry-loading">
-      <SiteHeader variant="app" siteNavigation={false} />
-      <main aria-busy="true" aria-live="polite">
-        <p class="loading-placeholder">{loadingStatus}</p>
-      </main>
-      <PageFooter />
+      <DoorHeader places={false} />
+      <main aria-busy="true" aria-live="polite"><h1>{loadingStatus}</h1></main>
     </div>
   {:else if entryView === "home"}
     <div class="home-route">
@@ -676,8 +676,9 @@
   .page-route { min-width: 0; }
   .workbench-route, .home-route { min-width: 0; }
 
-  .entry-loading { display: flex; flex-direction: column; justify-content: space-between; min-height: 100dvh; }
-  .entry-loading > main { display: grid; place-content: center; min-height: 50dvh; padding: var(--s6) var(--gutter); }
+  .entry-loading { min-height: 100dvh; }
+  /* (Where the model's name is going to stand.) */
+  .entry-loading h1 { margin: 0; padding: clamp(16px, 9vh, 112px) var(--gutter) 0; color: var(--ink3); font: 600 clamp(38px, 4.6vw, 68px)/1.06 var(--display); letter-spacing: -0.02em; text-align: center; outline: 0; }
 
   /* A dialog over the page: the dashboard's scrim and a paper sheet, no line or shadow. */
   .runtime-dialog-backdrop {
