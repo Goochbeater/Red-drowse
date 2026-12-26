@@ -1,208 +1,225 @@
 <script lang="ts">
-  // The Lens room (#/lens): what the lenses read, at the token cursor (TokenStrip). At a token, each
-  // layer through both lenses (LensLayers: the S lens's read, input, and the R lens's say, output,
-  // each by its weight in the depth rule, the crossover band on a wash) and the lens probes' values
-  // there, from one replay of the token (the token anatomy, as the workbench's token view replays
-  // it, steered as the token was or, asked, without the steering; a runtime without the anatomy
-  // replays the lens readout, the R lens alone). Whole, the lens probes over the reply (its node's
-  // aggregate envelope; the live readout's words are per token and the node keeps no reply-level
-  // words), or, with none, the reply's last token read as above, beside the way to watch a word
-  // (the cursor stays whole). A reading shows as the token's only while it
-  // answers that token's request: a new one dims it, a failed one takes it away. Fitting and
-  // fetching lenses live in the Artifacts room; without a lens the room links there.
-  import { onMount } from "svelte";
-  import { Icon, MorphText, Segmented, Token } from "@stdlogits/logprob";
-  import TokenStrip from "./TokenStrip.svelte";
+  // The Lens room (#/lens): a lens at every layer and every position of a reply, its prompt and all (LensGrid), and beside it
+  // the cell that is chosen (Cell). The grid is shaded by each cell's own likeliest token, by the token that came next, or by
+  // a watched word. Under it, on request, the chosen token through both lenses side by side, and the lens probes' values over
+  // the reply. Fitting and fetching lenses live in the Artifacts room; without a lens the room links there.
+  import { onDestroy, onMount, untrack } from "svelte";
+  import { Icon, IconButton, Segmented, Switch, Token } from "@stdlogits/logprob";
+  import LensGrid from "./lens/LensGrid.svelte";
+  import Cell from "./lens/Cell.svelte";
   import LensLayers from "./lens/LensLayers.svelte";
-  import { cachedTokenAnatomy, cachedTokenReadout } from "../../lib/runtime/tokenReadoutCache";
-  import { replayCapabilities } from "../../lib/runtime/contracts";
-  import { getRuntimeClient } from "../../lib/runtime/registry";
+  import { cachedTokenAnatomy } from "../../lib/runtime/tokenReadoutCache";
+  import { apiInstruments } from "../../lib/runtime/services";
   import { userFacingError } from "../../lib/runtime/userFacingError";
-  import { genStatus, effectiveRawMode } from "../../lib/stores/chat.svelte";
+  import { chatLog, genStatus, effectiveRawMode } from "../../lib/stores/chat.svelte";
   import { loomTree } from "../../lib/stores/loom.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
-  import { showInstrument } from "../../lib/commands";
+  import { lensGrid as grid, lensView as view } from "../../lib/stores/lensGrid.svelte";
   import { lensSourceState, refreshLensSources } from "../../lib/stores/instruments.svelte";
-  import { instrumentFamily } from "../../lib/stores/session.svelte";
-  import { probeRack } from "../../lib/stores/probes.svelte";
+  import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
+  import ReadingData from "../../lib/ui/ReadingData.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
-  import { settled, tokenCursor } from "../../lib/stores/tokenCursor.svelte";
+  import { probeRack } from "../../lib/stores/probes.svelte";
+  import { loadCatalog, unitsAvailable, unitsState } from "../../lib/stores/units.svelte";
+  import { cursorAtIndex, moveCursor, replyTurnFor, settled, tokenCursor, turnNodeId } from "../../lib/stores/tokenCursor.svelte";
   import { depthTint, readingText } from "../../lib/charts/depth";
-  import { lensReplay, replayAnchor } from "../../drawers/token/readings";
-  import { readoutLayers, type LensLayerRead } from "../../lib/lensRoom";
   import { probeTitle } from "../rack/probeRows";
+  import type { Density, Shade } from "../../lib/lensGrid";
+  import type { LensLayerRead } from "../../lib/lensRoom";
   import type { ScalarReadingJSON } from "../../lib/types";
 
-  const anatomyAvailable = replayCapabilities(getRuntimeClient().instruments).tokenAnatomy;
-  /** A runtime without the anatomy (the browser's) replays the lens readout instead. */
-  const readoutAvailable = $derived(instrumentFamily("lens")?.capabilities.token_readout === true);
-  onMount(() => {
-    if (lensSourceState.sources.length === 0) void refreshLensSources();
-  });
-  /** A lens to read with: the anatomy reads through the R lens or any active lens, the readout
-   *  through the R lens (the workbench's token view gates on the same answer). */
-  const gate = $derived(lensReplay({
-    anatomy: anatomyAvailable,
-    tokenReadout: readoutAvailable,
-    rLens: sessionState.info?.jlens_fitted === true,
-    activeLens: lensSourceState.sources.some((source) => source.active),
-    replayContext: true,
-  }));
-  const lensReady = $derived(gate.ready);
+  onMount(() => { void checkReadingData(); if (lensSourceState.sources.length === 0) void refreshLensSources(); if (unitsAvailable() && !unitsState.catalogRead) void loadCatalog(); });
+  onDestroy(() => grid.rest());
+  const ready = $derived(sessionState.info?.jlens_fitted === true || lensSourceState.sources.some((source) => source.active));
+  const sites = $derived((lensSourceState.sources.find((source) => source.family === view.family && source.active)?.sites ?? ["out"]) as readonly string[]);
 
-  const cursorToken = $derived(tokenCursor.token);
-  const whole = $derived(cursorToken === null);
-  // ---------- the whole reply: its lens probes, else its last token
-  const reply = $derived(tokenCursor.reply);
-  const aggregate = $derived(reply?.nodeId ? (loomTree.nodes.get(reply.nodeId)?.aggregate_measurements?.instruments.lens ?? null) : null);
-  const replyPins = $derived(Object.entries(aggregate?.readings ?? {}) as [string, ScalarReadingJSON][]);
-  /** Whole with no lens probes over the reply: the room reads the reply's last token instead. */
-  const lastStands = $derived(whole && replyPins.length === 0);
-  const wholeView = $derived(whole && !lastStands);
-  /** The token the room reads: the cursor's, or, standing in for the whole reply, its last. */
-  const target = $derived(cursorToken ?? (lastStands ? tokenCursor.replyLast : null));
-  const here = settled(() => target);
-  const token = $derived(here.current);
-  const node = $derived(token?.nodeId ? (loomTree.nodes.get(token.nodeId) ?? null) : null);
-  const steering = $derived(token ? replayAnchor(node, token.token, token.turn.appliedSteering).steering : null);
-  let steered = $state(true);
+  // ---------- the reply read: the cursor's, or the one chosen here
+  const replies = $derived(chatLog.turns.flatMap((turn, i) => (turn.generated === true && replyTurnFor(i) === i ? [i] : [])));
+  const turnIdx = $derived(tokenCursor.reply?.turnIdx ?? null), turn = $derived(turnIdx === null ? null : chatLog.turns[turnIdx]), nodeId = $derived(turnIdx === null ? null : turnNodeId(turnIdx));
+  const node = $derived(nodeId ? loomTree.nodes.get(nodeId) ?? null : null), steering = $derived(node?.recipe?.steering ?? node?.applied_steering ?? turn?.appliedSteering ?? null);
+  const setting = $derived(ready && nodeId && turn && readingData.state !== "unknown" && !readingDataMissing() ? { nodeId, tokens: (turn.tokens?.length ?? 0) + (turn.thinkingTokens?.length ?? 0), family: view.family, site: sites.includes(view.site) ? view.site : "out" as const, steered: view.steered || steering === null, raw: effectiveRawMode() } : null);
+  $effect(() => { const now = setting; if (!genStatus.active) untrack(() => grid.open(now)); });
+  function toReply(delta: number): void { const to = replies[replies.indexOf(turnIdx ?? -1) + delta], tokens = to === undefined ? null : chatLog.turns[to]; if (tokens) moveCursor({ turnIdx: to, seg: tokens.thinkingTokens?.length ? "thinking" : "response", tokenIdx: 0 }); }
 
-  // ---------- one token: its anatomy, or the lens readout where the runtime has no anatomy
-  /** One token's read: each layer through the lenses, and the lens probes' values there. */
-  interface TokenRead { layers: LensLayerRead[]; tokenId: number; pins: Record<string, ScalarReadingJSON> }
-  /** The request in flight or last answered (``key``), and how it went. */
-  let read = $state.raw<{ key: string; status: "loading" | "ready" | "error"; error: string | null }>({
-    key: "", status: "loading", error: null,
+  // ---------- the cell chosen: the cursor's token at a layer, or a place in the prompt
+  let layer = $state<number | null>(null), aside = $state<number | null>(null);
+  const shape = $derived(grid.shape), own = $derived(tokenCursor.token?.at.turnIdx === turnIdx ? tokenCursor.token?.index ?? null : null);
+  const position = $derived(!shape ? null : aside !== null && aside < shape.total ? aside : own !== null ? Math.min(shape.total - 1, shape.prompt - 1 + own) : shape.prompt - 1);
+  /** Where nothing was chosen, the first layer that has what came next on top. */
+  const first = $derived.by(() => {
+    const held = position === null ? null : grid.at(position);
+    if (!held || !shape) return null;
+    const { ranks } = held.run.grid.target, wide = held.run.grid.columns.length, l = shape.layers.findIndex((_, i) => ranks[i * wide + held.column] === 0);
+    return shape.layers[l < 0 ? shape.layers.length - 1 : l].layer;
   });
-  /** The last reading that came back, with the key of the request it answers. */
-  let held = $state.raw<{ key: string; value: TokenRead } | null>(null);
-  let attempt = $state(0);
-  const want = $derived.by(() => {
-    if ((!anatomyAvailable && !readoutAvailable) || !lensReady || !token || token.nodeId === null || token.index === null) return null;
-    const asSteered = steered || steering === null;
-    const kind = anatomyAvailable ? "anatomy" : "readout";
-    return {
-      kind, nodeId: token.nodeId, index: token.index, tokenId: token.token.tokenId ?? -1, steered: asSteered, raw: effectiveRawMode(),
-      key: `${kind}:${token.nodeId}:${token.index}:${asSteered}:${effectiveRawMode()}:${attempt}`,
-    };
-  });
-  /** One token's read, through whichever replay this runtime has. */
-  async function readToken(w: NonNullable<typeof want>): Promise<TokenRead> {
-    if (w.kind === "anatomy") {
-      const { measurements } = await cachedTokenAnatomy(w.nodeId, w.index, { k: 8, units: 1, patterns: 0, steered: w.steered, raw: w.raw });
-      if (!measurements.anatomy) throw new Error("No anatomy came back for this token.");
-      return { layers: measurements.anatomy.layers, tokenId: measurements.anatomy.token.token_id, pins: measurements.instruments.lens?.readings ?? {} };
-    }
-    const { measurements } = await cachedTokenReadout("lens", w.nodeId, w.index, { topK: 8, steered: w.steered, raw: w.raw, layers: "all" });
-    const lens = measurements.instruments.lens;
-    if (!lens?.readout) throw new Error("No lens reading came back. Check the active lens source.");
-    return { layers: readoutLayers({ layers: lens.readout.layers ?? [] }, lens.binding.sources.R ?? null), tokenId: w.tokenId, pins: lens.readings ?? {} };
+  const chosen = $derived(position === null || (layer ?? first) === null ? null : { layer: (layer ?? first)!, position });
+  let board: LensGrid | undefined = $state();
+  const cursorOf = (at: number) => { const held = grid.at(at), raw = held?.run.grid.columns[held.column].raw_index; return raw === null || raw === undefined || turnIdx === null ? null : cursorAtIndex(turnIdx, raw); };
+  function choose(at: { layer: number; position: number }): void { layer = at.layer; const cursor = cursorOf(at.position); aside = cursor ? null : at.position; if (cursor) moveCursor(cursor); }
+  let was: string | null = null;
+  $effect(() => { const id = nodeId; if (id !== was) { was = id; aside = null; } });
+
+  // ---------- what the grid is shaded by
+  let word = $state(""), wrong = $state(""), checking = $state(false);
+  function follow(id: number, text: string): void { if (view.shade === id) { view.shade = "top"; return; } grid.watch(id, text); view.shade = id; }
+  async function watch(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const said = word.trim();
+    if (!said || checking) return;
+    checking = true; wrong = "";
+    try { const known = await apiInstruments.validateLensToken(said); grid.watch(known.token_id, known.word.startsWith(" ") ? known.word : ` ${known.word}`); view.shade = known.token_id; word = ""; }
+    catch (error) { wrong = userFacingError(error, `“${said}” is not one token here.`); }
+    finally { checking = false; }
   }
+  function drop(id: number): void { if (view.shade === id) view.shade = "top"; grid.unwatch(id); }
+  // The words the lens probes watch while it writes are watched here too.
+  $effect(() => { for (const name of probeRack.active) { const info = probeRack.entries.get(name)?.info; if (info?.family === "lens" && typeof info.token_id === "number") { const { token_id: id, word: text } = info; untrack(() => grid.watch(id, text)); } } });
+
+  // ---------- the chosen token through both lenses
+  const token = settled(() => (chosen && nodeId ? { nodeId, index: grid.at(chosen.position)?.run.grid.columns[grid.at(chosen.position)!.column].raw_index ?? null } : null));
+  let both = $state.raw<{ key: string; layers: LensLayerRead[]; id: number; error: string | null } | null>(null);
+  const bothKey = $derived(view.both && token.current && token.current.index !== null ? `${token.current.nodeId}:${token.current.index}:${view.steered}:${effectiveRawMode()}` : null);
   $effect(() => {
-    const w = want;
-    if (!w || genStatus.active || read.key === w.key) return;
-    const key = w.key;
-    read = { key, status: "loading", error: null };
-    readToken(w).then(
-      (value) => { if (read.key === key) { read = { key, status: "ready", error: null }; held = { key, value }; } },
-      (error: unknown) => { if (read.key === key) read = { key, status: "error", error: userFacingError(error, "This token's lenses could not be replayed.") }; },
-    );
+    const key = bothKey, at = token.current;
+    if (!key || !at || at.index === null || genStatus.active || both?.key === key) return;
+    cachedTokenAnatomy(at.nodeId, at.index, { k: 8, units: 1, patterns: 0, steered: view.steered || steering === null, raw: effectiveRawMode() }).then(
+      ({ measurements: { anatomy } }) => { if (bothKey === key) both = anatomy ? { key, layers: anatomy.layers, id: anatomy.token.token_id, error: null } : { key, layers: [], id: -1, error: "No reading came back for this token." }; },
+      (error: unknown) => { if (bothKey === key) both = { key, layers: [], id: -1, error: userFacingError(error, "This token's lenses could not be replayed.") }; });
   });
-  /** The reading answers the token, setting and attempt asked for now. */
-  const fresh = $derived(held !== null && want !== null && held.key === want.key);
-  /** What the token view draws: the fresh reading, or the last one dimmed while the next loads;
-   *  never the last one beside a failed read. */
-  const shownRead = $derived(held === null || (!fresh && read.status === "error") ? null : held.value);
-  const stale = $derived(!fresh || target?.ordinal !== token?.ordinal);
-  const tokenPins = $derived(shownRead?.pins ?? {});
 
-  /** The lens probes a view lists: what it read, by the rack's names. */
-  const pins = $derived(wholeView ? replyPins : Object.entries(tokenPins) as [string, ScalarReadingJSON][]);
-  const pinMax = $derived(Math.max(1e-9, ...pins.map(([, r]) => Math.abs(r.value))));
-  function pinTitle(name: string): { lead: boolean; text: string } {
-    return probeTitle(probeRack.entries.get(name)?.info ?? null, name);
-  }
-  const percent = (reading: ScalarReadingJSON) => reading.unit.includes("probability");
+  // ---------- the lens probes over the reply
+  const pins = $derived(Object.entries(node?.aggregate_measurements?.instruments.lens?.readings ?? {}) as [string, ScalarReadingJSON][]), most = $derived(Math.max(1e-9, ...pins.map(([, reading]) => Math.abs(reading.value))));
+
+  let top: HTMLElement | undefined = $state(), tall = $state(globalThis.innerHeight ?? 900), above = $state(180);
+  $effect(() => { void view.density; void grid.watched; if (top) above = top.getBoundingClientRect().top + scrollY; });
+  const density: { value: Density; label: string; hint: string }[] = [{ value: "words", label: "Words", hint: "Each cell's likeliest token" }, { value: "numbers", label: "Numbers", hint: "With its value, or the followed word's rank" }, { value: "shades", label: "Shades", hint: "The most positions at once" }];
 </script>
 
+<svelte:window bind:innerHeight={tall} />
+
+{#snippet by(shade: Shade, label: string, tip: string)}<button type="button" class="by" aria-pressed={view.shade === shade} data-tip={tip} onclick={() => (view.shade = shade)}>{label}</button>{/snippet}
+
 <div class="dw-room lens">
-  <TokenStrip />
-
-  {#if !lensReady}
-    <div class="dw-empty">
-      <span class="head">No lens</span>
-      <button type="button" class="dw-quiet" onclick={() => goto("artifacts", "lenses")}>Lenses<Icon name="right" /></button>
-    </div>
-  {:else if whole && !token}
-    {#if !reply}
-      <div class="dw-empty">
-        <span class="head">No reply yet</span>
-        <p>Send a message in the workbench to read what each layer leans toward through the S-lens and R-lens.</p>
-        <button type="button" class="dw-quiet" onclick={() => goto("workbench")}>Workbench<Icon name="right" /></button>
-      </div>
-    {/if}
-  {:else if wholeView}
-    <!-- the lens probes over the reply, below -->
-  {:else if !anatomyAvailable && !readoutAvailable}
-    <div class="dw-empty"><span class="head">Lens</span><p>This runtime does not replay tokens.</p></div>
-  {:else if token && (token.nodeId === null || token.index === null)}
-    <div class="dw-empty"><span class="head">Lens</span><p>This token has no replay record.</p></div>
+  {#if !ready}
+    <div class="dw-empty"><span class="head">No lens</span><p>A lens reads a layer's state as words. This model has none installed yet.</p><button type="button" class="dw-quiet" onclick={() => goto("artifacts", "lenses")}>Lenses<Icon name="right" /></button></div>
+  {:else if !nodeId}
+    <div class="dw-empty"><span class="head">No reply yet</span><p>Send a message in the workbench. Every layer's words for every token of the prompt and the reply are laid out here.</p><button type="button" class="dw-quiet" onclick={() => goto("workbench")}>Workbench<Icon name="right" /></button></div>
   {:else}
-    <section class="dw-sec" aria-labelledby="lens-token-head">
-      <div class="dw-sec-head">
-        <span class="head" id="lens-token-head">{#if token}{lastStands ? "Last token" : "At"} <Token token={token.token.text} />{/if}</span>
-        {#if lastStands}
-          <button type="button" class="dw-quiet" onclick={() => showInstrument("lens")}>Watch a word<Icon name="right" /></button>
-        {/if}
-        {#if steering !== null}
-          <Segmented label="Readings" value={steered ? "steered" : "unsteered"} onchange={(v) => (steered = v === "steered")}
-            options={[{ value: "steered", label: "Steered", hint: steering }, { value: "unsteered", label: "Unsteered", hint: "Replayed without the steering" }]} />
-        {/if}
+    <div class="tools">
+      <div class="set">
+        <Segmented label="Lens" value={view.family} onchange={(v) => { view.family = v; if (typeof view.shade !== "number") view.shade = "top"; }} options={[{ value: "R", label: "R lens", hint: "What a state is disposed to say" }, { value: "S", label: "S lens", hint: "What a state has read" }]} />
+        {#if sites.includes("mid")}<Segmented label="Site" value={view.site} onchange={(v) => (view.site = v)} options={[{ value: "out", label: "out", hint: "A block's output" }, { value: "mid", label: "mid", hint: "After its attention, before its MLP" }]} />{/if}
+        {#if steering !== null}<Segmented label="Steering" value={view.steered ? "on" : "off"} onchange={(v) => (view.steered = v === "on")} options={[{ value: "on", label: "Steered", hint: steering }, { value: "off", label: "Unsteered", hint: "The same tokens, replayed without the steering" }]} />{/if}
+        {#if replies.length > 1 && turnIdx !== null}<span class="which"><IconButton icon="left" label="The reply before" disabled={replies.indexOf(turnIdx) <= 0} onclick={() => toReply(-1)} /><span class="meta">Reply {replies.indexOf(turnIdx) + 1} of {replies.length}</span><IconButton icon="right" label="The next reply" disabled={replies.indexOf(turnIdx) >= replies.length - 1} onclick={() => toReply(1)} /></span>{/if}
       </div>
-      {#if read.status === "error" && read.key === want?.key}
-        <div class="dw-row"><span class="meta">{read.error}</span><button type="button" class="dw-text" onclick={() => (attempt += 1)}>Try again</button></div>
-      {/if}
-      {#if shownRead}
-        <div class="read" class:stale>
-          <LensLayers layers={shownRead.layers} tokenId={shownRead.tokenId} />
-        </div>
-      {:else if read.status !== "error"}
-        <div class="ghost" aria-hidden="true">{#each [0, 1, 2, 3, 4, 5] as k (k)}<i></i>{/each}</div>
-      {/if}
-    </section>
-  {/if}
-
-  {#if lensReady && pins.length > 0}
-    <section class="dw-sec probes" class:stale={!wholeView && stale} aria-labelledby="lens-probes-head">
-      <div class="dw-sec-head"><span class="head" id="lens-probes-head">Lens probes</span><span class="meta"><MorphText text={wholeView ? "over this reply" : "at this token"} /></span></div>
-      <div class="rows">
-        {#each pins as [name, reading] (name)}
-          {@const title = pinTitle(name)}
-          <div class="prow" style:--tint={depthTint(reading.depth?.center?.[0] ?? null) ?? undefined}>
-            <span class="pname"><span class="ns">{name.startsWith("slens/") ? "reads" : "says"}</span><Token token={`${title.lead ? " " : ""}${title.text}`} /></span>
-            <span class="meter"><i style:width="{Math.round((Math.abs(reading.value) / pinMax) * 100)}%"></i></span>
-            <span class="pval">{readingText(reading.value, { percent: percent(reading) })}</span>
-          </div>
+      <div class="set end">
+        <Segmented label="Cells" value={view.density} onchange={(v) => (view.density = v)} options={density} />
+        <Switch label="Words only" hint="Skip punctuation and line breaks; a small number is the word's rank" checked={view.words} onchange={(on) => (view.words = on)} />
+      </div>
+      <div class="shade" role="group" aria-label="Shade by">
+        <span class="meta">Shade by</span>
+        {@render by("top", "Each cell's token", "How strongly each cell reads the token it shows")}
+        {@render by("target", view.family === "R" ? "What came next" : "The token itself", view.family === "R" ? "The rank of the token that came next" : "The rank of the token read there")}
+        {#each grid.watched as { id, text } (id)}
+          <span class="own" class:on={view.shade === id}><button type="button" class="by" aria-pressed={view.shade === id} onclick={() => (view.shade = view.shade === id ? "top" : id)}><Token token={text} /></button><button type="button" class="x" aria-label="Stop watching {text}" onclick={() => drop(id)}><Icon name="close" size={14} /></button></span>
         {/each}
+        <form onsubmit={watch}><Icon name="search" size={16} /><input aria-label="A word to follow" placeholder="Follow a word" autocomplete="off" spellcheck="false" enterkeyhint="search" bind:value={word} oninput={() => (wrong = "")} /></form>
+        {#if wrong}<span class="meta wrong" role="status">{wrong}</span>{/if}
       </div>
-    </section>
+    </div>
+
+    <div class="split" bind:this={top}>
+      <div class="board">
+        {#if shape}
+          <LensGrid bind:this={board} density={view.density} shade={view.shade} words={view.words} {chosen} high={Math.max(420, tall - above - 28)} from={position} onchoose={choose} onword={(at) => choose({ layer: chosen?.layer ?? shape.layers.at(-1)!.layer, position: at })} />
+        {:else if readingDataMissing()}
+          <div class="need"><ReadingData what="The grid" /></div>
+        {:else if !grid.error}
+          <div class="ghost" style:height="{Math.max(420, tall - above - 90)}px" role="status"><span class="meta">Reading every layer</span></div>
+        {/if}
+        {#if grid.error}<p class="meta fault">{grid.error}<button type="button" class="dw-text" onclick={() => grid.again()}>Try again</button></p>{/if}
+      </div>
+      {#if chosen}<aside><Cell at={chosen} shade={view.shade} onlayer={(to) => (layer = to)} onfollow={follow} onopen={cursorOf(chosen.position) ? () => { choose(chosen); goto("workbench"); } : null} /></aside>{/if}
+    </div>
+
+    {#if shape}
+      <section class="under" aria-label="Both lenses">
+        <button type="button" class="fold" aria-expanded={view.both} onclick={() => (view.both = !view.both)}><Icon name={view.both ? "minus" : "plus"} size={18} /><b>Both lenses at this token</b><span class="meta">what each layer has read, and what it is disposed to say</span></button>
+        {#if view.both}
+          {#if token.current?.index === null}<p class="meta">Choose a token of the reply.</p>
+          {:else if both?.error && both.key === bothKey}<p class="meta">{both.error}</p>
+          {:else if both}<div class:stale={both.key !== bothKey}><LensLayers layers={both.layers.toReversed()} tokenId={both.id} shown={6} /></div>
+          {:else}<div class="rows" aria-hidden="true">{#each [0, 1, 2, 3, 4, 5] as i (i)}<i></i>{/each}</div>{/if}
+        {/if}
+      </section>
+      {#if pins.length}
+        <section class="dw-sec" aria-labelledby="lens-probes-head">
+          <div class="dw-sec-head"><span class="head" id="lens-probes-head">Lens probes</span><span class="meta">over this reply</span></div>
+          <div class="probes">
+            {#each pins as [name, reading] (name)}
+              {@const title = probeTitle(probeRack.entries.get(name)?.info ?? null, name)}
+              <div class="probe" style:--tint={depthTint(reading.depth?.center?.[0] ?? null) ?? undefined}><span class="meta">{name.startsWith("slens/") ? "has read" : "would say"}</span><Token token={`${title.lead ? " " : ""}${title.text}`} /><i><b style:width="{Math.round((Math.abs(reading.value) / most) * 100)}%"></b></i><em>{readingText(reading.value, { percent: reading.unit.includes("probability") })}</em></div>
+            {/each}
+          </div>
+        </section>
+      {/if}
+      <p class="meta from">{[shape.source, shape.unit === "probability" ? "R: softmax of the unembedded, transported state" : "S: footprint z", `${shape.layers.length} layers`, `${shape.total} positions, ${shape.prompt} of them the prompt's`, shape.steering && view.steered ? `steered: ${shape.steering}` : ""].filter(Boolean).join(" · ")}</p>
+    {/if}
   {/if}
 </div>
 
 <style>
-  .lens { max-width: 960px; }
-  .read, .probes { transition: opacity var(--fast) var(--ease); }
-  .read.stale, .probes.stale { opacity: 0.55; }
-  .ghost { display: grid; gap: 2px; }
-  .ghost > i { display: block; height: 36px; border-radius: var(--r-box); background: var(--wash); }
-
-  .meter { position: relative; display: block; width: 56px; height: 4px; border-radius: 2px; background: var(--wash2); }
-  .meter > i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: var(--tint, var(--deep)); transition: width var(--glide) var(--ease); }
-
-  .rows { display: grid; gap: 2px; max-width: 640px; }
-  .prow { display: grid; grid-template-columns: minmax(0, 1fr) 72px 56px; gap: var(--s3); align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: var(--r-box); }
-  .prow:hover { background: var(--wash); }
-  .pname { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-  .ns { color: var(--ink3); font: var(--type-meta); }
-  .pval { color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; }
+  .lens { gap: var(--s4); }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px var(--s5); min-width: 0; }
+  .set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .set.end { gap: 8px 16px; }
+  .which { display: inline-flex; align-items: center; }
+  .shade { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .shade > .meta:first-child { margin-right: 4px; color: var(--ink3); }
+  .by { height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+  .by:hover { color: var(--ink); background: var(--wash); }
+  .by[aria-pressed="true"] { background: color-mix(in oklab, var(--tint) 16%, var(--paper)); color: var(--ink); }
+  .own { display: inline-flex; align-items: center; border-radius: var(--r-pill); background: var(--wash); transition: background-color var(--fast) var(--ease); }
+  .own .by { padding-right: 4px; background: transparent; }
+  .own.on { background: color-mix(in oklab, var(--tint) 16%, var(--paper)); }
+  .x { display: grid; place-items: center; width: 28px; height: 32px; padding: 0 6px 0 0; border: 0; background: transparent; color: var(--ink3); cursor: pointer; transition: color var(--fast) var(--ease); }
+  .x:hover { color: var(--ink); }
+  form { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--r-pill); background: var(--wash); color: var(--ink3); transition: background-color var(--fast) var(--ease); }
+  form:focus-within { background: var(--wash2); }
+  form input { width: 112px; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: var(--type-control); }
+  form input::placeholder { color: var(--ink3); }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: var(--s6); min-width: 0; }
+  .board { min-width: 0; }
+  aside { position: sticky; top: var(--s4); min-width: 0; }
+  .need { padding: var(--s6) 0; }
+  .ghost { display: grid; place-items: center; border-radius: var(--r-box); background: var(--wash); }
+  .fault { display: flex; gap: 12px; margin: 8px 0 0; }
+  .under { display: grid; gap: var(--s3); min-width: 0; }
+  .fold { display: flex; align-items: center; gap: 10px; justify-self: start; max-width: 100%; height: 40px; padding: 0 16px 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .fold:hover, .fold[aria-expanded="true"] { background: var(--wash); }
+  .fold b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .fold .meta { overflow: hidden; color: var(--ink3); white-space: nowrap; text-overflow: ellipsis; }
+  .stale { opacity: 0.55; transition: opacity var(--fast) var(--ease); }
+  .rows { display: grid; gap: 2px; }
+  .rows i { height: 36px; border-radius: var(--r-box); background: var(--wash); }
+  .probes { display: grid; gap: 2px; max-width: 640px; }
+  .probe { display: grid; grid-template-columns: 64px minmax(0, 1fr) 96px 56px; align-items: center; gap: 12px; min-height: 36px; }
+  .probe i { height: 4px; border-radius: 2px; background: var(--wash2); }
+  .probe i b { display: block; height: 100%; border-radius: 2px; background: var(--tint); }
+  .probe em { color: var(--ink2); font: var(--type-meta); font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
+  .from { margin: 0; color: var(--ink3); }
+  @media (max-width: 1080px) { .split { grid-template-columns: minmax(0, 1fr); } aside { position: static; } }
+  @media (max-width: 720px), (pointer: coarse) { .by, .x, form { height: 44px; } .x { width: 36px; } .fold { height: 44px; } }
+  @media (max-width: 720px) {
+    .tools { justify-content: flex-start; gap: 10px; }
+    .set, .set.end { display: contents; }
+    .tools :global(.switch) { order: 1; margin-left: auto; }
+    .set.end :global(.seg) { order: 2; display: flex; flex: 1 0 100%; }
+    .set.end :global(.seg button) { flex: 1; }
+    .shade { order: 3; }
+    .shade > .meta:first-child { display: none; }
+    form { flex: 1 1 100%; }
+    form input { flex: 1; width: auto; font-size: 16px; }
+    .fold .meta { display: none; }
+  }
 </style>

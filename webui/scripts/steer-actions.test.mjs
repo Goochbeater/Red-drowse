@@ -119,11 +119,11 @@ try {
     instruments: [{ family: "sae", source: "s", live: { layer: 12 } }],
   };
 
-  // ---- the instruments: Units, Lens, Probes, Features; the panels add no term of their own
+  // ---- the instruments, each folded to a line with what it reads now; the panels add no term of their own
   const { default: Instruments } = await server.ssrLoadModule("/src/panels/inspector/Instruments.svelte");
   const inst = render(Instruments, {}).body;
-  const heads = [...inst.matchAll(/<span class="head[^"]*" id="instrument-[a-z]+-head">([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(heads.slice(0, 4), ["Units", "Lens", "Probes", "Features"]);
+  const lines = [...inst.matchAll(/<section[^>]* id="instrument-([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(lines, ["lens", "units", "probes", "sae", "sampling", "sources"]);
   for (const file of ["JLensPanel", "SaePanel"]) {
     const source = readFileSync(new URL(`../src/panels/${file}.svelte`, import.meta.url), "utf8");
     assert.doesNotMatch(source, />Steer</, `${file} has no Steer field: "+ Steer" picks, a row pushes`);
@@ -156,7 +156,7 @@ try {
   // The unit view's actions put a term in and open it; only the strip takes one out.
   const unitView = readFileSync(new URL("../src/panels/inspector/UnitView.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(unitView, /toggleUnitTerm/);
-  assert.ok(unitView.indexOf('class="dw-sec acts"') < unitView.indexOf('class="dw-sec reads"'), "what a unit can do comes first");
+  assert.ok(unitView.indexOf('class="acts"') > 0 && unitView.indexOf('class="acts"') < unitView.indexOf('class="reads"'), "what a unit can do comes first");
 
   // ---- behind a running reply the last click wins (W6 review): Silence then Push + on a pushed
   // neuron ends pushed, Push then Silence ends silenced, and Push − then Push + on a silenced one

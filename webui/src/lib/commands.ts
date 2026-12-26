@@ -9,6 +9,7 @@
 // it goes to that section (lib/stores/rooms.svelte.ts).
 
 import { tick } from "svelte";
+import { folds } from "./stores/folds.svelte";
 import { RAIL_CATEGORIES } from "../drawers";
 import { ROOMS, goto, roomFor, shownRooms, shownSections, type Room } from "./stores/rooms.svelte";
 import { unitsAvailable } from "./stores/units.svelte";
@@ -131,6 +132,7 @@ export function showSteerPicker(kind: SteerKind): void {
 export function showInstrument(tab: InspectorTab | "units"): void {
   const id = tab === "units" ? "instrument-units" : tab === "lens" ? "instrument-lens" : tab === "sae" ? "instrument-sae" : "instrument-probes";
   if (tab !== "units") setInspectorTab(tab);
+  folds.set(id.replace("instrument-", ""), true);
   clearSelection();
   goto("workbench");
   showConversation();

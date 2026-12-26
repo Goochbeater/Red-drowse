@@ -157,7 +157,6 @@ export function formatSteeringSummary(raw: string | null | undefined): string {
 
 /** Derive a concise chat title from the first user message in a loom tree. */
 export function suggestedConversationName(tree: Pick<LoomTreeJSON, "nodes" | "root_id">): string | null {
-  const byId = new Map(tree.nodes.map((node) => [node.id, node]));
   // Prefer the first user turn directly under root, else the first non-system turn with text.
   const firstUser =
     tree.nodes.find((node) => node.parent_id === tree.root_id && node.role === "user" && node.text.trim().length > 0) ??
@@ -170,5 +169,4 @@ export function suggestedConversationName(tree: Pick<LoomTreeJSON, "nodes" | "ro
   const cut = cleaned.slice(0, 52);
   const space = cut.lastIndexOf(" ");
   return (space > 24 ? cut.slice(0, space) : cut).trimEnd();
-  void byId;
 }

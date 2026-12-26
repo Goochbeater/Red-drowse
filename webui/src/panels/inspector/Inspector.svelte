@@ -38,16 +38,16 @@
 </script>
 
 <div class="inspector" class:sheet>
+  {#if shown !== "none" || sheet}
   <div class="dw-crumbs">
     {#if shown === "none"}
       <span class="dw-here">Instruments</span>
     {:else}
       <button type="button" onclick={toInstruments}>Instruments</button><span aria-hidden="true">›</span><span class="dw-here">{here}</span>
     {/if}
-    {#if shown !== "none" || sheet}
-      <span class="dw-crumbs-end"><IconButton icon="close" label="Close" onclick={close} /></span>
-    {/if}
+    <span class="dw-crumbs-end"><IconButton icon="close" label="Close" onclick={close} /></span>
   </div>
+  {/if}
 
   <Swap key={shown}>
     {#if current.kind === "token"}

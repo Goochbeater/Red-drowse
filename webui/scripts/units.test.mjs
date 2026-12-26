@@ -470,11 +470,11 @@ try {
     assert.match(render(LensAbsent, { props: { family: "S", reason: "a head's input side reads through the S lens at L18 out, and it holds no such matrix" } }).body, />No S read</);
     const source = readFileSync(new URL("../src/panels/inspector/LensAbsent.svelte", import.meta.url), "utf8");
     assert.match(source, /goto\("artifacts", "lenses"\)/);
-    for (const file of ["panels/rooms/UnitsRoom.svelte", "panels/inspector/UnitView.svelte"]) {
-      const text = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
-      assert.doesNotMatch(text, />\{(?:writes|g\.primary)\.absent\}</, `${file} prints no server sentence`);
-      assert.match(text, /<LensAbsent family=/);
-    }
+    // The Units room shows a unit through the same view.
+    const text = readFileSync(new URL("../src/panels/inspector/UnitView.svelte", import.meta.url), "utf8");
+    assert.doesNotMatch(text, />\{(?:writes|g\.primary)\.absent\}</, "the unit view prints no server sentence");
+    assert.match(text, /<LensAbsent family=/);
+    assert.match(readFileSync(new URL("../src/panels/rooms/UnitsRoom.svelte", import.meta.url), "utf8"), /<UnitView id=/);
   }
 
   // The room reads at the token cursor (lib/stores/tokenCursor): with no token selected, the whole
@@ -539,10 +539,10 @@ try {
     assert.match(count ?? "", /^\d[\d,]* units?$/, "the list's count is its rows");
   }
   assert.match(html, /L3 · 6 of 8 active here/);
-  assert.match(html, /Open in workbench/);
+  assert.match(html, /Open in Neuron Lens/);
   let summary = html.slice(html.indexOf('aria-label="Selected unit"'));
-  assert.match(summary, /peak here <b[^>]*>3\.9<\/b>/);
-  assert.match(summary, />at [^]*?<b[^>]*>−0\.30<\/b>/, "its value at the cursor's token");
+  assert.match(summary, /peak <b[^>]*>3\.9<\/b> at <button/);
+  assert.match(summary, />at “[^”]*” <b[^>]*>−0\.30<\/b>/, "its value at the cursor's token");
   assert.match(summary, /night-sky and starlight words/);
   assert.match(summary, /moonlight/, "the + side's writes");
   // W6 integration: the room's chosen unit is pushed or silenced right there, through
@@ -550,7 +550,7 @@ try {
   {
     const bare = withoutComments;
     const button = (pressed, label) => new RegExp(`aria-pressed="${pressed}">(?:<svg[^]*?</svg>)?${label.replace("+", "\\+")}</button>`);
-    const acts = bare(summary.slice(0, summary.indexOf("peak here")));
+    const acts = bare(summary.slice(0, summary.indexOf("peak <b")));
     for (const label of ["Push +", "Push −", "Silence"]) assert.match(acts, button(false, label), `the summary offers ${label}`);
     actions.pushUnit("L3/n3", "-");
     const held = render(UnitsRoom, {}).body;
@@ -575,9 +575,10 @@ try {
   await settle();
   html = render(UnitsRoom, {}).body;
   summary = html.slice(html.indexOf('aria-label="Selected unit"'));
-  assert.match(summary, /peak here <b[^>]*>−3\.9<\/b>/);
-  assert.match(summary, /daylight words/);
-  assert.doesNotMatch(summary, /night-sky/);
+  assert.match(summary, /peak <b[^>]*>−3\.9<\/b> at/);
+  // Both sides' labels stand in the table; the side it peaked on is the one read below it.
+  assert.match(withoutComments(summary), /aria-pressed="true" aria-label="The minus side">[^]*?daylight words/);
+  assert.match(withoutComments(summary), /aria-pressed="false" aria-label="The plus side">[^]*?night-sky/);
   assert.match(summary, /sunshine/, "the − side's writes");
   assert.doesNotMatch(summary, /moonlight/);
   assert.match(summary, /href="https:\/\/neuron-lens\.com\/qwen3-8b\/L31\/n4410\?side=minus"/);

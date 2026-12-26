@@ -33,7 +33,7 @@
   let loom: Loom | null = $state(null);
   let composer: SimpleComposer | null = $state(null);
   let draft = $state("");
-  let w = $state(innerWidth), h = $state(innerHeight), foot = $state(120), dock: HTMLElement | null = $state(null), slot = $state<number | null>(null);
+  let w = $state(globalThis.innerWidth ?? 1280), h = $state(globalThis.innerHeight ?? 800), foot = $state(120), dock: HTMLElement | null = $state(null), slot = $state<number | null>(null);
 
   const place = $derived(placed(w, h, top));
   const empty = $derived(chatLog.turns.length === 0 && !genStatus.active);

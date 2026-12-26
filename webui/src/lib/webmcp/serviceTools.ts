@@ -76,7 +76,9 @@ function instrumentAvailability(feature: InstrumentFeature, selected?: Instrumen
   };
 }
 
-function replayAvailability(method: "tokenAnatomy" | "unitActivity"): AppTool["available"] {
+type ReplayMethod = "tokenAnatomy" | "unitActivity" | "lensGrid" | "headPattern";
+
+function replayAvailability(method: ReplayMethod): AppTool["available"] {
   return (context) => {
     if (!context.runtime) return "Load or connect a model workspace first.";
     return typeof context.runtime.instruments[method] === "function"
@@ -84,7 +86,7 @@ function replayAvailability(method: "tokenAnatomy" | "unitActivity"): AppTool["a
   };
 }
 
-function replayMethod<M extends "tokenAnatomy" | "unitActivity">(context: ToolContext, method: M) {
+function replayMethod<M extends ReplayMethod>(context: ToolContext, method: M) {
   const call = runtime(context).instruments[method];
   if (typeof call !== "function") {
     throw new ToolError("INSTRUMENT_UNAVAILABLE", "This runtime does not offer node replay reads.", { method });
@@ -476,6 +478,14 @@ function instrumentTools(): AppTool[] {
       description: "Replay a committed node and read every neuron's and head's activity over its tokens: the strongest units with their peak token, per-token traces of named units (L8/n344, L20/Q3), and one token's whole population. Returns a job; replay is not capture.",
       inputSchema: objectSchema({ node_id: name, top: integer(1, 1024), units: { type: "array", items: text("A unit name such as L8/n344 or L20/Q3.", 64), maxItems: 64 }, rawIndex: integer(), layers: text("Population layers: comma-separated indices, ranges or workspace/all.", 1000), steered: flag, raw: flag }, ["node_id"]),
       execute: async (input, context) => { const call = replayMethod(context, "unitActivity"); return job(context, "unit-activity", input, () => call(input.node_id as string, request(input, ["node_id"]))); } }),
+    tool({ name: "drowse_lens_grid", group: "analysis", services: ["instruments.lensGrid"], surfaces: ["token_drilldown"], readOnly: true, available: replayAvailability("lensGrid"),
+      description: "Replay a committed node and read a lens at every layer of a run of positions: the top tokens of each cell, and the value and rank of the token that came next and of any watched vocabulary ids. family R is what the state is disposed to say, S what it has read. Positions count the node's prompt first, then its tokens; at most 64 a call. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
+      inputSchema: objectSchema({ node_id: name, family: choices("R", "S"), site: choices("out", "mid"), start: integer(), stop: integer(1), k: integer(1, 16), watch: { type: "array", items: integer(), maxItems: 8 }, steered: flag, raw: flag }, ["node_id"]),
+      execute: async (input, context) => { const call = replayMethod(context, "lensGrid"); return job(context, "lens-grid", input, (progress) => call(input.node_id as string, request(input, ["node_id"]), undefined, progress)); } }),
+    tool({ name: "drowse_head_pattern", group: "analysis", services: ["instruments.headPattern"], surfaces: ["token_drilldown"], readOnly: true, available: replayAvailability("headPattern"),
+      description: "Replay a committed node and read one attention head's whole pattern over its positions (L20/Q17): the lower triangle row by row, little-endian float16 in base64. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
+      inputSchema: objectSchema({ node_id: name, unit: text("A head such as L20/Q17.", 64), steered: flag, raw: flag }, ["node_id", "unit"]),
+      execute: async (input, context) => { const call = replayMethod(context, "headPattern"); return job(context, "head-pattern", input, () => call(input.node_id as string, input.unit as string, request(input, ["node_id", "unit"]))); } }),
     tool({ name: "drowse_validate_lens_token", group: "instruments", services: ["instruments.validateLensToken"], readOnly: true, available: instrumentAvailability("resident", "lens"),
       description: "Check whether a word is a supported single-token lens atom for this tokenizer before steering or probing it.", inputSchema: objectSchema({ word: text("The exact token text.", 200) }, ["word"]), execute: async (input, context) => { await requireInstrument(context, "lens", "resident"); return runtime(context).instruments.validateLensToken(input.word as string); } }),
     tool({ name: "drowse_validate_sae_feature", group: "instruments", services: ["instruments.validateSaeFeature"], readOnly: true, available: instrumentAvailability("resident", "sae"),

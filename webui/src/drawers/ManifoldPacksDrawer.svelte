@@ -415,6 +415,7 @@
               <li class="mf-row stack rise" style:--i={i} {...{ "aria-description": (m.description || key) }}>
                 <span class="mf-id">
                   <span class="mf-name">{key}</span>
+                  {#if m.description}<span class="about">{m.description}</span>{/if}
                   <span class="meta">{m.domain_label} · {m.node_count} {m.node_count === 1 ? "node" : "nodes"}{badge ? ` · ${badge}` : ""}</span>
                 </span>
                 <span class="mf-end">
@@ -485,9 +486,11 @@
 </section>
 
 <style>
-  .views { align-items: center; min-height: 40px; max-width: 760px; }
+  .views { align-items: center; min-height: 40px; }
+  .about { color: var(--ink2); font: var(--type-small); }
+  .panel .mf-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); column-gap: var(--s5); }
   .catalog-count { margin-left: auto; }
-  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; max-width: 760px; }
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; }
   .stage { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .file-action { position: relative; overflow: hidden; }
   .file-action.disabled { opacity: 0.4; cursor: default; }

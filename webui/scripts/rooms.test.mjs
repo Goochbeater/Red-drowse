@@ -126,70 +126,40 @@ try {
     }
   }
   assert.ok(links >= 9, `found ${links} setup links`);
-  // W6 integration: a readout room missing its instrument leads to the Artifacts section that
-  // prepares it. The Probes room with nothing attached offered only "Workbench"; it attaches a
-  // concept or a manifold in place, or builds one.
-  const probesRoom = read("panels/rooms/ProbesRoom.svelte");
-  const empty = probesRoom.slice(probesRoom.indexOf(">No probes<"), probesRoom.indexOf("{:else}", probesRoom.indexOf(">No probes<")));
-  assert.match(empty, /openDrawer\("subspace"\)\}>A concept</);
-  assert.match(empty, /openDrawer\("manifolds"\)\}>A manifold</);
-  assert.match(empty, /goto\("artifacts", "build"\)\}>Build one</);
-  assert.match(read("panels/rooms/LensRoom.svelte"), /goto\("artifacts", "lenses"\)\}>Lenses</);
-  // W6 integration (live, SmolLM2 with the lens readout on): the Lens room's whole reply read
-  // "No lens read this reply." for every reply. It read the node's aggregate lens readout, which no
-  // generation writes (the aggregate envelope carries the lens probes; the readout's words are per
-  // token). Whole, the room lists the lens probes over the reply, or leads to watching a word.
+  // The Probes room attaches a probe in place, whether or not any is attached, and leads to building one.
+  const probesRoom = read("panels/rooms/ProbesRoom.svelte"), addProbe = read("panels/rooms/probes/AddProbe.svelte");
+  assert.match(probesRoom, /\{\/if\}\s*<AddProbe \/>\s*<\/div>/, "always offered, below what is attached");
+  assert.match(addProbe, /openDrawer\("subspace"\)\}>All concepts</);
+  assert.match(addProbe, /openDrawer\("manifolds"\)\}>Manifolds</);
+  assert.match(addProbe, /goto\("artifacts", "build"\)\}>Build one</);
+  // A readout room missing its instrument leads to the Artifacts section that prepares it, and the Lens room never fetches
+  // its files unasked: until they are here it offers them.
   const lensRoom = read("panels/rooms/LensRoom.svelte");
-  assert.doesNotMatch(lensRoom, /readout\?\.aggregate/, "no reply-level words: the node keeps none");
-  assert.doesNotMatch(lensRoom, /No lens read this reply/);
-  // a9 (after W6): with no lens probes the whole view was a card and a link. It reads the reply's
-  // last token instead (the cursor stays whole), beside the way to watch a word.
-  assert.doesNotMatch(lensRoom, />No lens probes</);
-  assert.match(lensRoom, /const lastStands = \$derived\(whole && replyPins\.length === 0\);/);
-  assert.match(lensRoom, /\{#if lastStands\}\s*<button type="button" class="dw-quiet" onclick=\{\(\) => showInstrument\("lens"\)\}>Watch a word</);
-  // W6 review: a reading shows as the token's only while it answers the token's request (its key):
-  // a failed replay had left the previous token's anatomy at full opacity under the new heading,
-  // and the lens probes "at this token" read it unconditionally.
-  assert.match(lensRoom, /const fresh = \$derived\(held !== null && want !== null && held\.key === want\.key\);/);
-  assert.match(lensRoom, /const shownRead = \$derived\(held === null \|\| \(!fresh && read\.status === "error"\) \? null : held\.value\);/);
-  assert.match(lensRoom, /const tokenPins = \$derived\(shownRead\?\.pins \?\? \{\}\);/);
-  assert.match(lensRoom, /class="dw-sec probes" class:stale=\{!wholeView && stale\}/);
-  assert.doesNotMatch(lensRoom, /value: read\.value/, "no request keeps the old value as its own");
-  // W6 review: a runtime with the lens token readout but no anatomy (drowse.ai's browser runtime)
-  // reads each token through the readout, R lens alone, instead of "does not replay tokens".
+  assert.match(lensRoom, /goto\("artifacts", "lenses"\)\}>Lenses</);
+  assert.match(lensRoom, /readingData\.state !== "unknown" && !readingDataMissing\(\) \?/);
+  assert.match(lensRoom, /\{:else if readingDataMissing\(\)\}\s*<div class="need"><ReadingData/);
   {
     const { render } = await server.ssrLoadModule("svelte/server");
     const { sessionState } = await server.ssrLoadModule("/src/lib/stores/session.svelte.ts");
     const { chatLog } = await server.ssrLoadModule("/src/lib/stores/chat.svelte.ts");
-    const selectionStore = await server.ssrLoadModule("/src/lib/stores/selection.svelte.ts");
     const { lensSourceState } = await server.ssrLoadModule("/src/lib/stores/instruments.svelte.ts");
+    const { default: LensRoom } = await server.ssrLoadModule("/src/panels/rooms/LensRoom.svelte");
+    sessionState.info = { model_id: "m", jlens_fitted: false, instruments: [] };
+    assert.match(render(LensRoom, {}).body, />No lens</);
     sessionState.info = { model_id: "m", jlens_fitted: true, instruments: [{ family: "lens", capabilities: { token_readout: true } }] };
     lensSourceState.sources = [{ source: "local:r", family: "R", active: true }];
+    assert.match(render(LensRoom, {}).body, />No reply yet</);
     chatLog.turns = [
       { role: "user", text: "q", nodeId: "u1" },
       { role: "assistant", text: "Yes.", generated: true, nodeId: "a1", tokens: [{ text: "Yes", rawIndex: 0, tokenId: 9 }, { text: ".", rawIndex: 1, tokenId: 10 }] },
     ];
-    selectionStore.select({ kind: "token", params: { turnIdx: 1, tokenIdx: 0 } });
-    const { default: LensRoom } = await server.ssrLoadModule("/src/panels/rooms/LensRoom.svelte");
     const body = render(LensRoom, {}).body;
-    assert.doesNotMatch(body, /does not replay tokens/);
-    assert.match(body, /id="lens-token-head"/, "the token's read section, loading");
-    // Whole, with no lens probes over the reply: its last token reads, and the cursor stays whole.
-    selectionStore.clearSelection();
-    const { tokenCursor } = await server.ssrLoadModule("/src/lib/stores/tokenCursor.svelte.ts");
-    assert.deepEqual([tokenCursor.at, tokenCursor.replyLast.token.text, tokenCursor.replyLast.index], [null, ".", 1]);
-    const lastBody = render(LensRoom, {}).body;
-    assert.match(lastBody, /id="lens-token-head">(?:<!--[^>]*-->)*Last token /);
-    assert.match(lastBody, />Watch a word</);
-    selectionStore.select({ kind: "token", params: { turnIdx: 1, tokenIdx: 0 } });
-    assert.doesNotMatch(render(LensRoom, {}).body, /Last token|Watch a word/, "at a token, the token");
-    sessionState.info = { model_id: "m", jlens_fitted: true, instruments: [{ family: "lens", capabilities: { token_readout: false } }] };
-    assert.match(render(LensRoom, {}).body, /does not replay tokens/, "neither the anatomy nor the readout");
+    assert.match(body, /Reading every layer/);
+    assert.match(body, /aria-label="Shade by"/);
     const lensLib = await server.ssrLoadModule("/src/lib/lensRoom.ts");
     const layers = lensLib.readoutLayers({ layers: [{ layer: 3, tokens: [{ token: " sea", id: 7, logprob: Math.log(0.5) }] }] }, "local:r");
     assert.deepEqual(layers[0].reads_as.r.tokens, [{ token_id: 7, token: " sea", value: 0.5 }]);
     assert.deepEqual([layers[0].layer, layers[0].reads_as.r.weight, layers[0].reads_as.r.unit, layers[0].reads_as.s.absent], [3, 1, "probability", lensLib.NO_S_READ]);
-    selectionStore.clearSelection();
     chatLog.turns = [];
     sessionState.info = null;
     lensSourceState.sources = [];
@@ -211,15 +181,13 @@ try {
   assert.doesNotMatch(read("panels/SaePanel.svelte"), /@runtime-sae-source|sources/);
   assert.match(read("panels/rooms/artifacts/SaeSources.svelte"), /@runtime-sae-source/);
   const model = read("panels/rooms/ModelFacts.svelte");
-  assert.ok(model.includes(`goto("artifacts", "lenses")}>{canFit ? "Fit a lens here"`));
-  assert.ok(model.includes(`goto("artifacts", "saes")}>{sae ? "SAEs" : "Choose an SAE"}`));
-  assert.ok(model.includes(`goto("artifacts", "units")}>{catalog?.available && !catalog.bound ? "Fetch labels"`));
+  assert.match(model, /goto\("artifacts", row\.section\)/);
+  for (const [section, action] of [["lenses", "Fit a lens here"], ["saes", "Choose an SAE"], ["units", "Fetch labels"]]) assert.ok(model.includes(`section: "${section}"`) && model.includes(action), section);
 
-  // The shell: on a phone the rooms are in the menu and a crumb over each room leads back; the
-  // rooms draw no crumb of their own.
+  // The shell: on a narrow screen the rooms are a row of their own under the header; the rooms draw no crumb.
   const app = read("App.svelte");
-  assert.match(app, /\{#if phone && route\.room !== "workbench"\}\s*<nav class="dw-crumbs room-crumbs"/);
-  assert.match(app, /label: "Rooms", items: shownRooms\(\)/);
+  assert.match(app, /\{#if narrow && !isSimple\}\s*<nav class="rooms strip" aria-label="Rooms"/);
+  assert.doesNotMatch(app, /dw-crumbs|label: "Rooms", items/);
   assert.doesNotMatch(read("panels/rooms/RoomSections.svelte"), /dw-crumbs/);
 
   // Help names the readout rooms as token by token and Artifacts as where things are prepared.

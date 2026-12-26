@@ -20,6 +20,7 @@
   import RecipeBar from "./RecipeBar.svelte";
   import { selection, clearSelection } from "../lib/stores/selection.svelte";
   import { workbenchUi } from "../lib/stores/workbench.svelte";
+  import { folds } from "../lib/stores/folds.svelte";
   /** On a phone the workbench lays the log, the inspector sheet and this dock out as one column. */
   let { phone = false }: { phone?: boolean } = $props();
   // Chat panel: collapsible thinking per turn, per-token tinted spans,
@@ -236,6 +237,7 @@
       workbenchUi.sheet = true;
       workbenchUi.sheetOpen = true;
     }
+    folds.set("sampling", true);
     void tick().then(() => document.getElementById("instrument-sampling")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }
 

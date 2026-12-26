@@ -264,10 +264,12 @@
     else onlayer(L);
   }
 
-  const ends = $derived(Array.from({ length: count }, (_, L) => {
-    const on = L === layer;
-    return { on, text: on || ((L === 0 || L === count - 1) && Math.abs(L - layer) > 2) ? `L${L}` : "" };
-  }));
+  // Every layer's number where a column has room for it, else every second, fourth or eighth; the chosen one's always, the
+  // ones it would touch then left out.
+  const ends = $derived.by(() => {
+    const each = width / Math.max(1, count), every = [1, 2, 4, 8].find((n) => each * n >= 20) ?? 16, clear = Math.ceil(26 / Math.max(1, each));
+    return Array.from({ length: count }, (_, L) => { const on = L === layer; return { on, text: on || (L % every === 0 && Math.abs(L - layer) >= Math.min(clear, every === 1 ? 1 : clear)) ? `${on && every > 1 ? "L" : ""}${L}` : "" }; });
+  });
 </script>
 
 <div class="atlas" style:--count={count} role="group" aria-label={label}>

@@ -2,7 +2,7 @@
   // One word, read four ways: what else could have stood there, when the model settled on it, what inside pushed for it,
   // and which earlier words it looked at. It stands beside the chat, or comes up as a sheet on a phone. The four pictures
   // are made of the same lights, which go from one to the next. ← and → step along the reply.
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { IconButton, Segmented, fadeIn } from "@stdlogits/logprob";
   import type { ChatTurn, TokenScore } from "../../lib/types";
   import { replayIndex } from "../../lib/tokenRows";
@@ -13,6 +13,8 @@
   import { WordData, options, percent, stretches, type Look, type Option } from "../../lib/simple/reading.svelte";
   import type { Place } from "../../lib/simple/place";
   import { sheet } from "../../lib/ink/change";
+  import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
+  import ReadingData from "../../lib/ui/ReadingData.svelte";
   import River from "../../lib/river/River.svelte";
   import type { Scene } from "../../lib/river/stage.svelte";
   import Beside from "../simple/Beside.svelte";
@@ -47,6 +49,9 @@
   const raw = $derived(token ? replayIndex(token) : null);
   const key = $derived(turn.nodeId && raw !== null ? `${turn.nodeId}:${raw}` : null);
   const tab = $derived(simpleUi.readingTab);
+  /** The files a look inside goes through are still to fetch: the offer stands where the picture would. */
+  const needs = $derived(readingDataMissing());
+  onMount(() => void checkReadingData());
   /** The reading that is up is this word's, not the last one's still standing in for it. */
   const own = $derived(data.of === key ? data.anatomy : null);
   const word = $derived(formatTokenDisplay(token?.text ?? ""));
@@ -60,7 +65,7 @@
   const edge = $derived(place.narrow ? { left: 18, top: 14, right: 18, bottom: 14 } : { left: 30, top: 24, right: 26, bottom: 20 });
 
   $effect(() => {
-    if (!turn.nodeId || raw === null || genStatus.active) return;
+    if (!turn.nodeId || raw === null || genStatus.active || readingData.state === "unknown" || needs) return;
     // (Only the odds that were kept with the word are needed for "Instead"; the rest is read when it is asked for, or while someone looks.)
     if (tab !== "instead" || !token?.odds?.length) data.want(turn.nodeId, raw, effectiveRawMode(), token?.tokenId ?? null);
   });
@@ -99,6 +104,8 @@
     <River bind:scene {edge} />
     {#if tab === "instead" && odds}
       <div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {onpick} {onwrite} {onover} /></div>
+    {:else if tab !== "instead" && needs}
+      <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
     {:else if tab === "layers"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}
@@ -115,5 +122,6 @@
   .full :global(.seg) { display: flex; }
   .full :global(.seg button) { flex: 1; padding: 0 4px; }
   .view { position: absolute; inset: 0; }
+  .need { display: grid; align-content: center; padding: 0 26px 12%; }
   .error { margin: 0; color: var(--ink2); font: var(--type-body); }
 </style>

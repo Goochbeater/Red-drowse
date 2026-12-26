@@ -188,12 +188,13 @@
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
   .whole { height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .whole:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
-  .whole[aria-pressed="true"] { background: var(--wash2); color: var(--ink); }
+  .whole[aria-pressed="true"] { background: color-mix(in oklab, var(--tint) 16%, var(--paper)); color: var(--ink); }
   .whole:disabled { cursor: default; opacity: 0.4; }
   .steps { display: inline-flex; gap: var(--s1); }
   .status { min-width: 0; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
 
-  .line { display: flex; align-items: center; min-width: 0; height: 40px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: pre; }
+  /* Its ends fade: the words go on past them. */
+  .line { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); display: flex; align-items: center; min-width: 0; height: 40px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: pre; }
   .line::-webkit-scrollbar { display: none; }
   .seat { flex: none; margin: 0 var(--s2) 0 var(--s4); color: var(--ink3); font: var(--type-meta); }
   .seat:first-of-type { margin-left: 0; }
@@ -201,13 +202,13 @@
   .t { flex: none; height: 32px; padding: 0 1px; border: 0; border-radius: 4px; background: transparent; color: var(--ink2); font: var(--type-body); white-space: pre; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .t.prompt { color: var(--ink3); }
   .t:hover { background: var(--wash); color: var(--ink); }
-  .t.lit { background: var(--wash); color: var(--ink); }
-  .t.on { background: color-mix(in oklch, var(--deep) 22%, transparent); color: var(--ink); }
+  .t.lit { color: var(--ink); }
+  .t.on { background: color-mix(in oklab, var(--tint) 24%, transparent); color: var(--ink); }
 
   .track { position: relative; display: block; width: 100%; height: 16px; padding: 0; border: 0; background: transparent; cursor: pointer; }
   .track > i { position: absolute; top: 6px; height: 4px; border-radius: 2px; background: var(--wash2); transition: background-color var(--fast) var(--ease); }
-  .track > i:not(.prompt) { background: color-mix(in oklch, var(--deep) 18%, var(--wash2)); }
-  .track > i.lit { background: color-mix(in oklch, var(--deep) 55%, transparent); }
+  .track > i:not(.prompt) { background: color-mix(in oklab, var(--tint) 26%, var(--wash2)); }
+  .track > i.lit { background: color-mix(in oklab, var(--tint) 62%, var(--wash2)); }
   .track > b { position: absolute; top: 2px; width: 2px; height: 12px; margin-left: -1px; border-radius: 1px; background: var(--ink); transition: left var(--glide) var(--ease); }
 
   @media (max-width: 720px), (pointer: coarse) {

@@ -3,7 +3,7 @@
   // pill, search and the theme), then the room you are in. The workbench is home (Thread | Page |
   // Inspector); Units, Lens and Probes read the conversation, Artifacts prepares what they read
   // with, and Model is the model's facts: rooms beside it, as routes (#/lens, #/artifacts/lenses).
-  // On a phone the rooms are in the menu, and a crumb over each room leads back to the workbench.
+  // On a narrow screen the rooms are a row of their own under the header, which scrolls sideways.
   // Tools that are neither a room nor a selection open as a dialog over the page.
   import { onMount, tick } from "svelte";
   import { Icon, IconButton, Segmented, Tabs, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
@@ -78,6 +78,8 @@
   let bootError: string | null = $state(null);
   let returningHome = $state(false);
   let phone = $state(false);
+  /** Too narrow for the rooms to stand in the header beside the mark. */
+  let narrow = $state(false);
   let topHeight = $state(68);
   let editingTitle = $state(false);
   let titleDraft = $state("");
@@ -134,13 +136,15 @@
 
   onMount(() => {
     const stop = startRouting();
-    // The phone: narrow, or short (a phone on its side), where the rooms move into the menu and
-    // the workbench is one column (Workbench lays a short one out in two).
+    // The phone: narrow, or short (a phone on its side), where the workbench is one column (Workbench lays a short one
+    // out in two).
     const query = window.matchMedia("(max-width: 720px), (max-height: 520px)");
-    const update = () => { phone = query.matches; };
+    const slim = window.matchMedia("(max-width: 760px)");
+    const update = () => { phone = query.matches; narrow = slim.matches; };
     update();
     query.addEventListener("change", update);
-    return () => { stop(); query.removeEventListener("change", update); };
+    slim.addEventListener("change", update);
+    return () => { stop(); query.removeEventListener("change", update); slim.removeEventListener("change", update); };
   });
 
   onMount(() => registerWorkspaceController({
@@ -421,8 +425,17 @@
 
   // ---- the menu ------------------------------------------------------------------------------
 
+  /** The rooms' row keeps the one you are in on screen. */
+  let strip = $state<HTMLElement | null>(null);
+  $effect(() => {
+    void route.room;
+    void tick().then(() => {
+      const row = strip?.firstElementChild as HTMLElement | null, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (row && on) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+    });
+  });
+
   const menuGroups = $derived<MenuGroup[]>([
-    ...(phone ? [{ label: "Rooms", items: shownRooms().map(room => ({ label: room.label, current: route.room === room.value, run: () => goto(room.value) })) }] : []),
     {
       label: "Conversation",
       items: [
@@ -560,7 +573,7 @@
         </div>
       {:else}
         <button type="button" class="dw-mark mark" onclick={clickMark}>drowse</button>
-        {#if !phone}
+        {#if !narrow}
           <nav class="rooms" aria-label="Rooms">
             <Tabs label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
           </nav>
@@ -569,13 +582,18 @@
           {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={MODE_OPTIONS} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
           <button type="button" class="dw-model" aria-current={route.room === "model" ? "page" : undefined}
             aria-label={`${modelName} on ${device || "this device"}: model room`} onclick={() => pickRoom("model")}>
-            <span class="dw-model-name">{modelName}</span>{#if device}<span class="meta">{device}</span>{/if}
+            <span class="dw-model-name">{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
           </button>
           <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
           <HeaderMenu bind:this={headerMenu} groups={menuGroups} extra={viewExtra} />
         </div>
       {/if}
     </header>
+    {#if narrow && !isSimple}
+      <nav class="rooms strip" aria-label="Rooms" bind:this={strip} inert={dialogOpen || paletteState.open || returningHome}>
+        <Tabs scroll label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
+      </nav>
+    {/if}
 
     <div class="notices" inert={dialogOpen || paletteState.open}>
       {#if !isSimple && viewMode.migratedNote && bootStatus === "ready"}
@@ -600,12 +618,6 @@
         </div>
       {:else}
         <h1 class="sr-only">{ROOMS.find(room => room.value === route.room)?.label}</h1>
-        {#if phone && route.room !== "workbench"}
-          <nav class="dw-crumbs room-crumbs" aria-label="Breadcrumb">
-            <button type="button" onclick={() => pickRoom("workbench")}>Workbench</button><span aria-hidden="true">›</span>
-            <span class="dw-here" aria-current="page">{ROOMS.find(room => room.value === route.room)?.label}</span>
-          </nav>
-        {/if}
         <div class="room" hidden={route.room !== "workbench"}>
           <Workbench {phone} active={route.room === "workbench"} />
         </div>
@@ -691,10 +703,10 @@
     gap: var(--s3);
   }
   .rooms { min-width: 0; }
+  .strip { padding: 0 var(--s4) 6px; }
   .notices { max-height: 25dvh; overflow-y: auto; overscroll-behavior: contain; }
   .rooms-host { position: relative; z-index: 1; min-width: 0; }
   .is-simple .rooms-host { z-index: auto; }
-  .room-crumbs { padding: var(--s2) var(--s4) 0; }
   /* Inert and hidden while booting (it still lays out, so a gliding thumb measures, and Logprob places
      a thumb under an inert page): the boot skeleton is fixed over the room, and a room drawn under it
      showed its controls through the blocks (the Units room's tools at 375). Laid out all along, the
@@ -730,7 +742,7 @@
     .views :global(.seg button) { height: 36px; padding: 0 clamp(8px, 3.8vw, 16px); }
     .mark { margin-right: auto; }
     .dw-top-end { margin-left: 0; min-width: 0; }
-    .dw-model { min-width: 0; max-width: 42vw; }
+    .dw-model { min-width: 0; }
     .dialog, .dialog.narrow { inset: var(--s4) 0 0; width: 100%; border-radius: var(--r-row) var(--r-row) 0 0; }
     .booting { inset: 80px var(--s4) auto; }
   }

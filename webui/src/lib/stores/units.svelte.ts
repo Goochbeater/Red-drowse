@@ -10,6 +10,7 @@
 // (``unitReadsAvailable``) has none of this, and the views that need it hide.
 import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
+import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
 import { unitReadsAvailable } from "../runtime/contracts";
 import { userFacingError } from "../runtime/userFacingError";
 import type {
@@ -25,6 +26,7 @@ import { attachProbe, detachProbe, probeRack } from "./probes.svelte";
 import { patchSteerEntry, steerRack } from "./steering.svelte";
 import { pushToast } from "./toasts.svelte";
 import { isPoledRead, labelText } from "../units";
+import { patternOf, type HeadPattern } from "../headPattern";
 import { type UnitTerm, UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA } from "../unitTerms";
 
 export type UnitRead = UnitReadJSON;
@@ -33,6 +35,8 @@ export interface Loaded<T> {
   status: "loading" | "ready" | "error";
   value: T | null;
   error: string | null;
+  /** How much of the files it waits for has come, in bytes. */
+  fetched?: { done: number; total: number } | null;
 }
 
 /** Whether this runtime reads units (the unit view, the Units room). */
@@ -55,6 +59,8 @@ const LIMIT = 48;
 const reads = new SvelteMap<string, Loaded<UnitRead>>();
 const activity = new SvelteMap<string, Loaded<UnitActivityJSON>>();
 const tops = new SvelteMap<string, Loaded<UnitTopJSON>>();
+const patterns = new SvelteMap<string, Loaded<HeadPattern>>();
+const entries = new SvelteMap<string, UnitCatalogEntryJSON | null>();
 /** Labels learned from reads and top hits, by unit and pole (a head's under ``+``). */
 const labels = new SvelteMap<string, string>();
 const labelKey = (id: string, pole: "+" | "-") => `${id}|${pole}`;
@@ -64,6 +70,8 @@ export function forgetUnits(): void {
   reads.clear();
   activity.clear();
   tops.clear();
+  patterns.clear();
+  entries.clear();
   labels.clear();
   unitsState.catalog = null;
   unitsState.catalogRead = false;
@@ -73,7 +81,7 @@ let model: string | null | undefined;
 
 /** One keyed load into ``map``, unless the entry is there (loading, ready, or failed: a failure
  *  waits for ``retry``) or a generation holds the model. A new model forgets the old one's reads. */
-function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: () => Promise<T>, onReady?: (value: T) => void): void {
+function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgress: (event: RuntimeProgressEvent) => void) => Promise<T>, onReady?: (value: T) => void): void {
   const current = sessionState.info?.model_id ?? null;
   if (model !== undefined && model !== current) forgetUnits();
   model = current;
@@ -84,7 +92,10 @@ function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: () => Prom
     if (first === undefined || first === key) break;
     map.delete(first);
   }
-  run().then(
+  run((event) => {
+    const { phase, completed, total } = event.data as { phase?: string; completed?: number; total?: number };
+    if (phase === "fetching" && total && map.get(key)?.status === "loading") map.set(key, { status: "loading", value: null, error: null, fetched: { done: completed ?? 0, total } });
+  }).then(
     (value) => {
       map.set(key, { status: "ready", value, error: null });
       onReady?.(value);
@@ -97,7 +108,7 @@ function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: () => Prom
 
 /** Forget a failed read, so the view's next ask goes to the server again. */
 export function retryUnits(): void {
-  for (const map of [reads, activity, tops] as SvelteMap<string, Loaded<unknown>>[]) {
+  for (const map of [reads, activity, tops, patterns] as SvelteMap<string, Loaded<unknown>>[]) {
     for (const [key, entry] of [...map.entries()]) if (entry.status === "error") map.delete(key);
   }
 }
@@ -117,7 +128,7 @@ export function unitRead(id: string, hideHubs: boolean): Loaded<UnitRead> | null
 export function requestUnitRead(id: string, hideHubs: boolean): void {
   const read = runtimeClient.instruments.unitRead;
   if (!read) return;
-  load(reads, readKey(id, hideHubs), () => read(id, { k: 10, hideHubs }), (value) => {
+  load(reads, readKey(id, hideHubs), (onProgress) => read(id, { k: 10, hideHubs }, undefined, onProgress), (value) => {
     if (!isPoledRead(value)) {
       const label = labelText(value.label);
       if (label) labels.set(labelKey(id, "+"), label);
@@ -168,6 +179,34 @@ export function requestNodeActivity(nodeId: string, req: ActivityRequest = {}): 
     units: req.units && req.units.length > 0 ? [...req.units] : undefined,
     rawIndex: req.rawIndex ?? undefined,
   }));
+}
+
+/** Whether this runtime reads a head's whole pattern. */
+export function headPatternAvailable(): boolean {
+  return typeof runtimeClient.instruments.headPattern === "function";
+}
+
+/** A Q head's attention from every position of a node to every position before it. */
+export function headPattern(nodeId: string, unit: string): Loaded<HeadPattern> | null {
+  return patterns.get(`${nodeId}|${unit}`) ?? null;
+}
+
+export function requestHeadPattern(nodeId: string, unit: string): void {
+  const read = runtimeClient.instruments.headPattern;
+  if (read) load(patterns, `${nodeId}|${unit}`, async () => patternOf(await read(nodeId, unit)));
+}
+
+/** A unit's whole entry in the model's neuron-lens catalog, once asked for and there. (It is a read of the catalog, not of
+ *  the model, so it waits for nothing; one that fails is left out and asked again with the next view.) */
+export function unitEntry(id: string): UnitCatalogEntryJSON | null {
+  return entries.get(id) ?? null;
+}
+
+export function requestUnitEntry(id: string): void {
+  const read = runtimeClient.instruments.unitCatalogEntry;
+  if (!read || entries.has(id)) return;
+  entries.set(id, null);
+  read(id).then((entry) => { if (entry) entries.set(id, entry); }, () => { entries.delete(id); });
 }
 
 export interface Reply {

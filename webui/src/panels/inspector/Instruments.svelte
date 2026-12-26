@@ -1,15 +1,16 @@
 <script lang="ts">
-  // The Inspector with nothing selected: the instruments (the Instruments canvas), in the order
-  // every surface keeps: the unit probes (neurons and heads), the lens live, the geometry probes and
-  // the SAE's features; then sampling, and the sources the lens and SAE read through, one line each
-  // (they are chosen in the Artifacts room). A row's Push adds its term to the recipe's strip, the
-  // one place a strength is edited.
+  // The Inspector with nothing selected: the reply on the page, whole (ReplyView), then the live instruments, each folded
+  // to a line that says what it reads now and opened for its controls (Fold): the lens, the unit probes, the concept probes,
+  // the SAE's features, sampling, and the sources they read through (chosen in the Artifacts room). A row's Push adds its
+  // term to the recipe's strip, the one place a strength is edited.
   //
   // Sampling is the canvas's three range rows (temperature, top-p, max tokens; each moves the local
   // value as it slides and patches the session default when it settles), the thinking switch when
   // the model has a choice, and one quiet line to the rest: the full sampling settings, the system
   // prompt and a reset to the model's own defaults.
   import { MorphText, Switch, tokenParts } from "@stdlogits/logprob";
+  import Fold from "./Fold.svelte";
+  import ReplyView from "./ReplyView.svelte";
   import ProbeRack from "../ProbeRack.svelte";
   import JLensPanel from "../JLensPanel.svelte";
   import SaePanel from "../SaePanel.svelte";
@@ -20,8 +21,11 @@
   import { sitesText, unloaded } from "../../lib/lensRoom";
   import {
     genStatus,
+    lensState,
     openDrawer,
     patchSessionDefaults,
+    probeRack,
+    probesLiveState,
     samplingState,
     setSampling,
     tokenHoverState,
@@ -60,6 +64,21 @@
   });
   onMount(() => {
     if (lensSourceState.sources.length === 0) void refreshLensSources();
+  });
+
+  /** What each line says while it is folded. */
+  const values = $derived.by(() => {
+    const own = probeRack.active.map((name) => probeRack.entries.get(name)?.info.family ?? null), count = (family: string) => own.filter((f) => f === family).length;
+    const lensOn = lensState.layers !== null, words = count("lens"), concepts = count("geometry"), units = count("units");
+    const loaded = sources.filter((row) => row.value).map((row) => row.value);
+    return {
+      lens: [lensOn ? "live" : "off", words ? `${words} ${words === 1 ? "word" : "words"} followed` : ""].filter(Boolean).join(", "),
+      units: units ? `${units} attached` : "none",
+      probes: concepts ? `${concepts} attached${probesLiveState.enabled ? ", live" : ""}` : "none",
+      sae: saeOn ? sources[2].value ?? "on" : "no SAE",
+      sampling: `temperature ${Number(temperature.toFixed(2))}, top-p ${Number(topP.toFixed(2))}, ${maxTokens.toLocaleString("en-US")} tokens`,
+      sources: loaded.length ? loaded.join(", ") : "none",
+    };
   });
 
   // ---------- sampling ----------
@@ -131,39 +150,8 @@
   }
 </script>
 
-{#snippet at()}
-  {#if hovered}<span class="meta">at <span class="dw-ws">{hovered.lead ? "·" : ""}</span>{hovered.text}</span>{/if}
-{/snippet}
-
-<div class="instruments">
-  {#if unitsOn}
-    <section class="dw-sec" id="instrument-units" aria-labelledby="instrument-units-head">
-      <div class="dw-sec-head"><span class="head" id="instrument-units-head">Units</span>{@render at()}</div>
-      <ProbeRack family="units" />
-    </section>
-  {/if}
-
-  <section class="dw-sec" id="instrument-lens" aria-labelledby="instrument-lens-head">
-    <div class="dw-sec-head"><span class="head" id="instrument-lens-head">Lens</span>{@render at()}</div>
-    <JLensPanel />
-  </section>
-
-  <section class="dw-sec" id="instrument-probes" aria-labelledby="instrument-probes-head">
-    <div class="dw-sec-head"><span class="head" id="instrument-probes-head">Probes</span>{@render at()}</div>
-    <ProbeRack family={unitsOn ? "geometry" : undefined} />
-  </section>
-
-  <section class="dw-sec" id="instrument-sae" aria-labelledby="instrument-sae-head">
-    <div class="dw-sec-head"><span class="head" id="instrument-sae-head">Features</span>{#if !saeOn}<span class="meta">Off</span>{:else}{@render at()}{/if}</div>
-    {#if saeOn}
-      <SaePanel />
-    {:else}
-      <div class="dw-row"><button type="button" class="dw-quiet" onclick={() => goto("artifacts", "saes")}>Choose an SAE</button></div>
-    {/if}
-  </section>
-
-  <section class="dw-sec" id="instrument-sampling" aria-labelledby="instrument-sampling-head">
-    <div class="dw-sec-head"><span class="head" id="instrument-sampling-head">Sampling</span></div>
+{#snippet samplingBody()}
+  <div class="sampling">
     <div class="ranges">
       {#each ranges as r (r.key)}
         <div class="range">
@@ -175,13 +163,11 @@
       {/each}
     </div>
     {#if thinkingSupported}
-      <div class="dw-row">
-        <span class="switch-row" inert={!ready || thinkingForced}>
-          <Switch checked={thinkingForced ? true : (samplingState.thinking ?? false)} onchange={setThinking}
-            label={thinkingForced ? "Thinking, always on" : "Thinking"}
-            hint={thinkingForced ? "This model always uses its reasoning phase." : SAMPLING_HELP.thinking} />
-        </span>
-      </div>
+      <span class="switch-row" inert={!ready || thinkingForced}>
+        <Switch checked={thinkingForced ? true : (samplingState.thinking ?? false)} onchange={setThinking}
+          label={thinkingForced ? "Thinking, always on" : "Thinking"}
+          hint={thinkingForced ? "This model always uses its reasoning phase." : SAMPLING_HELP.thinking} />
+      </span>
     {/if}
     <div class="more">
       <button type="button" class="dw-text" disabled={!ready} onclick={() => openDrawer("advanced_sampling")}>Sampling settings</button>
@@ -191,25 +177,41 @@
       <button type="button" class="dw-text reset" disabled={!modelDefaultsState.info || settingsResetState.busy || genStatus.active}
         onclick={() => void reset()}><MorphText text={settingsResetState.busy ? "Resetting…" : resetDone ? "Settings reset" : "Reset to original"} /></button>
     </div>
-  </section>
+  </div>
+{/snippet}
 
-  <section class="dw-sec" aria-labelledby="instrument-sources-head">
-    <span class="head" id="instrument-sources-head">Sources</span>
-    <div class="srcs">
-      {#each sources as row (row.key)}
-        <div class="src">
-          <span class="sk">{row.key}</span>
-          <span class="sv" class:none={!row.value}>{row.value ?? "none"}</span>
-          <span class="meta">{row.meta}</span>
-        </div>
-      {/each}
-    </div>
-    <button type="button" class="dw-text room" onclick={() => goto("artifacts", "lenses")}>Artifacts</button>
-  </section>
+<div class="instruments">
+  <ReplyView />
+  <div class="lines" aria-label="Instruments">
+    {#if hovered}<p class="meta hover">at <span class="dw-ws">{hovered.lead ? "·" : ""}</span>{hovered.text}</p>{/if}
+    <Fold id="lens" title="Lens" value={values.lens}><JLensPanel /></Fold>
+    {#if unitsOn}<Fold id="units" title="Unit probes" value={values.units}><ProbeRack family="units" /></Fold>{/if}
+    <Fold id="probes" title={unitsOn ? "Concept probes" : "Probes"} value={values.probes}><ProbeRack family={unitsOn ? "geometry" : undefined} /></Fold>
+    <Fold id="sae" title="Features" value={values.sae}>
+      {#if saeOn}<SaePanel />
+      {:else}<button type="button" class="dw-quiet" onclick={() => goto("artifacts", "saes")}>Choose an SAE</button>{/if}
+    </Fold>
+    <Fold id="sampling" title="Sampling" value={values.sampling}>{@render samplingBody()}</Fold>
+    <Fold id="sources" title="Sources" value={values.sources}>
+      <div class="srcs">
+        {#each sources as row (row.key)}
+          <div class="src">
+            <span class="sk">{row.key}</span>
+            <span class="sv" class:none={!row.value}>{row.value ?? "none"}</span>
+            <span class="meta">{row.meta}</span>
+          </div>
+        {/each}
+      </div>
+      <button type="button" class="dw-text room" onclick={() => goto("artifacts", "lenses")}>Artifacts</button>
+    </Fold>
+  </div>
 </div>
 
 <style>
   .instruments { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; }
+  .lines { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .hover { margin: 0 0 var(--s2); }
+  .sampling { display: grid; gap: var(--s4); }
 
   /* Sampling: one row per control (label, range, value), as the canvas draws it. */
   .ranges { display: grid; gap: var(--s1); }

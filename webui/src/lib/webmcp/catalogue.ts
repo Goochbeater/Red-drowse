@@ -22,7 +22,7 @@ export const INTERFACE_CATALOGUE = {
   load_conversation: exposed("drowse_list_chats", "drowse_open_chat", "drowse_import_chat"),
   compare: exposed("drowse_compare_generations"),
   system_prompt: exposed("drowse_set_system_prompt"),
-  token_drilldown: exposed("drowse_read_tree", "drowse_token_readout", "drowse_token_anatomy", "drowse_unit_activity", "drowse_fork_token", "drowse_set_token_inspector"),
+  token_drilldown: exposed("drowse_read_tree", "drowse_token_readout", "drowse_token_anatomy", "drowse_unit_activity", "drowse_lens_grid", "drowse_head_pattern", "drowse_fork_token", "drowse_set_token_inspector"),
   correlation: exposed("drowse_correlate_profiles", "drowse_compare_profiles"),
   probe_inspector: exposed("drowse_probe_geometry", "drowse_read_workspace"),
   advanced_sampling: exposed("drowse_set_sampling", "drowse_explain_control"),
@@ -127,11 +127,13 @@ export const RUNTIME_SERVICE_CATALOGUE = {
     validateLensToken: exposed("drowse_validate_lens_token"), validateSaeFeature: exposed("drowse_validate_sae_feature"),
     saeFeaturesMetadata: exposed("drowse_sae_feature_metadata"),
     tokenAnatomy: exposed("drowse_token_anatomy"), unitActivity: exposed("drowse_unit_activity"),
+    lensGrid: exposed("drowse_lens_grid"), headPattern: exposed("drowse_head_pattern"),
     unitRead: internal("The unit view reads a unit when one is opened; no agent tool yet."),
     unitTop: internal("The Units room ranks the writers of a token; no agent tool yet."),
     unitFind: internal("The Units room splits a direction over neurons; no agent tool yet."),
     unitCatalog: internal("The Artifacts room's Units section (drowse_navigate section units) shows the catalog binding and fetches its labels; no agent tool yet."),
     unitLabels: internal("The token anatomy labels the units that pushed a token; no agent tool yet."),
+    unitCatalogEntry: internal("The unit view shows a unit's Neuron Lens entry; its page there is public."),
   },
 } satisfies ServiceCoverage;
 
