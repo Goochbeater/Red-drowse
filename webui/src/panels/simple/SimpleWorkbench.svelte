@@ -9,6 +9,7 @@
   import { loomRegenerateNode, loomTree } from "../../lib/stores/loom.svelte";
   import { sendStop, sendSubmit } from "../../lib/stores/ws.svelte";
   import { sendShadowGenerate } from "../../lib/stores/ab.svelte";
+  import { refreshManifoldList, steerRack } from "../../lib/stores/steering.svelte";
   import {
     closeWordReading,
     setSimpleSurface,
@@ -58,6 +59,9 @@
 
   onMount(() => {
     measure();
+    if (steerRack.catalog.length === 0 && !steerRack.loading) {
+      void refreshManifoldList();
+    }
     const ro = new ResizeObserver(measure);
     if (hostEl) ro.observe(hostEl);
     window.addEventListener("resize", measure);

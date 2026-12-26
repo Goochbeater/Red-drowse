@@ -2,7 +2,7 @@
   // Direct steering panel anchored above the Simple composer.
   // Exposes fitted concepts on safe ranges, unified word and neuron search (MLP, OV, heads),
   // active recipe pills, and a "Try it" button that tests the active recipe on the conversation.
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { Icon, IconButton, Pane, ease, expand, paneIn, reducedMotion } from "@stdlogits/logprob";
   import type { TransitionConfig } from "svelte/transition";
   import type { ManifoldInfo, UnitReadJSON, UnitTopHitJSON } from "../../lib/types";
@@ -19,6 +19,7 @@
     addSubspaceToRack,
     applyRecipe,
     patchSteerEntry,
+    refreshManifoldList,
     removeSteerEntry,
     setSteerLabel,
     setSubspaceAlong,
@@ -67,6 +68,12 @@
 
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   let searchSerial = 0;
+
+  onMount(() => {
+    if (steerRack.catalog.length === 0 && !steerRack.loading) {
+      void refreshManifoldList();
+    }
+  });
 
   onDestroy(() => {
     if (searchTimer !== null) clearTimeout(searchTimer);
@@ -380,6 +387,8 @@
               </div>
             {/each}
           </div>
+        {:else if steerRack.loading}
+          <p class="empty">Loading concepts…</p>
         {:else}
           <p class="empty">No fitted concepts on this model yet. Search a word or neuron below, or switch to Technical to add concepts.</p>
         {/if}
