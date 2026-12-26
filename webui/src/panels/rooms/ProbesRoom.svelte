@@ -83,6 +83,9 @@
     if (own && replySpan && !kept.some((v) => v !== null)) for (let i = 0; i < own.length && replySpan[0] + i <= replySpan[1]; i += 1) kept[replySpan[0] + i] = own[i];
     return kept;
   }
+  const traces = $derived(new Map(attached.map(({ name, info }) => [name, traceOf(name, info)])));
+  /** The first token any of them has read: the traces are drawn from there, one scale for all. */
+  const from = $derived.by(() => { const firsts = [...traces.values()].map((trace) => trace.findIndex((v) => v !== null)).filter((i) => i >= 0); return firsts.length ? Math.min(...firsts) : 0; });
   /** The reply's aggregate reading of a geometry probe, as its node keeps it. */
   const aggregate = $derived(reply?.nodeId ? (loomTree.nodes.get(reply.nodeId)?.aggregate_measurements ?? null) : null);
 
@@ -130,8 +133,7 @@
   function jump(event: MouseEvent): void {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     if (box.width <= 0 || walk.length === 0) return;
-    let target = Math.floor(((event.clientX - box.left) / box.width) * walk.length);
-    target = Math.max(0, Math.min(walk.length - 1, target));
+    const target = Math.max(from, Math.min(walk.length - 1, from + Math.floor(((event.clientX - box.left) / box.width) * (walk.length - from))));
     let start = 0;
     for (const s of tokenCursor.segments) {
       if (target < start + s.length) {
@@ -141,7 +143,9 @@
       start += s.length;
     }
   }
-  const markAt = $derived(token ? token.ordinal : null);
+  const markAt = $derived(token && token.ordinal >= from ? token.ordinal - from : null);
+  /** Where the whole reply lies in the traces, when they hold more than it. */
+  const span = $derived.by(() => { if (!whole || !replySpan) return null; const all = walk.length - from, start = Math.max(0, replySpan[0] - from), size = replySpan[1] - from + 1 - start; return size > 0 && size < all ? { left: (100 * start) / all, width: (100 * size) / all } : null; });
 
   // ---------- the manifold shown
   let chosen = $state<string | null>(null);
@@ -207,9 +211,9 @@
               {/each}
               {#if offSurface(shownReading.residual)}<p class="meta">{offSurfaceNote(shownReading.residual)}</p>{/if}
             </div>
-            {@const trace = traceOf(shown.name, shown.info)}
+            {@const trace = traces.get(shown.name) ?? []}
             <button type="button" class="trace wide" tabindex="-1" aria-label="Its share over the conversation; choose a place to move there" onclick={jump}>
-              <Trace values={trace} limit={0} maxBars={240} height={28} cursor={markAt} label="Its share of the subspace over the conversation" />
+              <Trace values={trace.slice(from)} limit={0} maxBars={240} height={28} cursor={markAt} label="Its share of the subspace over the conversation" />
             </button>
           {:else}
             <div class="ghost" aria-hidden="true">{#each [0, 1, 2] as k (k)}<i></i>{/each}</div>
@@ -230,7 +234,7 @@
 </div>
 
 {#snippet row(probe: { name: string; info: ProbeInfo })}
-  {@const trace = traceOf(probe.name, probe.info)}
+  {@const trace = traces.get(probe.name) ?? []}
   {@const value = valueOf(probe.name, trace)}
   {@const title = probeTitle(probe.info, probe.name, saeLayer)}
   {@const { family } = probe.info}
@@ -248,8 +252,8 @@
     </span>
     {#if trace.some((v) => v !== null)}
       <button type="button" class="trace" tabindex="-1" aria-label={`${title.text} over the conversation; choose a place to move there`} onclick={jump}>
-        <Trace values={trace} limit={0} maxBars={240} height={28} cursor={markAt} label={`${title.text} over the conversation`} />
-        {#if whole && replySpan && walk.length > 0}<span class="span" style:left="{(replySpan[0] / walk.length) * 100}%" style:width="{((replySpan[1] - replySpan[0] + 1) / walk.length) * 100}%"></span>{/if}
+        <Trace values={trace.slice(from)} limit={0} maxBars={240} height={28} cursor={markAt} label={`${title.text} over the conversation`} />
+        {#if span}<span class="span" style:left="{span.left}%" style:width="{span.width}%"></span>{/if}
       </button>
     {:else}<span class="meta later">read from the next reply on</span>{/if}
     <span class="pval">{readingText(value, { signed: family === "geometry" })}</span>

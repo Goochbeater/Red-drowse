@@ -186,7 +186,7 @@ try {
 
   // The shell: on a narrow screen the rooms are a row of their own under the header; the rooms draw no crumb.
   const app = read("App.svelte");
-  assert.match(app, /\{#if narrow && !isSimple\}\s*<nav class="rooms strip" aria-label="Rooms"/);
+  assert.match(app, /\{#if narrow && !lying && !isSimple\}\s*<nav class="rooms strip" aria-label="Rooms"/);
   assert.doesNotMatch(app, /dw-crumbs|label: "Rooms", items/);
   assert.doesNotMatch(read("panels/rooms/RoomSections.svelte"), /dw-crumbs/);
 

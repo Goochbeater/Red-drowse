@@ -91,15 +91,18 @@
   });
   function look(value: string): void { clearTreeFilter(); filterState.expr = value; if (filterState.mode === "text") void applyTreeFilter(value); }
   function lookBy(mode: string): void { const { expr } = filterState; clearTreeFilter(); filterState.mode = mode === "advanced" ? "advanced" : "text"; look(expr); }
-  function stopLooking(): void { clearTreeFilter(); searching = false; loomUiState.filterHelpOpen = false; }
+  function stopLooking(): void { clearTreeFilter(); searching = false; loomUiState.filterHelpOpen = false; bared.clear(); }
   async function search(): Promise<void> { searching = true; if (view !== "map" && view !== "saved") show("map"); await tick(); field?.focus(); }
   /** Go to what was found: this one, the next or the one before. */
   async function goFound(by = 0): Promise<void> {
     if (!results.length) return;
     const i = at < 0 ? (by < 0 ? results.length - 1 : 0) : (at + by + results.length) % results.length, { id } = results[i];
     foundId = id;
-    // (It may be in a part that is folded away.)
-    for (let up = loomTree.nodes.get(id)?.parent_id; up; up = loomTree.nodes.get(up)?.parent_id) folded.delete(up);
+    // (It may be in a part that is folded away. One that was opened for an earlier match is folded again.)
+    const over = new Set<string>();
+    for (let up = loomTree.nodes.get(id)?.parent_id; up; up = loomTree.nodes.get(up)?.parent_id) over.add(up);
+    for (const one of bared) if (!over.has(one)) { bared.delete(one); folded.add(one); }
+    for (const one of over) if (folded.delete(one)) bared.add(one);
     show("map");
     await tick();
     map?.go(id, filterState.mode === "text" ? filterState.expr : "");
@@ -116,6 +119,8 @@
   // ---- the map ---------------------------------------------------------------------------------------------------
 
   const folded = new SvelteSet<string>();
+  /** What the search has unfolded. */
+  const bared = new Set<string>();
   let w = $state(0), h = $state(0), foot = $state(0);
   const narrow = $derived(w < 620);
   const place = $derived<Place>({ narrow, w, h, top: 0, own: w, alone: 0, beside: 0, read: { left: w, top: 0, right: w, bottom: h } });
