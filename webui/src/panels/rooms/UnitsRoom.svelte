@@ -436,7 +436,7 @@
 
   .below { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 8fr); align-items: start; gap: var(--s7); }
   /* The list stays beside the unit it opened, however long that is, so the next one is a press away. */
-  .list { position: sticky; top: var(--s4); min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); max-height: calc(100dvh - 2 * var(--s4)); }
+  .list { container-type: inline-size; position: sticky; top: var(--s4); min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); max-height: calc(100dvh - 2 * var(--s4)); }
   .rows { display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .row { display: grid; grid-template-columns: 78px minmax(0, 1fr) 44px 40px; gap: var(--s3); align-items: center; height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .row:hover { background: var(--wash); }
@@ -459,19 +459,26 @@
   .ghost-rows > i { display: block; height: 36px; border-radius: var(--r-box); background: var(--wash); }
 
   .one { min-width: 0; scroll-margin-top: var(--s4); }
+  /* (A label is read whole: where there is no room beside the name it goes under it.) */
+  @container (max-width: 480px) {
+    .row { grid-template-columns: minmax(0, 1fr) 44px 40px; gap: 2px var(--s2); height: auto; padding: 9px var(--s3); }
+    .row .ulabel { grid-area: 2 / 1 / 3 / 4; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+    .row .ulabel:empty { display: none; }
+  }
   @media (max-width: 1080px) { .below { grid-template-columns: minmax(0, 1fr); } .list { position: static; max-height: none; } }
 
   /* Phone sizes and touch: every target 44 px (a token's bar is a column of the strip, so the strip
    * grows instead), and no key hint where there is no keyboard. */
   @media (max-width: 720px), (pointer: coarse) {
-    .row { height: 44px; }
+    .row { min-height: 44px; }
     .clear { width: 44px; height: 44px; }
     .split .dw-text { min-height: 44px; }
   }
+  @media (max-width: 520px) {
+    .tools > :global(.seg) { width: 100%; }
+    .tools > :global(.seg button) { flex: 1 1 auto; min-width: 0; padding: 0 var(--s2); }
+  }
   @media (pointer: coarse) {
     .search kbd { display: none; }
-  }
-  @media (max-width: 520px) {
-    .row { grid-template-columns: 80px minmax(0, 1fr) 40px 40px; gap: var(--s2); }
   }
 </style>
