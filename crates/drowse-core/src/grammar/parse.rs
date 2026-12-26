@@ -490,7 +490,7 @@ impl Parser {
 
     /// The namespace and the name after `<namespace>/`: a feature id after
     /// `sae/`, a vocab id `#<int>` after `jlens/`/`slens/`, a unit's id after
-    /// its layer (both canonical: `L08/mlp0344` is `L8/mlp344`), else an
+    /// its layer (both canonical: `L08/n0344` is `L8/n344`), else an
     /// identifier.
     fn namespaced(&mut self, namespace: String) -> Result<(String, String)> {
         if is_unit_namespace(&namespace) {
@@ -521,7 +521,7 @@ impl Parser {
         let tok = self.peek().clone();
         if tok.kind != Kind::Ident {
             return Err(CoreError::expr_at(
-                format!("'{namespace}/' takes a unit, e.g. '{namespace}/mlp344'; {UNIT_FORM}"),
+                format!("'{namespace}/' takes a unit, e.g. '{namespace}/n344'; {UNIT_FORM}"),
                 tok.col,
             ));
         }

@@ -13,8 +13,8 @@ const isConversationAccent = (value: unknown): value is ConversationAccent =>
   CONVERSATION_ACCENTS.some(accent => accent === value);
 
 const DATABASE_NAME = "drowse-saved-conversations";
-/** 2: drowse 6.2.1's unit names (`renameStoredUnitRefs`). */
-const DATABASE_VERSION = 2;
+/** 2 and 3: the unit names of the day (`renameStoredUnitRefs`). */
+const DATABASE_VERSION = 3;
 const CONVERSATIONS_STORE = "conversations";
 const CONVERSATION_LOCK = "drowse-saved-conversations-v1";
 const MAX_RECORD_BYTES = 64 * 1024 * 1024;
@@ -722,7 +722,7 @@ async function openDatabase(): Promise<IDBDatabase> {
       if (!database.objectStoreNames.contains(CONVERSATIONS_STORE)) {
         database.createObjectStore(CONVERSATIONS_STORE, { keyPath: "id" });
       }
-      if (event.oldVersion >= 1 && event.oldVersion < 2) renameStoredUnitRefs(request.transaction!, CONVERSATIONS_STORE, "snapshot");
+      if (event.oldVersion >= 1 && event.oldVersion < 3) renameStoredUnitRefs(request.transaction!, CONVERSATIONS_STORE, "snapshot");
     };
     request.onsuccess = () => {
       if (settled) {

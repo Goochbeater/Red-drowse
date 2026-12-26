@@ -65,12 +65,12 @@ try {
     ["default/honest", { mode: "subspace", ablate: false, coords: [1], label: "honest", variant: "raw", trigger: "BOTH", enabled: true, layers: [12, 13, 14, 20] }],
     ["jlens/storm", { mode: "jlens", ablate: true, alpha: 1, trigger: "BOTH", enabled: true, layers: [20, 21, 22] }],
     ["sae/7", { mode: "sae", ablate: false, alpha: 0.3, trigger: "BOTH", enabled: true, layers: [] }],
-    ["L31/mlp4410", { mode: "unit", ablate: false, alpha: -0.2, trigger: "RESPONSE", enabled: true }],
+    ["L31/n4410", { mode: "unit", ablate: false, alpha: -0.2, trigger: "RESPONSE", enabled: true }],
     ["L28/Q12", { mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true }],
     ["default/emotions", { mode: "manifold", blend: 0.35, onto: 0, coords: [0], label: "wonder", variant: "raw", trigger: "RESPONSE", enabled: true, layers: "workspace" }],
   ]);
   assert.equal(serializeExpression(rack, 0.5),
-    "0.5 default/honest%honest{12-14,20} + !jlens/storm{20-22} - 0.2 L31/mlp4410@response + !L28/Q12 + 0.35 default/emotions%wonder{workspace}@response",
+    "0.5 default/honest%honest{12-14,20} + !jlens/storm{20-22} - 0.2 L31/n4410@response + !L28/Q12 + 0.35 default/emotions%wonder{workspace}@response",
     "the clause follows the selector and precedes the trigger; a term at no layer sits out; a unit takes no clause");
   assert.equal(formatTerm("sae/7", rack.get("sae/7"), 0.5), "0.3 sae/7", "on its own, an inert term writes no clause");
 
@@ -78,35 +78,35 @@ try {
   const steering = await server.ssrLoadModule("/src/lib/stores/steering.svelte.ts");
   const { steerRack, setSteerLayers, setUnitTerm, patchSteerEntry, addJLensToRack, currentSteeringExpression, removeSteerEntry } = steering;
   const { UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA } = await server.ssrLoadModule("/src/lib/unitTerms.ts");
-  assert.equal(setUnitTerm("l08 mlp0344", { ablate: false, alpha: UNIT_PUSH_ALPHA }), "L8/mlp344", "a unit's key is the grammar's canonical form");
-  removeSteerEntry("L8/mlp344");
+  assert.equal(setUnitTerm("l08n0344", { ablate: false, alpha: UNIT_PUSH_ALPHA }), "L8/n344", "a unit's key is the grammar's canonical form");
+  removeSteerEntry("L8/n344");
   assert.equal(setUnitTerm("L8/Mlp3", { ablate: true, alpha: 1 }), null, "the kind token's case is exact");
   assert.equal(setUnitTerm("L8/8", { ablate: true, alpha: 1 }), null);
   assert.equal(setUnitTerm("neuron/L8n3", { ablate: true, alpha: 1 }), null, "the old form names no unit");
   // The one rule (lib/unitTerms.ts): a head is only ablated, an ablation never negative.
   assert.equal(setUnitTerm("L2/Q0", { ablate: false, alpha: UNIT_PUSH_ALPHA }), null, "a head push is refused");
-  assert.equal(setUnitTerm("L1/mlp3", { ablate: true, alpha: -0.2 }), null, "a negative ablation is refused");
+  assert.equal(setUnitTerm("L1/n3", { ablate: true, alpha: -0.2 }), null, "a negative ablation is refused");
   assert.equal(steerRack.entries.size, 0, "a refused term changes nothing");
   assert.equal(setUnitTerm("L2/Q0", { ablate: true, alpha: UNIT_ABLATE_ALPHA }), "L2/Q0");
   assert.deepEqual(steerRack.entries.get("L2/Q0"), { mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true }, "exact mean-ablation");
-  setUnitTerm("L1/mlp3", { ablate: false, alpha: UNIT_PUSH_ALPHA });
-  assert.deepEqual(steerRack.entries.get("L1/mlp3"), { mode: "unit", ablate: false, alpha: UNIT_PUSH_ALPHA, trigger: "BOTH", enabled: true });
+  setUnitTerm("L1/n3", { ablate: false, alpha: UNIT_PUSH_ALPHA });
+  assert.deepEqual(steerRack.entries.get("L1/n3"), { mode: "unit", ablate: false, alpha: UNIT_PUSH_ALPHA, trigger: "BOTH", enabled: true });
   // Every edit keeps to the rule: the editor's switch and dial go through patchSteerEntry.
   patchSteerEntry("L2/Q0", { ablate: false, alpha: UNIT_PUSH_ALPHA }, ["unit"]);
   assert.equal(steerRack.entries.get("L2/Q0").ablate, true, "a head cannot be switched to a push");
   patchSteerEntry("L2/Q0", { alpha: -0.5 }, ["unit"]);
   assert.equal(steerRack.entries.get("L2/Q0").alpha, 1, "an ablation's strength never goes negative");
-  patchSteerEntry("L1/mlp3", { alpha: -0.4 }, ["unit"]);
-  assert.equal(steerRack.entries.get("L1/mlp3").alpha, -0.4, "a push takes either pole");
-  patchSteerEntry("L1/mlp3", { alpha: UNIT_PUSH_ALPHA }, ["unit"]);
+  patchSteerEntry("L1/n3", { alpha: -0.4 }, ["unit"]);
+  assert.equal(steerRack.entries.get("L1/n3").alpha, -0.4, "a push takes either pole");
+  patchSteerEntry("L1/n3", { alpha: UNIT_PUSH_ALPHA }, ["unit"]);
   addJLensToRack("storm");
   setSteerLayers("jlens/storm", [4, 5]);
-  setSteerLayers("L1/mlp3", [1]);
-  assert.equal(steerRack.entries.get("L1/mlp3").layers, undefined, "a unit takes no clause");
-  assert.equal(currentSteeringExpression(), "0.3 jlens/storm{4-5} + !L2/Q0 + 3 L1/mlp3");
+  setSteerLayers("L1/n3", [1]);
+  assert.equal(steerRack.entries.get("L1/n3").layers, undefined, "a unit takes no clause");
+  assert.equal(currentSteeringExpression(), "0.3 jlens/storm{4-5} + !L2/Q0 + 3 L1/n3");
   setSteerLayers("jlens/storm", null);
-  assert.equal(currentSteeringExpression(), "0.3 jlens/storm + !L2/Q0 + 3 L1/mlp3");
-  for (const name of ["jlens/storm", "L1/mlp3", "L2/Q0"]) removeSteerEntry(name);
+  assert.equal(currentSteeringExpression(), "0.3 jlens/storm + !L2/Q0 + 3 L1/n3");
+  for (const name of ["jlens/storm", "L1/n3", "L2/Q0"]) removeSteerEntry(name);
 
   // ---- where a term acts, as the server says
   const { placeOf, layersProbe, forgetTermLayers, SETTLE_MS } = await server.ssrLoadModule("/src/lib/steering/termLayers.svelte.ts");
@@ -224,7 +224,7 @@ try {
   assert.equal(terms.chipStrength("jlens/storm", { mode: "jlens", ablate: true, alpha: 1 }, 0.5), "without");
   assert.equal(terms.chipStrength("L2/Q0", { mode: "unit", ablate: true, alpha: 1 }, 0.5), "without");
   assert.equal(terms.chipStrength("default/honest", { mode: "subspace", ablate: false }, 0.5), "0.5", "a flat term shows the shared strength");
-  assert.equal(terms.termTitle("L31/mlp4410", { mode: "unit" }), "L31 mlp4410");
+  assert.equal(terms.termTitle("L31/n4410", { mode: "unit" }), "L31n4410");
   assert.equal(terms.unitLayer("L28/Q12"), 28);
   assert.equal(terms.triggerWord({ trigger: "AFTER" }), "after thinking");
   assert.equal(terms.triggerWord({ trigger: "BOTH" }), "");
@@ -249,19 +249,27 @@ try {
   assert.deepEqual(terms.wrapPieces(line), ["0.5 default/", "confident.uncertain", "%confident", "{4-8,", "20}", "@response"],
     "the expression wraps between a selector's parts, never inside a name, and inside a clause only at a comma");
   assert.equal(terms.wrapPieces(line).join(""), line);
-  assert.ok(terms.canRemove("L1/mlp3", { mode: "unit" }, null) && !terms.canRemove("L1/Q3", { mode: "unit" }, null),
+  assert.ok(terms.canRemove("L1/n3", { mode: "unit" }, null) && !terms.canRemove("L1/Q3", { mode: "unit" }, null),
     "a neuron switches between push and ablation; a head (no push) does not");
   assert.deepEqual(terms.strengthDial("L1/Q3", { mode: "unit", ablate: true, alpha: 1 }, 0.5), { value: 1, min: 0, max: 1, step: 0.05, shared: false },
     "an ablation's dial runs from none of it to exact mean-ablation, never below zero");
-  assert.deepEqual([terms.strengthDial("L1/mlp3", { mode: "unit", ablate: false, alpha: -0.2 }, 0.5).min, terms.strengthSays("L1/mlp3", { mode: "unit", ablate: false }, -0.2)],
-    [-8, "Away from L1 mlp3"], "a push runs either pole");
+  assert.deepEqual([terms.strengthDial("L1/n3", { mode: "unit", ablate: false, alpha: -0.2 }, 0.5).min, terms.strengthSays("L1/n3", { mode: "unit", ablate: false }, -0.2)],
+    [-8, "Away from L1n3"], "a push runs either pole");
   // W6 review (F13): a neuron pushes at one layer, where an atom pushes at each of its layers with
   // the same budget, so at the old ±1 dial (default 0.2) no push changed a SmolLM2 reply's words; a
   // top writer's word first shows near 3. A neuron's dial reaches 8 and starts at 3; an atom's stays.
-  assert.deepEqual(terms.strengthDial("L1/mlp3", { mode: "unit", ablate: false, alpha: 3 }, 0.5), { value: 3, min: -8, max: 8, step: 0.1, shared: false });
+  assert.deepEqual(terms.strengthDial("L1/n3", { mode: "unit", ablate: false, alpha: 3 }, 0.5), { value: 3, min: -8, max: 8, step: 0.1, shared: false });
   assert.deepEqual([terms.strengthDial("jlens/storm", { mode: "jlens", ablate: false, alpha: 0.2 }, 0.5).max], [1]);
   assert.ok(!terms.canRemove("default/emotions", entry, { node_count: 20 }), "a curved position cannot be removed");
   assert.ok(terms.canRemove("default/honest", { mode: "subspace" }, { node_count: 2 }));
+
+  // ---- a flat term's dial is the shared strength until it holds its own
+  const flatTerm = { mode: "subspace", ablate: false, coords: [1], label: "formal", variant: "raw", trigger: "BOTH", enabled: true };
+  assert.deepEqual(terms.strengthDial("default/formal.casual", flatTerm, 0.5), { value: 0.5, min: -2, max: 2, step: 0.05, shared: true });
+  assert.deepEqual(terms.strengthDial("default/formal.casual", { ...flatTerm, along: 0.2 }, 0.5), { value: 0.2, min: -2, max: 2, step: 0.05, shared: false });
+  assert.equal(terms.chipStrength("default/formal.casual", { ...flatTerm, along: 0.2 }, 0.5),
+    terms.chipStrength("default/formal.casual", flatTerm, 0.2));
+  assert.equal(formatTerm("default/formal.casual", { ...flatTerm, ablate: true, along: 0.25 }, 1), "0.25 !default/formal.casual");
 
   // ---- snapshot rows keep a clause and a unit
   const { validateConversationSnapshot } = await server.ssrLoadModule("/src/lib/conversationSnapshot.ts");
@@ -284,7 +292,7 @@ try {
   ok([
     { name: "jlens/storm", ...rack.get("jlens/storm") },
     { name: "default/emotions", ...rack.get("default/emotions") },
-    { name: "L31/mlp4410", ...rack.get("L31/mlp4410") },
+    { name: "L31/n4410", ...rack.get("L31/n4410") },
     { name: "L28/Q12", mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true },
     { name: "sae/7", ...rack.get("sae/7") },
   ]);
@@ -294,7 +302,7 @@ try {
     [{ name: "jlens/storm", ...rack.get("jlens/storm"), layers: "all" }, "a clause the rack never writes"],
     [{ name: "L28/Q12", mode: "unit", ablate: false, alpha: 1, trigger: "BOTH", enabled: true }, "a pushed head"],
     [{ name: "L1/Mlp3", mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true }, "a kind token in the wrong case"],
-    [{ name: "L1/mlp3", mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true, layers: [1] }, "a unit with a clause"],
+    [{ name: "L1/n3", mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true, layers: [1] }, "a unit with a clause"],
   ]) assert.throws(() => ok([row]), TypeError, why);
   // ---- an S-lens token term: toward having read the word, the jlens term's twin
   const read = { mode: "slens", ablate: false, alpha: 0.3, trigger: "RESPONSE", enabled: true, layers: [2, 3, 4] };

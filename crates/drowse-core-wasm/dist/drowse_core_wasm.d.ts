@@ -918,8 +918,8 @@ export function parseGateRef(key: string): GateRef;
 export function parseLayerSelector(text?: string | null, allow_sample?: boolean | null): number[] | "all" | "workspace" | "sample" | null;
 
 /**
- * `{kind, layer, index, deltanet, name}` of a unit's name (`L08/mlp0344`
- * is `L8/mlp344`).
+ * `{kind, layer, index, deltanet, name}` of a unit's name (`L08/n0344`
+ * is `L8/n344`).
  */
 export function parseUnitRef(text: string): UnitRef;
 

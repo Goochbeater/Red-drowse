@@ -2212,8 +2212,8 @@ export function parseLayerSelector(text, allow_sample) {
 }
 
 /**
- * `{kind, layer, index, deltanet, name}` of a unit's name (`L08/mlp0344`
- * is `L8/mlp344`).
+ * `{kind, layer, index, deltanet, name}` of a unit's name (`L08/n0344`
+ * is `L8/n344`).
  * @param {string} text
  * @returns {UnitRef}
  */

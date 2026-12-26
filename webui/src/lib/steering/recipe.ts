@@ -11,7 +11,7 @@ import { fitGeometry } from "../manifolds/fitKind";
 import { unitTermProblem } from "../unitTerms";
 import { canRemove, strengthDial } from "./terms";
 
-/** The rack a recipe becomes: its entries and the shared flat strength. */
+/** The rack a recipe becomes: its entries and the shared flat strength (a term may hold its own). */
 export interface RecipeChips {
   entries: Map<string, SteerEntry>;
   subspaceAlong: number;
@@ -114,10 +114,10 @@ export function recipeAsChips(parts: readonly SteeringPartJSON[], catalog: reado
     if (built.some((row) => row.name === made.name)) return { problem: `${made.name} appears twice, which chips cannot hold` };
     built.push({ ...made, part });
   }
-  // Every flat term slides by one shared strength (the composer merges them into one subspace).
+  // Flat terms of one strength leave it to the shared one; otherwise each holds its own.
   const flat = new Set(built.filter((row) => row.entry.mode === "subspace").map((row) => row.part.coeff));
-  if (flat.size > 1) return { problem: "its flat terms have different strengths, and chips share one" };
   const subspaceAlong = flat.size === 1 ? [...flat][0] : along;
+  if (flat.size > 1) for (const { entry, part } of built) if (entry.mode === "subspace") entry.along = part.coeff;
   for (const { name, entry, part } of built) {
     // Each chip writes its term back exactly, and its strength sits on its dial.
     if (formatTerm(name, entry, subspaceAlong) !== part.text) return { problem: `${part.text} does not come back the same from a chip` };

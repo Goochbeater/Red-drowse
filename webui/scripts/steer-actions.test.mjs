@@ -65,22 +65,22 @@ try {
   assert.deepEqual([steerRack.entries.get("default/emotions").label, steerRack.entries.get("default/emotions").coords], ["glad", [0, 1]]);
   actions.pushPosition("default/emotions", "raw", "angry");
   assert.equal(steerRack.entries.get("default/emotions").label, "angry", "a racked position moves to the node");
-  assert.equal(actions.pushUnit("L3/mlp7", "-"), "L3/mlp7");
+  assert.equal(actions.pushUnit("L3/n7", "-"), "L3/n7");
   assert.equal(actions.silenceUnit("L2Q1"), "L2/Q1");
   assert.equal(currentSteeringExpression(),
-    "0.5 default/formal.casual%casual + 0.3 jlens/stars + 0.3 slens/#282 + 0.3 sae/17 - 3 L3/mlp7 + !L2/Q1 + 0.5 default/emotions%angry",
+    "0.5 default/formal.casual%casual + 0.3 jlens/stars + 0.3 slens/#282 + 0.3 sae/17 - 3 L3/n7 + !L2/Q1 + 0.5 default/emotions%angry",
     "the expression keeps its canonical order (the chips sort by priority)");
 
   // ---- a Push or Silence from the Inspector's token or unit view opens the chip and keeps the view
   // (W6 review: the term had been a selection, so pushing from a token threw the token away).
   const token = { kind: "token", params: { turnIdx: 1, seg: "response", tokenIdx: 2 } };
   select(token);
-  actions.pushUnit("L3/mlp9", "+");
-  assert.deepEqual([selection.current, opened()], [token, "L3/mlp9"], "the token stays selected, the chip opens");
+  actions.pushUnit("L3/n9", "+");
+  assert.deepEqual([selection.current, opened()], [token, "L3/n9"], "the token stays selected, the chip opens");
   select({ kind: "unit", id: "L2/Q4" });
   actions.silenceUnit("L2/Q4");
   assert.deepEqual([selection.current, opened()], [{ kind: "unit", id: "L2/Q4" }, "L2/Q4"]);
-  removeSteerEntry("L3/mlp9");
+  removeSteerEntry("L3/n9");
   removeSteerEntry("L2/Q4");
 
   // ---- the strip: units, lens tokens, flat terms, curved terms, SAE features
@@ -90,7 +90,7 @@ try {
   const { default: RecipeBar } = await server.ssrLoadModule("/src/panels/RecipeBar.svelte");
   const strip = render(RecipeBar, {}).body;
   const names = [...strip.matchAll(/<span class="dw-term-name[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["L2Q1", "L3 mlp7", "stars", "of", "casual", "angry", "feature 17"]);
+  assert.deepEqual(names, ["L2Q1", "L3n7", "stars", "of", "casual", "angry", "feature 17"]);
   assert.match(strip, /class="dw-term[^"]*\bis-unit\b/, "a unit's chip names it as every unit row does");
 
   // ---- "+ Steer": every kind this runtime reads, in the priority order
@@ -172,28 +172,35 @@ try {
     const entry = steerRack.entries.get(id);
     return entry ? [entry.ablate, entry.alpha] : null;
   };
-  actions.pushUnit("L4/mlp2", "+");
-  patchSteerEntry("L4/mlp2", { alpha: 0.7 }, ["unit"]);
+  actions.pushUnit("L4/n2", "+");
+  patchSteerEntry("L4/n2", { alpha: 0.7 }, ["unit"]);
   genStatus.active = true;
-  actions.silenceUnit("L4/mlp2");
-  actions.pushUnit("L4/mlp2", "+");
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 0.7], "nothing lands while the reply runs");
+  actions.silenceUnit("L4/n2");
+  actions.pushUnit("L4/n2", "+");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 0.7], "nothing lands while the reply runs");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 3], "Silence then Push +: pushed, at the default (it was silenced when the push landed)");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 3], "Silence then Push +: pushed, at the default (it was silenced when the push landed)");
   genStatus.active = true;
-  actions.pushUnit("L4/mlp2", "-");
-  actions.silenceUnit("L4/mlp2");
+  actions.pushUnit("L4/n2", "-");
+  actions.silenceUnit("L4/n2");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [true, 1], "Push then Silence: silenced");
+  assert.deepEqual(unitTerm("L4/n2"), [true, 1], "Push then Silence: silenced");
   genStatus.active = true;
-  actions.pushUnit("L4/mlp2", "-");
-  actions.pushUnit("L4/mlp2", "+");
+  actions.pushUnit("L4/n2", "-");
+  actions.pushUnit("L4/n2", "+");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 3], "Push − then Push +: the + pole, keeping the strength the first push set");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 3], "Push − then Push +: the + pole, keeping the strength the first push set");
   genStatus.active = true;
-  actions.pushUnit("L4/mlp2", "+");
+  actions.pushUnit("L4/n2", "+");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 3], "a push the unit already holds changes nothing");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 3], "a push the unit already holds changes nothing");
+
+  // A flat term's own strength waits for the reply like every rack edit.
+  genStatus.active = true;
+  steering.setSteerAlong("default/formal.casual", 0.2);
+  assert.equal(steerRack.entries.get("default/formal.casual").along, undefined);
+  await drain();
+  assert.equal(steerRack.entries.get("default/formal.casual").along, 0.2);
 
   for (const name of [...steerRack.entries.keys()]) removeSteerEntry(name);
   sessionState.info = null;

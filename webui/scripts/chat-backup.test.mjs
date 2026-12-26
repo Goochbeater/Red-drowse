@@ -90,6 +90,7 @@ try {
     tree => { tree.children_of.root.push("missing"); },
     tree => { tree.nodes[1].parent_id = "alternate"; },
     tree => { tree.nodes[2].tokens[0].top_alts[0].logprob = "invalid"; },
+    tree => { tree.nodes[2].tokens[0].odds[0].logprob = "invalid"; },
     tree => { tree.tree_format = 999; },
     // The finish reason is a closed set, as the loom reader's is.
     tree => { tree.nodes[2].finish_reason = "eos"; },
@@ -129,6 +130,7 @@ function snapshot() {
   reply.tokens = [{
     text: "Marmots", token_id: 5, raw_index: 1, logprob: -0.2, sampler_entropy: 1.1,
     top_alts: [{ id: 5, text: "Marmots", logprob: -0.2 }, { id: 6, text: "They", logprob: -2.4 }],
+    odds: [{ id: 6, text: "They", logprob: -0.7 }, { id: 5, text: "Marmots", logprob: -0.9 }],
     measurements: {
       // A 6.0 generated row (token_row_measurements): the snapshot validator refuses any other shape.
       version: 2, scope: "token", provenance: "captured",

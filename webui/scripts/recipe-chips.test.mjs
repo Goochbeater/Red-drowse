@@ -35,6 +35,13 @@ try {
   assert.deepEqual(pushes.chips.entries.get("default/emotions").coords, [0.3, 0.8]);
   assert.equal(pushes.chips.entries.get("default/emotions").label, "wonder");
   assert.equal(recipeAsChips(fixture.cases[0].parts.slice(1), fixture.catalog, 0.7).chips.subspaceAlong, 0.7);
+  // Flat terms of one strength leave it to the shared one; different strengths are each chip's own.
+  assert.ok([...pushes.chips.entries.values()].every(entry => entry.along === undefined));
+  const uneven = fixture.cases.find(c => c.name === "flat terms with their own strengths");
+  const own = recipeAsChips(uneven.parts, fixture.catalog, 0.7).chips;
+  assert.deepEqual([...own.entries.values()].map(entry => entry.along), [0.5, 0.25]);
+  assert.equal(own.subspaceAlong, 0.7, "the shared strength stays as it was");
+  assert.equal(serializeExpression(own.entries, own.subspaceAlong), uneven.expression);
   const headPush = {
     text: "0.2 L20/Q3", op: "push", target: "L20/Q3", coeff: 0.2, onto: 0, position: null, layers: null,
     trigger: null, phase: "both", first_n: null, after_n: null, gate: null, projection: null,
@@ -56,7 +63,7 @@ try {
   assert.equal(triggerWord(gated.get("jlens/storm")), "while verbose.concise > 1", "a bare gate runs on the response");
   // Regression: a curved gate's chip showed its ``:fraction`` channel; the expression keeps it.
   assert.equal(triggerWord({ trigger: "RESPONSE", gate: { probe: "default/months:fraction", op: "<", threshold: 0.3 } }), "while months reads < 0.3");
-  assert.equal(triggerWord(gated.get("L31/mlp4410")), "while L8 mlp344 ≥ −0.5");
+  assert.equal(triggerWord(gated.get("L31/n4410")), "while L8n344 ≥ −0.5");
   assert.equal(triggerWord(gated.get("slens/tower")), "after 4 tokens");
   // Every dial is signed but a curved term's and a unit removal's.
   const signed = fixture.cases.find(c => c.name.startsWith("a signed strength"));
@@ -112,13 +119,14 @@ try {
   assert.equal(currentSteeringExpression(), fixture.cases[2].expression);
   assert.equal(steerRack.entries.size, 7);
 
-  applyRecipe(fixture.readOnly[0].expression);
+  const held = fixture.readOnly.find(c => c.problem === "plain vector");
+  applyRecipe(held.expression);
   await settle();
-  assert.equal(steerRack.readOnlyRecipe, fixture.readOnly[0].expression);
+  assert.equal(steerRack.readOnlyRecipe, held.expression);
   assert.equal(steerRack.entries.size, 0);
-  assert.match(steerRack.recipeNote.text, /different strengths/);
+  assert.match(steerRack.recipeNote.text, /plain vector/);
   assert.equal(steerRack.recipeNote.retry, false);
-  assert.equal(currentSteeringExpression(), fixture.readOnly[0].expression, "sent as written");
+  assert.equal(currentSteeringExpression(), held.expression, "sent as written");
 
   busy = true;
   applyRecipe(fixture.cases[0].expression);

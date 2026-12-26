@@ -6,14 +6,15 @@
 
 export type UnitTerm = "plus" | "minus" | "silence";
 
-/** The unit kinds. A unit's name is its neuron-lens.com address (``L31/mlp4410``): units in lower
- *  case, ``mlp``, ``ov`` and ``qk`` neurons; blocks in capitals, named by the weights they own, a
- *  head ``Q`` (an attention layer's) or ``V`` (a Gated DeltaNet layer's) and an expert ``MLP``. */
+/** The unit kinds. A unit's name is its neuron-lens.com address (``L31/n4410``): units in lower case,
+ *  an MLP neuron ``n``, an OV neuron ``ov`` and a QK neuron ``qk``; blocks in capitals, a head ``Q``
+ *  (an attention layer's) or ``V`` (a Gated DeltaNet layer's) and an expert ``N``. */
 export type UnitKind = "mlp" | "head" | "ov" | "qk" | "expert";
 export const UNIT_KINDS: readonly UnitKind[] = ["mlp", "head", "ov", "qk", "expert"];
 
-/** Each name token's kind; the case is exact (``mlp`` a neuron, ``MLP`` an expert). */
-export const UNIT_TOKENS: Readonly<Record<string, UnitKind>> = { mlp: "mlp", ov: "ov", qk: "qk", Q: "head", V: "head", MLP: "expert" };
+/** Each name token's kind; the case is exact (``n`` a neuron, ``N`` an expert). ``mlp`` and ``MLP``
+ *  are what a neuron and an expert were called before: still read, never written. */
+export const UNIT_TOKENS: Readonly<Record<string, UnitKind>> = { n: "mlp", ov: "ov", qk: "qk", Q: "head", V: "head", N: "expert", mlp: "mlp", MLP: "expert" };
 
 /** What a kind is, in a view's words. */
 export const UNIT_NOUNS: Record<UnitKind, string> = {
@@ -40,7 +41,7 @@ export function isTapped(kind: UnitKind): boolean {
   return kind !== "qk";
 }
 
-const REF = /^L(?:0|[1-9]\d*)\/(mlp|ov|qk|Q|V|MLP)(?:0|[1-9]\d*)$/u;
+const REF = /^L(?:0|[1-9]\d*)\/(n|ov|qk|Q|V|N|mlp|MLP)(?:0|[1-9]\d*)$/u;
 
 /** A canonical name's kind (``L3/ov165`` → ``ov``), or null when it names no unit. */
 export function unitKindOf(name: string): UnitKind | null {

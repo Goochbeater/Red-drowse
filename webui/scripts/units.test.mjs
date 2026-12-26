@@ -46,9 +46,9 @@ const firing = (rate, act_top) => ({
   neutral: { act_top: act_top / 10, mean: 0.1, documents: 96 }, neutral_absent: null, catalog: rate === null ? null : { rate }, catalog_absent: null,
 });
 function neuronRead({ catalogued }) {
-  const label = (fires, url = "https://neuron-lens.com/qwen3-8b/L31/mlp4410") => (catalogued ? { fires, fires_conf: 0.9, writes: "star words", credit: CREDIT, url } : null);
+  const label = (fires, url = "https://neuron-lens.com/qwen3-8b/L31/n4410") => (catalogued ? { fires, fires_conf: 0.9, writes: "star words", credit: CREDIT, url } : null);
   return {
-    unit: "L31/mlp4410", kind: "mlp", layer: 31, index: 4410, depth: 31 / 35,
+    unit: "L31/n4410", kind: "mlp", layer: 31, index: 4410, depth: 31 / 35,
     scalars: { w_norm: 0.82, cos_ab: -0.1, null_share: 0.01, mean_act: 0.1 },
     poles: [
       {
@@ -61,11 +61,11 @@ function neuronRead({ catalogued }) {
         pole: "-",
         writes: place(31, "out", half("R", 0.9, "R:out", [" daylight", " sunshine"]), half("S", 0.1, "S:out", [" sun"])),
         fires_on: place(31, "mid", half("R", 0.9, "R:mid", [" sun"]), half("S", 0.1, "S:mid", [" morning"])),
-        vocab_skew: -1, vocab_kurt: 2, firing: firing(catalogued ? 0.004 : null, 2.1), label: label("daylight words", "https://neuron-lens.com/qwen3-8b/L31/mlp4410?side=minus"),
+        vocab_skew: -1, vocab_kurt: 2, firing: firing(catalogued ? 0.004 : null, 2.1), label: label("daylight words", "https://neuron-lens.com/qwen3-8b/L31/n4410?side=minus"),
       },
     ],
     catalog: catalogued
-      ? { bound: true, slug: "qwen3-8b", url: "https://neuron-lens.com/qwen3-8b/L31/mlp4410", credit: CREDIT, reason: null }
+      ? { bound: true, slug: "qwen3-8b", url: "https://neuron-lens.com/qwen3-8b/L31/n4410", credit: CREDIT, reason: null }
       : { bound: false, slug: null, url: null, credit: null, reason: "no neuron-lens catalog for this model" },
   };
 }
@@ -92,7 +92,7 @@ try {
     sessions: {
       // A unit acts at its own layer (the composer's term_layers), which the term editor's strip shows.
       validateSteering: async (expression) => {
-        const unit = /L(\d+)\/(?:mlp|Q)\d+/u.exec(expression);
+        const unit = /L(\d+)\/(?:n|Q)\d+/u.exec(expression);
         if (!unit) return { valid: true, expression, error: null };
         const layer = Number(unit[1]);
         return { valid: true, expression, error: null, n_layers: 36, terms: [{ key: unit[0], fitted: [layer], share: [1], layers: [layer] }] };
@@ -107,8 +107,8 @@ try {
     instruments: {
       unitRead: async (unit, options) => { asked.push(["read", unit, options.hideHubs]); return /^L\d+\/Q/.test(unit) ? headRead : neuronRead({ catalogued }); },
       unitTop: async (token) => ({ token_id: 7, token, by: "writes", hits: [
-        { unit: "L31/mlp4410", layer: 31, index: 4410, pole: "+", score: 7.9, r: { z: 7.9, weight: 1, lens: "R:out" }, s: { z: 0, weight: 0, lens: "S:out" }, label: catalogued ? { fires: "night-sky and starlight words", credit: CREDIT, url: "u" } : null },
-        { unit: "L24/mlp9127", layer: 24, index: 9127, pole: "+", score: 6.8, r: { z: 6.8, weight: 1, lens: "R:out" }, s: { z: 0, weight: 0, lens: "S:out" }, label: null },
+        { unit: "L31/n4410", layer: 31, index: 4410, pole: "+", score: 7.9, r: { z: 7.9, weight: 1, lens: "R:out" }, s: { z: 0, weight: 0, lens: "S:out" }, label: catalogued ? { fires: "night-sky and starlight words", credit: CREDIT, url: "u" } : null },
+        { unit: "L24/n9127", layer: 24, index: 9127, pole: "+", score: 6.8, r: { z: 6.8, weight: 1, lens: "R:out" }, s: { z: 0, weight: 0, lens: "S:out" }, label: null },
       ], layers: {} }),
       unitCatalog: async () => (catalogued
         ? { model_id: "Qwen/Qwen3-8B", available: true, bound: true, slug: "qwen3-8b", repo: "stdlogits/neuron-lens", revision: "r", credit: CREDIT, reason: null, binding: { revision: "r", fetched_at: null, files: 37 } }
@@ -127,9 +127,9 @@ try {
         return {
           node_id: nodeId, steering: null, unit: "activation_over_scale", scale: { source: "catalog", detail: "neuron-lens catalog stdlogits/neuron-lens@b5bf11a2b9e3" }, tokens, sink_raw_index: null,
           top: [
-            { unit: "L3/mlp3", kind: "mlp", layer: 3, index: 3, peak: 3.9 * sign, raw_index: 2, label: catalogued ? { fires: flip ? "daylight words" : "night-sky and starlight words", credit: CREDIT, url: "u" } : null },
+            { unit: "L3/n3", kind: "mlp", layer: 3, index: 3, peak: 3.9 * sign, raw_index: 2, label: catalogued ? { fires: flip ? "daylight words" : "night-sky and starlight words", credit: CREDIT, url: "u" } : null },
             { unit: "L2/Q1", kind: "head", layer: 2, index: 1, peak: 3.1, raw_index: 2 },
-            { unit: "L1/mlp6", kind: "mlp", layer: 1, index: 6, peak: -2.2, raw_index: 4 },
+            { unit: "L1/n6", kind: "mlp", layer: 1, index: 6, peak: -2.2, raw_index: 4 },
           ],
           traces,
           population: options.rawIndex === undefined ? null : { raw_index: options.rawIndex, encoding: "float16-le-base64", layers },
@@ -148,8 +148,8 @@ try {
   const { unitTermProblem } = await server.ssrLoadModule("/src/lib/unitTerms.ts");
 
   // IDs: every spelling a person types or a route names, one reference.
-  for (const text of ["L31/mlp4410", "L31 mlp4410", "l31mlp4410", "L031/mlp04410", " L31  mlp4410 "]) {
-    assert.deepEqual(parseUnit(text), { kind: "mlp", layer: 31, index: 4410, id: "L31/mlp4410" }, text);
+  for (const text of ["L31/n4410", "L31n4410", "l31n4410", "L031/n04410", " L31  n4410 ", "31n4410", "L31 4410", "L31/mlp4410", "L31 mlp4410"]) {
+    assert.deepEqual(parseUnit(text), { kind: "mlp", layer: 31, index: 4410, id: "L31/n4410" }, text);
   }
   assert.equal(parseUnit("L28/Q12").id, "L28/Q12");
   assert.equal(parseUnit("L28Q12").kind, "head");
@@ -158,16 +158,16 @@ try {
   assert.equal(parseUnit("L28/QK12"), null, "a QK head is no unit here");
   assert.equal(parseUnit("neuron/L28n12"), null, "the old form names no unit");
   assert.equal(parseUnit("stars"), null);
-  assert.equal(unitTitle("L31/mlp4410"), "L31 mlp4410", "a unit spaced from its layer, as the catalog writes it");
+  assert.equal(unitTitle("L31/n4410"), "L31n4410", "a unit spaced from its layer, as the catalog writes it");
   assert.equal(unitTitle("L28/Q12"), "L28Q12", "a block joined to it");
   assert.equal(unitTitle("L21/V19"), "L21V19");
   // The kinds beyond MLP neurons and heads, by neuron-lens.com's tokens.
   assert.deepEqual(parseUnit("L3/ov165"), { kind: "ov", layer: 3, index: 165, id: "L3/ov165" });
-  assert.equal(parseUnit("L7 qk440").id, "L7/qk440");
-  assert.equal(parseUnit("L5/MLP12").kind, "expert");
-  assert.equal(parseUnit("L5/mlp12").kind, "mlp", "mlp an MLP neuron, MLP an expert");
-  assert.equal(unitTitle("L3/ov165"), "L3 ov165");
-  assert.equal(unitTitle("L5/MLP12"), "L5MLP12");
+  assert.equal(parseUnit("L7qk440").id, "L7/qk440");
+  assert.equal(parseUnit("L5/N12").kind, "expert");
+  assert.equal(parseUnit("L5/n12").kind, "mlp", "n an MLP neuron, N an expert");
+  assert.equal(unitTitle("L3/ov165"), "L3ov165");
+  assert.equal(unitTitle("L5/N12"), "L5N12");
   assert.equal(parseQuery("L3/o").mode, "id", "a reference being typed searches by ID");
 
   // Lenses: the depth's family first, the other faded; an absent primary yields.
@@ -246,10 +246,10 @@ try {
     assert.equal(fieldCellAt(layout, 2, 100, totals), null, "the column's margin beside the cells chooses no neuron");
     assert.equal(fieldCellAt(layout, 200, 100, totals), null, "a layer with no population has no cells");
     assert.equal(fieldCellAt(layout, 40, 3, totals), null, "above the cells");
-    assert.equal(unitRef("mlp", 12, 344), "L12/mlp344");
+    assert.equal(unitRef("mlp", 12, 344), "L12/n344");
     assert.equal(unitRef("head", 20, 7), "L20/Q7");
     assert.equal(unitRef("head", 21, 19, true), "L21/V19", "a DeltaNet layer's head is a V head");
-    assert.equal(unitRef("expert", 5, 12), "L5/MLP12");
+    assert.equal(unitRef("expert", 5, 12), "L5/N12");
     assert.equal(signedValue(-15.2), "−15");
     const lengths = [3, 0, 2];
     assert.deepEqual(atlasStep(lengths, { layer: 0, row: -1 }, "ArrowDown"), { layer: 0, row: 0 }, "from the layer into its bars");
@@ -263,10 +263,11 @@ try {
 
   // The search: nothing, an ID (or a malformed one), a word (a · or a space asks for the word start).
   assert.deepEqual(parseQuery("  "), { mode: "active" });
-  assert.equal(parseQuery("L31 mlp4410").ref.id, "L31/mlp4410");
+  assert.equal(parseQuery("L31n4410").ref.id, "L31/n4410");
   assert.deepEqual(parseQuery("L31 ml"), { mode: "id", ref: null, text: "L31 ml" });
   assert.deepEqual(parseQuery("stars"), { mode: "word", word: "stars" });
-  assert.deepEqual(parseQuery("·stars"), { mode: "word", word: " stars" });
+  assert.deepEqual(parseQuery("·stars"), { mode: "word", word: "stars" });
+  assert.deepEqual(parseQuery(" stars"), { mode: "word", word: "stars" });
 
   // The recipe: a unit holds one term, put there through lib/steerActions.ts (the one way in, from
   // the unit view, the token view, "+ Steer" and the Units room): a push on either pole keeps the
@@ -279,91 +280,91 @@ try {
   const { genStatus } = await server.ssrLoadModule("/src/lib/stores/chat.svelte.ts");
   const { drainNextPendingAction, rackEditQueued } = await server.ssrLoadModule("/src/lib/stores/pending.svelte.ts");
   const { serializeExpression } = await server.ssrLoadModule("/src/lib/expression.ts");
-  assert.equal(actions.pushUnit("L31/mlp4410"), "L31/mlp4410");
-  assert.equal(store.unitTerm("L31/mlp4410"), "plus");
-  assert.equal(termOpen.name, "L31/mlp4410", "the chip opens");
-  assert.equal(steering.currentSteeringExpression(), "3 L31/mlp4410");
-  steering.patchSteerEntry("L31/mlp4410", { alpha: 0.35 }, ["unit"]);
-  actions.pushUnit("L31 mlp4410", "-");
-  assert.equal(steering.currentSteeringExpression(), "-0.35 L31/mlp4410", "the − pole keeps the strength");
-  actions.pushUnit("L31/mlp4410", "-");
-  assert.equal(store.unitTerm("L31/mlp4410"), "minus", "pushing the held push again keeps it (taking it out is the strip's)");
+  assert.equal(actions.pushUnit("L31/n4410"), "L31/n4410");
+  assert.equal(store.unitTerm("L31/n4410"), "plus");
+  assert.equal(termOpen.name, "L31/n4410", "the chip opens");
+  assert.equal(steering.currentSteeringExpression(), "3 L31/n4410");
+  steering.patchSteerEntry("L31/n4410", { alpha: 0.35 }, ["unit"]);
+  actions.pushUnit("L31n4410", "-");
+  assert.equal(steering.currentSteeringExpression(), "-0.35 L31/n4410", "the − pole keeps the strength");
+  actions.pushUnit("L31/n4410", "-");
+  assert.equal(store.unitTerm("L31/n4410"), "minus", "pushing the held push again keeps it (taking it out is the strip's)");
   clearSelection();
   closeTermEditor();
   assert.equal(actions.pushUnit("L28/Q12"), null, "a head has no push");
   assert.deepEqual([selection.current, termOpen.name], [{ kind: "none" }, null]);
   assert.equal(actions.silenceUnit("L28/Q12"), "L28/Q12");
   assert.equal(termOpen.name, "L28/Q12");
-  assert.equal(steering.currentSteeringExpression(), "-0.35 L31/mlp4410 + !L28/Q12");
+  assert.equal(steering.currentSteeringExpression(), "-0.35 L31/n4410 + !L28/Q12");
   steering.patchSteerEntry("L28/Q12", { alpha: 0.5 }, ["unit"]);
   actions.silenceUnit("L28/Q12");
-  assert.equal(steering.currentSteeringExpression(), "-0.35 L31/mlp4410 + 0.5 !L28/Q12", "silencing a silenced unit keeps its blend");
-  actions.silenceUnit("L31/mlp4410");
-  actions.pushUnit("L31/mlp4410");
-  assert.equal(steering.currentSteeringExpression(), "3 L31/mlp4410 + 0.5 !L28/Q12", "a push after a silence starts at the default");
-  assert.equal(serializeExpression(new Map([["L8/mlp3", { mode: "unit", ablate: true, alpha: 0.5, trigger: "RESPONSE", enabled: true }]])), "0.5 !L8/mlp3@response");
-  steering.removeSteerEntry("L31/mlp4410");
+  assert.equal(steering.currentSteeringExpression(), "-0.35 L31/n4410 + 0.5 !L28/Q12", "silencing a silenced unit keeps its blend");
+  actions.silenceUnit("L31/n4410");
+  actions.pushUnit("L31/n4410");
+  assert.equal(steering.currentSteeringExpression(), "3 L31/n4410 + 0.5 !L28/Q12", "a push after a silence starts at the default");
+  assert.equal(serializeExpression(new Map([["L8/n3", { mode: "unit", ablate: true, alpha: 0.5, trigger: "RESPONSE", enabled: true }]])), "0.5 !L8/n3@response");
+  steering.removeSteerEntry("L31/n4410");
   steering.removeSteerEntry("L28/Q12");
   assert.equal(steering.steerRack.entries.size, 0);
   // While a reply generates the term queues; its selection holds until the queue lands it (the strip
   // keeps a selected term while a rack edit is queued, rackEditQueued).
   genStatus.active = true;
-  actions.silenceUnit("L5/mlp1");
-  assert.equal(steering.steerRack.entries.has("L5/mlp1"), false);
+  actions.silenceUnit("L5/n1");
+  assert.equal(steering.steerRack.entries.has("L5/n1"), false);
   assert.equal(rackEditQueued(), true);
-  assert.equal(termOpen.name, "L5/mlp1");
+  assert.equal(termOpen.name, "L5/n1");
   genStatus.active = false;
   await drainNextPendingAction();
   assert.equal(rackEditQueued(), false);
-  assert.equal(steering.currentSteeringExpression(), "!L5/mlp1");
-  steering.removeSteerEntry("L5/mlp1");
+  assert.equal(steering.currentSteeringExpression(), "!L5/n1");
+  steering.removeSteerEntry("L5/n1");
   clearSelection();
 
   // The term card's push/ablate switch: an ablation runs at α 1 (the neutral mean), never at the
   // push's signed α (−3 would amplify the unit's deviation); a push comes back at the default.
-  actions.pushUnit("L30/mlp637", "-");
-  assert.equal(steering.currentSteeringExpression(), "-3 L30/mlp637");
-  store.setUnitOperation("L30/mlp637", true);
-  assert.deepEqual([steering.steerRack.entries.get("L30/mlp637").ablate, steering.steerRack.entries.get("L30/mlp637").alpha], [true, 1]);
-  assert.equal(steering.currentSteeringExpression(), "!L30/mlp637");
-  assert.equal(store.unitTerm("L30/mlp637"), "silence");
-  steering.patchSteerEntry("L30/mlp637", { alpha: 0.5 }, ["unit"]);
-  store.setUnitOperation("L30/mlp637", true);
-  assert.equal(steering.currentSteeringExpression(), "0.5 !L30/mlp637", "ablating an ablation keeps its blend");
-  store.setUnitOperation("L30/mlp637", false);
-  assert.equal(steering.currentSteeringExpression(), "3 L30/mlp637");
+  actions.pushUnit("L30/n637", "-");
+  assert.equal(steering.currentSteeringExpression(), "-3 L30/n637");
+  store.setUnitOperation("L30/n637", true);
+  assert.deepEqual([steering.steerRack.entries.get("L30/n637").ablate, steering.steerRack.entries.get("L30/n637").alpha], [true, 1]);
+  assert.equal(steering.currentSteeringExpression(), "!L30/n637");
+  assert.equal(store.unitTerm("L30/n637"), "silence");
+  steering.patchSteerEntry("L30/n637", { alpha: 0.5 }, ["unit"]);
+  store.setUnitOperation("L30/n637", true);
+  assert.equal(steering.currentSteeringExpression(), "0.5 !L30/n637", "ablating an ablation keeps its blend");
+  store.setUnitOperation("L30/n637", false);
+  assert.equal(steering.currentSteeringExpression(), "3 L30/n637");
   actions.silenceUnit("L28/Q12");
   store.setUnitOperation("L28/Q12", false);
   assert.equal(store.unitTerm("L28/Q12"), "silence", "a head has no push");
-  steering.removeSteerEntry("L30/mlp637");
+  steering.removeSteerEntry("L30/n637");
   steering.removeSteerEntry("L28/Q12");
   assert.equal(steering.steerRack.entries.size, 0);
 
   // One rule for a unit row (the snapshot validator's and WebMCP's): a neuron pushed either pole or
   // ablated, a head only ablated, an ablation's α never negative.
-  assert.equal(unitTermProblem("L31/mlp4410", { ablate: false, alpha: -0.2 }), null);
-  assert.equal(unitTermProblem("L31/mlp4410", { ablate: true, alpha: 1 }), null);
-  assert.equal(unitTermProblem("L31/mlp4410", { ablate: true, alpha: 0 }), null);
-  assert.match(unitTermProblem("L31/mlp4410", { ablate: true, alpha: -0.2 }), /must not be negative/);
+  assert.equal(unitTermProblem("L31/n4410", { ablate: false, alpha: -0.2 }), null);
+  assert.equal(unitTermProblem("L31/n4410", { ablate: true, alpha: 1 }), null);
+  assert.equal(unitTermProblem("L31/n4410", { ablate: true, alpha: 0 }), null);
+  assert.match(unitTermProblem("L31/n4410", { ablate: true, alpha: -0.2 }), /must not be negative/);
   assert.match(unitTermProblem("L28/Q12", { ablate: false, alpha: 0.2 }), /no push/);
   assert.equal(unitTermProblem("L28/Q12", { ablate: true, alpha: 1 }), null);
-  assert.match(unitTermProblem("L031/mlp4", { ablate: true, alpha: 1 }), /names no unit/, "a rack row holds the canonical name");
-  assert.match(unitTermProblem("L3/mlp4", { ablate: "yes", alpha: 1 }), /ablate/);
-  assert.match(unitTermProblem("L3/mlp4", { ablate: true, alpha: Infinity }), /finite/);
+  assert.match(unitTermProblem("L031/n4", { ablate: true, alpha: 1 }), /names no unit/, "a rack row holds the canonical name");
+  assert.match(unitTermProblem("L3/n4", { ablate: "yes", alpha: 1 }), /ablate/);
+  assert.match(unitTermProblem("L3/n4", { ablate: true, alpha: Infinity }), /finite/);
   // An attention neuron pushes like a neuron; an expert only ablates; a query neuron is only read.
   assert.equal(unitTermProblem("L3/ov165", { ablate: false, alpha: -3 }), null);
-  assert.equal(unitTermProblem("L5/MLP12", { ablate: true, alpha: 1 }), null);
-  assert.match(unitTermProblem("L5/MLP12", { ablate: false, alpha: 1 }), /no push/);
+  assert.equal(unitTermProblem("L5/N12", { ablate: true, alpha: 1 }), null);
+  assert.match(unitTermProblem("L5/N12", { ablate: false, alpha: 1 }), /no push/);
   assert.match(unitTermProblem("L7/qk440", { ablate: true, alpha: 1 }), /recurrence/);
   assert.match(unitTermProblem("attn/L3n165", { ablate: true, alpha: 1 }), /names no unit/);
 
   // Probes: a unit attaches by its reference and lists in the rack.
   const probes = await server.ssrLoadModule("/src/lib/stores/probes.svelte.ts");
-  await store.toggleUnitProbe("L31/mlp4410");
-  assert.equal(store.unitProbed("L31/mlp4410"), true);
-  assert.deepEqual(probes.probeRequestFromInfo(probes.probeRack.entries.get("L31/mlp4410").info), { selector: "L31/mlp4410", name: "L31/mlp4410" });
-  await store.toggleUnitProbe("L31/mlp4410");
-  assert.equal(store.unitProbed("L31/mlp4410"), false);
+  await store.toggleUnitProbe("L31/n4410");
+  assert.equal(store.unitProbed("L31/n4410"), true);
+  assert.deepEqual(probes.probeRequestFromInfo(probes.probeRack.entries.get("L31/n4410").info), { selector: "L31/n4410", name: "L31/n4410" });
+  await store.toggleUnitProbe("L31/n4410");
+  assert.equal(store.unitProbed("L31/n4410"), false);
 
   // Rooms: Units shows only where the runtime reads units.
   const rooms = await server.ssrLoadModule("/src/lib/stores/rooms.svelte.ts");
@@ -398,15 +399,15 @@ try {
   ];
 
   await store.loadCatalog();
-  store.requestUnitRead("L31/mlp4410", true);
-  store.requestNodeActivity("n1", { units: ["L31/mlp4410"], top: 1 });
+  store.requestUnitRead("L31/n4410", true);
+  store.requestNodeActivity("n1", { units: ["L31/n4410"], top: 1 });
   await settle();
-  assert.equal(store.unitLabelFor("L31/mlp4410"), "night-sky and starlight words");
-  let html = render(UnitView, { props: { id: "L31/mlp4410" } }).body;
-  assert.match(html, /<h2 class="dw-title[^"]*">L31 mlp4410<\/h2>/);
+  assert.equal(store.unitLabelFor("L31/n4410"), "night-sky and starlight words");
+  let html = render(UnitView, { props: { id: "L31/n4410" } }).body;
+  assert.match(html, /<h2 class="dw-title[^"]*">L31n4410<\/h2>/);
   assert.match(html, /night-sky and starlight words/);
   assert.match(html, new RegExp(CREDIT));
-  assert.match(html, /href="https:\/\/neuron-lens\.com\/qwen3-8b\/L31\/mlp4410"[^>]*>Open in Neuron Lens/);
+  assert.match(html, /href="https:\/\/neuron-lens\.com\/qwen3-8b\/L31\/n4410"[^>]*>Open in Neuron Lens/);
   assert.match(html, /typical firing <b[^>]*>3\.5<\/b>/, "the reading scale (act_top 3.4 under the floor)");
   assert.match(html, /fires on <b[^>]*>0\.6%<\/b> of tokens/);
   assert.match(html, /write norm <b[^>]*>0\.82<\/b>/);
@@ -425,18 +426,18 @@ try {
   session.info = { model_id: "Qwen/Qwen3-8B" };
   const editor = (name, entry) => render(TermEditor, { props: { name, entry, onclose: () => {}, onremove: () => {} } }).body;
   const push = { mode: "unit", ablate: false, alpha: 0.2, trigger: "BOTH", enabled: true };
-  editor("L31/mlp4410", push);
+  editor("L31/n4410", push);
   await settle();
   await settle();
-  html = editor("L31/mlp4410", push);
+  html = editor("L31/n4410", push);
   assert.match(html, /MLP neuron · L31 · night-sky and starlight words/, "the facts carry the catalog label");
-  assert.match(html, />Open L31 mlp4410</, "the editor opens the unit view");
+  assert.match(html, />Open L31n4410</, "the editor opens the unit view");
   assert.match(html, />Push</);
   assert.match(html, />its own layer</, "a unit's strip shows its layer, fixed");
   assert.doesNotMatch(html, />All fitted</, "no clause control on a unit");
   assert.equal((html.match(/class="cell is-fixed[^"]*\bis-on\b/g) ?? []).length, 1, "one layer lit");
   const text = textOf;
-  assert.match(text(html), /0\.2 L31\/mlp4410\s*Copy/, "the term as the expression writes it");
+  assert.match(text(html), /0\.2 L31\/n4410\s*Copy/, "the term as the expression writes it");
   const silenced = { mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true };
   editor("L28/Q12", silenced);
   await settle();
@@ -481,13 +482,13 @@ try {
   const selectionStore = await server.ssrLoadModule("/src/lib/stores/selection.svelte.ts");
   const { default: TokenStrip } = await server.ssrLoadModule("/src/panels/rooms/TokenStrip.svelte");
   store.requestNodeActivity("n1", { top: 1024 });
-  store.requestUnitRead("L3/mlp3", true);
-  store.requestNodeActivity("n1", { units: ["L3/mlp3"], top: 1 });
+  store.requestUnitRead("L3/n3", true);
+  store.requestNodeActivity("n1", { units: ["L3/n3"], top: 1 });
   await settle();
   html = render(UnitsRoom, {}).body;
   assert.match(html, /aria-pressed="true"[^>]*>Whole reply</, "no token selected: the whole reply");
   assert.match(html, /Most active in this reply/);
-  assert.match(html, />L3 mlp3</);
+  assert.match(html, />L3n3</);
   assert.match(html, /−2\.2/, "a unit at its peak over the reply");
   assert.match(html, /This reply, at each unit.s peak/);
   assert.ok(asked.some(([kind, , top, , raw]) => kind === "activity" && top === 1024 && raw === null), "whole, no population");
@@ -509,18 +510,18 @@ try {
   // and value, pressed when it is the unit shown; one place in the atlas takes the Tab key.
   {
     const atlas = html.slice(html.indexOf('aria-label="Layers"'), html.indexOf('aria-label="Results"'));
-    assert.match(atlas, /<button[^>]*class="u\b[^"]*\bsel\b[^"]*"[^>]*aria-label="L3 mlp3, 3\.5"[^>]*aria-pressed="true"[^>]*data-tip="L3 mlp3"[^>]*data-tip-sub="3\.5"/, "the selected unit's bar, its value at the token");
+    assert.match(atlas, /<button[^>]*class="u\b[^"]*\bsel\b[^"]*"[^>]*aria-label="L3n3, 3\.5"[^>]*aria-pressed="true"[^>]*data-tip="L3n3"[^>]*data-tip-sub="3\.5"/, "the selected unit's bar, its value at the token");
     assert.ok((atlas.match(/<button[^>]*class="u\b/g) ?? []).length >= 2, "every bar a button");
     assert.match(atlas, /<button[^>]*class="lay[^"]*"[^>]*aria-label="Layer 3"[^>]*aria-pressed="true"/, "the layer the unit is on");
     assert.equal((atlas.match(/tabindex="0"/g) ?? []).length, 1, "one keyboard stop");
     assert.match(atlas, /class="u\b[^"]*\bsel\b[^"]*"[^>]*tabindex="0"/, "on the selected unit's bar");
-    // Live, All's hover named L13 mlp675 and the click chose mlp674: a click reports whole pixels, a
+    // Live, All's hover named L13n675 and the click chose n674: a click reports whole pixels, a
     // pointer event fractions, and a cell is narrower than a pixel. The click takes the press's point.
     const source = (await import("node:fs")).readFileSync(new URL("../src/panels/rooms/UnitAtlas.svelte", import.meta.url), "utf8");
     assert.match(source, /onpointerdown=\{\(e\) => \(pressAt = \{ x: e\.clientX, y: e\.clientY \}\)\}/);
     assert.match(source, /const at = pressAt \?\? \{ x: event\.clientX, y: event\.clientY \};[^]*?cellAt\(at\.x, at\.y\)/);
   }
-  assert.match(html, />L3 mlp3</);
+  assert.match(html, />L3n3</);
   assert.doesNotMatch(html, />L2Q1</, "neurons list neurons");
   assert.doesNotMatch(html, /−2\.2/, "at the token, not at the peak");
   assert.match(html, />Labelled</, "a bound catalog offers the labelled units");
@@ -551,16 +552,16 @@ try {
     const button = (pressed, label) => new RegExp(`aria-pressed="${pressed}">(?:<svg[^]*?</svg>)?${label.replace("+", "\\+")}</button>`);
     const acts = bare(summary.slice(0, summary.indexOf("peak here")));
     for (const label of ["Push +", "Push −", "Silence"]) assert.match(acts, button(false, label), `the summary offers ${label}`);
-    actions.pushUnit("L3/mlp3", "-");
+    actions.pushUnit("L3/n3", "-");
     const held = render(UnitsRoom, {}).body;
     const heldSummary = bare(held.slice(held.indexOf('aria-label="Selected unit"')));
     assert.match(heldSummary, button(true, "Push −"), "the held pole is pressed");
     assert.match(heldSummary, button(false, "Push +"));
-    assert.match(heldSummary, /-3 L3\/mlp3/, "the summary shows the term");
-    steering.removeSteerEntry("L3/mlp3");
+    assert.match(heldSummary, /-3 L3\/n3/, "the summary shows the term");
+    steering.removeSteerEntry("L3/n3");
     selectionStore.select({ kind: "token", params: { turnIdx: 1, tokenIdx: 4 } });
   }
-  assert.equal(store.unitLabelFor("L3/mlp3", "-"), "daylight words", "labels are kept per pole");
+  assert.equal(store.unitLabelFor("L3/n3", "-"), "daylight words", "labels are kept per pole");
 
   // A neuron that fired on its − pole: the summary reads that side (its writes, label, link and
   // rate), the side the unit view opens on, and the row and the summary wear the one label.
@@ -569,8 +570,8 @@ try {
   store.forgetUnits();
   await store.loadCatalog();
   store.requestNodeActivity("n1", { top: 1024 });
-  store.requestUnitRead("L3/mlp3", true);
-  store.requestNodeActivity("n1", { units: ["L3/mlp3"], top: 1 });
+  store.requestUnitRead("L3/n3", true);
+  store.requestNodeActivity("n1", { units: ["L3/n3"], top: 1 });
   await settle();
   html = render(UnitsRoom, {}).body;
   summary = html.slice(html.indexOf('aria-label="Selected unit"'));
@@ -579,7 +580,7 @@ try {
   assert.doesNotMatch(summary, /night-sky/);
   assert.match(summary, /sunshine/, "the − side's writes");
   assert.doesNotMatch(summary, /moonlight/);
-  assert.match(summary, /href="https:\/\/neuron-lens\.com\/qwen3-8b\/L31\/mlp4410\?side=minus"/);
+  assert.match(summary, /href="https:\/\/neuron-lens\.com\/qwen3-8b\/L31\/n4410\?side=minus"/);
   assert.match(summary, /fires on <b[^>]*>0\.4%<\/b> of tokens/);
   assert.doesNotMatch(html.slice(0, html.indexOf('aria-label="Selected unit"')), /night-sky/, "the row wears the − side's label");
   flip = false;
@@ -588,10 +589,10 @@ try {
   catalogued = false;
   store.forgetUnits();
   await store.loadCatalog();
-  store.requestUnitRead("L31/mlp4410", true);
+  store.requestUnitRead("L31/n4410", true);
   store.requestNodeActivity("n1", { top: 1024, rawIndex: 4 });
   await settle();
-  html = render(UnitView, { props: { id: "L31/mlp4410" } }).body;
+  html = render(UnitView, { props: { id: "L31/n4410" } }).body;
   assert.doesNotMatch(html, new RegExp(CREDIT));
   assert.doesNotMatch(html, /Neuron Lens/);
   assert.doesNotMatch(html, /fires on <b/, "no catalog, no rate");
@@ -611,17 +612,17 @@ try {
   const editRack = createWorkspaceTools().find(t => t.name === "drowse_edit_steer_rack");
   const context = { signal: new AbortController().signal, jobs: { list: () => [] } };
   const edit = (input) => editRack.execute({ action: "upsert", ...input }, context);
-  await edit({ selector: "L30/mlp637", alpha: -0.2 });
-  assert.equal(steering.currentSteeringExpression(), "-0.2 L30/mlp637");
-  await edit({ selector: "L30/mlp637", ablate: true });
-  assert.equal(steering.currentSteeringExpression(), "!L30/mlp637", "an ablation runs at α 1");
-  await assert.rejects(edit({ selector: "L30/mlp637", alpha: -0.2 }), /must not be negative/);
-  await assert.rejects(edit({ selector: "L30/mlp637", ablate: true, alpha: -0.5 }), /must not be negative/);
+  await edit({ selector: "L30/n637", alpha: -0.2 });
+  assert.equal(steering.currentSteeringExpression(), "-0.2 L30/n637");
+  await edit({ selector: "L30/n637", ablate: true });
+  assert.equal(steering.currentSteeringExpression(), "!L30/n637", "an ablation runs at α 1");
+  await assert.rejects(edit({ selector: "L30/n637", alpha: -0.2 }), /must not be negative/);
+  await assert.rejects(edit({ selector: "L30/n637", ablate: true, alpha: -0.5 }), /must not be negative/);
   await assert.rejects(edit({ selector: "L28/Q12", ablate: false }), /no push/);
-  await edit({ selector: "L30/mlp637", ablate: false });
-  assert.equal(steering.currentSteeringExpression(), "3 L30/mlp637", "a push comes back at the default");
-  await edit({ selector: "L30/mlp637", ablate: true, alpha: 0.5 });
-  assert.equal(steering.currentSteeringExpression(), "0.5 !L30/mlp637", "an explicit alpha wins");
+  await edit({ selector: "L30/n637", ablate: false });
+  assert.equal(steering.currentSteeringExpression(), "3 L30/n637", "a push comes back at the default");
+  await edit({ selector: "L30/n637", ablate: true, alpha: 0.5 });
+  assert.equal(steering.currentSteeringExpression(), "0.5 !L30/n637", "an explicit alpha wins");
 
   // Wave 3 (Qwen, 375): the boot skeleton is fixed over the room, and the Units room drawn under it
   // showed its Neurons/Heads and Strongest/All pills through the blocks. The room hides (still laid

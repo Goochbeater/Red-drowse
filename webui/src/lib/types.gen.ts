@@ -703,7 +703,12 @@ export interface MlpNeuronReadJSON {
 /**
  * The loaded model's shape, for the Model room: its decoder layers, residual
  * width, neurons and attention heads per layer (``None`` when the config does
- * not name them; the widest when it varies by layer) and parameter count.
+ * not name them; the widest when it varies by layer) and parameter count (left
+ * out by a runtime that does not count them).
+ *
+ * ``attention_neurons`` counts each layer's OV neurons, the channels a mixer's
+ * own gate opens and shuts one by one; it is left out for a model none of
+ * whose layers have such a gate.
  */
 export interface ModelArchitectureJSON {
   model_type: string;
@@ -711,7 +716,8 @@ export interface ModelArchitectureJSON {
   hidden_size: number;
   neurons_per_layer: number | null;
   heads_per_layer: number | null;
-  parameters: number;
+  parameters?: number;
+  attention_neurons?: number[];
 }
 
 export interface NodeDiffJSON {
@@ -1626,7 +1632,7 @@ export interface UnitTopLayerJSON {
 }
 
 /**
- * The units family: attached unit probe readings (``L8/mlp344``, ``L20/Q17``).
+ * The units family: attached unit probe readings (``L8/n344``, ``L20/Q17``).
  * ``binding.source`` is always ``None`` (units are the model's own parts);
  * each reading's ``meta.scale`` names its reading scale's source
  * (``"catalog"``: the bound neuron-lens catalog's ``act_top``;

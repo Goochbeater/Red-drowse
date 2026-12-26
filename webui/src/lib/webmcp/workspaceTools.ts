@@ -390,10 +390,10 @@ export function createWorkspaceTools(): AppTool[] {
       await tick();
       return result({ expression: currentSteeringExpression(), rack_replaced: true, as_chips: steerRack.readOnlyRecipe === null, read_only_note: steerRack.recipeNote?.text ?? null });
     }, { surfaces: ["RecipeBar", "TermEditor"], services: ["sessions.validateSteering"] }),
-    tool("drowse_edit_steer_rack", "Edit a visible steering card", "Add, update, remove, or clear visible steering cards after validating the resulting expression. Flat cards share subspace_along; curved cards have individual along/onto; lens/SAE atoms have alpha. Custom expressions require set_steering instead of implicit replacement.", objectSchema({
-      action: choice(["upsert", "remove", "clear", "strength"], "Card mutation or shared flat strength."), selector: string("Exact namespace/name, jlens/word (toward saying it), slens/word (toward having read it), sae/feature_id, or a unit (L8/mlp344, L20/Q17, L3/ov165, L5/MLP12); pass geometry variant separately.", 256),
+    tool("drowse_edit_steer_rack", "Edit a visible steering card", "Add, update, remove, or clear visible steering cards after validating the resulting expression. Flat cards share subspace_along unless a card has its own along; curved cards have individual along/onto; lens/SAE atoms have alpha. Custom expressions require set_steering instead of implicit replacement.", objectSchema({
+      action: choice(["upsert", "remove", "clear", "strength"], "Card mutation or shared flat strength."), selector: string("Exact namespace/name, jlens/word (toward saying it), slens/word (toward having read it), sae/feature_id, or a unit (L8/n344, L20/Q17, L3/ov165, L5/N12); pass geometry variant separately.", 256),
       variant: string("Geometry variant such as raw, sae-release, role-name, from-model.", 256), label: nullable(string("Target node label; null uses coordinates.", 256)), coords: { type: "array", items: number("Authoring coordinate."), minItems: 1, maxItems: 64 },
-      subspace_along: number("Shared slide coefficient for EVERY flat card; 0 disables their push."), along: number("Curved card slide coefficient."), onto: number("Curved residual collapse; zero leaves it unchanged.", 0, 1), alpha: number("Lens/SAE atom or unit coefficient. Values are model dependent; start modestly. A unit ablation runs at 1 (the unit held at its neutral mean) and refuses a negative alpha."),
+      subspace_along: number("Shared slide coefficient for every flat card without its own along; 0 disables their push."), along: nullable(number("This card's slide coefficient. On a flat card it overrides subspace_along, and null returns to the shared one.")), onto: number("Curved residual collapse; zero leaves it unchanged.", 0, 1), alpha: number("Lens/SAE atom or unit coefficient. Values are model dependent; start modestly. A unit ablation runs at 1 (the unit held at its neutral mean) and refuses a negative alpha."),
       enabled: boolean("Include this card in the expression."), ablate: boolean("Mean-ablate a flat concept or atom instead of pushing."), trigger: choice(["BOTH", "BEFORE", "AFTER", "THINKING", "RESPONSE"], "Trigger phase: BOTH (default) steers the prompt and every generated token, BEFORE only the prompt prefill, AFTER the reply after thinking, THINKING only thinking tokens, RESPONSE every generated token. It replaces a counted window and keeps a probe gate; set_steering writes @first:N, @after:N and @when: gates."),
     }, ["action"]), async (input, context) => editRack(input, context), { surfaces: ["subspace", "manifolds", "RecipeBar", "TermEditor", "JLensPanel", "SaePanel"] }),
     tool("drowse_attach_probe", "Attach a reading", "Attach a geometry, lens-token, or SAE-feature probe and synchronize the visible probe rack. Reading measures the current representation; attaching does not apply steering.", objectSchema({ selector: string("Full geometry selector, jlens/word (the word as said: its probability), slens/word (the word as read: its footprint z), or sae/feature_id.", 256), name: string("Optional unique display/channel name.", 256), top_n: integer("Number of nearest geometry labels to retain.", 1, 1000) }, ["selector"]), async (input, context) => {
@@ -523,10 +523,13 @@ async function editRack(input: Record<string, unknown>, context: ToolContext) {
         }
         if (input.coords !== undefined) { entry.coords = [...input.coords as number[]]; entry.label = null; }
         if (entry.mode === "subspace") {
-          if (input.along !== undefined || input.onto !== undefined) throw new ToolError("INVALID_INPUT", "Flat cards share subspace_along and have no onto control.");
+          if (input.onto !== undefined) throw new ToolError("INVALID_INPUT", "Flat cards have no onto control.");
+          if (input.along === null) delete entry.along;
+          else if (input.along !== undefined) entry.along = input.along as number;
           if (input.ablate !== undefined) entry.ablate = input.ablate as boolean;
         } else {
           if (input.ablate !== undefined) throw new ToolError("INVALID_INPUT", "Curved positions do not compose with ablation.");
+          if (input.along === null) throw new ToolError("INVALID_INPUT", "A curved card has no shared strength to return to.");
           if (input.along !== undefined) entry.blend = input.along as number;
           if (input.onto !== undefined) entry.onto = input.onto as number;
         }

@@ -8,7 +8,7 @@
 //   selector := atom (("~" | "|") atom | "%" coord_list)?
 //   coord_list := signed_num ("," signed_num)*
 //   atom     := [ns "/"] NAME ["." NAME] [":" variant]
-//             | "L" INT "/" UNIT                                (L8/mlp344, L20/Q17; no clause: a unit has its layer)
+//             | "L" INT "/" UNIT                                (L8/n344, L20/Q17; no clause: a unit has its layer)
 //   trigger  := phase ["&" gate] | gate
 //   phase    := before|after|both|thinking|response|prompt|generated | (first|after) ":" INT
 //   gate     := "when:" probe (">" | ">=" | "<" | "<=") signed_num
@@ -21,10 +21,10 @@
 //
 // One unified steer rack is the source of truth — a ``Map<string,
 // SteerEntry>`` where each entry is ``mode: "subspace"`` (flat: coords,
-// label, variant, trigger, enabled — magnitude is the rack-level
-// ``subspaceAlong`` master) or ``mode: "manifold"`` (curved: blend, onto,
+// label, variant, trigger, enabled — magnitude is the term's ``along``, else
+// the rack-level ``subspaceAlong``) or ``mode: "manifold"`` (curved: blend, onto,
 // coords, label, variant, trigger, enabled).  Both serialize as ``%`` terms;
-// the magnitude slot is the shared ``subspaceAlong`` for subspace terms and
+// the magnitude slot is ``along ?? subspaceAlong`` for subspace terms and
 // the per-card ``along[,onto]`` for manifold terms.
 
 import type {
@@ -70,8 +70,8 @@ export function triggerClause({ trigger, tokens, gate }: SteerTiming): string {
 /** Render the rack as a canonical expression string.  Disabled entries, and
  * entries scoped to no layer, are skipped; subspace (flat) terms emit first,
  * then lens and SAE atoms, units, and manifold (curved) terms.
- * Every term is a ``%`` position; the coefficient slot is the shared
- * ``subspaceAlong`` master for subspace terms and the per-card
+ * Every term is a ``%`` position; the coefficient slot is a subspace term's
+ * ``along`` (else the shared ``subspaceAlong``) and the per-card
  * ``along[,onto]`` for manifold terms.  Empty/all-disabled racks return "". */
 export function serializeExpression(
   rack: Map<string, SteerEntry>,
@@ -118,11 +118,11 @@ function joinTerms(parts: readonly string[]): string {
   return out;
 }
 
-/** Render one subspace (flat) term — ``<subspaceAlong> name[:variant]%<pos>``
- *  plus an optional ``@trigger``.  All subspace terms share the one
- *  ``subspaceAlong`` magnitude (the merged affine subspace slides once);
- *  relative weight between them lives in how far each position sits from
- *  neutral.  ``<pos>`` is the label form (``personas%hacker``) when
+/** Render one subspace (flat) term — ``<along> name[:variant]%<pos>``
+ *  plus an optional ``@trigger``.  ``<along>`` is the term's own strength, else
+ *  the shared ``subspaceAlong``.  It alone weighs the term against the others:
+ *  composition scales each push to unit length, so how far a position sits
+ *  from neutral does not.  ``<pos>`` is the label form (``personas%hacker``) when
  *  ``entry.label`` is set, else the comma-joined coord list. */
 export function formatSubspaceTerm(
   name: string,
@@ -130,12 +130,13 @@ export function formatSubspaceTerm(
   subspaceAlong: number,
 ): string {
   const clause = layerClause(entry.layers);
+  const along = entry.along ?? subspaceAlong;
   if (entry.ablate) {
-    return `${formatBang(`${nameWithVariant(name, entry.variant)}${clause}`, subspaceAlong)}${triggerClause(entry)}`;
+    return `${formatBang(`${nameWithVariant(name, entry.variant)}${clause}`, along)}${triggerClause(entry)}`;
   }
   const position = entry.label ?? entry.coords.map((c) => formatCoeff(c)).join(",");
   const selector = `${nameWithVariant(name, entry.variant)}%${position}`;
-  return `${formatCoeff(subspaceAlong)} ${selector}${clause}${triggerClause(entry)}`;
+  return `${formatCoeff(along)} ${selector}${clause}${triggerClause(entry)}`;
 }
 
 function nameWithVariant(name: string, variant: Variant): string {
@@ -233,8 +234,8 @@ function formatAtomTerm(name: string, entry: JLensSteerEntry | SLensSteerEntry |
   return `${entry.ablate ? formatBang(target, entry.alpha) : `${formatCoeff(entry.alpha)} ${target}`}${triggerClause(entry)}`;
 }
 
-/** Render one unit term — ``<alpha> L31/mlp4410`` (a push; a negative α takes the other pole)
- *  or ``!L31/mlp4410`` / ``!L28/Q12`` (mean-ablated: α 1, written bare like every full ablation;
+/** Render one unit term — ``<alpha> L31/n4410`` (a push; a negative α takes the other pole)
+ *  or ``!L31/n4410`` / ``!L28/Q12`` (mean-ablated: α 1, written bare like every full ablation;
  *  ``0.5 !L28/Q12`` blends halfway).  A unit carries its own layer, so it never writes a clause
  *  (the grammar refuses one); which terms a unit takes is lib/unitTerms.ts's rule, held by the
  *  rack. */

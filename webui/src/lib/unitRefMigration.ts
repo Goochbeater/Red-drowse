@@ -1,24 +1,26 @@
 // drowse 6.0–6.2.0 named a unit `neuron/L8n344`, `attn/L3a165`, `query/L7q440`, `head/L20h17` or
-// `expert/L24e17`; drowse 6.2.1 names it as neuron-lens.com addresses it (`L8/mlp344`, `L3/ov165`,
-// `L7/qk440`, `L20/Q17`, `L24/MLP17`) and reads no other form. `scripts/migrate_unit_refs.py`
-// rewrites files once; this rewrites what the browser keeps (saved conversations, loom sessions)
-// once, as each store's database upgrades. Only qualified references are rewritten: a bare one
-// (`L8n344`) could be anyone's text. A head becomes a Q head, since a store doesn't know which
-// of its model's layers are Gated DeltaNet layers; drowse refuses a Q head on one and names the
-// V head to write, so a wrong guess fails loudly.
+// `expert/L24e17`; 6.2.1 as neuron-lens.com then addressed it (`L8/mlp344`, `L3/ov165`, `L7/qk440`,
+// `L20/Q17`, `L24/MLP17`); and since that site calls an MLP neuron `n` and an expert `N`, drowse does
+// (`L8/n344`, `L24/N17`). `scripts/migrate_unit_refs.py` rewrites files once; this rewrites what the
+// browser keeps (saved conversations, loom sessions) once, as each store's database upgrades. Only
+// whole references are rewritten: a bare one (`L8n344`) could be anyone's text. A head becomes a Q
+// head, since a store doesn't know which of its model's layers are Gated DeltaNet layers; drowse
+// refuses a Q head on one and names the V head to write, so a wrong guess fails loudly.
 
 /** An old kind's current token, and the letter its references were written with. */
-const TOKENS: Readonly<Record<string, string>> = { neuron: "mlp", attn: "ov", query: "qk", head: "Q", expert: "MLP" };
+const TOKENS: Readonly<Record<string, string>> = { neuron: "n", attn: "ov", query: "qk", head: "Q", expert: "N" };
 const LETTERS: Readonly<Record<string, string>> = { neuron: "n", attn: "a", query: "q", head: "h", expert: "e" };
 /** The old kind words a unit's `kind` field held, beside its reference, and the current ones. */
 const KINDS: Readonly<Record<string, string>> = { neuron: "mlp", attn: "ov", query: "qk" };
 const QUALIFIED = /\b(neuron|attn|query|head|expert)\/[Ll](\d+)([nNaAqQhHeE])(\d+)\b/gu;
+const SPELLED = /\bL(\d+)\/(mlp|MLP)(\d+)\b/gu;
 
-/** `text` with every old qualified unit reference in the current form (`neuron/L8n344` is
- *  `L8/mlp344`); one whose letter isn't its kind's is left alone, as drowse never wrote one. */
+/** `text` with every old whole unit reference in the current form (`neuron/L8n344` and `L8/mlp344`
+ *  are `L8/n344`); one whose letter isn't its kind's is left alone, as drowse never wrote one. */
 export function renameUnitRefs(text: string): string {
   return text.replace(QUALIFIED, (old, kind: string, layer: string, letter: string, index: string) =>
-    LETTERS[kind] === letter.toLowerCase() ? `L${Number(layer)}/${TOKENS[kind]}${Number(index)}` : old);
+    LETTERS[kind] === letter.toLowerCase() ? `L${Number(layer)}/${TOKENS[kind]}${Number(index)}` : old)
+    .replace(SPELLED, (_, layer: string, token: string, index: string) => `L${layer}/${token === "mlp" ? "n" : "N"}${index}`);
 }
 
 /** `value` with `renameUnitRefs` applied to every string in it, object keys and `Map` keys
@@ -28,7 +30,7 @@ export function renameUnitRefsIn<T>(value: T): T {
   return walk(value) as T;
 }
 
-/** Whether `value` holds an old qualified unit reference anywhere `renameUnitRefsIn` looks. */
+/** Whether `value` holds an old whole unit reference anywhere `renameUnitRefsIn` looks. */
 export function holdsOldUnitRefs(value: unknown): boolean {
   if (typeof value === "string") return renameUnitRefs(value) !== value;
   if (Array.isArray(value)) return value.some(holdsOldUnitRefs);

@@ -82,12 +82,12 @@ try {
   assert.match(currentSteeringExpression(), /^0\.5 default\/formal\.casual%formal@when:default\/formal\.casual<-0\.5 \+/);
   setSteerTiming("default/formal.casual", { trigger: "BOTH", gate: null });
   assert.ok(!("gate" in steerRack.entries.get("default/formal.casual")), "no gate leaves no field");
-  setUnitTerm("L3/mlp4", { ablate: false, alpha: 0.2 });
-  setSteerTiming("L3/mlp4", { trigger: "FIRST_N", tokens: 3, gate: { probe: "L3/mlp4", op: ">", threshold: 1 } });
-  setUnitTerm("L3/mlp4", { ablate: true, alpha: 1 });
-  assert.deepEqual(steerRack.entries.get("L3/mlp4"),
-    { mode: "unit", ablate: true, alpha: 1, trigger: "FIRST_N", tokens: 3, gate: { probe: "L3/mlp4", op: ">", threshold: 1 }, enabled: true });
-  removeSteerEntry("L3/mlp4");
+  setUnitTerm("L3/n4", { ablate: false, alpha: 0.2 });
+  setSteerTiming("L3/n4", { trigger: "FIRST_N", tokens: 3, gate: { probe: "L3/n4", op: ">", threshold: 1 } });
+  setUnitTerm("L3/n4", { ablate: true, alpha: 1 });
+  assert.deepEqual(steerRack.entries.get("L3/n4"),
+    { mode: "unit", ablate: true, alpha: 1, trigger: "FIRST_N", tokens: 3, gate: { probe: "L3/n4", op: ">", threshold: 1 }, enabled: true });
+  removeSteerEntry("L3/n4");
 
   // A relation re-keys a flat concept as a projection at its own signed strength (its pole's sign
   // on the shared one), keeping its timing, layers and switch; all of it again puts it back on the
@@ -198,6 +198,25 @@ try {
     assert.equal(free.related, -along, `a free coordinate on concise's side at ${along}`);
     assert.equal(free.label, "concise");
   }
+  steerRack.subspaceAlong = sharedAlong;
+
+  // A term's own strength: it writes that one, a relation and back keeps it, and null returns it
+  // to the shared one.
+  const { setSteerAlong } = steering;
+  steerRack.subspaceAlong = 0.5;
+  addSubspaceToRack("default/verbose.concise");
+  setSteerAlong("default/verbose.concise", 0.2);
+  assert.match(currentSteeringExpression(), /0\.2 default\/verbose\.concise%verbose/);
+  setSteerLabel("default/verbose.concise", "concise");
+  relateSteerEntry("default/verbose.concise", { operator: "~", onto: "default/formal.casual" });
+  assert.equal(steerRack.entries.get("default/verbose.concise~default/formal.casual").alpha, -0.2);
+  relateSteerEntry("default/verbose.concise~default/formal.casual", null);
+  const back = steerRack.entries.get("default/verbose.concise");
+  assert.deepEqual([back.label, back.along], ["concise", 0.2]);
+  setSteerAlong("default/verbose.concise", null);
+  assert.equal("along" in steerRack.entries.get("default/verbose.concise"), false);
+  assert.match(currentSteeringExpression(), /0\.5 default\/verbose\.concise%concise/);
+  removeSteerEntry("default/verbose.concise");
   steerRack.subspaceAlong = sharedAlong;
 
   // Correlation freshness: nothing fetches per generation, but a generation

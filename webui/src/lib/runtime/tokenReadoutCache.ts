@@ -79,7 +79,7 @@ export function cachedTokenAnatomy(
   const call = async (entry: CacheEntry): Promise<TokenReadoutResponse> => {
     const read = apiInstruments.tokenAnatomy;
     if (!read) throw new Error("This runtime has no token anatomy.");
-    const value = await read.call(apiInstruments, entry.nodeId, entry.rawIndex, fixed);
+    const value = await read.call(apiInstruments, entry.nodeId, entry.rawIndex, fixed, undefined, (event) => notify(entry, event));
     if (!value.measurements.anatomy) throw new Error("No anatomy came back for this token. Select it again to retry.");
     return value;
   };

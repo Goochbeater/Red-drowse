@@ -549,6 +549,8 @@ export interface WSGenerateRequest {
   fork_alt_token_id?: number | null;
   fork_replacement_text?: string | null;
   fork_seed?: number | null;
+  /** How many tokens to write after the fork; absent = the source recipe's own budget. */
+  fork_max_tokens?: number | null;
   /** Cast model: which seat the generated turn occupies.  ``"user"``
    *  renders the generation prompt as a user-seat header (labeled by
    *  ``sampling.user_role``) and lands the node with ``role="user"`` +
@@ -637,6 +639,10 @@ export interface WSTokenEvent {
    *  The chosen token may or may not appear in this list depending on
    *  K. */
   top_alts?: TokenAltJSON[] | null;
+  /** The model's own odds at this position: its temperature-1 distribution before penalties,
+   *  bias and truncation, the ``return_top_k`` most probable tokens (descending), then the
+   *  written token when it is not among them.  Absent when ``return_top_k`` is 0. */
+  odds?: TokenAltJSON[];
   /** Logit-pass: raw decode-step index — the join key a logit fork slices
    *  ``raw_token_ids`` on.  Rides the ``token`` event directly; absent on
    *  current uncaptured events. */
@@ -718,6 +724,7 @@ export interface LoomTokenRowJSON {
   sampler_entropy?: number | null;
   perplexity: number | null;
   top_alts?: { id: number; text: string; logprob: number }[];
+  odds?: { id: number; text: string; logprob: number }[];
   raw_index?: number | null;
   /** A generated row keeps what the thread's tint, the rack's trace and the tree filter read
    *  (``token_row_measurements``: the flat ``scores`` and each geometry reading's ``fraction``
@@ -847,6 +854,9 @@ export interface TokenScore {
   /** Logit-pass: top-K alternatives captured at this position (descending
    *  by logprob).  Absent when ``return_top_k == 0`` or replayed. */
   topAlts?: TokenAltJSON[] | null;
+  /** The model's temperature-1 odds at this position, before penalties, bias and truncation
+   *  (``odds`` on the wire).  Absent on rows saved without them. */
+  odds?: TokenAltJSON[] | null;
   /** Raw decode-step index of this token in the backing node's
    *  ``raw_token_ids`` — the join key a logit fork slices on.  Absent on
    *  transcript-imported nodes (engine pre-dates raw-id capture),
@@ -906,11 +916,10 @@ export interface ChatTurn {
 // discriminator the card branches on and the serializer reads:
 //
 //   ``subspace`` — a flat affine fit (a 2-node bipolar axis through the
-//                  rank-8 ``personas`` fan).  Every subspace term shares one
-//                  rack-level ``subspaceAlong`` master (the merged affine
-//                  subspace has a single slide), so the card carries NO
-//                  per-card along knob — only a position (snap-to-node /
-//                  XYPad).  Serializes ``<subspaceAlong> name[:variant]%pos``.
+//                  rank-8 ``personas`` fan).  A card has a position
+//                  (snap-to-node / XYPad) and takes the rack-level
+//                  ``subspaceAlong`` strength unless it holds its own
+//                  ``along``.  Serializes ``<along> name[:variant]%pos``.
 //   ``manifold`` — a curved fit (e.g. ``emotions``).  Each curved term is its own
 //                  injection, so it keeps a per-card ``along`` + ``onto``.
 //                  Serializes ``<along[,onto]> name[:variant]%pos``.
@@ -922,10 +931,9 @@ export interface ChatTurn {
 // — it rides the atom (``name:sae%pos``).
 
 /** Subspace (flat affine) steering term — a position on a flat fit.  The
- *  magnitude is the rack-level ``subspaceAlong`` master (shared across every
- *  subspace term — the merged affine subspace slides once), so this entry
- *  carries no per-card coefficient; relative weight between subspace terms is
- *  expressed by how far each position sits from neutral. */
+ *  position only picks a direction: composition scales each term's push to
+ *  unit length (``synthesize_subspace``), so relative weight between terms is
+ *  their coefficients, the shared ``subspaceAlong`` or a term's own ``along``. */
 export interface SubspaceSteerEntry extends SteerTiming {
   mode: "subspace";
   /** Mean-ablate a rank-one concept instead of steering toward a position. */
@@ -936,6 +944,8 @@ export interface SubspaceSteerEntry extends SteerTiming {
   /** Node-label form (``name%label``); ``null`` = free coords (drag).  A
    *  fresh 2-node concept defaults to its positive pole's label. */
   label: string | null;
+  /** This term's own strength; absent: the shared ``subspaceAlong``. */
+  along?: number;
   /** Tensor variant — rides the atom (``name:sae%pos``).  Not authorable via
    *  the card today (kept for round-trip of pasted/legacy expressions). */
   variant: Variant;
@@ -1015,7 +1025,7 @@ export interface SaeSteerEntry extends SteerTiming {
   enabled: boolean;
 }
 
-/** One MLP neuron or attention head (``L31/mlp4410``, ``L28/Q12``: the rack key).  A
+/** One MLP neuron or attention head (``L31/n4410``, ``L28/Q12``: the rack key).  A
  *  unit carries its own layer, so it takes no layer clause.  A neuron pushes along its write (the
  *  sign of ``alpha`` picks the pole) or is silenced; a head has no single write direction and is
  *  only ever silenced (``ablate`` is always true).  Silencing replaces the unit's activation by

@@ -186,7 +186,7 @@ fn site(layer: u32, point: &str) -> String {
     format!("blocks.{layer}.{point}")
 }
 
-/// The unit a probe name taps (`L8/mlp344`), or `None` for a probe of
+/// The unit a probe name taps (`L8/n344`), or `None` for a probe of
 /// another family.
 fn unit_probe(probe: &str) -> Result<Option<UnitRef>> {
     match probe.split_once('/') {

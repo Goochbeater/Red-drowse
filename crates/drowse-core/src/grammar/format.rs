@@ -81,7 +81,7 @@ pub struct TermPart {
     pub text: String,
     pub op: TermOp,
     /// The selector alone: `default/deceptive:sae`, `jlens/#12`,
-    /// `L8/mlp344`, a projection's `a~b`, a position's manifold.
+    /// `L8/n344`, a projection's `a~b`, a position's manifold.
     pub target: String,
     /// A position's `along`.
     pub coeff: f64,

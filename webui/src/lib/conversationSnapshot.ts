@@ -200,6 +200,7 @@ export function validateConversationSnapshot(
     }
     if (row.mode !== "subspace" && row.mode !== "manifold") invalid(`steering row ${name} mode`);
     if (row.mode === "subspace" && typeof row.ablate !== "boolean") invalid(`steering row ${name} ablation`);
+    if (row.mode === "subspace" && row.along !== undefined) finite(row.along, `steering row ${name} strength`);
     finiteArray(row.coords, `steering row ${name} coordinates`);
     nullableString(row.label, `steering row ${name} label`);
     if (typeof row.variant !== "string" || !VARIANT.test(row.variant)) {

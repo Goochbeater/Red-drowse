@@ -458,11 +458,7 @@ fn sparse_writes_scale_units_and_add_their_summed_bias() {
 #[test]
 fn reads_follow_the_writes_and_share_residual_rows() {
     let mut p = program(
-        vec![
-            Control::BOTH,
-            gated("L1/mlp5"),
-            gated("local/mood:fraction"),
-        ],
+        vec![Control::BOTH, gated("L1/n5"), gated("local/mood:fraction")],
         BTreeMap::from([(
             0,
             LayerOps {
@@ -472,18 +468,18 @@ fn reads_follow_the_writes_and_share_residual_rows() {
         )]),
     );
     p.gate_keys = vec![
-        "L1/mlp5".into(),
+        "L1/n5".into(),
         "local/mood:fraction".into(),
         "L2/Q1".into(),
-        "L3/MLP0".into(),
+        "L3/N0".into(),
         "jlens/none".into(),
         "local/other".into(),
     ];
     let probes = [
-        "L1/mlp5",
+        "L1/n5",
         "local/mood",
         "L2/Q1",
-        "L3/MLP0",
+        "L3/N0",
         "jlens/none",
         "local/other",
     ];

@@ -122,6 +122,12 @@ try {
   };
 
   assert.equal(isConversationSnapshot(snapshot, Object.keys(samplingState)), true);
+  // A flat term's own strength is optional (a snapshot without it loads, as above) and a number.
+  for (const [along, valid] of [[0.25, true], [Number.NaN, false], ["0.25", false], [null, false]]) {
+    const value = structuredClone(snapshot);
+    value.steerRack.find(row => row.mode === "subspace").along = along;
+    assert.equal(isConversationSnapshot(value, Object.keys(samplingState)), valid, `flat strength ${String(along)}`);
+  }
 
   const pythonSnapshot = structuredClone(snapshot);
   pythonSnapshot.tree = JSON.parse(readFileSync(new URL(
@@ -323,23 +329,23 @@ try {
   // Unit terms: a neuron pushed either pole or ablated, a head only ablated; the reference exact.
   const unitRows = structuredClone(snapshot);
   unitRows.steerRack.push(
-    { name: "L31/mlp4410", mode: "unit", ablate: false, alpha: -0.2, trigger: "BOTH", enabled: true },
+    { name: "L31/n4410", mode: "unit", ablate: false, alpha: -0.2, trigger: "BOTH", enabled: true },
     { name: "L28/Q12", mode: "unit", ablate: true, alpha: 1, trigger: "RESPONSE", enabled: true },
   );
   assert.equal(isConversationSnapshot(unitRows, Object.keys(samplingState)), true);
   const unitPlan = buildConversationImportPlan(unitRows);
-  assert.match(unitPlan.steeringExpression, /- 0\.2 L31\/mlp4410 \+ !L28\/Q12@response/);
+  assert.match(unitPlan.steeringExpression, /- 0\.2 L31\/n4410 \+ !L28\/Q12@response/);
   for (const [name, ablate, alpha] of [
-    ["L28/Q12", false, 0.2], ["L31/Mlp4", true, 0.2], ["L031/mlp4", false, 0.2], ["neuron/L1n2", true, 0.2],
+    ["L28/Q12", false, 0.2], ["L31/Mlp4", true, 0.2], ["L031/n4", false, 0.2], ["neuron/L1n2", true, 0.2],
     // An ablation blends toward the neutral mean; a negative α would amplify the unit instead.
-    ["L30/mlp637", true, -0.2], ["L28/Q12", true, -1],
+    ["L30/n637", true, -0.2], ["L28/Q12", true, -1],
   ]) {
     const bad = structuredClone(snapshot);
     bad.steerRack.push({ name, mode: "unit", ablate, alpha, trigger: "BOTH", enabled: true });
     assert.equal(isConversationSnapshot(bad, Object.keys(samplingState)), false, `${name} ${ablate} ${alpha}`);
   }
   const blend = structuredClone(snapshot);
-  blend.steerRack.push({ name: "L30/mlp637", mode: "unit", ablate: true, alpha: 0.5, trigger: "BOTH", enabled: true });
+  blend.steerRack.push({ name: "L30/n637", mode: "unit", ablate: true, alpha: 0.5, trigger: "BOTH", enabled: true });
   assert.equal(isConversationSnapshot(blend, Object.keys(samplingState)), true, "a partial ablation blends");
 
   const oldVersion = structuredClone(snapshot);

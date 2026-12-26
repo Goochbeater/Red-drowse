@@ -49,7 +49,7 @@ export function gateProbeKey(name: string, info: ProbeInfo): string {
 }
 
 /** A gate as words: ``while deceptive > 0.5`` (its probe's last segment, or a unit's ID as the
- *  views write it, ``while L8 mlp344``; its comparison as a sign, its threshold as the expression
+ *  views write it, ``while L8n344``; its comparison as a sign, its threshold as the expression
  *  writes it, with a true minus). */
 export function gateWord(gate: SteerGate): string {
   const op = GATE_OPS.find(row => row.value === gate.op)?.label ?? gate.op;
@@ -84,7 +84,7 @@ export function coefficientText(value: number, { fixed = false }: { fixed?: bool
   return rounded < 0 ? `−${body}` : body;
 }
 
-/** A unit's layer, from its key (``L31/mlp4410`` → 31). */
+/** A unit's layer, from its key (``L31/n4410`` → 31). */
 export function unitLayer(name: string): number | null {
   return parseUnit(name)?.layer ?? null;
 }
@@ -169,20 +169,20 @@ export function termKind(entry: SteerEntry, info: ManifoldInfo | null): string {
  *  coefficient. */
 export function chipStrength(name: string, entry: SteerEntry, subspaceAlong: number): string {
   if (removes(name, entry)) {
-    const value = entry.mode === "subspace" ? subspaceAlong : "alpha" in entry ? entry.alpha : 0;
+    const value = entry.mode === "subspace" ? entry.along ?? subspaceAlong : "alpha" in entry ? entry.alpha : 0;
     const percent = Math.round(Math.abs(value) * 100);
     if (percent === 0) return "off";
     if (value < 0) return `+${percent}%`;
     return percent === 100 ? "without" : `without ${percent}%`;
   }
   switch (entry.mode) {
-    case "subspace": return coefficientText(subspaceAlong);
+    case "subspace": return coefficientText(entry.along ?? subspaceAlong);
     case "manifold": return coefficientText(entry.blend);
     default: return coefficientText(entry.alpha);
   }
 }
 
-/** A strength dial: its range, its step, and whether every flat term shares it. */
+/** A strength dial: its range, its step, and whether it is the shared flat one. */
 export interface Dial {
   value: number;
   min: number;
@@ -191,8 +191,8 @@ export interface Dial {
   shared: boolean;
 }
 
-/** The dial a term's strength takes. Every dial is signed but a curved term's. Flat terms share
- *  one slide (the composer merges them into one subspace), from −2 to 2, whether a term pushes
+/** The dial a term's strength takes. Every dial is signed but a curved term's. A flat term slides
+ *  by its own strength or the shared one, from −2 to 2, whether a term pushes
  *  (below zero, away from its position) or removes (below zero, it adds to the component); a
  *  projection is a plain push of its own, over the same range; a curved term slides toward its
  *  position, from 0 to 1 (a curved position has no opposite, so composition refuses a negative
@@ -201,7 +201,7 @@ export interface Dial {
  *  atom acts at each of its layers with the same budget (``UNIT_PUSH_ALPHA``); a unit's removal
  *  runs from none of it to all of it (the one unit rule refuses a negative one). */
 export function strengthDial(name: string, entry: SteerEntry, subspaceAlong: number): Dial {
-  if (entry.mode === "subspace") return { value: subspaceAlong, min: -2, max: 2, step: 0.05, shared: true };
+  if (entry.mode === "subspace") return { value: entry.along ?? subspaceAlong, min: -2, max: 2, step: 0.05, shared: entry.along === undefined };
   if (entry.mode === "projection") return { value: entry.alpha, min: -2, max: 2, step: 0.05, shared: false };
   if (entry.mode === "manifold") return { value: entry.blend, min: 0, max: 1, step: 0.05, shared: false };
   if (entry.mode === "unit") {

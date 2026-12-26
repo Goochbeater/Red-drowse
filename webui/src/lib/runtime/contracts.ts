@@ -604,9 +604,18 @@ export interface RuntimeInstrumentsService {
     body: InstalledInstrumentPackActivationRequest,
     id?: string,
   ): Promise<InstalledInstrumentPackActivationResult>;
+  /** In the browser, `("lens", { operation: "fetch" })` without a `source` makes a word's reading
+   *  quick ahead of time: the lens files the installed packs left for later, then their matrices on
+   *  the GPU, out of a reply's way. */
   startPreparation(family: InstrumentFamily, body: { operation: PreparationOp } & Record<string, unknown>, id?: string): Promise<PreparationStatusJSON>;
   preparationStatus(family: InstrumentFamily, id?: string): Promise<PreparationStatusJSON>;
   cancelPreparation(family: InstrumentFamily, id?: string): Promise<PreparationStatusJSON>;
+  /**
+   * How much of what a word's reading fetches is still to download on this
+   * device, of how much (the files `startPreparation("lens")` would bring).
+   * Optional: a runtime whose lenses are all local may leave it undefined.
+   */
+  readingFiles?(id?: string): Promise<{ missingBytes: number; totalBytes: number }>;
   tokenReadout(
     family: InstrumentFamily,
     nodeId: string,
@@ -622,13 +631,16 @@ export interface RuntimeInstrumentsService {
    * One loom token, every layer: the replay envelope's `anatomy` (what the
    * residual reads as, what attention and the MLP added, the units that
    * pushed the token, the top heads' attention). Optional: a runtime without
-   * it leaves it undefined (`replayCapabilities` tells the UI).
+   * it leaves it undefined (`replayCapabilities` tells the UI). The first may
+   * wait for the lenses; `onProgress` gets the token readout's events, with
+   * `phase` `fetching` (bytes) or `loading` (matrices).
    */
   tokenAnatomy?(
     nodeId: string,
     rawIndex: number,
     options?: TokenAnatomyOptions,
     id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
   ): Promise<{ measurements: MeasurementsEnvelopeJSON }>;
   /**
    * Every neuron's and head's activity over a loom node's tokens: the top
@@ -647,9 +659,16 @@ export interface RuntimeInstrumentsService {
    * its copies, suppressions and inputs, per OV neuron pole its write
    * and value row (and its gate), per QK neuron pole its key and query
    * rows, each through the depth rule's S/R pair, with firing statistics and
-   * the catalog label; an expert's firing and label.
+   * the catalog label; an expert's firing and label. A first read may wait
+   * for its layer's lens files; `onProgress` then gets `phase` `fetching`
+   * events in bytes.
    */
-  unitRead?(unit: string, options?: { k?: number; hideHubs?: boolean }, id?: string): Promise<UnitReadJSON>;
+  unitRead?(
+    unit: string,
+    options?: { k?: number; hideHubs?: boolean },
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<UnitReadJSON>;
   /** Neuron poles that write (`by: "writes"`) or fire on (`"fires"`) a token. */
   unitTop?(token: string, options?: { by?: "writes" | "fires"; layers?: string; k?: number }, id?: string): Promise<UnitTopJSON>;
   /** A direction (a selector, or a vector at a layer) split over each layer's neuron writes. */
@@ -674,7 +693,7 @@ export interface TokenAnatomyOptions {
 export interface UnitActivityOptions {
   /** Units across the node by peak |value| (1-1024, default 32). */
   top?: number;
-  /** Units to trace token by token (`L8/mlp344`, `L20/Q3`). */
+  /** Units to trace token by token (`L8/n344`, `L20/Q3`). */
   units?: string[];
   /** One token whose whole population to return (packed float16). */
   rawIndex?: number;
@@ -824,6 +843,7 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
     startPreparation: true,
     preparationStatus: true,
     cancelPreparation: true,
+    readingFiles: true,
     tokenReadout: true,
     validateLensToken: true,
     validateSaeFeature: true,

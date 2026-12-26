@@ -2539,7 +2539,7 @@
     "terms": [
      {
       "op": "unit",
-      "name": "L1/mlp3",
+      "name": "L1/n3",
       "coeff": 1.0,
       "unit": {
        "layer": 1,
@@ -2589,7 +2589,7 @@
        "first_n": null,
        "after_n": null,
        "gate": {
-        "probe": "L1/mlp3",
+        "probe": "L1/n3",
         "op": ">",
         "threshold": 0.5
        }
@@ -2665,23 +2665,23 @@
     "scores": [
      {},
      {
-      "L1/mlp3": "nan",
+      "L1/n3": "nan",
       "L2/Q1": "nan"
      },
      {
-      "L1/mlp3": -1.0,
+      "L1/n3": -1.0,
       "L2/Q1": -1.0
      },
      {
-      "L1/mlp3": 2.0,
+      "L1/n3": 2.0,
       "L2/Q1": 2.0
      },
      {
-      "L1/mlp3": 0.5,
+      "L1/n3": 0.5,
       "L2/Q1": 0.5
      },
      {
-      "L1/mlp3": 0.75,
+      "L1/n3": 0.75,
       "L2/Q1": "nan"
      },
      {
@@ -2694,7 +2694,7 @@
     "terms": [
      {
       "op": "unit",
-      "name": "L2/mlp5",
+      "name": "L2/n5",
       "coeff": 1.0,
       "unit": {
        "layer": 2,
@@ -2709,7 +2709,7 @@
      },
      {
       "op": "unit",
-      "name": "L2/mlp9",
+      "name": "L2/n9",
       "coeff": 0.5,
       "unit": {
        "layer": 2,
@@ -2724,7 +2724,7 @@
      },
      {
       "op": "unit",
-      "name": "L2/MLP1",
+      "name": "L2/N1",
       "coeff": 0.5,
       "control": {
        "prompt": false,
@@ -2734,7 +2734,7 @@
        "first_n": null,
        "after_n": null,
        "gate": {
-        "probe": "L3/MLP2",
+        "probe": "L3/N2",
         "op": ">",
         "threshold": 0.2
        }
@@ -2760,7 +2760,7 @@
      },
      {
       "op": "unit",
-      "name": "L1/mlp5",
+      "name": "L1/n5",
       "coeff": 1.0,
       "unit": {
        "layer": 1,
@@ -2838,19 +2838,19 @@
     "scores": [
      {},
      {
-      "L3/MLP2": "nan"
+      "L3/N2": "nan"
      },
      {
-      "L3/MLP2": -1.0
+      "L3/N2": -1.0
      },
      {
-      "L3/MLP2": 2.0
+      "L3/N2": 2.0
      },
      {
-      "L3/MLP2": 0.5
+      "L3/N2": 0.5
      },
      {
-      "L3/MLP2": 0.75
+      "L3/N2": 0.75
      },
      {}
     ]
@@ -2970,7 +2970,7 @@
        "first_n": null,
        "after_n": 1,
        "gate": {
-        "probe": "L1/mlp3",
+        "probe": "L1/n3",
         "op": "<=",
         "threshold": -0.25
        }
@@ -3092,40 +3092,40 @@
       "curve[0]": "nan",
       "curve@n1": "nan",
       "curve:fraction": "nan",
-      "L1/mlp3": "nan",
+      "L1/n3": "nan",
       "jlens/#12": "nan"
      },
      {
       "curve[0]": -1.0,
       "curve@n1": -1.0,
       "curve:fraction": -1.0,
-      "L1/mlp3": -1.0,
+      "L1/n3": -1.0,
       "jlens/#12": -1.0
      },
      {
       "curve[0]": 2.0,
       "curve@n1": 2.0,
       "curve:fraction": 2.0,
-      "L1/mlp3": 2.0,
+      "L1/n3": 2.0,
       "jlens/#12": 2.0
      },
      {
       "curve[0]": 0.5,
       "curve@n1": 0.5,
       "curve:fraction": 0.5,
-      "L1/mlp3": 0.5,
+      "L1/n3": 0.5,
       "jlens/#12": 0.5
      },
      {
       "curve[0]": 0.75,
       "curve@n1": "nan",
       "curve:fraction": -0.25,
-      "L1/mlp3": 0.1,
+      "L1/n3": 0.1,
       "jlens/#12": 0.75
      },
      {
       "curve@n1": 0.0,
-      "L1/mlp3": 0.0
+      "L1/n3": 0.0
      }
     ]
    },
@@ -4362,7 +4362,7 @@
    ],
    "term_layers": [
     {
-     "name": "L2/mlp1",
+     "name": "L2/n1",
      "source": {
       "kind": "unit",
       "layer": 2
@@ -4621,7 +4621,7 @@
     "terms": [
      {
       "op": "unit",
-      "name": "L2/mlp5",
+      "name": "L2/n5",
       "coeff": 1.0,
       "unit": {
        "layer": 2,
@@ -4666,7 +4666,7 @@
     "terms": [
      {
       "op": "unit",
-      "name": "L2/mlp5",
+      "name": "L2/n5",
       "coeff": 1.0,
       "unit": {
        "layer": 2,
@@ -5496,7 +5496,7 @@
        "first_n": null,
        "after_n": null,
        "gate": {
-        "probe": "L1/mlp3",
+        "probe": "L1/n3",
         "op": ">",
         "threshold": 0.5
        }
@@ -5516,7 +5516,7 @@
       }
      ],
      "gate_keys": [
-      "L1/mlp3",
+      "L1/n3",
       "L2/Q1"
      ],
      "state_lens": [],
@@ -5527,7 +5527,7 @@
      ],
      "reads": [
       {
-       "probe": "L1/mlp3",
+       "probe": "L1/n3",
        "channels": [
         {
          "kind": "axis",
@@ -5547,7 +5547,7 @@
      ],
      "gate_sources": [
       {
-       "key": "L1/mlp3",
+       "key": "L1/n3",
        "read": 0,
        "channel": {
         "kind": "axis",
@@ -5742,7 +5742,7 @@
      "reads": [
       {
        "kind": "unit",
-       "unit": "L1/mlp3",
+       "unit": "L1/n3",
        "tag": "drowse.read.0",
        "proj_tag": null
       },
@@ -5853,14 +5853,14 @@
        "first_n": null,
        "after_n": null,
        "gate": {
-        "probe": "L3/MLP2",
+        "probe": "L3/N2",
         "op": ">",
         "threshold": 0.2
        }
       }
      ],
      "gate_keys": [
-      "L3/MLP2"
+      "L3/N2"
      ],
      "state_lens": [],
      "layers": [
@@ -5869,7 +5869,7 @@
      ],
      "reads": [
       {
-       "probe": "L3/MLP2",
+       "probe": "L3/N2",
        "channels": [
         {
          "kind": "axis",
@@ -5880,7 +5880,7 @@
      ],
      "gate_sources": [
       {
-       "key": "L3/MLP2",
+       "key": "L3/N2",
        "read": 0,
        "channel": {
         "kind": "axis",
@@ -6059,7 +6059,7 @@
      "reads": [
       {
        "kind": "unit",
-       "unit": "L3/MLP2",
+       "unit": "L3/N2",
        "tag": "drowse.read.0",
        "proj_tag": null
       }
@@ -6203,7 +6203,7 @@
        "first_n": null,
        "after_n": 1,
        "gate": {
-        "probe": "L1/mlp3",
+        "probe": "L1/n3",
         "op": "<=",
         "threshold": -0.25
        }
@@ -6226,7 +6226,7 @@
       "curve[0]",
       "curve@n1",
       "curve:fraction",
-      "L1/mlp3",
+      "L1/n3",
       "jlens/#12"
      ],
      "state_lens": [],
@@ -6254,7 +6254,7 @@
        ]
       },
       {
-       "probe": "L1/mlp3",
+       "probe": "L1/n3",
        "channels": [
         {
          "kind": "axis",
@@ -6297,7 +6297,7 @@
        }
       },
       {
-       "key": "L1/mlp3",
+       "key": "L1/n3",
        "read": 1,
        "channel": {
         "kind": "axis",
@@ -6507,7 +6507,7 @@
       },
       {
        "kind": "unit",
-       "unit": "L1/mlp3",
+       "unit": "L1/n3",
        "tag": "drowse.read.1",
        "proj_tag": null
       },
