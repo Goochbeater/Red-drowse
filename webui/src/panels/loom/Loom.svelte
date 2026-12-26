@@ -676,6 +676,9 @@
   }
   const nearer = (by: number) => { if (round) { big = clamp(big * by, 0.75, 3); wake(); return; } const { zoom } = cam.aim; cam.go({ zoom: zoom * by }); following = false; wake(); };
 
+  /** A passage said in words; and the one the keys went to last, for those who hear the loom. */
+  let spoken = $state("");
+  const called = (one: Passage): string => { const kin = siblings(one); return `${one.role === "user" ? "Asked" : "Answered"}${kin.length > 1 ? `, ${kin.indexOf(one) + 1} of ${kin.length}` : ""}${one.share !== null ? `, ${percent(one.share)} likely` : ""}: ${one.text.slice(0, 200)}`; };
   function keys(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as Element).tagName ?? "") || simpleUi.reading) return;
     // (On the workbench there are other things beside it that keys are for.)
@@ -688,10 +691,10 @@
       event.preventDefault();
       let n = parted + (k === "ArrowRight" ? 1 : -1);
       while (one.words[n] && (one.words[n].raw === null || !boxAt(one, n))) n += k === "ArrowRight" ? 1 : -1;
-      if (one.words[n]) from = { key: one.key, n };
+      if (one.words[n]) { from = { key: one.key, n }; spoken = one.words[n].text; }
       return;
     }
-    if (to) { event.preventDefault(); choose(to); return; }
+    if (to) { event.preventDefault(); choose(to); spoken = called(to); return; }
     if (k === "/") { event.preventDefault(); if (bench) bench.find(); else finding = true; }
     else if (bench && one && (k === "ContextMenu" || (k === "F10" && event.shiftKey))) { event.preventDefault(); menuOf(one); }
     else if (k === "0" || k === "f") { event.preventDefault(); all(); }
@@ -741,6 +744,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div bind:this={host} class="loom" class:bench={exact} class:dragging class:word={over?.word != null} class:hand={over !== null} role="application" aria-label="Every way this conversation has gone. The arrow keys go from one passage to another." tabindex="0" style:--near={near} style:--brief={brief}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { over = null; }} onwheel={wheel} oncontextmenu={(event) => { if ((event.target as Element).closest(".keep")) return; event.preventDefault(); if (event.button !== 2) return; const one = bench ? hit(...own(event))?.one : null; if (bench && one) bench.menu(endOf(one) ?? knotOf(one), { x: event.clientX, y: event.clientY }); else if (!bench) mark(own(event)); }}>
+  <p class="sr-only" aria-live="polite">{spoken}</p>
   <River bind:scene stage={exact ? lines : threads} />
   {#if round}
     <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
@@ -762,7 +766,7 @@
         {@const kin = siblings(one)}
         {@const label = told.get(one.key)}
         <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px"
-          role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label="{one.role === 'user' ? 'Asked' : 'Answered'}{one.share !== null ? `, ${percent(one.share)} likely` : ''}: {one.text.slice(0, 200)}">
+          role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label={called(one)}>
           <div class="in" in:fadeIn={{ duration: 260 }}>
             {#if (headed(one) || (one.side && one.after) || away(one)) && near > 0.02}
               <p class="head">{@render head(one, one.side ? one.after : 0)}</p>

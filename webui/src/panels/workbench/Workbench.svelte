@@ -78,7 +78,7 @@
       <Thread format={threadColumn} />
     </aside>
 
-    <section class="dw-page" aria-label={loomPage ? "Loom" : "Conversation"}>
+    <section class="dw-page" aria-label={loomPage ? undefined : "Conversation"}>
       <div class="loom" hidden={!loomPage}>
         <LoomPage {phone} active={active && loomPage} />
       </div>
