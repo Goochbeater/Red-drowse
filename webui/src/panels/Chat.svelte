@@ -18,7 +18,7 @@
   import { Icon } from "@stdlogits/logprob";
   import { Expander } from "@stdlogits/logprob";
   import RecipeBar from "./RecipeBar.svelte";
-  import { selection, clearSelection } from "../lib/stores/selection.svelte";
+  import { selection, clearSelection, closeTermEditor } from "../lib/stores/selection.svelte";
   import { workbenchUi } from "../lib/stores/workbench.svelte";
   import { folds } from "../lib/stores/folds.svelte";
   /** On a phone the workbench lays the log, the inspector sheet and this dock out as one column. */
@@ -535,6 +535,7 @@
       pushInputHistory(text);
       input = "";
     }
+    closeTermEditor();
     void sendSubmit(
       text || null,
       text ? authoredRole : null,

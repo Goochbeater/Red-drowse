@@ -199,7 +199,7 @@
   .seat { flex: none; margin: 0 var(--s2) 0 var(--s4); color: var(--ink3); font: var(--type-meta); }
   .seat:first-of-type { margin-left: 0; }
   .more { flex: none; padding: 0 var(--s2); color: var(--ink3); font: var(--type-meta); }
-  .t { flex: none; height: 32px; padding: 0 1px; border: 0; border-radius: 4px; background: transparent; color: var(--ink2); font: var(--type-body); white-space: pre; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+  .t { flex: none; height: 32px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--ink2); font: var(--type-body); white-space: pre; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .t.prompt { color: var(--ink3); }
   .t:hover { background: var(--wash); color: var(--ink); }
   .t.lit { color: var(--ink); }
@@ -214,7 +214,7 @@
   @media (max-width: 720px), (pointer: coarse) {
     .whole { height: 44px; }
     .line { height: 48px; }
-    .t { height: 44px; padding: 0 3px; }
+    .t { height: 44px; }
     .track { height: 36px; }
     .track > i { top: 16px; }
     .track > b { top: 12px; }

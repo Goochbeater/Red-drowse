@@ -90,7 +90,7 @@ try {
   installRuntimeClient({
     mode: "http",
     sessions: {
-      // A unit acts at its own layer (the composer's term_layers), which the term editor's strip shows.
+      // A unit acts at its own layer (the composer's term_layers).
       validateSteering: async (expression) => {
         const unit = /L(\d+)\/(?:n|Q)\d+/u.exec(expression);
         if (!unit) return { valid: true, expression, error: null };
@@ -434,7 +434,7 @@ try {
   assert.doesNotMatch(html, /no S lens at mid/, "an absent faded half stays out");
 
   // The unit's term in the recipe's term editor: the one rule (lib/unitTerms.ts), the catalog label
-  // of the pole it pushes, a way to its unit view, and its own layer on a fixed strip.
+  // of the pole it pushes, a way to its unit view, and no strip of layers.
   const { default: TermEditor } = await server.ssrLoadModule("/src/panels/rack/TermEditor.svelte");
   const { sessionState: session } = await server.ssrLoadModule("/src/lib/stores/session.svelte.ts");
   session.info = { model_id: "Qwen/Qwen3-8B" };
@@ -447,9 +447,8 @@ try {
   assert.match(html, /MLP neuron · L31 · night-sky and starlight words/, "the facts carry the catalog label");
   assert.match(html, />Open L31n4410</, "the editor opens the unit view");
   assert.match(html, />Push</);
-  assert.match(html, />its own layer</, "a unit's strip shows its layer, fixed");
   assert.doesNotMatch(html, />All fitted</, "no clause control on a unit");
-  assert.equal((html.match(/class="cell is-fixed[^"]*\bis-on\b/g) ?? []).length, 1, "one layer lit");
+  assert.doesNotMatch(html, /class="cell/, "no strip: its name says its layer");
   const text = textOf;
   assert.match(text(html), /0\.2 L31\/n4410\s*Copy/, "the term as the expression writes it");
   const silenced = { mode: "unit", ablate: true, alpha: 1, trigger: "BOTH", enabled: true };

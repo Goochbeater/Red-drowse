@@ -5,8 +5,8 @@
   // attached probe's reading), which part of a concept it pushes (all of it, or only or all but the
   // part along a second concept: a projection), its position on its geometry, where it acts by
   // layer (the depth strip), and the term as the expression writes it. A unit (a neuron or a head) follows lib/unitTerms.ts:
-  // its push and its ablation each take their own strength, a head is only ablated, and its strip
-  // shows its own layer, fixed; its catalog label joins the facts, and it opens its unit view. Every change applies at once (through the rack's
+  // its push and its ablation each take their own strength, a head is only ablated, and it has
+  // no strip, for its name says its layer; its catalog label joins the facts, and it opens its unit view. Every change applies at once (through the rack's
   // pending queue while a reply generates); Done closes it.
   import { MorphText, Segmented, Switch } from "@stdlogits/logprob";
   import NumberInput from "../../lib/NumberInput.svelte";
@@ -433,10 +433,7 @@
     </div>
   {/if}
 
-  {#if where && entry.mode === "unit"}
-    <LayerStrip nLayers={where.nLayers} fitted={where.fitted} share={where.share} selected={place.selected}
-      scope={null} note="its own layer" />
-  {:else if where}
+  {#if entry.mode === "unit"}<!-- (It acts at its own layer, which its name says.) -->{:else if where}
     <LayerStrip nLayers={where.nLayers} fitted={where.fitted} share={where.share} selected={place.selected}
       {scope} onchange={(next) => setSteerLayers(name, next)} />
   {:else if place.status === "loading"}
@@ -535,7 +532,8 @@
   .text { flex: 1 1 0; min-width: 0; margin: 0; color: var(--ink); font: var(--type-body); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
   .text.is-empty { color: var(--ink3); }
   .clause { padding: 0 2px; border-radius: 4px; background: color-mix(in oklch, var(--tint) 18%, transparent); transition: background-color var(--fast) var(--ease); }
-  .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
+  /* (Where the card is higher than its room, it scrolls under its foot.) */
+  .foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin: calc(-1 * var(--s3)) calc(-1 * var(--s6)) calc(-1 * var(--s6)); padding: var(--s3) var(--s6) var(--s5); background: var(--wash); }
 
   @media (max-width: 720px) {
     .term { padding: var(--s4); gap: var(--s4); }
