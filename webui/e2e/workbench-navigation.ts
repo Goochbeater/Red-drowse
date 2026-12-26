@@ -82,6 +82,8 @@ export async function openLoom(page: Page, view: "Map" | "Weave"): Promise<void>
 /** Opens a room from the header's room tabs (a row of their own under the header on a narrow screen). */
 export async function selectRoom(page: Page, name: string): Promise<void> {
   const rooms = page.getByRole("navigation", { name: "Rooms", exact: true });
+  // (The page the workbench opened from has a heading of its own until it has faded.)
+  await expect(page.locator("#models-title")).toHaveCount(0);
   await rooms.getByRole("button", { name, exact: true }).click();
   await expect(page.locator("main h1")).toHaveText(name);
 }
@@ -135,6 +137,11 @@ export async function settle(page: Page): Promise<void> {
       new Promise(resolve => setTimeout(resolve, 3_000)),
     ]);
   });
+}
+
+/** The homepage's example is fetched when it is nearly in sight, and fades in. */
+export async function exampleShown(page: Page): Promise<void> {
+  await expect(page.getByLabel(/^Reply\. Arrow keys/).first()).toBeVisible();
 }
 
 /** Sets an explicit light or dark theme through Logprob's ThemeButton in the header's menu, which steps

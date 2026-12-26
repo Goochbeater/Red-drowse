@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  downloadButton, composer, devUrl, openFixtureWorkbench, openMenuItem, selectRoom, sendMessage,
+  downloadButton, composer, devUrl, exampleShown, openFixtureWorkbench, openMenuItem, selectRoom, sendMessage,
   setAppearance, settle, storesUrl, toolDialog,
 } from "./workbench-navigation";
 
@@ -26,6 +26,7 @@ async function expectAccessible(page: Page, include?: string): Promise<void> {
 test("landing, onboarding, and workbench meet automated WCAG checks", async ({ page }) => {
   await page.goto(devUrl);
   await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await exampleShown(page);
   await expectAccessible(page);
 
   await page.goto(`${devUrl}/app?fixture=1`);
@@ -43,6 +44,7 @@ test("landing, onboarding, and workbench meet automated WCAG checks", async ({ p
 
   await page.goto(devUrl);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await exampleShown(page);
   await expectAccessible(page);
   await page.goto(`${devUrl}/app?fixture=1&choose=1`);
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();

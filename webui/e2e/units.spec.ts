@@ -157,7 +157,7 @@ test("without a catalog the units carry no labels and the Artifacts room says so
   await page.getByRole("navigation", { name: "Artifacts sections", exact: true }).getByRole("button", { name: /^Units / }).click();
   const catalog = page.getByRole("region", { name: "Unit catalog", exact: true });
   await expect(catalog).toContainText("no labels");
-  await expect(catalog).toContainText("no neuron-lens catalog for this model");
+  await expect(catalog).toContainText("Neuron Lens has no labels for this model.");
   await catalog.getByRole("button", { name: "Read units", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("Units");
   await expect(page).toHaveURL(/#\/units$/);

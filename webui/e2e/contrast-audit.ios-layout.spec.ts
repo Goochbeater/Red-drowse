@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { resolve } from "node:path";
-import { composer, openMenuItem, selectRoom, sendMessage, settle, toolDialog } from "./workbench-navigation";
+import { composer, exampleShown, openMenuItem, selectRoom, sendMessage, settle, toolDialog } from "./workbench-navigation";
 import { waitForReply } from "./workbench-navigation";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
 
@@ -177,6 +177,7 @@ for (const theme of ["dark", "light"]) {
       await page.evaluate(() => document.fonts.ready);
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
+        if (path === "/") await exampleShown(page);
         await auditSurface(page, testInfo, theme, `${path} ${width}`);
       }
     });
