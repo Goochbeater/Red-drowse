@@ -4480,6 +4480,59 @@ try {
     ), false);
   });
 
+  test("worker takes the next generation while the finished one is still being recorded", async () => {
+    let turn = 0;
+    let releaseRecord = null;
+    const backend = {
+      async load() {
+        return { prefillTokensPerSecond: 30, decodeTokensPerSecond: 12 };
+      },
+      async request() { return null; },
+      async generate(_input, emit) {
+        const id = `reply-${turn += 1}`;
+        await emit({ type: "started", generation_id: id, node_id: null, sibling_index: 0, sibling_count: 1 });
+        await emit({
+          type: "done",
+          node_id: null,
+          sibling_index: 0,
+          sibling_count: 1,
+          result: {
+            text: "",
+            tokens: 0,
+            finish_reason: "stop",
+            usage: { prompt_tokens: 1, completion_tokens: 0, total_tokens: 1 },
+          },
+        });
+        return { prefillTokensPerSecond: 30, decodeTokensPerSecond: 12 };
+      },
+      async stop() {},
+      async unload() {},
+    };
+    const scope = harness({
+      async download() { return result; },
+      cancel() { return false; },
+    }, {
+      modelBackend: backend,
+      async recordLoad() {
+        if (turn === 1) await new Promise((resolve) => { releaseRecord = resolve; });
+      },
+    });
+    await prepareDownload(scope);
+    scope.send(request("load-for-two", "load", downloadPayload()));
+    assert.equal((await response(scope, "load-for-two")).ok, true);
+
+    scope.send(request("reply-one", "generate", { type: "generate", stateless: true }));
+    await waitFor(() => releaseRecord !== null);
+    scope.send(request("reply-two", "generate", { type: "generate", stateless: true }));
+    scope.send(request("reply-three", "generate", { type: "generate", stateless: true }));
+    assert.equal((await response(scope, "reply-three")).error.code, "GENERATION_BUSY");
+    assert.equal(turn, 1);
+    releaseRecord();
+    assert.equal((await response(scope, "reply-one")).ok, true);
+    assert.equal((await response(scope, "reply-two")).ok, true);
+    assert.equal(turn, 2);
+  });
+
   test("worker answers steering validation at once while a generation or fit is admitted", async () => {
     let releaseService;
     let serviceStarted = false;

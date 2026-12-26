@@ -257,6 +257,9 @@ export class HostedRuntimeWorker {
   private admittedGenerationRequestId: string | null = null;
   private admittedGenerationPublicId: string | null = null;
   private cancelAdmittedGeneration = false;
+  /** A generation whose last `done` has been sent. The page takes that for its end and may ask for
+   *  the next one while this one's rate is still being written down: the next one then waits. */
+  private settlingGenerationRequestId: string | null = null;
   private admittedFittingRequestId: string | null = null;
   private cancelAdmittedFitting = false;
   private activeDownloadSettled: Promise<void> | null = null;
@@ -368,7 +371,10 @@ export class HostedRuntimeWorker {
         this.lensPreparation.pause();
       }
       if (request.command === "submit" || request.command === "generate") {
-        if (this.admittedGenerationRequestId !== null) {
+        if (
+          this.admittedGenerationRequestId !== null &&
+          this.admittedGenerationRequestId !== this.settlingGenerationRequestId
+        ) {
           this.error(request.requestId, runtimeFailure(
             "GENERATION_BUSY",
             "Another generation is already queued or running",
@@ -379,6 +385,7 @@ export class HostedRuntimeWorker {
         }
         this.admittedGenerationRequestId = request.requestId;
         this.admittedGenerationPublicId = request.payload.request_id ?? null;
+        this.cancelAdmittedGeneration = false;
         this.generationMutationAdmission = deferredVoid();
         this.lensPreparation.pause();
         this.readOnTurn += 1;
@@ -1992,6 +1999,7 @@ export class HostedRuntimeWorker {
         "The done event does not match the started sibling position",
       );
     }
+    if (message.sibling_index + 1 === message.sibling_count) this.settlingGenerationRequestId = requestId;
     this.event("done", message, requestId, protocol.activeGenerationId);
     protocol.completedGenerations += 1;
     protocol.phase = "awaiting_started";
