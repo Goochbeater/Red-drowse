@@ -56,6 +56,6 @@
   .item:active:not(:disabled) { scale: 0.97; }
   .item:disabled { opacity: 0.4; cursor: default; }
   .item:focus-visible { outline-offset: -2px; }
-  @media (hover: hover) { .item:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink); } }
+  @media (hover: hover) { .item:hover:not(:disabled) { background: color-mix(in oklab, var(--tint) 9%, transparent); color: var(--ink); } }
   @media (pointer: coarse) { .item { min-height: 44px; } }
 </style>

@@ -68,7 +68,7 @@
   li button:disabled:not(.own) { opacity: 0.5; }
   .own { font-weight: 650; }
   .own i { background: color-mix(in oklab, var(--tint) 30%, transparent); }
-  @media (hover: hover) { li button:not(:disabled):hover { background: color-mix(in oklab, var(--ink) 7%, transparent); } }
+  @media (hover: hover) { li button:not(:disabled):hover { background: color-mix(in oklab, var(--tint) 10%, transparent); } }
   .acts { display: flex; flex: none; gap: 6px; }
   .acts button { flex: 1; height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: var(--wash2); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: scale var(--fast) var(--ease), opacity var(--fast) var(--ease); }
   .acts button:active:not(:disabled) { scale: 0.97; }

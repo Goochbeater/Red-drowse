@@ -96,10 +96,10 @@
   .row { display: flex; align-items: center; gap: 4px; }
   .tool { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px 0 12px; border: 0; border-radius: var(--r-in); background: none; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .tool:active { scale: 0.97; }
-  .tool[aria-expanded="true"] { background: color-mix(in oklab, var(--ink) 9%, transparent); color: var(--ink); }
+  .tool[aria-expanded="true"] { background: color-mix(in oklab, var(--tint) 13%, transparent); color: var(--ink); }
   .tool.on { background: color-mix(in oklab, var(--tint) 18%, transparent); color: var(--ink); }
   .tool b { display: grid; place-items: center; min-width: 20px; height: 20px; margin-right: -4px; padding: 0 5px; border-radius: 10px; background: var(--tint); color: var(--paper); font: 600 12px/20px var(--text); }
-  @media (hover: hover) { .tool:hover:not(.on) { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); } }
+  @media (hover: hover) { .tool:hover:not(.on) { background: color-mix(in oklab, var(--tint) 10%, transparent); color: var(--ink); } }
   .send { position: relative; display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; transition: background-color var(--glide) var(--ease), opacity var(--glide) var(--ease), scale var(--fast) var(--ease), filter var(--glide) var(--ease); }
   .send:active:not(:disabled) { scale: 0.93; }
   .send:disabled { background: color-mix(in oklab, var(--ink3) 20%, transparent); color: var(--ink3); cursor: default; }
@@ -115,7 +115,7 @@
   .name::first-letter { text-transform: uppercase; }
   @media (pointer: coarse) { .chip, .name { height: 38px; } .chip { border-radius: 19px; } .off, .from button { width: 38px; height: 38px; } }
   .name span { color: var(--ink2); font-variant-numeric: tabular-nums; }
-  @media (hover: hover) { .off:hover, .from button:hover { background: color-mix(in oklab, var(--ink) 9%, transparent); } }
+  @media (hover: hover) { .off:hover, .from button:hover { background: color-mix(in oklab, var(--tint) 13%, transparent); } }
   /* On a phone that lies on its side the field and what stands under it are one row. */
   @media (max-height: 520px) and (min-width: 480px) {
     :global(form.composer) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 5px; }

@@ -128,7 +128,7 @@
   .new { display: flex; align-items: center; gap: 10px; height: 48px; margin: 6px 14px 8px; padding: 0 18px; border: 0; border-radius: 24px; background: color-mix(in oklab, var(--tint) 22%, transparent); color: var(--ink); font: 600 16px/24px var(--text); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .new:active { scale: 0.985; }
   @media (hover: hover) { .new:hover { background: color-mix(in oklab, var(--tint) 32%, transparent); } }
-  .find { display: flex; align-items: center; gap: 10px; height: 42px; margin: 0 14px 8px; padding: 0 16px; border-radius: 21px; background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink3); }
+  .find { display: flex; align-items: center; gap: 10px; height: 42px; margin: 0 14px 8px; padding: 0 16px; border-radius: 21px; background: color-mix(in oklab, var(--tint) 9%, transparent); color: var(--ink3); }
   .find input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); }
   .list { flex: 1; min-height: 0; padding: 0 14px 18px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 10px calc(100% - 22px), transparent); mask-image: linear-gradient(transparent, #000 10px calc(100% - 22px), transparent); }
   h3 { margin: 18px 10px 4px; color: var(--ink3); font: var(--type-control); }
@@ -145,7 +145,7 @@
   .ends button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink2); cursor: pointer; }
   li:focus-within .ends { opacity: 1; }
   li:has(.ends button:focus-visible) .open { padding-right: 92px; }
-  @media (hover: hover) { li:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); } li:hover .ends { opacity: 1; } li:hover .open { padding-right: 92px; } .ends button:hover { background: color-mix(in oklab, var(--ink) 9%, transparent); color: var(--ink); } }
+  @media (hover: hover) { li:hover { background: color-mix(in oklab, var(--tint) 9%, transparent); } li:hover .ends { opacity: 1; } li:hover .open { padding-right: 92px; } .ends button:hover { background: color-mix(in oklab, var(--tint) 13%, transparent); color: var(--ink); } }
   @media (hover: none) { .ends { opacity: 1; } .open { padding-right: 92px; } }
   form, .ask { padding: 9px; }
   form input { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--wash2); color: var(--ink); font: 500 16px/24px var(--text); }

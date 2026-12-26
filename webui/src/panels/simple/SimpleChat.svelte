@@ -402,7 +402,7 @@
   .menu { position: absolute; z-index: 6; left: 0; bottom: calc(100% + 6px); display: grid; min-width: 232px; padding: 6px; border-radius: 20px; background: var(--menu); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
   .acts .menu button { height: 40px; padding: 0 12px; border-radius: 12px; color: var(--ink); font: var(--type-control); text-align: left; }
   @media (hover: hover) {
-    .acts button:hover:not(:disabled) { background: color-mix(in oklab, var(--ink) 7%, transparent); color: var(--ink); }
+    .acts button:hover:not(:disabled) { background: color-mix(in oklab, var(--tint) 10%, transparent); color: var(--ink); }
     .acts .go:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
     /* Only the newest reply keeps its row in sight; the others show theirs to a pointer or a key. */
     .answer:not(.newest, .open) .acts > *, .asked .under > button { opacity: 0; }

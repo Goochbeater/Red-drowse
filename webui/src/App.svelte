@@ -132,7 +132,7 @@
     // The phone: narrow, or short (a phone on its side), where the workbench is one column (Workbench lays a short one
     // out in two).
     const query = window.matchMedia("(max-width: 720px), (max-height: 520px)");
-    const slim = window.matchMedia("(max-width: 760px)"), low = window.matchMedia("(max-height: 520px) and (min-width: 480px) and (max-width: 760px)");
+    const slim = window.matchMedia("(max-width: 1040px)"), low = window.matchMedia("(max-height: 520px) and (min-width: 480px) and (max-width: 1040px)");
     const update = () => { phone = query.matches; narrow = slim.matches; lying = low.matches; };
     update();
     query.addEventListener("change", update);
@@ -428,8 +428,9 @@
   let strip = $state<HTMLElement | null>(null);
   $effect(() => {
     void route.room;
+    const own = strip;
     void tick().then(() => {
-      const row = strip?.firstElementChild as HTMLElement | null, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      const row = own?.firstElementChild as HTMLElement | null, on = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
       if (row && on) row.scrollTo({ left: on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
     });
   });
@@ -676,8 +677,10 @@
     gap: var(--s3);
   }
   .rooms { min-width: 0; }
-  .lying { flex: 1; }
+  .lying { flex: 1; margin-right: var(--s2); }
   .strip { padding: 0 var(--s4) 6px; }
+  @media (min-width: 721px) { .strip { padding: 0 var(--s6) var(--s2); } }
+  @media (max-width: 1200px) { .dw-model .meta { display: none; } }
   /* On a phone the loom has the screen to itself, and its own way back: without the rooms, and on one that lies on its
      side without the header either. */
   .loomed .strip { display: none; }

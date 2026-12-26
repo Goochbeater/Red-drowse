@@ -66,7 +66,7 @@
   li button { display: flex; gap: 8px; width: 100%; padding: 9px 14px; border: 0; border-radius: 16px; background: none; color: var(--ink2); font: 400 14.5px/21px var(--text); text-align: left; cursor: pointer; }
   li button :global(svg) { flex: none; margin-top: 4px; color: var(--tint); }
   li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-  .at, li button:hover { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
+  .at, li button:hover { background: color-mix(in oklab, var(--tint) 11%, transparent); color: var(--ink); }
   mark { background: none; color: var(--tint); font-weight: 600; }
   p { margin: 0; padding: 6px 14px 8px; color: var(--ink3); font: var(--type-small); }
 </style>

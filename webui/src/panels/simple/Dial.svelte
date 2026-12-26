@@ -53,7 +53,7 @@
   .none { width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: color-mix(in oklab, var(--ink) 40%, transparent); }
   .fill { height: 4px; border-radius: 2px; background: var(--own); }
   .on .none { opacity: 0.6; }
-  .thumb { width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: color-mix(in oklab, var(--ink) 55%, var(--paper)); scale: 0; transition: background-color var(--fast) var(--ease), scale var(--glide) var(--ease); }
+  .thumb { width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: color-mix(in oklab, var(--ink) 55%, var(--paper)); scale: 0.6; transition: background-color var(--fast) var(--ease), scale var(--glide) var(--ease); }
   .on .thumb, .way:hover .thumb, .way:active .thumb, .way:focus-within:has(input:focus-visible) .thumb { scale: 1; }
   .on .thumb { background: var(--own); }
   .way:active .thumb { scale: 1.2; }
@@ -61,6 +61,5 @@
   .on .way:active .thumb b, .on .way:has(input:focus-visible) .thumb b { opacity: 1; translate: -50% 0; }
   input { position: absolute; inset: 0 -10px; width: calc(100% + 20px); height: 100%; margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y; }
   .way:focus-within:has(input:focus-visible) .thumb { box-shadow: 0 0 0 3px var(--paper), 0 0 0 5px var(--tint); }
-  @media (hover: none) { .thumb { scale: 0.62; } }
   @media (max-width: 420px) { .dial:not(.one, .snug) { grid-template-columns: 92px minmax(0, 1fr) 92px; column-gap: 10px; } button { font-size: 14.5px; } }
 </style>

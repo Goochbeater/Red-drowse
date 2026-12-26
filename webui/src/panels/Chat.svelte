@@ -1553,9 +1553,11 @@
 
 <style>
   .chat-panel, .chat { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; }
-  .log { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+  .log { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; scroll-padding-top: 22px; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent); }
+  /* (Beside the thread its first line stands level with that.) */
+  @media (min-width: 1240px) and (min-height: 521px) { .log { margin-top: -10px; } }
   .log:focus-visible { outline-offset: -2px; border-radius: var(--r-box); }
-  .log-content { display: grid; align-content: start; gap: var(--s6); min-width: 0; padding: var(--s1) var(--s1) var(--s5); }
+  .log-content { display: grid; align-content: start; gap: var(--s6); min-width: 0; padding: 14px var(--s1) var(--s5); }
   .raw-host { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .empty { display: grid; gap: var(--s2); justify-items: start; padding-top: var(--s7); }
 
@@ -1624,7 +1626,7 @@
   .dw-compose .dw-button, .dw-compose .dw-quiet { flex: none; }
 
   @media (max-width: 720px), (max-height: 520px) {
-    .log { padding: var(--s4) var(--s4) 0; }
+    .log { padding: 0 var(--s4); }
     .ab-grid { grid-template-columns: minmax(0, 1fr); }
     .dock { padding: var(--s2) var(--s4) var(--s4); }
     @media (max-height: 520px) { .dock { gap: 0; padding-top: 0; padding-bottom: var(--s3); } }
