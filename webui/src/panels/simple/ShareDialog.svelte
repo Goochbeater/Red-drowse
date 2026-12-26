@@ -8,6 +8,7 @@
   import { containTab, focusOpener, returnFocus, tabStops } from "../../lib/focusTrap";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
+  import { formatSteeringSummary } from "../../lib/simple/wordReplace";
 
   let {
     promptText,
@@ -27,7 +28,7 @@
   const canCopyImage = typeof window !== "undefined" && typeof ClipboardItem !== "undefined" && Boolean(navigator.clipboard?.write);
 
   const modelName = $derived((sessionState.info?.model_id ?? "Model").split("/").at(-1) ?? "Model");
-  const steeringSummary = $derived(turn.appliedSteering?.trim() || null);
+  const steeringSummary = $derived(formatSteeringSummary(turn.appliedSteering) || null);
 
   function breakLongToken(ctx: CanvasRenderingContext2D, token: string, maxWidth: number): string[] {
     if (ctx.measureText(token).width <= maxWidth) return [token];

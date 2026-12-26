@@ -1275,12 +1275,16 @@
     line-height: 20px;
     overflow-wrap: anywhere;
   }
-  .node-card.mid .card-text {
+  .node-card:not(.expanded) .card-text {
     display: -webkit-box;
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+  .node-card.mid .card-text {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
   }
   .node-card.expanded .card-text {
     max-height: 360px;

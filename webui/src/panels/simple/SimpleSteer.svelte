@@ -544,6 +544,8 @@
     flex-direction: column;
     max-height: min(62dvh, 520px);
     overflow: hidden;
+    background: color-mix(in oklab, var(--paper) 95%, transparent);
+    box-shadow: 0 12px 36px color-mix(in oklch, var(--ink) 12%, transparent);
   }
   .steer-head {
     display: flex;

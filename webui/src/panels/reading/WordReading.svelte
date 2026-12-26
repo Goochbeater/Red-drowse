@@ -789,7 +789,11 @@
                       {row.labelText ?? row.short}
                     </span>
                     <span class="u-sub">
-                      <span class="u-addr">{row.short}</span>
+                      {#if row.labelText}
+                        <span class="u-addr">{row.short}</span>
+                      {:else}
+                        <span class="u-addr">{row.kind === "ov" ? "OV attention neuron" : row.kind === "head" ? "Attention head" : "MLP neuron"}</span>
+                      {/if}
                       {#if row.kind === "ov"}<span class="u-kind">OV</span>{/if}
                       {#if row.lentFrom}<span class="u-lent">from {row.lentFrom.split("/").at(-1)}</span>{/if}
                       {#if steer.active}
@@ -961,7 +965,7 @@
   }
 
   .body {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;

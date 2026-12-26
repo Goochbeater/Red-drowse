@@ -32,6 +32,7 @@
     OPENING_PROMPTS,
     captureTurnTops,
     firstDiffWordSplit,
+    formatSteeringSummary,
     regroupTurns,
     suggestedFollowUps,
   } from "../../lib/simple/wordReplace";
@@ -456,7 +457,7 @@
             <article class="turn model-turn" data-turn-key={turnKey}>
               {#if turn.appliedSteering?.trim()}
                 <div class="steer-note">
-                  <span>Steered: {turn.appliedSteering.trim()}</span>
+                  <span>Steered: {formatSteeringSummary(turn.appliedSteering)}</span>
                 </div>
               {/if}
 

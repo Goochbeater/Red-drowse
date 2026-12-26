@@ -187,6 +187,35 @@ export function suggestedFollowUps(replyText: string, promptText: string): strin
   ];
 }
 
+/** Format a steering recipe string into plain, readable phrases for Simple mode headers and Share cards. */
+export function formatSteeringSummary(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const parts = trimmed.split(/\s*\+\s*/).map((part) => {
+    const p = part.trim();
+    const conceptMatch = /^([+-]?\d+(?:\.\d+)?)\s+(?:[a-z0-9_-]+\/)?([^%\s]+)%([^\s@]+)(?:@\S+)?$/i.exec(p);
+    if (conceptMatch) {
+      const val = Number(conceptMatch[1]);
+      const sign = val >= 0 ? "+" : "−";
+      return `${conceptMatch[3].replaceAll("_", " ")} (${sign}${Math.abs(val).toFixed(2)})`;
+    }
+    const unitMatch = /^([+-]?\d+(?:\.\d+)?)\s+(L\d+)\/(mlp|ov|qk|Q|V)(\d+)$/i.exec(p);
+    if (unitMatch) {
+      const val = Number(unitMatch[1]);
+      const sign = val >= 0 ? "+" : "−";
+      const sp = /^[A-Z]/.test(unitMatch[3]) ? "" : " ";
+      return `${unitMatch[2]}${sp}${unitMatch[3]}${unitMatch[4]} (${sign}${Math.abs(val).toFixed(1)})`;
+    }
+    const ablateMatch = /^ablate\s+(L\d+)\/(mlp|ov|qk|Q|V)(\d+)$/i.exec(p);
+    if (ablateMatch) {
+      const sp = /^[A-Z]/.test(ablateMatch[2]) ? "" : " ";
+      return `silenced ${ablateMatch[1]}${sp}${ablateMatch[2]}${ablateMatch[3]}`;
+    }
+    return p;
+  });
+  return parts.join(" · ");
+}
+
 /** Derive a concise chat title from the first user message in a loom tree. */
 export function suggestedConversationName(tree: Pick<LoomTreeJSON, "nodes" | "root_id">): string | null {
   const byId = new Map(tree.nodes.map((node) => [node.id, node]));
