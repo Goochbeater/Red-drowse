@@ -5,8 +5,10 @@
   import { onDestroy, onMount } from "svelte";
   import { Icon, IconButton, Pane, ease, expand, paneIn, reducedMotion } from "@stdlogits/logprob";
   import type { TransitionConfig } from "svelte/transition";
-  import type { ManifoldInfo, UnitReadJSON, UnitTopHitJSON } from "../../lib/types";
+  import type { ManifoldInfo, UnitReadJSON, UnitTopHitJSON, Variant } from "../../lib/types";
   import { depthTint, depthTint2, layerDepth } from "../../lib/charts/depth";
+  import { fitGeometry } from "../../lib/manifolds/fitKind";
+  import { manifoldSelectorOptions, selectedManifoldOption } from "../../lib/manifolds/selectors";
   import { apiInstruments } from "../../lib/runtime/services";
   import { runtimeClient } from "../../lib/runtime/client";
   import { unitReadsAvailable } from "../../lib/runtime/contracts";
@@ -79,9 +81,31 @@
     if (searchTimer !== null) clearTimeout(searchTimer);
   });
 
-  const fittedConcepts = $derived(
-    steerRack.catalog.filter((m) => m.fitted),
-  );
+  const modelId = $derived(sessionState.info?.model_id ?? null);
+
+  interface FittedConcept {
+    manifold: ManifoldInfo;
+    key: string;
+    curved: boolean;
+    variant: Variant;
+  }
+
+  const fittedConcepts = $derived.by((): FittedConcept[] => {
+    const out: FittedConcept[] = [];
+    for (const m of steerRack.catalog) {
+      if (!m.fitted_for_session) continue;
+      const choice = selectedManifoldOption(manifoldSelectorOptions(m, modelId), undefined);
+      if (!choice?.available) continue;
+      if (!m.node_labels || m.node_labels.length === 0) continue;
+      out.push({
+        manifold: m,
+        key: `${m.namespace}/${m.name}`,
+        curved: fitGeometry(m) === "curved",
+        variant: choice.variant,
+      });
+    }
+    return out;
+  });
 
   interface ActiveChip {
     key: string;
@@ -139,50 +163,42 @@
 
   const hasActiveSteering = $derived(activeChips.length > 0 || steerRack.readOnlyRecipe !== null);
 
-  function catalogKey(m: ManifoldInfo): string {
-    return `${m.namespace}/${m.name}`;
-  }
-
-  function isCurved(m: ManifoldInfo): boolean {
-    return m.fit_mode === "spectral" || m.fit_mode === "authored" || m.node_labels.length > 2;
-  }
-
-  function pickConceptPole(m: ManifoldInfo, label: string | null): void {
-    const key = catalogKey(m);
+  function pickConceptPole(item: FittedConcept, label: string | null): void {
+    const { key, curved, variant } = item;
     if (label === null) {
       removeSteerEntry(key);
       return;
     }
-    if (isCurved(m)) {
-      if (!steerRack.entries.has(key)) addManifoldToRack(key);
+    if (curved) {
+      if (!steerRack.entries.has(key)) addManifoldToRack(key, variant);
       setSteerLabel(key, label);
     } else {
-      if (!steerRack.entries.has(key)) addSubspaceToRack(key);
+      if (!steerRack.entries.has(key)) addSubspaceToRack(key, variant);
       setSteerLabel(key, label);
       if (steerRack.subspaceAlong <= 0.05) setSubspaceAlong(0.5);
     }
   }
 
-  function conceptStrength(m: ManifoldInfo): number {
-    const entry = steerRack.entries.get(catalogKey(m));
+  function conceptStrength(item: FittedConcept): number {
+    const entry = steerRack.entries.get(item.key);
     if (!entry) return 0;
     if (entry.mode === "manifold") return entry.blend;
     if (entry.mode === "subspace") return Math.abs(steerRack.subspaceAlong);
     return 0;
   }
 
-  function setConceptStrength(m: ManifoldInfo, value: number, commit = false): void {
-    const key = catalogKey(m);
+  function setConceptStrength(item: FittedConcept, value: number, commit = false): void {
+    const { key, curved, variant } = item;
     const clamped = Math.max(0, Math.min(1.5, value));
     if (commit && clamped < 0.02) {
       removeSteerEntry(key);
       return;
     }
-    if (isCurved(m)) {
-      if (!steerRack.entries.has(key)) addManifoldToRack(key);
+    if (curved) {
+      if (!steerRack.entries.has(key)) addManifoldToRack(key, variant);
       patchSteerEntry(key, { blend: Number(clamped.toFixed(2)) }, ["manifold"]);
     } else {
-      if (!steerRack.entries.has(key)) addSubspaceToRack(key);
+      if (!steerRack.entries.has(key)) addSubspaceToRack(key, variant);
       setSubspaceAlong(Number(clamped.toFixed(2)));
     }
   }
@@ -336,11 +352,12 @@
         <h3>Concepts</h3>
         {#if fittedConcepts.length > 0}
           <div class="concept-list">
-            {#each fittedConcepts as concept (catalogKey(concept))}
-              {@const key = catalogKey(concept)}
+            {#each fittedConcepts as item (item.key)}
+              {@const concept = item.manifold}
+              {@const key = item.key}
               {@const entry = steerRack.entries.get(key)}
               {@const activeLabel = entry && ("label" in entry) ? entry.label : null}
-              {@const strength = conceptStrength(concept)}
+              {@const strength = conceptStrength(item)}
               <div class="concept-card">
                 <div class="concept-top">
                   <span class="concept-name">{concept.name.replaceAll(".", " / ")}</span>
@@ -353,7 +370,7 @@
                     type="button"
                     class="pole"
                     aria-pressed={!entry}
-                    onclick={() => pickConceptPole(concept, null)}
+                    onclick={() => pickConceptPole(item, null)}
                   >
                     Off
                   </button>
@@ -362,7 +379,7 @@
                       type="button"
                       class="pole"
                       aria-pressed={activeLabel === pole}
-                      onclick={() => pickConceptPole(concept, pole)}
+                      onclick={() => pickConceptPole(item, pole)}
                     >
                       {pole}
                     </button>
@@ -378,8 +395,8 @@
                       step="0.05"
                       value={strength}
                       aria-label={`Strength for ${concept.name}`}
-                      oninput={(e) => setConceptStrength(concept, Number((e.currentTarget as HTMLInputElement).value), false)}
-                      onchange={(e) => setConceptStrength(concept, Number((e.currentTarget as HTMLInputElement).value), true)}
+                      oninput={(e) => setConceptStrength(item, Number((e.currentTarget as HTMLInputElement).value), false)}
+                      onchange={(e) => setConceptStrength(item, Number((e.currentTarget as HTMLInputElement).value), true)}
                     />
                     <span class="s-end">Strong</span>
                   </div>
