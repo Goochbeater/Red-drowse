@@ -93,7 +93,7 @@
     <p class="lead">Smaller ones come sooner and need less memory. Larger ones usually answer better.</p>
     {#if door.told}<p class="told" role="status" transition:expand>{door.told}</p>{/if}
     {#if door.error && !alone}<p class="told" role="alert" transition:expand>{door.error}</p>{/if}
-    <ModelRows {door} onget={(id) => void get(id)} onopen={open} />
+    <ModelRows {door} under={alone ? 3 : 2} onget={(id) => void get(id)} onopen={open} />
   </section>
 {/snippet}
 

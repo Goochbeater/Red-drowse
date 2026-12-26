@@ -34,7 +34,7 @@
         <input type="radio" name="view" {value} checked={view.mode === value} onchange={() => view.set(value)} />
         <span class="picture {value}" aria-hidden="true">
           {#if value === "simple"}<span class="ask">Describe the sea at night in one sentence.</span><span class="says">The sea at night is calm, dark, and <b>alive</b> with the quiet beauty</span>
-          {:else}<span class="grid">{#each rows as layer (layer)}<i>{layer}</i>{#each columns as { rungs }, c (c)}{@const best = rungs[layer].top[0]}<em style:background={css(ramp(layer / (depth - 1), dark), strengthOf(best.p, "probability") * (dark ? 0.62 : 0.5))}>{tokenParts(best.text).text}</em>{/each}{/each}<i></i>{#each columns as { text }, c (c)}<strong>{text}</strong>{/each}</span>{/if}
+          {:else}<span class="grid">{#each rows as layer (layer)}<i>{layer}</i>{#each columns as { rungs }, c (c)}{@const best = rungs[layer].top[0]}<em style:background={css(ramp(layer / (depth - 1), dark), strengthOf(best.p, "probability") * (dark ? 0.42 : 0.5))}>{tokenParts(best.text).text}</em>{/each}{/each}<i></i>{#each columns as { text }, c (c)}<strong>{text}</strong>{/each}</span>{/if}
         </span>
         <span class="name">{label}</span><span class="tells">{tells}</span>
       </label>

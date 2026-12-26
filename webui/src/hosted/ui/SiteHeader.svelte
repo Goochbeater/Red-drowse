@@ -12,7 +12,7 @@
   let { current, siteNavigation = true }: { current?: Current; siteNavigation?: boolean } = $props();
 
   let w = $state(1280);
-  const phone = $derived(w < 720), go = (href: string) => () => location.assign(href);
+  const phone = $derived(w <= 720), go = (href: string) => () => location.assign(href);
   const PAGES: { label: string; href: string; at: Current }[] = [{ label: "Learn", href: "/learn", at: "learn" }, { label: "Models", href: "/app?choose=1", at: "models" }, { label: "Credits", href: "/credits", at: "credits" }, { label: "Contribute", href: "/contribute", at: "contribute" }];
   const groups = $derived<MenuGroup[]>(siteNavigation && phone ? [{ items: PAGES.map(({ label, href, at }) => ({ label, disabled: current === at, run: go(href) })) }] : []);
 </script>

@@ -8,7 +8,7 @@
   import { formatBytes } from "../../lib/format/bytes";
   import type { HostedModelOption } from "@stdlogits/drowse/webui/lib/shell";
 
-  let { door, onget, onopen }: { door: Door; /** Someone wants this one fetched. */ onget: (id: string) => void; onopen: (id: string, fresh: boolean) => void } = $props();
+  let { door, under = 3, onget, onopen }: { door: Door; /** Which heading the base models have, under the one of the list. */ under?: 2 | 3; /** Someone wants this one fetched. */ onget: (id: string) => void; onopen: (id: string, fresh: boolean) => void } = $props();
   let opened = $state<string | null>(null);
   /** What is here comes first. */
   const sorted = (models: HostedModelOption[]) => modelsForChooser(models).toSorted((a, b) => Number(b.setupComplete) - Number(a.setupComplete));
@@ -83,7 +83,7 @@
 {/snippet}
 
 <ul class="models" aria-label="Chat models">{#each chat as model (model.id)}{@render row(model)}{/each}</ul>
-{#if base.length}<h3>Base models<span>They go on with a text and don't answer questions.</span></h3><ul class="models" aria-label="Base models">{#each base as model (model.id)}{@render row(model)}{/each}</ul>{/if}
+{#if base.length}<svelte:element this={`h${under}`} class="kind">Base models<span>They go on with a text and don't answer questions.</span></svelte:element><ul class="models" aria-label="Base models">{#each base as model (model.id)}{@render row(model)}{/each}</ul>{/if}
 {#if technical && door.models.length > 1}
   <div class="compare"><Expander label="Compare them in a table">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -135,8 +135,8 @@
   .foot a { padding: 8px 10px; color: var(--ink2); font: var(--type-control); }
   .foot .dw-quiet { background: var(--wash2); }
   .foot a:first-child { padding-left: 0; }
-  h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 40px 0 8px; color: var(--ink); font: 600 18px/26px var(--display); }
-  h3 span { color: var(--ink2); font: 500 14.5px/20px var(--text); }
+  .kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 40px 0 8px; color: var(--ink); font: 600 18px/26px var(--display); }
+  .kind span { color: var(--ink2); font: 500 14.5px/20px var(--text); }
   .compare { margin-top: 20px; }
   .scroll { overflow-x: auto; padding: 6px 0; }
   table { border-spacing: 0; font: 500 13.5px/20px var(--text); font-variant-numeric: tabular-nums; }

@@ -31,7 +31,7 @@ export class Door {
   /** It has been sent, and waits. */
   queued = $state(read(DRAFT).trim() !== "");
   /** Someone is asked whether they are sure: to load a model this device may not hold, or to remove something. */
-  asking = $state<{ what: "risk" | "remove" | "discard" | "reset"; id: string } | null>(null);
+  asking = $state<{ what: "risk" | "remove" | "discard"; id: string } | null>(null);
   error = $state<string | null>(null);
   told = $state<string | null>(null);
   busy = $state(false);

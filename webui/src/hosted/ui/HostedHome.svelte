@@ -6,6 +6,7 @@
   import { SvelteSet } from "svelte/reactivity";
   import { Icon, Pane, expand, fadeIn, fadeOut, rise, stagger, tips } from "@stdlogits/logprob";
   import Select from "@stdlogits/drowse/webui/lib/Select.svelte";
+  import { takes } from "@stdlogits/drowse/webui/lib/ui/takes";
   import HeaderMenu, { type MenuGroup } from "@stdlogits/drowse/webui/lib/ui/HeaderMenu.svelte";
   import { registerHomeController } from "@stdlogits/drowse/webui/lib/homeController";
   import { CONVERSATION_ACCENTS, ConversationLibraryError, displayModelName, summarizeConversation, type ConversationAccent, type SavedConversationIssue, type SavedConversationRecord, type SavedConversationSummary } from "@stdlogits/drowse/webui/lib/conversationLibrary";
@@ -292,11 +293,11 @@
             {@const own = modelOf(chat)}{@const missing = !checking && !own?.setupComplete}
             <li data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:busy={opening === chat.id} in:rise={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
               {#if naming === chat.id}
-                <form class="name" onsubmit={(event) => { event.preventDefault(); void rename(chat); }}><input use:held bind:value={name} maxlength="120" aria-label="A name for this chat" onblur={() => void rename(chat)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); naming = null; } }} /></form>
+                <form use:takes class="name" onsubmit={(event) => { event.preventDefault(); void rename(chat); }}><input use:held bind:value={name} maxlength="120" aria-label="A name for this chat" onblur={() => void rename(chat)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); naming = null; } }} /></form>
               {:else if asked === chat.id}
-                <div class="ask" in:fadeIn><span>Delete “{chat.name}”?</span><button type="button" class="dw-button" onclick={() => remove(chat)}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button></div>
+                <div use:takes class="ask" in:fadeIn><span>Delete “{chat.name}”?</span><button type="button" class="dw-button" onclick={() => remove(chat)}>Delete</button><button type="button" data-safe class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button></div>
               {:else if coloring === chat.id}
-                <div class="ask colors" role="group" aria-label="A color for this chat" in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => void color(chat, accent)}><i></i></button>{/each}<button type="button" class="dw-quiet" onclick={() => { coloring = null; }}>Done</button></div>
+                <div use:takes class="ask colors" role="group" aria-label="A color for this chat" in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => void color(chat, accent)}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { coloring = null; }}>Done</button></div>
               {:else}
                 <button type="button" class="open" disabled={checking || opening !== null} onclick={() => void open(chat)}><i aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{[nameOf(chat), ways(chat), missing ? own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}</small><time datetime={new Date(chat.updatedAt).toISOString()}>{when(sort === "created" ? chat.createdAt : chat.updatedAt)}</time></button>
                 <span class="ends"><HeaderMenu groups={chatGroups(chat)} label="More for “{chat.name}”" icon="more" bare /></span>

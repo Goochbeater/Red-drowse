@@ -114,7 +114,7 @@
       {/if}
     {:else if writes}<span></span>
     {:else if asked === "risk"}
-      <div class="ask" role="alert" in:rise><p>{model!.requiresOomRetry ? "It ran out of memory here before. It may do so again, or the page may reload." : `${model!.reason} The page may reload if there isn't enough.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button><button type="button" class="dw-quiet" onclick={() => { door.asking = null; onothers(); }}>Other models</button></div></div>
+      <div class="ask" role="alert" in:rise><p>{model!.requiresOomRetry ? "It ran out of memory here before. It may do so again, or the page may reload." : `${model!.reason} The page may reload if there isn't enough.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => { door.asking = null; onothers(); }}>Other models</button><button type="button" class="dw-quiet" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button></div></div>
     {:else if step === "get" || step === "kept"}
       <div class="row" in:rise>
         <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={() => void door.get()}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
@@ -124,7 +124,7 @@
     {:else if step === "here" || step === "stuck"}
       <div class="row" in:rise>
         <button type="button" class="dw-button go" disabled={door.loading} onclick={() => void door.open()}>{step === "stuck" ? "Try again" : "Open"}</button>
-        {#if step === "stuck"}<button type="button" class="dw-quiet" onclick={onothers}>Other models</button>{:else}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>New chat</button>{/if}
+        {#if step === "stuck"}{#if door.snapshot.runtime.resetSessionAvailable}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>Start a new chat</button>{/if}<button type="button" class="dw-quiet" onclick={onothers}>Other models</button>{:else}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>New chat</button>{/if}
       </div>
     {:else if step === "blocked" || step === "none"}
       <div class="row" in:rise><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
