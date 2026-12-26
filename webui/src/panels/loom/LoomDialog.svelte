@@ -10,13 +10,10 @@
   import Select from "../../lib/Select.svelte";
   import { containTab } from "../../lib/focusTrap";
   import { fadeIn, fadeOut, rise } from "@stdlogits/logprob";
-  import { apiTree } from "../../lib/runtime/services";
+  import { emptyTree } from "../../lib/savedChatOpen";
   import { userFacingError } from "../../lib/runtime/userFacingError";
-  import { flushConversationAutosave, savedConversationState } from "../../lib/stores/savedConversations.svelte";
   import {
     applyTreeFilter,
-    clearNodeSelection,
-    clearTreeFilter,
     filterState,
     genStatus,
     LOOM_DELETE_DURING_GENERATION_MESSAGE,
@@ -30,7 +27,6 @@
     loomRegenerateActive,
     loomTree,
     pushToast,
-    refreshLoomTree,
   } from "../../lib/stores.svelte";
   import { fanoutConcepts as flatConcepts, fanoutRecipe, parseStrengthList, resolveNodeIdPrefix } from "./loomCommands";
   import { steerRack } from "../../lib/stores/steering.svelte";
@@ -235,14 +231,7 @@
       case "clear":
         if (genStatus.active) { setModalError("Stop the current reply before clearing the loom."); return; }
         try {
-          await flushConversationAutosave();
-          await apiTree.reset();
-          savedConversationState.activeId = null;
-          savedConversationState.avatarSeed = null;
-          savedConversationState.accent = "purple";
-          await refreshLoomTree();
-          clearNodeSelection();
-          clearTreeFilter();
+          await emptyTree();
           pushToast("Loom cleared. The previous conversation is still in Saved chats.", { kind: "info" });
         } catch (error) {
           setModalError(userFacingError(error, "The loom could not be cleared. Your saved chats were not deleted."));

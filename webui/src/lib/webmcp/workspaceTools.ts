@@ -145,6 +145,7 @@ function tool(name: string, title: string, description: string, inputSchema: Inp
 
 async function activateSavedChat(record: SavedConversationRecord): Promise<void> {
   savedConversationState.activeId = record.id;
+  savedConversationState.activeName = record.name;
   savedConversationState.avatarSeed = record.avatarSeed;
   savedConversationState.accent = record.accent ?? "purple";
   savedConversationState.status = "saved";

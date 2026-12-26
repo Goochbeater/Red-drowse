@@ -55,8 +55,9 @@
     else if (event.key === "ArrowUp" && !value && oneditlast) { event.preventDefault(); oneditlast(); }
   }
   function think(): void {
-    setSampling("thinking", !thinking);
-    void patchSessionDefaults({ thinking: !thinking }).catch((error) => console.warn("[sampling] patch failed", error));
+    const next = !thinking;
+    setSampling("thinking", next);
+    void patchSessionDefaults({ thinking: next }).catch((error) => console.warn("[sampling] patch failed", error));
   }
   function steer(): void { simpleUi.steerOpen = !simpleUi.steerOpen; if (simpleUi.steerOpen) simpleUi.chatsOpen = false; }
 </script>

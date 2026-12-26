@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openSavedChat } from "../lib/savedChatOpen";
+  import { openSavedChat, startNewChat } from "../lib/savedChatOpen";
   import { onConversationLibraryChanged } from "../lib/stores/savedConversations.svelte";
   import BaseModelTag from "../lib/ui/BaseModelTag.svelte";
   import { flushConversationAutosave } from "../lib/stores/savedConversations.svelte";
@@ -168,6 +168,8 @@
     error = null;
     try {
       await conversationLibrary.delete(id);
+      // (Left open it would be saved again with the next word.)
+      if (savedConversationState.activeId === id) await startNewChat(false);
       conversations = conversations.filter((record) => record.id !== id);
       issues = issues.filter((issue) => issue.id !== id);
       confirmDeleteId = null;

@@ -27,6 +27,7 @@
   import { resetSettings } from "./lib/stores/settingsReset.svelte";
   import { conversationLibrary, savedConversationState } from "./lib/stores/savedConversations.svelte";
   import ChatName from "./panels/ChatName.svelte";
+  import { startNewChat } from "./lib/savedChatOpen";
   import {
     closeWordReading,
     dismissMigratedNote,
@@ -264,6 +265,11 @@
     return () => window.removeEventListener("drowse:models", onModelsRequest);
   });
 
+  async function beginChat(): Promise<void> {
+    try { await startNewChat(); if (route.room !== "workbench") pickRoom("workbench"); }
+    catch (error) { pushToast(userFacingError(error, "A new chat could not be started."), { kind: "error" }); }
+  }
+
   // drowse.ai's hosted shell passes these: its chats and models live outside this app.
   async function returnHome(destination: "chats" | "models" = "chats"): Promise<void> {
     if (returningHome) return;
@@ -431,6 +437,7 @@
     {
       label: "Conversation",
       items: [
+        { label: "New chat", disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => void beginChat() },
         { label: "Save chat", run: () => openDrawer("save_conversation") },
         { label: "Saved chats", run: () => openDrawer("load_conversation") },
         { label: "Download chat", disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },

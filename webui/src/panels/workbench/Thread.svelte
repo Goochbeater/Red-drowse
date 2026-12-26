@@ -17,7 +17,7 @@
   import { conversationLibrary, onConversationLibraryChanged, savedConversationState } from "../../lib/stores/savedConversations.svelte";
   import { openDrawer } from "../../lib/stores/drawers.svelte";
   import { showLoom } from "../../lib/stores/workbench.svelte";
-  import { openSavedChat } from "../../lib/savedChatOpen";
+  import { openSavedChat, startNewChat } from "../../lib/savedChatOpen";
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import type { LoomNodeJSON } from "../../lib/types";
@@ -118,6 +118,11 @@
     } finally { opening = null; }
   }
 
+  async function begin(): Promise<void> {
+    try { await startNewChat(); }
+    catch (error) { pushToast(userFacingError(error, "A new chat could not be started."), { kind: "error" }); }
+  }
+
   function view(next: "map" | "weave"): void {
     loomUiState.view = next;
     showLoom();
@@ -161,7 +166,10 @@
       {/each}
     </div>
   {/if}
-  <button type="button" class="dw-text all" onclick={() => openDrawer("load_conversation")}>Saved chats</button>
+  <div class="dw-row all">
+    <button type="button" class="dw-text" disabled={genStatus.active || loomTree.nodes.size <= 1} onclick={() => void begin()}>New chat</button>
+    <button type="button" class="dw-text" onclick={() => openDrawer("load_conversation")}>Saved chats</button>
+  </div>
 </div>
 
 <style>

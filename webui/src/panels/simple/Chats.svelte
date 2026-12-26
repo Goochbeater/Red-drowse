@@ -3,14 +3,15 @@
   import { onMount } from "svelte";
   import { Icon, IconButton, ease, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
-  import { restoreConversationSnapshot } from "../../lib/conversationWorkspace";
   import { containTab, focusOpener, returnFocus, tabStops } from "../../lib/focusTrap";
-  import { clearChat, genStatus } from "../../lib/stores/chat.svelte";
+  import { genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { conversationLibrary, notifyConversationLibraryChanged, savedConversationState } from "../../lib/stores/savedConversations.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { closeWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { modelName } from "../../lib/simple/modelName";
+  import { openSavedChat, startNewChat } from "../../lib/savedChatOpen";
+  import { userFacingError } from "../../lib/runtime/userFacingError";
   import type { Place } from "../../lib/simple/place";
 
   let { place, onhome, onmodels, onclose }: { place: Place; onhome?: () => Promise<void>; onmodels?: () => Promise<void>; onclose: () => void } = $props();
@@ -42,12 +43,12 @@
   const when = (at: number) => { const then = new Date(at); return Date.now() - at < 86_400_000 && then.getDate() === new Date().getDate() ? then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : then.toLocaleDateString([], { month: "short", day: "numeric" }); };
 
   function clean(): void { closeWordReading(); simpleUi.versus = null; simpleUi.editingNodeId = null; simpleUi.loomFocusNodeId = null; setSimpleSurface("chat"); }
-  function begin(): void {
-    clean();
-    savedConversationState.activeId = null;
-    savedConversationState.activeName = null;
-    clearChat();
-    onclose();
+  async function begin(): Promise<void> {
+    if (opening) return;
+    opening = "new";
+    try { await startNewChat(); clean(); onclose(); }
+    catch (error) { pushToast(userFacingError(error, "A new chat could not be started."), { kind: "error" }); }
+    finally { opening = null; }
   }
   async function open(chat: SavedConversationSummary): Promise<void> {
     if (genStatus.active || opening) return;
@@ -55,10 +56,8 @@
     if (chat.modelId !== model && onhome) { onclose(); await onhome(); return; }
     opening = chat.id;
     try {
-      const record = await conversationLibrary.get(chat.id);
+      await openSavedChat(chat.id);
       clean();
-      await restoreConversationSnapshot(record.snapshot);
-      Object.assign(savedConversationState, { activeId: record.id, activeName: record.name, avatarSeed: record.avatarSeed, accent: record.accent ?? "purple" });
       onclose();
     } catch { pushToast("That chat could not be opened.", { kind: "error" }); }
     finally { opening = null; }
@@ -79,7 +78,7 @@
     leaving = null;
     try {
       await conversationLibrary.delete(id);
-      if (savedConversationState.activeId === id) { savedConversationState.activeId = null; savedConversationState.activeName = null; }
+      if (savedConversationState.activeId === id) { await startNewChat(false); clean(); }
       await notifyConversationLibraryChanged();
       await refresh();
     } catch { pushToast("That chat could not be deleted.", { kind: "error" }); }
@@ -91,7 +90,7 @@
 <div class="behind" aria-hidden="true" onclick={onclose} in:fadeIn out:fadeOut></div>
 <div bind:this={host} class="chats" class:narrow={place.narrow} role="dialog" aria-modal="true" aria-label="Chats" tabindex="-1" style:--top="{place.top}px" onkeydown={(event) => containTab(event, host)} in:slide out:slide={{ duration: 220 }}>
   <header><h2>Chats</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
-  <button type="button" class="new" onclick={begin}><Icon name="plus" size={17} />New chat</button>
+  <button type="button" class="new" disabled={genStatus.active} onclick={() => void begin()}><Icon name="plus" size={17} />New chat</button>
   {#if (chats?.length ?? 0) > 8}<label class="find"><Icon name="search" size={15} /><input bind:value={query} aria-label="Find a chat" placeholder="Find a chat" autocomplete="off" /></label>{/if}
   <div class="list">
     {#if chats && !chats.length}<p>What you talk about is kept on this device, and nowhere else. Your chats will be here.</p>
