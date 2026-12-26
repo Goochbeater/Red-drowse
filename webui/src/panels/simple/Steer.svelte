@@ -178,7 +178,7 @@
                 {@const toward = side === "-" ? -1 : 1}
                 <UnitRow unit={row.key} kind={unit.kind} text={name.text} sure={name.sure} tint={tintOf(row.key)} amount={silenced(row.key) ? "silenced" : alphaOf(row.key) ? signed(alphaOf(row.key), 1) : null} onclick={() => { simpleUi.steerOpen = false; openNeuron(row.key, side); }} />
                 {#if isTapped(unit.kind)}<div class="hand">
-                  {#if canPush(unit.kind) && !silenced(row.key)}<Dial snug value={toward * alphaOf(row.key)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={signed(alphaOf(row.key), 1)} tint={tintOf(row.key)} onset={(value) => setUnitTerm(row.key, value === 0 ? null : { ablate: false, alpha: toward * value })} />{/if}
+                  {#if canPush(unit.kind) && !silenced(row.key)}<Dial snug written value={toward * alphaOf(row.key)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={signed(alphaOf(row.key), 1)} tint={tintOf(row.key)} onset={(value) => setUnitTerm(row.key, value === 0 ? null : { ablate: false, alpha: toward * value })} />{/if}
                   <button type="button" aria-pressed={silenced(row.key)} onclick={() => setUnitTerm(row.key, silenced(row.key) ? null : { ablate: true, alpha: 1 })}>{silenced(row.key) ? "Silenced" : "Silence it"}</button>
                 </div>{/if}
               {:else}

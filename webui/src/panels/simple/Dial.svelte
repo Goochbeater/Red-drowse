@@ -1,7 +1,7 @@
 <script lang="ts">
   // One thing to turn up or down: what it is toward at either end, nothing in the middle. A press on an end's name goes a
   // measured way toward it; a second press on it, or a double press on the dial, takes it off again.
-  let { value, min = -1, max = 1, step = 0.01, start, ends, name, amount, tint = "var(--tint)", snug = false, onset }: {
+  let { value, min = -1, max = 1, step = 0.01, start, ends, name, amount, tint = "var(--tint)", snug = false, written = false, onset }: {
     value: number;
     min?: number;
     max?: number;
@@ -17,6 +17,8 @@
     tint?: string;
     /** It stands alone: its names take no more room than they need. */
     snug?: boolean;
+    /** The strength stands beside it already, so the thumb needn't carry it. */
+    written?: boolean;
     onset: (value: number) => void;
   } = $props();
 
@@ -32,7 +34,7 @@
 <div class="dial" class:on={value !== 0} class:one={min >= 0} class:snug style:--own={tint}>
   {#if ends[0] !== null}<button type="button" class:toward={value < 0} aria-pressed={value < 0} onclick={() => go(-1)}>{ends[0]}</button>{/if}
   <div class="way">
-    <i class="track"></i><i class="fill" style:left="{Math.min(at, zero)}%" style:width="{Math.abs(at - zero)}%"></i>{#if min < 0}<i class="none" style:left="{zero}%"></i>{/if}<i class="thumb" style:left="{at}%"><b aria-hidden="true">{amount}</b></i>
+    <i class="track"></i><i class="fill" style:left="{Math.min(at, zero)}%" style:width="{Math.abs(at - zero)}%"></i>{#if min < 0}<i class="none" style:left="{zero}%"></i>{/if}<i class="thumb" style:left="{at}%">{#if !written}<b aria-hidden="true">{amount}</b>{/if}</i>
     <input type="range" {min} {max} {step} {value} aria-label={name} aria-valuetext={value === 0 ? "off" : `${value < 0 ? ends[0] : ends[1]}, ${amount}`} oninput={slide} ondblclick={() => onset(0)} />
   </div>
   <button type="button" class:toward={value > 0} aria-pressed={value > 0} onclick={() => go(1)}>{ends[1]}</button>

@@ -535,12 +535,15 @@
     const known = marked_.get(one.lines), of = [one.words[0], one.words.at(-1)!] as const;
     if (known?.of[0] === of[0] && known.of[1] === of[1]) return known;
     const own: Marks = { of, near: [], first: null };
+    let begins: { x: number; y: number; w: number } | null = null;
     one.words.forEach((word, n) => {
       if (word.id === null || (n > 3 && undecided(word) < NEAR)) return;
       const box = boxAt(one, n), much = undecided(word);
       if (!box) return;
+      begins ??= box;
       if (!own.first && /[\p{L}\p{N}]/u.test(box.text)) {
-        own.first = { ...box };
+        // (From where the ways part, which can be a comma before it: the share over them is that one's.)
+        own.first = begins.y === box.y ? { ...begins, w: box.x + box.w - begins.x } : { ...box };
         // (A word the model writes in pieces is one word to whoever reads it.)
         for (let m = n + 1; !exact && m < one.words.length && /^[\p{L}\p{N}]/u.test(one.words[m].text); m += 1) { const next = boxAt(one, m); if (!next || next.y !== box.y) break; own.first.w = next.x + next.w - box.x; }
       }
