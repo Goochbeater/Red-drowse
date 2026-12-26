@@ -32,6 +32,9 @@ export function options(token: TokenScore, anatomy: Anatomy | null, most = 7): {
   }
   if (!list.some(({ chosen }) => chosen)) list.push({ id: token.tokenId ?? null, text: token.text, p: token.logprob != null ? Math.exp(token.logprob) : 0, chosen: true });
   list.sort((a, b) => b.p - a.p);
+  // (The same word with and without a space before it is one word to a reader: the likelier stands for both, and the one that was written before any.)
+  const seen = new Set([list.find(({ chosen }) => chosen)!.text.trim()]);
+  list = list.filter(({ text, chosen }) => { const word = text.trim(); if (chosen || !word) return true; if (seen.has(word)) return false; seen.add(word); return true; });
   const chosen = list.findIndex((option) => option.chosen), shown = list.slice(0, most);
   if (chosen >= most) shown[most - 1] = list[chosen];
   return { list: shown, whole, rest: whole ? Math.max(0, 1 - shown.reduce((sum, { p }) => sum + p, 0)) : 0 };

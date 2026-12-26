@@ -43,8 +43,20 @@
   $effect(() => { if (scene) { scene.floor = high; scene.mark([]); scene.fire(null); scene.lay(rungs.length ? courses : [], { seconds: 1.15 }); } });
   $effect(() => { scene?.glass(rungs.length ? { x: X(seen), y: mid + way.off(seen), r, strength: 3.4 } : null); });
 
-  /** Names keep inside the picture and off the glass. */
-  const labels = $derived(way.labels.filter(({ final }) => !final).map((one) => ({ ...one, x: clamp(X(one.layer), one.text.length * 4 + 4, w - one.text.length * 4 - 4), y: Math.max(9, mid + one.off + (one.off <= 0 ? -1 : 1) * (full * one.p + 15)) })));
+  /** Names keep inside the picture, off the glass and off each other: one that would lie on a likelier one steps outward, or stays away. */
+  const labels = $derived.by(() => {
+    const set: { text: string; x: number; y: number; half: number }[] = [];
+    for (const one of way.labels.filter(({ final }) => !final).sort((a, b) => b.p - a.p)) {
+      const half = one.text.trim().length * 4 + 4, side = one.off <= 0 ? -1 : 1, x = clamp(X(one.layer), half, w - half);
+      for (let y = clamp(mid + one.off + side * (full * one.p + 15), 9, high - 9), tries = 0; tries < 3; y += side * 18, tries += 1) {
+        if (y < 9 || y > high - 9) break;
+        if (set.some((other) => Math.abs(other.x - x) < other.half + half + 6 && Math.abs(other.y - y) < 18)) continue;
+        set.push({ ...one, x, y, half });
+        break;
+      }
+    }
+    return set;
+  });
 
   function look(event: PointerEvent): void {
     if (event.type === "pointermove" && event.pointerType !== "mouse" && !held) return;

@@ -7,7 +7,6 @@
   import type { ChatTurn, LoomNodeJSON } from "../../lib/types";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { loomBranch, loomNavigate, loomRegenerateNode, loomTree } from "../../lib/stores/loom.svelte";
-  import { samplingState } from "../../lib/stores/sampling.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { sendGenerate } from "../../lib/stores/ws.svelte";
   import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
@@ -325,7 +324,7 @@
                 {/if}
               </div>
               {#if steered && !pair}<button type="button" class="steered" onclick={() => unsteered(turn)}>{steered}</button>{/if}
-              {#if cut}<span class="note">Stopped at {samplingState.max_tokens ?? "its"} tokens</span>{/if}
+              {#if cut}<span class="note">Stopped at {((turn.tokens?.length ?? 0) + (turn.thinkingTokens?.length ?? 0)) || "its"} tokens</span>{/if}
             </div>
             {#if turnIdx === last && next.length}
               <div class="next" out:fadeOut>

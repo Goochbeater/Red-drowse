@@ -34,7 +34,7 @@
   import { Ball } from "../../lib/loom/ball";
   import { Camera, LEAST } from "../../lib/loom/camera";
   import { FULL, LINE, headed, labels, lineOf, passages, place as placed, streamOf, undecided, wordAt, type Bounds, type Knot, type Label, type Line, type Passage, type Run, type Word } from "../../lib/loom/delta";
-  import { held, swap, write, writing, type Start } from "../../lib/loom/ways.svelte";
+  import { held, progress, swap, write, writing, type Start } from "../../lib/loom/ways.svelte";
   import { along, clamp, evenly, longOf, smooth, type Point } from "../../lib/river/courses";
   import { lines, threads, type Course, type Scene } from "../../lib/river/stage.svelte";
   import River from "../../lib/river/River.svelte";
@@ -242,6 +242,8 @@
   };
 
   const boxOf = (some: readonly Passage[]): Bounds => some.reduce((box, { x, y, w, h }) => ({ left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x + w), bottom: Math.max(box.bottom, y + h) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+  /** As small as a passage can still be read: ten pixels to the letter. */
+  const READS = 0.62;
   /** Look at a part of it: as near as shows all of it, but no nearer than reads well. */
   function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5, past = 0 }: { most?: number; least?: number; takes?: number; /** How much is left free at the right for what is told of the last of them. */ past?: number } = {}): void {
     if (!Number.isFinite(box.left)) return;
@@ -278,7 +280,7 @@
   /** Move only as far as it takes to see a passage whole. */
   function bring(one: Passage): void {
     if (round) { ball.go(one.key); wake(); return; }
-    const aim = cam.aim, z = aim.zoom < 0.42 ? 0.86 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
+    const aim = cam.aim, z = aim.zoom < READS - 0.05 ? 0.86 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
     if (run === "down") { const y = one.y + one.h / 2, tall = one.h * z > 2 * half[1] * z - 120; cam.go({ zoom: 1, x: column(1), y: tall ? one.y + half[1] - 60 : clamp(aim.y, y - half[1] + one.h / 2 + 70, y + half[1] - one.h / 2 - 90), fx: middle[0], fy: middle[1] }); wake(); return; }
     const near = (lo: number, hi: number, at: number, room_: number) => (hi - lo > 2 * (room_ - pad / z) ? lo + room_ - pad / z : clamp(at, hi - room_ + pad / z, lo + room_ - pad / z));
     cam.go({ zoom: z, x: near(one.x - 20, one.x + one.w, aim.x, half[0]), y: near(one.y - 30, one.y + one.h, aim.y, half[1]), fx: middle[0], fy: middle[1] });
@@ -290,8 +292,8 @@
     if (!one) return;
     if (run === "down") { frame(laid.box, { most: 1, least: 1 }); return; }
     const fits = Math.min((room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left), (room.bottom - room.top - 80) / Math.max(1, laid.box.bottom - laid.box.top));
-    if (fits > (place.narrow ? 0.62 : 0.5)) { frame(laid.box, { most: 1 }); return; }
-    frame(boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), { most: 1, least: place.narrow ? 0.72 : 0.62 });
+    if (fits > READS) { frame(laid.box, { most: 1 }); return; }
+    frame(boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), { most: 1, least: place.narrow ? 0.72 : 0.68 });
   }
   // From the map to the ball and back every light goes from its place on one to its place on the other.
   const ball = new Ball();
@@ -311,11 +313,22 @@
   $effect(() => { const w = room.right - room.left, h = room.bottom - room.top; ball.cx = middle[0]; ball.cy = middle[1]; ball.r = Math.max(110, Math.min(h * 0.455, w * 0.455)) * big; untrack(() => { if (round) { redraw = true; wake(); } }); });
   // The first look, once there is something to look at; and later what the eye follows: ways that are being written.
   $effect(() => { if (!empty && !looked) untrack(first); });
-  let kids = 0;
+  let kids = 0, wrote = false;
+  const under = (one: Passage): Passage[] => [one, ...one.kids.flatMap(under)];
   $effect(() => {
     const one = inHand, n = one ? one.kids.length : 0, live = one?.kids.some((kid) => kid.live) || laid.all.some((own) => own.live);
     void laid;
-    untrack(() => { if (following && one && !round && (n !== kids || live)) frame(boxOf([...(n ? [one, ...one.kids] : [one, ...(one.up?.kids ?? [])])]), { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: run === "down" ? 1 : place.narrow ? 0.6 : 0.5, takes: 0.7 }); kids = n; });
+    untrack(() => {
+      if (following && one && !round && (n !== kids || live)) {
+        const box = boxOf(n ? [one, ...one.kids] : [one, ...(one.up?.kids ?? [])]), now = laid.all.find((own) => own.live), fits = Math.min((room.right - room.left - 128) / (box.right - box.left), (room.bottom - room.top - 80) / (box.bottom - box.top));
+        // (Where they can't all be read at once, it is the one being written that is looked at.)
+        if (run !== "down" && fits < READS && now) bring(now); else frame(box, { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: run === "down" ? 1 : READS, takes: 0.7 });
+      }
+      // (Written, all that came of it is seen together.)
+      if (following && one && !round && run !== "down" && wrote && !live && !progress()) frame(boxOf(under(one)), { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: READS, takes: 0.9 });
+      wrote = live;
+      kids = n;
+    });
   });
   // The room changed: what was in its middle stays there. (Laid out the other way, that is somewhere else.)
   let ranAs: Run | null = null, turning = 0;
@@ -403,6 +416,16 @@
   }
   const CARD = $derived(Math.min(360, place.w - 40));
 
+  /** Whole passages from near by, their beginnings from far off. One goes before the other comes, whatever the zoom does meanwhile, so that no two texts ever lie on each other; and it takes a little more than a touch of the wheel to go back. */
+  let close = true, told01 = 1;
+  function turnTo(dt: number): boolean {
+    const { zoom } = cam.now;
+    if (close ? zoom < READS - 0.05 : zoom > READS - 0.01) close = !close;
+    const goal = close ? 1 : 0;
+    if (told01 === goal) return false;
+    told01 = !shown.size || reducedMotion() ? goal : clamp(told01 + (close ? dt : -dt) / 0.3, 0, 1);
+    return true;
+  }
   /** What of it is on the screen, and how it is told there. */
   function look(): void {
     const { zoom } = cam.now, pad = 260;
@@ -411,9 +434,8 @@
     z = zoom;
     // (From high up the lights keep some of their size, or there would be nothing left of them.)
     scene?.look(cam.view(), Math.pow(zoom, 0.45));
-    const full = smooth((zoom - 0.44) / 0.14);
-    near = full;
-    brief = 1 - full;
+    near = smooth(told01 * 2 - 1);
+    brief = smooth(1 - told01 * 2);
     step8 = Math.round(Math.log(zoom) / 0.08);
     if (shownOf !== laid) { shownOf = laid; shown = new Map(laid.all.map((one) => [one.key, { one }])); }
     const inside = laid.all.filter((one) => {
@@ -433,7 +455,7 @@
     if (round) { if (ball.step(dt, !beside && !finding && !dragging && !over && !document.hidden && now - used < 80_000 && !reducedMotion())) going = true; redraw ||= going; }
     if (shifted || redraw) { scene?.shift(lay()); redraw = false; }
     // (The ball is one of glass, and the streams are in it.)
-    if (round) { tell(); scene?.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene?.glass({ x: ball.cx, y: ball.cy, r: ball.r * 1.075, clear: true }); } else if (ground) look();
+    if (round) { tell(); scene?.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene?.glass({ x: ball.cx, y: ball.cy, r: ball.r * 1.075, clear: true }); } else if (ground) { if (turnTo(dt)) going = true; look(); }
     if (going || shifted) { ran = now; }
     if (now - ran < 120) loop = requestAnimationFrame(step);
   }
