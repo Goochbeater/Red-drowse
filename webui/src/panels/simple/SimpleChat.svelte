@@ -273,10 +273,20 @@
   const pressed = (turnIdx: number, channel: "response" | "thinking") => (simpleUi.reading?.turnIdx === turnIdx && simpleUi.reading.channel === channel ? simpleUi.reading.tokenIdx : null);
   const focus = (node: HTMLTextAreaElement) => { node.focus(); node.setSelectionRange(node.value.length, node.value.length); fit(node); };
   const fit = (node: HTMLTextAreaElement) => { node.style.height = "auto"; node.style.height = `${Math.min(320, node.scrollHeight)}px`; };
+  /** The keyboard goes into the menu with it, and up and down in it. */
+  function menuKeys(node: HTMLElement) {
+    const all = (): HTMLElement[] => [...node.querySelectorAll<HTMLElement>("[role='menuitem']:not(:disabled)")];
+    all()[0]?.focus({ preventScroll: true });
+    node.addEventListener("keydown", (event) => {
+      const items = all(), at = items.indexOf(document.activeElement as HTMLElement), to = event.key === "ArrowDown" ? (at + 1) % items.length : event.key === "ArrowUp" ? (at - 1 + items.length) % items.length : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
+      if (to >= 0) { event.preventDefault(); event.stopPropagation(); items[to]?.focus(); }
+      else if (event.key === "Tab") menu = null;
+    });
+  }
   function outside(event: PointerEvent): void { if (menu !== null && !(event.target as Element).closest?.(".more")) menu = null; }
 </script>
 
-<svelte:window onpointerdowncapture={outside} onkeydowncapture={(event) => { if (event.key === "Escape" && menu !== null) { event.stopPropagation(); event.preventDefault(); menu = null; } }} />
+<svelte:window onpointerdowncapture={outside} onkeydowncapture={(event) => { if (event.key === "Escape" && menu !== null) { event.stopPropagation(); event.preventDefault(); (document.activeElement?.closest(".more")?.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true }); menu = null; } }} />
 
 <div bind:this={scroller} bind:clientHeight={high} class="scroller" role="region" aria-label="Conversation" data-ink-clip="40 {Math.round(foot * 0.3 + 13)}" style:--foot="{foot}px" onscroll={scrolled} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) away = true; }} ontouchmove={() => { if (genStatus.active && below() > 28) away = true; }}>
   <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:gap="{gap}px" style:padding-bottom="{under + (genStatus.active ? 84 : 36)}px">
@@ -328,7 +338,7 @@
               <div class="more">
                 <button type="button" aria-haspopup="menu" aria-expanded={menu === turnIdx} onclick={() => { menu = menu === turnIdx ? null : turnIdx; }}>More</button>
                 {#if menu === turnIdx}
-                  <div class="menu" role="menu" in:rise={{ y: -4 }} out:fadeOut>
+                  <div class="menu" role="menu" aria-label="More for this reply" use:menuKeys in:rise={{ y: -4 }} out:fadeOut>
                     <button type="button" role="menuitem" onclick={() => { menu = null; simpleUi.shareTurnIdx = turnIdx; }}>Share as a picture</button>
                     {#if turn.appliedSteering?.trim()}<button type="button" role="menuitem" disabled={genStatus.active} onclick={() => unsteered(turn)}>Compare without steering</button>{/if}
                     <button type="button" role="menuitem" disabled={genStatus.active} onclick={() => three(turn)}>Write three more ways</button>
