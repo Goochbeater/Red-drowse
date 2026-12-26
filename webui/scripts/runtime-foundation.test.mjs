@@ -863,7 +863,7 @@ try {
     );
   });
 
-  test("a unit read on a model that ships no lens or units packs says so as written", async () => {
+  test("a unit read on a model that ships no lens or units packs says so", async () => {
     const { compilerUnitsPackSource, unpublishedPacksError } = await server.ssrLoadModule("/src/hosted/runtime/units/packSource.ts");
     const registry = (offered, installed = {}) => ({
       modelName: "GPT-2 Base (124M)",
@@ -876,7 +876,8 @@ try {
     const none = unpublishedPacksError(registry([]));
     assert.equal(none.message, "GPT-2 Base (124M) ships no lens or units packs, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.");
     assert.deepEqual({ code: none.code, status: none.status, recoverable: none.recoverable }, { code: "UNIT_READS_UNPUBLISHED", status: 422, recoverable: false });
-    assert.equal(userErrors.userFacingError(none, "This could not be read. Try again."), none.message);
+    assert.equal(userErrors.userFacingError(none, "This could not be read. Try again."),
+      "What this one fires on and writes can't be read in this model. How strongly it fires can, and steering works.");
     assert.match(unpublishedPacksError(registry(["jlens", "units"])).message, /ships no S-lens pack, so/u);
     assert.match(unpublishedPacksError(registry(["jlens", "slens"])).message, /ships no units pack, so/u);
     assert.equal(unpublishedPacksError(registry(["jlens", "slens", "units"])), null);
