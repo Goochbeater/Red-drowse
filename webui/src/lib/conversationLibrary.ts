@@ -332,8 +332,9 @@ export class ConversationLibrary {
       if (activeId) {
         const value = await this.store.read(activeId);
         if (value === undefined) throw new ConversationLibraryError("NOT_FOUND", "This chat was deleted. Save as new to keep your current work.");
-        validateSavedConversationRecord(value, this.samplingKeys);
-        if (value.modelId === snapshot.model_id && value.snapshot.tree.root_id === snapshot.tree.root_id) current = value;
+        // (Its chat is about to be written over, so what is inside isn't read again.)
+        validateRecordHeader(value);
+        if (value.modelId === snapshot.model_id && value.snapshot.tree?.root_id === snapshot.tree.root_id) current = value;
       }
       if (!current) {
         const match = (row: SavedConversationStoreRow): SavedConversationRecord | null => {
@@ -351,7 +352,7 @@ export class ConversationLibrary {
       if (current && current.snapshot.tree.rev > snapshot.tree.rev) {
         throw new ConversationLibraryError("INVALID_RECORD", "A newer version of this chat is already saved. Open it from Your chats, or save this version as new.");
       }
-      if (current && (modelType === undefined || current.modelType === modelType) && JSON.stringify({ ...current.snapshot, savedAt: "" }) === JSON.stringify({ ...snapshot, savedAt: "" })) {
+      if (current && current.snapshot.tree.rev === snapshot.tree.rev && (modelType === undefined || current.modelType === modelType) && JSON.stringify({ ...current.snapshot, savedAt: "" }) === JSON.stringify({ ...snapshot, savedAt: "" })) {
         return structuredClone(current);
       }
       const timestamp = this.now();
@@ -371,7 +372,9 @@ export class ConversationLibrary {
         updatedAt: timestamp,
         snapshot: structuredClone(snapshot),
       };
-      validateSavedConversationRecord(record, this.samplingKeys);
+      // (The snapshot was read through on the way in.)
+      validateRecordHeader(record);
+      validateRecordSize(record);
       await this.store.write(record);
       this.revision += 1;
       return structuredClone(record);
@@ -588,6 +591,13 @@ export function validateSavedConversationRecord(
   value: unknown,
   samplingKeys: readonly string[],
 ): asserts value is SavedConversationRecord {
+  validateRecordHeader(value);
+  validateConversationSnapshot(value.snapshot, samplingKeys);
+  validateRecordSize(value);
+}
+
+/** Everything about a record but the inside of its chat. */
+function validateRecordHeader(value: unknown): asserts value is SavedConversationRecord {
   if (!isPlainObject(value)) throw invalid("Saved conversation is not an object");
   exactKeys(value, [
     ...("modelType" in value ? ["modelType"] : []),
@@ -613,10 +623,12 @@ export function validateSavedConversationRecord(
   validateTimestamp(value.createdAt, "creation time");
   validateTimestamp(value.updatedAt, "update time");
   if (value.updatedAt < value.createdAt) throw invalid("Saved conversation update time is invalid");
-  validateConversationSnapshot(value.snapshot, samplingKeys);
-  if (value.snapshot.model_id !== value.modelId) {
+  if (!isPlainObject(value.snapshot) || value.snapshot.model_id !== value.modelId) {
     throw invalid("Saved conversation model does not match its snapshot");
   }
+}
+
+function validateRecordSize(value: SavedConversationRecord): void {
   let bytes: number;
   try {
     bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
