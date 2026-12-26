@@ -104,6 +104,16 @@ class BlockModel {
     });
   }
 
+  async neuronReadDots(layer, vectors, ids, { gain, centred, unit }) {
+    const m = vectors.length / D;
+    return Float32Array.from((this.layerNorm ? [2] : [1, 2]).flatMap((kind) => Array.from({ length: m }, (_, r) => Array.from(ids, (n) => {
+      const row = Array.from({ length: D }, (_, i) => gain[i] * weight(kind, layer, n, i));
+      const mean = centred ? row.reduce((a, b) => a + b, 0) / D : 0;
+      const norm = unit ? Math.sqrt(row.reduce((a, b) => a + (b - mean) ** 2, 0)) : 1;
+      return row.reduce((a, b, i) => a + ((b - mean) / norm) * vectors[r * D + i], 0);
+    })).flat()));
+  }
+
   async headWriteDots(layer, vectors, ids) {
     this.headDotLayers.push(layer);
     const m = vectors.length / D;

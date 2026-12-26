@@ -22,9 +22,9 @@
 // - Static reads are host fp32/f64 over melatonin's weight reads (`neuronWeights`,
 //   `headWeights`, `normWeights`, `embedRows`, `unembedRows`), with the large products on the
 //   GPU through a tiled custom-WGSL product (`ctx.runCustomWgsl`). Products with the units'
-//   write vectors (neuron and head contributions, write scores) run on melatonin's
-//   `neuronWriteDots` and `headWriteDots`, which read `down_proj` and `o_proj` where they live,
-//   so no weight comes back to the host.
+//   write vectors (neuron and head contributions, write scores) and with the neurons' read rows
+//   (read scores) run on melatonin's `neuronWriteDots`, `headWriteDots` and `neuronReadDots`,
+//   which read the weights where they live, so none comes back to the host.
 // - Lens matrices live on the GPU from upload to release (`createLensMatrix`); every product
 //   with one runs on melatonin's `lensTransport`, many matrices in one submission.
 // - Full-vocabulary logits run a forward over placeholder tokens whose final norm output is
@@ -77,7 +77,7 @@ import {
 /** The slice of a loaded `MelatoninModel` the surface reads. */
 export type BlockSitesModelPort = Pick<
   MelatoninModel,
-  | "info" | "sites" | "normSites" | "normWeights" | "neuronWeights" | "neuronWriteDots" | "headWeights" | "headWriteDots"
+  | "info" | "sites" | "normSites" | "normWeights" | "neuronWeights" | "neuronWriteDots" | "neuronReadDots" | "headWeights" | "headWriteDots"
   | "embedRows" | "unembedRows" | "forward" | "newSession" | "prepareHooksFromWire" | "lensRead" | "createLensMatrix"
   | "lensTransport" | "sLensFootprint" | "lensReadLayers"
 > & Partial<Pick<MelatoninModel, "ovWeights" | "ovWriteDots" | "headWriteGrams">>;
@@ -434,8 +434,6 @@ export interface MelatoninBlockSitesOptions {
 const PATTERN_CHUNK = 256;
 /** Rows per placeholder forward of a full-vocabulary product (`[rows, V]` logits each). */
 const VOCAB_FORWARD_ROWS = 64;
-/** Neurons per weight read (bounds the `[n, d]` host copies of gate and up). */
-const NEURON_CHUNK = 2048;
 const SCALE_EPS = 1e-30;
 
 export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions): BrowserBlockSitesBackend {
@@ -520,13 +518,6 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
   };
   const allIds = (n: number) => Uint32Array.from({ length: n }, (_, i) => i);
   /** Each neuron's rows at `layer` in chunks: `(first, {gate, up, down})`, `[n, d]` each. */
-  async function* neuronChunks(layer: number) {
-    const F = requireUnits().dFF;
-    for (let first = 0; first < F; first += NEURON_CHUNK) {
-      const ids = Uint32Array.from({ length: Math.min(NEURON_CHUNK, F - first) }, (_, i) => first + i);
-      yield { first, weights: await model.neuronWeights(layer, ids) };
-    }
-  }
   /** `vectors [m, d] · W_down` over every neuron at `layer` → `[m, dFF]`, on the GPU. */
   const writeDots = async (layer: number, vectors: Float32Array): Promise<Float32Array> => {
     try {
@@ -1389,18 +1380,12 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       const out = new Float32Array(c * 2 * m * F);
       for (let l = 0; l < c; l += 1) {
         checkLayer(layers[l]);
-        const g = (await mlpInGain(layers[l]))!.weight;
-        const factor = new Float32Array(d * m);
-        for (let r = 0; r < m; r += 1) for (let i = 0; i < d; i += 1) factor[i * m + r] = x.data[(l * m + r) * d + i];
-        for await (const { first, weights } of neuronChunks(layers[l])) {
-          const count = weights.up.length / d;
-          // An ungated MLP's second read row is zero, and so are its scores.
-          for (const [part, rows] of (s.gated ? [weights.gate!, weights.up] : [weights.up]).entries()) {
-            const unit = new Float32Array(count * d);
-            for (let n = 0; n < count; n += 1) unit.set(readRow(rows, n * d, g, s.centred), n * d);
-            const scores = await product(unit, count, d, factor, m);
-            for (let n = 0; n < count; n += 1) for (let r = 0; r < m; r += 1) out[((l * 2 + part) * m + r) * F + first + n] = scores[n * m + r];
-          }
+        const gain = (await mlpInGain(layers[l]))!.weight;
+        // An ungated MLP's second read row is zero, and so are its scores.
+        try {
+          out.set(await model.neuronReadDots(layers[l], x.data.subarray(l * m * d, (l + 1) * m * d), allIds(F), { gain, centred: s.centred, unit: true }), l * 2 * m * F);
+        } catch (error) {
+          throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
         }
       }
       return f32Tensor(out, [c, 2, m, F]);
