@@ -36,10 +36,14 @@ export function containTab(event: KeyboardEvent, container: HTMLElement): void {
   }
 }
 
-/** What has focus as a modal surface opens: where focus goes back when it closes. */
+/** The button pressed last. Safari gives a pressed button no focus, so there it is the only sign of what opened something. */
+let pressed: HTMLElement | null = null;
+globalThis.document?.addEventListener("click", (event) => { pressed = (event.target as Element | null)?.closest?.<HTMLElement>("button, a[href]") ?? null; }, true);
+
+/** What has focus as a modal surface opens, or was pressed to open it: where focus goes back when it closes. */
 export function focusOpener(): HTMLElement | null {
   const active = document.activeElement as HTMLElement | null;
-  return active && active !== document.body ? active : null;
+  return active && active !== document.body ? active : pressed?.isConnected ? pressed : null;
 }
 
 /** Give focus back as a modal surface closes: to ``opener`` while it is still a tab stop (a

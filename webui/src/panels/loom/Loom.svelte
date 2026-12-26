@@ -203,6 +203,9 @@
     if (look) { if (run === "down" && !one.on) coming = one.key; else bring(one); }
     void follow(one);
   }
+  /** How wide the line of figures over what is in hand is: its card is at least that. */
+  let figures = $state(0);
+  $effect(() => { void inHand; void chosen; void run; void seen; void (near > 0.02); void tick().then(() => { figures = host?.querySelector<HTMLElement>(".held > .in > .head")?.offsetWidth ?? 0; }); });
   let coming: string | null = null;
   $effect(() => { const { keys } = laid, one = coming ? keys.get(coming) : null; if (one?.on) untrack(() => { coming = null; bring(one); }); });
 
@@ -776,7 +779,7 @@
       {#each seen as { one } (one.key)}
         {@const kin = siblings(one)}
         {@const label = told.get(one.key)}
-        <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px"
+        <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px" style:--figures={one === inHand ? `${figures}px` : undefined}
           role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label={called(one)}>
           <div class="in" in:fadeIn={{ duration: 260 }}>
             {#if (headed(one) || (one.side && one.after) || away(one)) && near > 0.02}
@@ -869,7 +872,7 @@
   /* (From far off, one whose words have no room is no empty box.) */
   .question:not(.told) .in::before { opacity: var(--near); }
   .question.on .in::before { background: color-mix(in oklab, var(--tint) 16%, var(--wash)); }
-  .held:not(.question) .in::before { content: ""; position: absolute; inset: -7px -13px 0 -11px; border-radius: 14px; background: color-mix(in oklab, var(--tint) 9%, transparent); opacity: var(--near); }
+  .held:not(.question) .in::before { content: ""; position: absolute; inset: -7px min(-13px, 100% - var(--figures, 0px) - 13px) 0 -11px; border-radius: 14px; background: color-mix(in oklab, var(--tint) 9%, transparent); opacity: var(--near); }
   .held.headed:not(.question) .in::before { top: -27px; }
   .down .held:not(.question) .in::before { bottom: -7px; }
   .lines { position: absolute; inset: 0; opacity: var(--near); font: 400 16px/24px var(--text); white-space: pre; }
