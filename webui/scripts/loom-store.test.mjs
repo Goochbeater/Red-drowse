@@ -44,6 +44,21 @@ try {
   assert.equal(loomTree.nodes.has("b"), false);
   applyTreeSnapshot({ ...snapshot, rev: 7 });
 
+  // Regression: stepping back to an earlier version of a question showed it alone, without what had been said after it.
+  {
+    const { endBelow } = await server.ssrLoadModule("/src/lib/stores/loom.svelte.ts");
+    const at = (id, parent, created_at) => ({ ...node(id, parent), created_at });
+    applyTreeSnapshot({ ...snapshot, rev: 7.1, active_node_id: "a2", nodes: [node("root", null), at("a", "root", 1), at("a1", "a", 2), at("a2", "a", 3), at("c", "root", 4), at("c1", "c", 5), at("c2", "c", 6)],
+      children_of: { root: ["a", "c"], a: ["a1", "a2"], c: ["c1", "c2"], a1: [], a2: [], c1: [], c2: [] } });
+    assert.equal(endBelow("c"), "c2", "a way that was never followed ends at what was written last");
+    applyTreeDelta({ rev: 7.2, active_node_id: "c1" });
+    applyTreeDelta({ rev: 7.3, active_node_id: "a1" });
+    assert.equal(endBelow("c"), "c1", "and one that was, where it was left");
+    applyTreeDelta({ rev: 7.4, removed: ["c1"] });
+    assert.equal(endBelow("c"), "c2", "unless that is gone");
+    assert.equal(endBelow("a1"), "a1");
+  }
+
   // Regression: a reply's "perplexity N" came only from the live done frame, so a reload dropped it;
   // the node keeps the same rollup.
   applyTreeSnapshot({ ...snapshot, rev: 8, nodes: snapshot.nodes.map((n) => (n.id === "b" ? { ...n, mean_logprob: -0.18 } : n)) });

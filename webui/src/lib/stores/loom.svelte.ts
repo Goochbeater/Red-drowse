@@ -99,6 +99,7 @@ export function recomputeActivePath(): void {
     cursor = node?.parent_id ?? null;
   }
   loomTree.activePath = reversed.reverse();
+  for (const id of loomTree.activePath) ended.set(id, loomTree.activePath.at(-1)!);
 }
 
 /** Snake_case server token row → camelCase client ``TokenScore``.  Used
@@ -574,6 +575,19 @@ export async function loomNavigate(node_id: string): Promise<void> {
     await refreshLoomTree();
   } catch (e) {
     _captureLoomError("navigate", e);
+  }
+}
+
+/** Where the conversation through a node was left off last, else the end of what was written latest below it. */
+const ended = new Map<string, string>();
+export function endBelow(node_id: string): string {
+  const known = ended.get(node_id);
+  for (let up = known ? loomTree.nodes.get(known) : undefined; up; up = up.parent_id ? loomTree.nodes.get(up.parent_id) : undefined) if (up.id === node_id && known !== node_id) return known!;
+  let end = node_id;
+  for (;;) {
+    const below = (loomTree.children_of.get(end) ?? []).flatMap((id) => loomTree.nodes.get(id) ?? []);
+    if (!below.length) return end;
+    end = below.reduce((latest, one) => (one.created_at >= latest.created_at ? one : latest)).id;
   }
 }
 

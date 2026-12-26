@@ -5,8 +5,9 @@
   import { onDestroy, tick, untrack } from "svelte";
   import { Icon, Segmented, Soft, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
   import type { ChatTurn, LoomNodeJSON } from "../../lib/types";
+  import { kept as edited } from "../../lib/simple/joined";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
-  import { loomBranch, loomNavigate, loomRegenerateNode, loomTree } from "../../lib/stores/loom.svelte";
+  import { endBelow, loomBranch, loomNavigate, loomRegenerateNode, loomTree } from "../../lib/stores/loom.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { sendGenerate } from "../../lib/stores/ws.svelte";
   import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
@@ -201,9 +202,9 @@
     simpleUi.editingNodeId = turn.nodeId;
   }
   async function save(turn: ChatTurn): Promise<void> {
-    const text = draft.trim();
+    const text = edited(turn.text, draft);
     simpleUi.editingNodeId = null;
-    if (!turn.nodeId || !text || text === turn.text.trim()) return;
+    if (!turn.nodeId || !text.trim() || text.trim() === turn.text.trim()) return;
     let made: string | null | undefined;
     await change(async () => { made = await loomBranch(turn.nodeId!, text, turn.role === "user" ? "user" : "assistant"); });
     if (made && turn.role === "user") { latest(); await sendGenerate({ parent_node_id: made, generate_seat: "assistant" }); }
@@ -290,10 +291,10 @@
                 if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); void save(turn); }
                 if (event.key === "Escape") { event.stopPropagation(); simpleUi.editingNodeId = null; }
               }}></textarea>
-              <div class="acts end"><button type="button" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button><button type="submit" class="go">Ask this instead</button></div>
+              <div class="acts end"><button type="button" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button><button type="submit" class="go">{base ? "Go on from this" : "Ask this instead"}</button></div>
             </form>
           {:else}
-            <p><span>{turn.text}</span></p>
+            <p><span>{base ? turn.text.trim() : turn.text}</span></p>
             <div class="acts end under">
               {@render pager(turn)}
               {#if !genStatus.active && turn.nodeId}<button type="button" onclick={() => edit(turn)}>Edit</button>{/if}
@@ -363,9 +364,9 @@
   {@const at = all.findIndex(({ id }) => id === turn.nodeId)}
   {#if all.length > 1 && at >= 0}
     <span class="pager">
-      <button type="button" aria-label="The way before" disabled={at === 0 || genStatus.active} onclick={() => change(() => loomNavigate(all[at - 1].id))}><Icon name="left" size={14} /></button>
+      <button type="button" aria-label="The way before" disabled={at === 0 || genStatus.active} onclick={() => change(() => loomNavigate(endBelow(all[at - 1].id)))}><Icon name="left" size={14} /></button>
       <span>{at + 1} of {all.length}</span>
-      <button type="button" aria-label="The way after" disabled={at === all.length - 1 || genStatus.active} onclick={() => change(() => loomNavigate(all[at + 1].id))}><Icon name="right" size={14} /></button>
+      <button type="button" aria-label="The way after" disabled={at === all.length - 1 || genStatus.active} onclick={() => change(() => loomNavigate(endBelow(all[at + 1].id)))}><Icon name="right" size={14} /></button>
     </span>
   {/if}
 {/snippet}

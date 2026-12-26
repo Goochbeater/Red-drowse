@@ -5,7 +5,7 @@
   import { Icon, Pane, expand } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { chips as chipsOf } from "../../lib/simple/recipe";
-  import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { patchSessionDefaults, samplingState, setSampling } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { removeSteerEntry, steerRack } from "../../lib/stores/steering.svelte";
@@ -26,7 +26,7 @@
   } = $props();
 
   let field: HTMLTextAreaElement;
-  const base = $derived(effectiveRawMode());
+  const base = $derived(effectiveRawMode()), begun = $derived(chatLog.turns.length > 0);
   const thinks = $derived(Boolean(sessionState.info?.supports_thinking && sessionState.info.thinking_is_optional && !base));
   const thinking = $derived(Boolean(samplingState.thinking));
   const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture?.layers ?? 24));
@@ -78,7 +78,7 @@
       {#if steerRack.readOnlyRecipe}<span class="chip"><button type="button" class="name" onclick={steer}>{steerRack.readOnlyRecipe}</button></span>{/if}
     </div>
   {/if}
-  <textarea bind:this={field} bind:value rows="1" placeholder={base ? "Write the beginning of something" : ask ?? "Ask anything"} aria-label={base ? "The beginning of a text" : "Message"} onkeydown={key} oninput={fit}></textarea>
+  <textarea bind:this={field} bind:value rows="1" placeholder={base ? (begun ? "Add to the text" : "Write the beginning of something") : ask ?? "Ask anything"} aria-label={base ? (begun ? "More of the text" : "The beginning of a text") : "Message"} onkeydown={key} oninput={fit}></textarea>
   <div class="row">
     <button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} onclick={steer}><Icon name="sliders" size={16} /><span>Steer</span>{#if steering}<b>{steering}</b>{/if}</button>
     {#if thinks}<button type="button" class="tool" class:on={thinking} aria-pressed={thinking} data-tip={thinking ? undefined : "The model thinks before it answers"} onclick={think}><span>Think first</span></button>{/if}

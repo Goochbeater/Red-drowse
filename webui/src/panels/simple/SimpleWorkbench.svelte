@@ -3,6 +3,7 @@
   // same conversation seen whole. Where everything stands is worked out in one place (`place`).
   import { onMount, tick, untrack } from "svelte";
   import { expand, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
+  import { joined } from "../../lib/simple/joined";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { loomTree } from "../../lib/stores/loom.svelte";
   import { sendFork, sendGenerate, sendStop, sendSubmit, sendTextFork } from "../../lib/stores/ws.svelte";
@@ -116,7 +117,12 @@
     if (place.narrow) simpleUi.steerOpen = false;
     simpleUi.versus = null;
     const raw = effectiveRawMode();
-    if (loomed) { await sendSubmit(text, "user", "assistant", { raw, parent_node_id: simpleUi.loomFocusNodeId ?? loomTree.active_node_id ?? undefined }); return; }
+    if (loomed) {
+      const parent = simpleUi.loomFocusNodeId ?? loomTree.active_node_id ?? undefined;
+      await sendSubmit(raw ? joined(loomTree.nodes.get(parent ?? "")?.text ?? "", text) : text, "user", "assistant", { raw, parent_node_id: parent });
+      return;
+    }
+    if (raw) text = joined(chatLog.turns.at(-1)?.text ?? "", text);
     const asked = sendSubmit(text, "user", "assistant", { raw });
     await tick();
     chat?.latest();
