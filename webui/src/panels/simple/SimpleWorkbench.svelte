@@ -171,7 +171,7 @@
   $effect(() => { const spot = simpleUi.reading; if (spot && reading && place.narrow) void tick().then(() => chat?.bring(spot.turnIdx, spot.channel, spot.tokenIdx, top + 8, place.read.top - 26)); });
 </script>
 
-{#snippet ways()}<div transition:expand={{ duration: 220 }}><Ways narrow={place.own < 560} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
+{#snippet ways()}<div transition:expand={{ duration: 220 }}><Ways narrow={place.own < 560 && place.h > place.w} tight={place.own < 690 && place.h <= place.w} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
 
 <div bind:this={host} class="simple">
   {#if viewMode.surface === "chat"}

@@ -6,7 +6,7 @@ import { createServer } from "vite";
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 
 try {
-  const { passages, place, labels, lineOf, streamOf, wordAt, FULL } = await server.ssrLoadModule("/src/lib/loom/delta.ts");
+  const { passages, place, labels, lineOf, streamOf, undecided, wordAt, FULL } = await server.ssrLoadModule("/src/lib/loom/delta.ts");
   const { Ball } = await server.ssrLoadModule("/src/lib/loom/ball.ts");
   const { firstDiffWordSplit, suggestedConversationName } = await server.ssrLoadModule("/src/lib/simple/wordReplace.ts");
 
@@ -18,7 +18,7 @@ try {
     kids.set(id, []);
   };
   const measure = (text) => text.length * 8;
-  const lay = (way, run = "across", open = new Set()) => { const tree = passages(knots, (id) => kids.get(id) ?? [], "root", new Set(way)), { all, ...box } = place(tree, { run, wide: 420, measure, open }); return { tree, all, box }; };
+  const lay = (way, run = "across", { whole = true, opened = new Map(), exact = false } = {}) => { const tree = passages(knots, (id) => kids.get(id) ?? [], "root", new Set(way), exact), { all, ...box } = place(tree, { run, wide: 420, measure, whole, opened }); return { tree, all, box }; };
 
   add("q", "root", "user", "Why does ice float?");
   add("a", "q", "assistant", "Ice floats because it is less dense than water.", { odds: 0.25 });
@@ -51,14 +51,78 @@ try {
     knots.get("b").live = false;
   }
 
-  // A long passage keeps its beginning and says how much is folded away; opened it is all there.
-  add("long", "q", "assistant", `Think of a crowd. ${"Every molecule holds on to four others and keeps them at a distance. ".repeat(14)}`);
+  // Every word of a long passage is there. Folded, it keeps its beginning and says how much is put away; either way
+  // about, one passage can be opened or folded by itself.
+  const LONG_ = `Think of a crowd. ${"Every molecule holds on to four others and keeps them at a distance. ".repeat(14)}`;
+  add("long", "q", "assistant", LONG_);
   {
-    const folded = lay(["q", "long"]).tree.byKnot.get("long"), whole = lay(["q", "long"], "across", new Set([folded.key])).tree.byKnot.get("long");
-    assert.equal(folded.folds, true);
-    assert.match(folded.lines.find(({ at }) => at < 0).text, /^\d+ more words$/);
-    assert.ok(whole.lines.length > folded.lines.length && whole.lines.every(({ at }) => at >= 0));
+    const said = ({ lines }) => lines.map(({ text }) => text).join(" "), of = (more) => lay(["q", "long"], "across", more).tree.byKnot.get("long");
+    const full = of({}), folded = of({ whole: false });
+    assert.equal(full.folds, true);
+    assert.equal(said(full), LONG_.trim());
+    const cut = folded.lines.find(({ at }) => at < 0);
+    assert.match(cut.text, /^\d+ more words$/);
+    assert.equal(folded.lines.filter(({ at }) => at >= 0).reduce((sum, { text }) => sum + text.split(" ").length, 0) + parseInt(cut.text), LONG_.trim().split(" ").length, "what is folded away is counted right");
+    assert.equal(said(of({ opened: new Map([[full.key, false]]) })), said(folded));
+    assert.equal(said(of({ whole: false, opened: new Map([[full.key, true]]) })), said(full));
   }
+
+  // Any conversation at all, against the answers it was made of.
+  {
+    let seed = 7;
+    const dice = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+    const kept = new Map(knots), keptKids = new Map([...kids].map(([id, own]) => [id, [...own]]));
+    for (let round = 0; round < 60; round += 1) {
+      knots.clear(); kids.clear(); kids.set("root", []);
+      const said = new Map();
+      const answer = (id, up) => {
+        // (Few words to choose from, so that answers often begin alike, end inside one another, or are the same.)
+        const list = Array.from({ length: 1 + dice(7) }, (_, raw) => { const word = dice(3), p = (1 + dice(98)) / 100; return { id: word, text: ` ${["one", "two", "**three**"][word]}`, p, raw, others: [{ id: 9, text: " nine", p: 0.01 }] }; });
+        said.set(id, list);
+        knots.set(id, { id, up, role: "assistant", text: list.map(({ text }) => text).join(""), words: list, steered: dice(4) ? null : `steer ${dice(2)}`, starred: false, note: "", live: false });
+        kids.get(up).push(id); kids.set(id, []);
+      };
+      const asked = (id, up) => { knots.set(id, { id, up, role: "user", text: `Question ${id}`, words: null, steered: null, starred: false, note: "", live: false }); kids.get(up).push(id); kids.set(id, []); };
+      asked("q", "root");
+      for (let i = 0; i < 2 + dice(5); i += 1) answer(`a${i}`, "q");
+      asked("q2", "a0");
+      for (let i = 0; i < 2 + dice(3); i += 1) answer(`b${i}`, "q2");
+      const { all, tree } = lay(["q", "a1"], "across", { exact: round % 2 === 1 });
+      const line = (id) => { const own = []; for (let one = tree.byKnot.get(id); one && one.role === "assistant" && one.knots.includes(id); one = one.up) own.unshift(one); return own; };
+      for (const [id, list] of said) {
+        const own = line(id);
+        assert.deepEqual(own.flatMap(({ words }) => words.map((word) => word.id)), list.map((word) => word.id), `${id} is told word for word`);
+        own.reduce((at, one) => { assert.equal(one.from, at); assert.equal(one.to, at + one.words.length); return one.to; }, 0);
+        // Where it parts from each other answer to the same thing is just where their words do.
+        for (const other of said.keys()) {
+          if (other === id || knots.get(other).up !== knots.get(id).up) continue;
+          const b = said.get(other);
+          let same = 0;
+          while (list[same] && b[same] && list[same].id === b[same].id) same += 1;
+          const shared = own.filter((one) => one.knots.includes(other));
+          // (Two that say the same all the way through are two passages of the same words, each with what follows it.)
+          assert.equal(shared.at(-1)?.to ?? 0, same, `${id} and ${other} part after ${same} words`);
+        }
+      }
+      for (const one of all.filter(({ role }) => role === "assistant")) {
+        const beside = one.up.kids.filter(({ role, from }) => role === "assistant" && from === one.from), told = one.knots.find((id) => id === "a1") ?? one.knots[0];
+        assert.equal(one.share, beside.length > 1 || one.from > 0 ? said.get(told)[one.from].p : null, "a way is told to be as likely as the word it opens with was");
+        const alike = new Set(one.knots.map((id) => knots.get(id).steered));
+        if (one.steered) { assert.equal(alike.size, 1); assert.ok(alike.has(one.steered)); }
+        if (alike.size > 1) assert.equal(one.steered, null, "what is steered in two ways is not told to be steered in one");
+        assert.ok(one.half <= FULL * Math.max(one.share ?? 1, 1.1 / FULL) + 1e-9);
+      }
+    }
+    knots.clear(); kids.clear();
+    for (const [id, own] of kept) knots.set(id, own);
+    for (const [id, own] of keptKids) kids.set(id, own);
+  }
+
+  // How near it came to another word.
+  assert.equal(undecided({ p: 0.5, others: [{ p: 0.5 }] }), 1);
+  assert.equal(undecided({ p: 0.8, others: [{ p: 0.2 }] }), 0.25);
+  assert.equal(undecided({ p: 1, others: [] }), 0);
+  assert.equal(undecided({ p: null }), 0);
 
   // Many branches: nothing lies on anything else, quickly.
   for (let i = 0; i < 12; i += 1) {
@@ -75,10 +139,13 @@ try {
     const before = new Map(all.map(({ key, x, y }) => [key, [x, y]]));
     assert.ok(lay(["q", "a9"]).all.every(({ key, x, y }) => { const at = before.get(key); return at[0] === x && at[1] === y; }));
     // From far off as much is told as there is room for, and never one thing over another.
-    for (const zoom of [0.4, 0.2, 0.06]) {
-      const told = labels(all, { zoom, run: "across", measure, first: null, across: 1400 }), boxes = all.filter(({ key }) => told.has(key)).map((one) => { const { wide, lines } = told.get(one.key), asks = one.role === "user", tall = asks ? 24 : Math.min(lines, Math.ceil(measure(one.text) * 0.837 / wide)) * 17; return { key: one.key, x: asks ? (one.x + one.w / 2) * zoom - wide / 2 : one.x * zoom, y: asks ? (one.y + one.h / 2) * zoom - 12 : (one.y + lineOf(one)) * zoom - 7 - tall, w: wide, h: tall }; });
+    for (const slim of [1, 0.42]) for (const zoom of [0.4, 0.2, 0.06]) {
+      const told = labels(all, { zoom, run: "across", measure, first: null, across: 1400, slim }), boxes = all.filter(({ key }) => told.has(key)).map((one) => { const { wide, tall, over, inset } = told.get(one.key), asks = one.role === "user"; return { key: one.key, asks, x: asks ? (one.x + one.w / 2) * zoom - wide / 2 : one.x * zoom + inset, y: asks ? (one.y + one.h / 2) * zoom - tall / 2 : (one.y + lineOf(one)) * zoom - over - tall, w: wide, h: tall }; });
       assert.ok(told.size > 0 && told.has(tree.first[0].key), `at ${zoom} the first question is told`);
       assert.equal(clash(boxes), null, `labels at ${zoom}`);
+      // No stream runs through what is told of an answer (a question lies in its own).
+      const through = boxes.filter(({ asks }) => !asks).find((box) => all.some((one) => { const line = streamOf(one, "across", [one.x - 60, one.y + lineOf(one)]); return line.some(([x, y]) => x * zoom > box.x + 1 && x * zoom < box.x + box.w - 1 && y * zoom > box.y && y * zoom < box.y + box.h); }));
+      assert.equal(through?.key, undefined, `a stream runs through a label at ${zoom}`);
     }
     assert.ok(box.right > box.left && box.bottom > box.top);
   }
@@ -89,7 +156,14 @@ try {
     assert.equal(clash(all), null);
     assert.ok(all.every((one, i) => !i || one.y >= all[i - 1].y + all[i - 1].h), "one under another");
     assert.deepEqual(way, way.filter(({ on }) => on));
-    assert.ok(all.filter(({ side }) => side).every(({ lines }) => lines.length <= 2));
+    // A way that wasn't taken says how much more of it there is, and is there whole when that is asked for.
+    const cut = all.filter(({ side, folds }) => side && folds), words = (lines) => lines.filter(({ at }) => at >= 0).reduce((sum, { text }) => sum + text.split(" ").length, 0);
+    assert.ok(cut.length > 0 && all.filter(({ side }) => side).every(({ lines, folds }) => (folds ? lines.length === 3 : lines.length <= 4)));
+    for (const { key, text, lines } of cut) {
+      const own = lay(["q", "a3", "c3.4"], "down", { opened: new Map([[key, true]]) }).all.find((one) => one.key === key);
+      assert.equal(own.lines.map((line) => line.text).join(" "), text);
+      assert.equal(words(lines) + parseInt(lines[2].text), words(own.lines));
+    }
     const count = (one) => one.kids.reduce((sum, kid) => sum + 1 + count(kid), 0);
     assert.equal(all.length + all.filter(({ side }) => side).reduce((sum, { after }) => sum + after, 0), tree.first.reduce((sum, one) => sum + 1 + count(one), 0), "nothing goes uncounted");
   }

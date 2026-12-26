@@ -52,7 +52,7 @@ for (const [file, selector, prop] of [
   ["panels/Chat.svelte", ".log", "padding"],
   ["panels/Chat.svelte", ".extras.folded", "display"],
   ["panels/RawBuffer.svelte", ".raw-buffer", "padding"],
-  ["panels/loom/LoomSidebar.svelte", ".loom-sidebar", "min-height"],
+  ["panels/loom/LoomPage.svelte", ".row input", "font-size"],
 ]) {
   const rules = file.endsWith(".css") ? cssRules(read(file)) : styleRules(read(file));
   assert.equal(rule(rules, selector, prop).media, PHONE, `${file} styles the phone App lays out`);
@@ -147,23 +147,16 @@ const source = read("panels/workbench/Workbench.svelte");
 assert.match(source, /if \(phone && loomPage\) untrack\(\(\) => \(threadOpen = false\)\);/,
   "opening the loom on a phone folds the thread (its Map link opened it over the map)");
 assert.match(source, /class:loom-page=\{loomPage\}/);
-const loom = styleRules(read("panels/loom/LoomSidebar.svelte"));
-const sidebar = rule(loom, ".loom-sidebar", "min-height");
-assert.equal(sidebar.decls.height, "auto", "the column grows with the tools and the map instead of clipping the map");
-assert.equal(sidebar.decls["min-height"], "100%");
-assert.equal(rule(loom, ".loom-sidebar", "overflow-y").decls["overflow-y"], "clip", "(the sidebar clips: it must grow)");
-const mapMin = rule(loom, ".tree-scroll", "min-height");
-assert.equal(mapMin.media, PHONE);
-assert.equal(at(mapMin.decls["min-height"], 796), 240, "a portrait phone's map keeps at least 240 px");
-assert.ok(at(mapMin.decls["min-height"], 568) >= 240);
-
-// A phone on its side: the loom's page scrolls to a map most of a screen tall, with a strip above it
-// to scroll back by (the map takes its own drags).
-assert.equal(decl(short, ".phone.loom-page", "height"), "auto");
-assert.equal(decl(short, ".phone.loom-page", "overflow"), "visible");
-assert.equal(decl(short, ".phone.loom-page .loom", "overflow"), "visible");
-for (const height of [375, 390, 430]) {
-  const map = at(decl(short, ".phone.loom-page :global(.tree-scroll)", "min-height"), height);
-  assert.ok(map >= 0.75 * height && height - map >= 44, `${height} px tall: a ${map} px map and a strip to scroll by`);
-}
+// The page is as tall as the workbench and the map takes all the page has left: nothing in it scrolls
+// but the views that are text.
+const loom = styleRules(read("panels/loom/LoomPage.svelte"));
+assert.equal(rule(loom, ".loom-page", "height").decls.height, "100%");
+assert.equal(rule(loom, ".map", "flex").decls.flex, "1");
+assert.equal(rule(loom, ".scroll", "overflow-y").decls["overflow-y"], "auto");
+// On a phone the loom has the screen: without the rooms' row, and on its side without the header, so
+// that all of it (its own header, the map, what can be written at its foot) fits.
+const shell = styleRules(app);
+assert.match(app, /class:loomed=\{phone && !isSimple && route\.room === "workbench" && workbenchUi\.page === "loom"\}/);
+assert.equal(rule(shell, ".loomed .strip", "display").decls.display, "none");
+assert.equal(rule(shell, ".loomed .dw-top", "display").media, "@media (max-height: 520px)");
 console.log("workbench on a phone: a short one in two columns, the loom's map with room at every size");

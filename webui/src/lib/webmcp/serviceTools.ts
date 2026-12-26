@@ -129,7 +129,7 @@ async function reconcile(context: ToolContext, area: "artifacts" | "templates" |
     await notifyArtifactUpdate("templates");
   } else if (area === "tree") {
     const state = await import("../stores/loom.svelte");
-    state.applyTreeSnapshot(await runtime(context).tree.get(), { reconcileEdgeLabels: true });
+    state.applyTreeSnapshot(await runtime(context).tree.get(), { reconcile: true });
   } else {
     const state = await import("../stores/session.svelte");
     await state.refreshSession();

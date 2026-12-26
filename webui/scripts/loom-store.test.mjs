@@ -9,7 +9,6 @@ const server = await createServer({
 });
 
 try {
-  const requests = [];
   const filters = [];
   const navigations = [];
   let treeReads = 0;
@@ -17,13 +16,12 @@ try {
   const { installRuntimeClient } = await server.ssrLoadModule("/src/lib/runtime/registry.ts");
   installRuntimeClient({ mode: "browser", tree: {
     get: async () => { treeReads += 1; return fetchedSnapshot; },
-    edgeLabel: (parent, child) => new Promise((resolve, reject) => requests.push({ parent, child, resolve, reject })),
     filter: expr => new Promise((resolve, reject) => filters.push({ expr, resolve, reject })),
     navigate: nodeId => new Promise(resolve => navigations.push({ nodeId, resolve })),
   } });
   const { applyTreeSnapshot, applyTreeDelta, loomTree, syncChatLogFromTree, refreshLoomTree } =
     await server.ssrLoadModule("/src/lib/stores/loom.svelte.ts");
-  const { fetchEdgeLabel, edgeLabelCache, invalidateEdgeLabels, applyTreeFilter, clearTreeFilter, filterState, loomUiState } =
+  const { applyTreeFilter, clearTreeFilter, filterState, loomUiState } =
     await server.ssrLoadModule("/src/lib/stores/loomUi.svelte.ts");
   const { chatLog, genStatus, clearChat } = await server.ssrLoadModule("/src/lib/stores/chat.svelte.ts");
   const { enqueuePending, drainNextPendingAction, pendingActions } =
@@ -40,39 +38,11 @@ try {
     children_of: { root: ["a", "c"], a: ["b"], b: [], c: [] }, cast: {},
   };
   applyTreeSnapshot(snapshot);
-  fetchEdgeLabel("a", "b");
-  fetchEdgeLabel("a", "b");
-  assert.equal(requests.length, 1);
-  requests[0].resolve({ label: "calm" });
-  await new Promise((resolve) => setImmediate(resolve));
   applyTreeDelta({ rev: 2, active_node_id: "c" });
   applyTreeDelta({ rev: 3, updated: [{ ...loomTree.nodes.get("b"), starred: true }] });
-  fetchEdgeLabel("a", "b");
-  assert.equal(requests.length, 1, "navigation and stars reuse edge labels");
-  edgeLabelCache.set("root|c", "unrelated");
-  applyTreeDelta({ rev: 4, updated: [{ ...loomTree.nodes.get("a"), applied_steering: "0.2 calm" }] });
-  assert.equal(edgeLabelCache.has("a|b"), false, "parent steering changes invalidate outgoing edges");
-  assert.equal(edgeLabelCache.get("root|c"), "unrelated");
-  fetchEdgeLabel("a", "b");
-  applyTreeDelta({ rev: 5, updated: [{ ...loomTree.nodes.get("b"), applied_steering: "0.4 calm" }] });
-  fetchEdgeLabel("a", "b");
-  requests[1].resolve({ label: "stale" });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(edgeLabelCache.has("a|b"), false);
-  fetchEdgeLabel("a", "b");
-  assert.equal(requests.length, 3, "stale completions cannot remove a newer in-flight request");
-  requests[2].resolve({ label: "fresh" });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(edgeLabelCache.get("a|b"), "fresh");
-  applyTreeDelta({ rev: 6, removed: ["b"] });
-  assert.equal(edgeLabelCache.has("a|b"), false);
+  applyTreeDelta({ rev: 4, removed: ["b"] });
+  assert.equal(loomTree.nodes.has("b"), false);
   applyTreeSnapshot({ ...snapshot, rev: 7 });
-  assert.equal(edgeLabelCache.size, 0);
-  fetchEdgeLabel("a", "b");
-  applyTreeSnapshot({ ...snapshot, rev: 8 });
-  requests[3].resolve({ label: "previous chat" });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(edgeLabelCache.size, 0, "restored chats cannot receive old edge responses");
 
   // Regression: a reply's "perplexity N" came only from the live done frame, so a reload dropped it;
   // the node keeps the same rollup.
@@ -105,18 +75,9 @@ try {
   assert.notEqual(chatLog.turns.at(-1).tokens, finishedTokens, "a replaced node record re-hydrates its turn");
   assert.equal(chatLog.turns.at(-1).tokens.length, 2);
   genStatus.active = false;
-  edgeLabelCache.set("a|b", "cached");
-  edgeLabelCache.set("root|c", "unchanged");
   const currentSnapshot = { ...snapshot, rev: 12, nodes: [...loomTree.nodes.values()] };
-  applyTreeSnapshot(currentSnapshot, { reconcileEdgeLabels: true });
-  assert.equal(edgeLabelCache.get("a|b"), "cached", "same-tree refreshes preserve valid labels");
-  applyTreeSnapshot({ ...currentSnapshot, rev: 13, nodes: currentSnapshot.nodes.map((n) =>
-    n.id === "b" ? { ...n, applied_steering: "0.8 calm" } : n,
-  ) }, { reconcileEdgeLabels: true });
-  assert.equal(edgeLabelCache.has("a|b"), false, "refreshes invalidate changed steering");
-  assert.equal(edgeLabelCache.get("root|c"), "unchanged");
-  applyTreeSnapshot({ ...currentSnapshot, rev: 14, model_id: "another-model" }, { reconcileEdgeLabels: true });
-  assert.equal(edgeLabelCache.size, 0, "changing models invalidates all labels");
+  applyTreeSnapshot(currentSnapshot, { reconcile: true });
+  applyTreeSnapshot({ ...currentSnapshot, rev: 14, model_id: "another-model" }, { reconcile: true });
   genStatus.startedAt = 1;
   genStatus.tokensSoFar = 24;
   genStatus.tokPerSec = 7.3;
@@ -144,17 +105,6 @@ try {
   assert.equal(genStatus.active, false);
   assert.equal(genStatus.tokensSoFar, 0);
   applyTreeSnapshot({ ...currentSnapshot, rev: 1 });
-  fetchEdgeLabel("a", "b");
-  requests.at(-1).reject(new Error("temporary connection failure"));
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(edgeLabelCache.has("a|b"), false, "failed labels must not become permanent empty results");
-  const failedRequestCount = requests.length;
-  fetchEdgeLabel("a", "b");
-  assert.equal(requests.length, failedRequestCount + 1);
-  requests.at(-1).resolve({ label: "retried" });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(edgeLabelCache.get("a|b"), "retried");
-  invalidateEdgeLabels();
   fetchedSnapshot = { ...currentSnapshot, rev: 15 };
   genStatus.active = true;
   await refreshLoomTree();

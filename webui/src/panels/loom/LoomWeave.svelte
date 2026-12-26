@@ -255,13 +255,11 @@
    * rather than past its edges. */
   @container loom (max-width: 640px) {
     .weave { display: block; overflow-y: auto; }
-    section { margin: 0; overflow: visible; }
-    section + section { margin-top: var(--s5); }
+    section { margin: 0; padding-bottom: var(--s4); overflow: visible; }
   }
   @media (max-height: 700px) {
     .weave { display: block; overflow-y: auto; }
-    section { margin: 0; overflow: visible; }
-    section + section { margin-top: var(--s5); }
+    section { margin: 0; padding-bottom: var(--s4); overflow: visible; }
   }
   @media (max-width: 720px) {
     textarea { font-size: 16px; }

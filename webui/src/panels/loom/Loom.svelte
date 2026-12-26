@@ -1,3 +1,25 @@
+<script lang="ts" module>
+  /** What the workbench adds to it (Technical): it is drawn in lines, its text just as it was written with the numbers of
+      each answer, and these are done with it there. */
+  export interface Bench {
+    /** What goes on from here, in the order it is wanted in. */
+    kids: (id: string) => readonly string[];
+    /** What follows these is folded away. */
+    folded: ReadonlySet<string>;
+    /** Those that were looked for, or null. */
+    found: ReadonlySet<string> | null;
+    /** Those that are to be compared. */
+    picked: ReadonlySet<string>;
+    /** Something more that is told of an answer, as what a probe reads in it. */
+    reading: (node: LoomNodeJSON) => string | null;
+    look: (id: string, raw: number, thought: boolean) => void;
+    menu: (id: string, at: { x: number; y: number }) => void;
+    pick: (id: string) => void;
+    find: () => void;
+    open: () => void;
+  }
+</script>
+
 <script lang="ts">
   // The loom: a conversation and every way it could have gone, as the water runs. Answers that begin alike are one stream
   // up to the word they part at, and each way on is as wide as the model thought it likely. The way that is being read is
@@ -11,26 +33,30 @@
   import type { Place } from "../../lib/simple/place";
   import { Ball } from "../../lib/loom/ball";
   import { Camera, LEAST } from "../../lib/loom/camera";
-  import { FULL, LINE, headed, labels, lineOf, passages, place as placed, streamOf, wordAt, type Bounds, type Knot, type Label, type Line, type Passage, type Run, type Word } from "../../lib/loom/delta";
-  import { held, writing, type Start } from "../../lib/loom/ways.svelte";
+  import { FULL, LINE, headed, labels, lineOf, passages, place as placed, streamOf, undecided, wordAt, type Bounds, type Knot, type Label, type Line, type Passage, type Run, type Word } from "../../lib/loom/delta";
+  import { held, swap, write, writing, type Start } from "../../lib/loom/ways.svelte";
   import { along, clamp, evenly, longOf, smooth, type Point } from "../../lib/river/courses";
-  import { threads, type Course, type Scene } from "../../lib/river/stage.svelte";
+  import { lines, threads, type Course, type Scene } from "../../lib/river/stage.svelte";
   import River from "../../lib/river/River.svelte";
+  import { look as looks } from "../../lib/look.svelte";
   import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
   import { currentLoomTreeSnapshot, loomDelete, loomNavigate, loomNodeIntersectsGeneration, loomNote, loomStar, loomTree, refreshLoomTree } from "../../lib/stores/loom.svelte";
   import { apiTree } from "../../lib/runtime/services";
-  import { openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
+  import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import Find from "./Find.svelte";
+  import Fork from "./Fork.svelte";
 
-  let { place, round, foot, beside }: {
+  let { place, round = false, foot, beside = false, bench = null }: {
     place: Place;
     /** On a ball instead of a map. */
-    round: boolean;
+    round?: boolean;
     /** How much of the bottom the field takes. */
     foot: number;
     /** A reading stands beside it. */
-    beside: boolean;
+    beside?: boolean;
+    bench?: Bench | null;
   } = $props();
+  const exact = $derived(bench !== null);
 
   let host: HTMLElement, ground = $state.raw<HTMLElement | null>(null), scene = $state.raw<Scene | null>(null);
   const cam = new Camera();
@@ -46,10 +72,18 @@
   const COLUMN = 34, wide = $derived(run === "down" ? Math.min(520, place.w - 36 - COLUMN) : place.narrow ? Math.min(WIDE, place.w - 2 * 34) : WIDE);
   const margin = $derived(Math.max(18, (place.w - wide - COLUMN) / 2));
 
-  let open = $state.raw<ReadonlySet<string>>(new Set());
+  /** Every passage in full, or by its beginning and its end; and those that are the other way about. */
+  const KEPT = "drowse.loom.whole";
+  let whole = $state(globalThis.localStorage?.getItem(KEPT) !== "no"), opened = $state.raw<ReadonlyMap<string, boolean>>(new Map());
+  function inFull(on: boolean): void { whole = on; opened = new Map(); localStorage.setItem(KEPT, on ? "yes" : "no"); if (inHand) { const { key } = inHand; void tick().then(() => { const one = laid.keys.get(key); if (one) bring(one); }); } }
+  const folded = (one: Passage): boolean => one.lines.some(({ at }) => at < 0);
+  const fold = (one: Passage): void => { opened = new Map([...opened, [one.key, folded(one)]]); };
   const words = new WeakMap<LoomNodeJSON, Word[]>();
-  type Row = { text: string; id?: number | null; token_id?: number | null; tokenId?: number | null; logprob?: number | null; odds?: { id: number; logprob: number }[] | null; raw_index?: number | null; rawIndex?: number | null };
-  const word = (row: Row): Word => { const id = row.token_id ?? row.tokenId ?? null, own = id !== null ? row.odds?.find((one) => one.id === id)?.logprob : undefined, p = own ?? row.logprob; return { id, text: row.text, p: typeof p === "number" ? Math.min(1, Math.exp(p)) : null, raw: row.raw_index ?? row.rawIndex ?? null }; };
+  type Row = { text: string; id?: number | null; token_id?: number | null; tokenId?: number | null; logprob?: number | null; odds?: { id: number; text: string; logprob: number }[] | null; top_alts?: { id: number; text: string; logprob: number }[] | null; topAlts?: { id: number; text: string; logprob: number }[] | null; raw_index?: number | null; rawIndex?: number | null };
+  const word = (row: Row): Word => {
+    const id = row.token_id ?? row.tokenId ?? null, list = row.odds?.length ? row.odds : row.top_alts ?? row.topAlts ?? [], own = id !== null ? row.odds?.find((one) => one.id === id)?.logprob : undefined, p = own ?? row.logprob;
+    return { id, text: row.text, p: typeof p === "number" ? Math.min(1, Math.exp(p)) : null, raw: row.raw_index ?? row.rawIndex ?? null, others: list.filter((one) => one.id !== id).slice(0, 6).map(({ id: other, text, logprob }) => ({ id: other, text, p: Math.exp(logprob) })) };
+  };
   const steering = (node: LoomNodeJSON) => (node.applied_steering ?? node.recipe?.steering ?? "").trim();
 
   const tree = $derived.by(() => {
@@ -58,14 +92,37 @@
     for (const [id, node] of loomTree.nodes) {
       if (id === root) continue;
       let own: Word[] | null = null;
-      if (live?.id === id) own = live.tokens.map(word);
-      else if (node.role === "assistant" && node.tokens?.length) { own = words.get(node) ?? null; if (!own) words.set(node, (own = node.tokens.map(word))); }
-      knots.set(id, { id, up: node.parent_id, role: node.role, text: node.text, words: own, steered: steering(node) || null, starred: node.starred, note: node.notes ?? "", live: live?.id === id });
+      const all = (thoughts: readonly Row[] | null | undefined, said: readonly Row[]): Word[] => [...(thoughts ?? []).map((row) => ({ ...word(row), thought: true })), ...said.map(word)];
+      if (live?.id === id) own = all(live.thoughts, live.tokens);
+      else if (node.role === "assistant" && (node.tokens?.length || node.thinking_tokens?.length)) { own = words.get(node) ?? null; if (!own) words.set(node, (own = all(node.thinking_tokens, node.tokens ?? []))); }
+      knots.set(id, { id, up: node.parent_id, role: node.role, text: node.text, words: own, name: node.role_label?.trim() || null, steered: steering(node) || null, starred: node.starred, note: node.notes ?? "", live: live?.id === id });
     }
-    return passages(knots, (id) => loomTree.children_of.get(id) ?? [], root, new Set(loomTree.activePath));
+    return passages(knots, (id) => (bench ? (bench.folded.has(id) ? [] : bench.kids(id)) : loomTree.children_of.get(id) ?? []), root, new Set(loomTree.activePath), exact);
   });
+  interface About { text: string; as?: "by" | "pick" | "note" }
+  /** What stands over a passage: whose it is, how likely it was, what steered it, its numbers, a note. */
+  function about(one: Passage, after = 0): About[] {
+    const out: About[] = [], say = (text: string | false | null | undefined, as?: About["as"]) => { if (text) out.push({ text, as }); }, hidden = away(one);
+    say(bench && one.ends.some((id) => bench.picked.has(id)) && "Comparing", "pick");
+    say(one.name);
+    say(one.thought && "Thinking");
+    say(one.share !== null && percent(one.share));
+    say(after > 0 && `${after} more after it`);
+    say(hidden > 0 && `${hidden} folded after it`);
+    say(one.steered && formatSteeringSummary(one.steered), "by");
+    if (one.numbers) {
+      const end = one.kids.length && !one.ends.length ? null : endOf(one), own = end ? node(end) : null, seed = own?.recipe?.sampling?.seed ?? own?.recipe?.seed;
+      say(one.words.some(({ id }) => id !== null) && (one.from ? (one.from + 1 === one.to ? `token ${one.to}` : `tokens ${one.from + 1}–${one.to}`) : `${one.to} ${one.to === 1 ? "token" : "tokens"}`));
+      say(one.ends.length > 1 && `×${one.ends.length}`);
+      say(own?.mean_logprob != null && `perplexity ${Math.exp(-own.mean_logprob).toFixed(2)}`);
+      say(own && seed != null && `seed ${seed}`);
+      say(own && bench?.reading(own));
+    }
+    say(one.note, "note");
+    return out;
+  }
   const laid = $derived.by((): { all: Passage[]; box: Bounds; keys: Map<string, Passage> } => {
-    const { all, ...box } = placed(tree, { run, wide, measure, open });
+    const { all, ...box } = placed(tree, { run, wide, roomy: place.narrow ? wide : 540, measure, over: (one) => about(one).map(({ text }) => text), whole, opened });
     return { all: [...all], box, keys: new Map(all.map((one) => [one.key, one])) };
   });
   const empty = $derived(tree.all.length === 0);
@@ -82,11 +139,17 @@
   /** A word in the middle of it to go on from: what comes after it would be written anew. */
   let from = $state<{ key: string; n: number } | null>(null);
   const parted = $derived(from && inHand?.key === from.key && inHand.words[from.n]?.raw != null ? from.n : null);
-  let sought = $state.raw<ReadonlySet<string> | null>(null), finding = $state(false);
+  /** What else could have stood at that word is up. */
+  let asking = $state(false);
+  $effect(() => { if (parted === null || genStatus.active) asking = false; });
+  let wanted = $state.raw<ReadonlySet<string> | null>(null), finding = $state(false);
+  const sought = $derived(bench?.found ? new Set(tree.all.filter(({ knots }) => knots.some((id) => bench.found!.has(id))).map(({ key }) => key)) : wanted);
 
   // ---- what can be done from here --------------------------------------------------------------------
 
   const node = (id: string) => loomTree.nodes.get(id) ?? null;
+  /** Of the answers that run through a passage, the one that is read: what is written from there is written as it was. */
+  const knotOf = (one: Passage): string => one.knots.find((id) => loomTree.activePath.includes(id)) ?? one.knots[0];
   /** The answer that a passage ends, on the way that is read if there are several. */
   const endOf = (one: Passage): string | null => one.ends.find((id) => loomTree.activePath.includes(id)) ?? one.ends[0] ?? null;
   const finished = (one: Passage): boolean => { const end = endOf(one), own = end ? node(end) : null; return one.role === "assistant" && one.ends.length === one.knots.length && Boolean(own) && own!.finish_reason !== "length" && own!.finish_reason !== "cancelled"; };
@@ -96,12 +159,12 @@
     const up = node(one.knots[0])?.parent_id;
     if (finished(one)) return up ? { kind: "answer", parent: up } : null;
     const last = one.words.findLast(({ raw, id }) => raw !== null && id !== null);
-    return last ? { kind: "on", node: one.knots[0], raw: last.raw!, token: last.id! } : up ? { kind: "answer", parent: up } : null;
+    return last ? { kind: "on", node: knotOf(one), raw: last.raw!, token: last.id! } : up ? { kind: "answer", parent: up } : null;
   }
   $effect(() => {
     const one = inHand;
     const at = one && parted !== null ? one.words[parted] : null;
-    held.from = !one ? null : at ? { kind: "on", node: one.knots[0], raw: at.raw!, token: at.id! } : startOf(one);
+    held.from = !one ? null : at ? { kind: "on", node: knotOf(one), raw: at.raw!, token: at.id! } : startOf(one);
     held.part = at !== null;
     held.whole = one && !at ? finished(one) : false;
     held.asks = one?.role === "user";
@@ -141,7 +204,7 @@
     void follow(one);
   }
   let coming: string | null = null;
-  $effect(() => { const one = coming ? laid.keys.get(coming) : null; if (one?.on) untrack(() => { coming = null; bring(one); }); });
+  $effect(() => { const { keys } = laid, one = coming ? keys.get(coming) : null; if (one?.on) untrack(() => { coming = null; bring(one); }); });
 
   let noting = $state(false), cut = $state<{ tree: LoomTreeJSON; n: number } | null>(null), cutFor = 0;
   async function star(one: Passage): Promise<void> { const id = endOf(one) ?? one.knots[0]; await loomStar(id, !node(id)?.starred); }
@@ -164,6 +227,8 @@
   /** The room there is for it: what the header, the field and a reading leave. */
   const room = $derived({ left: place.narrow ? 0 : 26, top: place.top + 6, right: beside && !place.narrow ? place.read.left - 30 : place.w, bottom: beside && place.narrow ? place.read.top - 16 : place.h - foot - 10 });
   const middle = $derived<Point>([(room.left + room.right) / 2, (room.top + room.bottom) / 2]);
+  /** What stands at the foot leaves no room beside it for what the loom is looked at with. */
+  const crowded = $derived((place.w - (bench ? 680 : place.own + 24)) / 2 < 74);
   let following = false, looked = false;
   $effect(() => { if (scene) { scene.ceiling = place.top + 4; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
 
@@ -178,13 +243,13 @@
 
   const boxOf = (some: readonly Passage[]): Bounds => some.reduce((box, { x, y, w, h }) => ({ left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x + w), bottom: Math.max(box.bottom, y + h) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
   /** Look at a part of it: as near as shows all of it, but no nearer than reads well. */
-  function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5 }: { most?: number; least?: number; takes?: number } = {}): void {
+  function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5, past = 0 }: { most?: number; least?: number; takes?: number; /** How much is left free at the right for what is told of the last of them. */ past?: number } = {}): void {
     if (!Number.isFinite(box.left)) return;
-    const pad = place.narrow ? 26 : 64, w = room.right - room.left - 2 * pad, h = room.bottom - room.top - 2 * Math.min(pad, 40), zoom = clamp(Math.min(w / Math.max(60, box.right - box.left), h / Math.max(40, box.bottom - box.top)), least, most);
-    const go = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, zoom, fx: middle[0], fy: middle[1] };
+    const pad = place.narrow ? 26 : 64, w = room.right - room.left - 2 * pad - past, h = room.bottom - room.top - 2 * Math.min(pad, 40), zoom = clamp(Math.min(w / Math.max(60, box.right - box.left), h / Math.max(40, box.bottom - box.top)), least, most);
+    const go = { x: (box.left + box.right + past / zoom) / 2, y: (box.top + box.bottom) / 2, zoom, fx: middle[0], fy: middle[1] };
     if (run === "down") { go.zoom = clamp(h / Math.max(40, box.bottom - box.top), least, most); go.x = column(go.zoom); if ((box.bottom - box.top) * go.zoom > h + 2) go.y = box.bottom - h / 2 / go.zoom; if (looked) cam.go(go, takes); else cam.set(go); looked = true; wake(); return; }
     // (What doesn't fit is seen from where it begins.)
-    if ((box.right - box.left) * zoom > w + 2) go.x = box.left + w / 2 / zoom;
+    if ((box.right - box.left) * zoom > w + 2) go.x = box.left + (w + past) / 2 / zoom;
     if ((box.bottom - box.top) * zoom > h + 2) go.y = box.top + h / 2 / zoom;
     if (looked) cam.go(go, takes); else cam.set(go);
     looked = true;
@@ -196,9 +261,20 @@
     // (Asked for again it goes back to what is being read.)
     const whole = Math.min(1, (room.bottom - room.top - 60) / Math.max(40, laid.box.bottom - laid.box.top));
     if (run === "down" && Math.abs(cam.aim.zoom - whole) < 0.02 && whole < 0.9) { first(); return; }
-    frame(laid.box, { most: 1 });
+    // (Read from near by nothing reaches past its own end.)
+    const fits = (room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left);
+    frame(laid.box, { most: 1, past: run === "across" && fits < 0.7 ? 120 : 0 });
   }
-  export function find(): void { finding = !finding; }
+  export function find(): void { if (bench) bench.find(); else finding = !finding; }
+  /** Go to a passage: the one of an answer that has a piece of text in it, or its last. */
+  export function go(id: string, text = ""): void {
+    const own = tree.all.filter(({ knots }) => knots.includes(id)), at = text.trim().toLowerCase(), one = (at ? own.find((some) => some.text.toLowerCase().includes(at)) : null) ?? tree.byKnot.get(id) ?? own.at(-1);
+    if (one && run === "down" && !one.on) choose(one); else if (one) { chosen = one.key; from = null; bring(one); }
+  }
+  /** Look at what is in hand. */
+  export function here(): void { if (inHand) bring(inHand); }
+  export function zoomTo(zoom: number): void { following = false; cam.go({ zoom }); wake(); }
+  export const looking = (): { zoom: number; x: number; y: number } => { const { zoom, x, y } = cam.now; return { zoom, x, y }; };
   /** Move only as far as it takes to see a passage whole. */
   function bring(one: Passage): void {
     if (round) { ball.go(one.key); wake(); return; }
@@ -241,16 +317,22 @@
     void laid;
     untrack(() => { if (following && one && !round && (n !== kids || live)) frame(boxOf([...(n ? [one, ...one.kids] : [one, ...(one.up?.kids ?? [])])]), { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: run === "down" ? 1 : place.narrow ? 0.6 : 0.5, takes: 0.7 }); kids = n; });
   });
-  // The room changed: what was in its middle stays there.
-  $effect(() => { const [fx, fy] = middle; untrack(() => { if (!looked) return; cam.go({ fx, fy }); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
+  // The room changed: what was in its middle stays there. (Laid out the other way, that is somewhere else.)
+  let ranAs: Run | null = null, turning = 0;
+  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; cam.go({ fx, fy }); if (performance.now() < turning && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
 
   // ---- drawing it ----------------------------------------------------------------------------------------
 
+  /** How much of their width the streams are drawn with: in lines, so much less of it is enough to tell a wide way from a thin one. */
+  const slim = $derived(exact ? 0.42 : looks.plain ? 0.6 : 1);
   const spots = new Map<string, Soft>(), els = new Map<string, HTMLElement>();
   let courses = new Map<string, { sign: string; at: Float32Array; long: number }>();
-  let seen = $state.raw<Passage[]>([]), near = $state(1), brief = $state(0), z = $state(1), moved = $state(0), step8 = $state(0);
+  /** A passage that is drawn. What it is made of changes in place when the loom is laid out anew: each laying has its own of these, so that it is drawn anew too. */
+  interface Shown { one: Passage }
+  let shown = new Map<string, Shown>(), shownOf: object | null = null;
+  let seen = $state.raw<Shown[]>([]), near = $state(1), brief = $state(0), z = $state(1), moved = $state(0), step8 = $state(0);
   /** From far off: which passages are told, in steps of the zoom so that they don't flicker while it changes. */
-  const told = $derived(brief > 0.01 ? labels(laid.all, { zoom: Math.exp(step8 * 0.08), run, measure, first: inHand, across: place.w - margin - 18 }) : new Map<string, Label>());
+  const told = $derived(brief > 0.01 ? labels(laid.all, { zoom: Math.exp(step8 * 0.08), run, measure, first: inHand, across: place.w - margin - 18, slim }) : new Map<string, Label>());
   let loop = 0, before = 0, ran = 0, keysNow = "";
 
   function hung(el: HTMLElement, key: string): { update: (key: string) => void; destroy: () => void } {
@@ -277,11 +359,11 @@
     const from = source(), next = new Map<string, { sign: string; at: Float32Array; long: number }>(), out: Course[] = [], calm = sought !== null, { far, most } = reach;
     // The water comes from the model's own river, at the window's edge.
     const well: Point = run === "across" ? [from[0] - 4200, from[1]] : run === "down" ? [from[0], from[1] - 4200] : [from[0], from[1] + 1500];
-    out.push({ key: "loom:well", at: along(evenly([well, from], 12), () => FULL), lights: 2600, from: 0, to: 0, world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.12, speed: 40, fade: 0.001, light: calm ? 0.3 : 1 });
+    out.push({ key: "loom:well", at: along(evenly([well, from], 12), () => FULL * slim), lights: 2600, from: 0, to: 0, world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.12, speed: 40, fade: 0.001, light: calm ? 0.3 : 1 });
     for (const one of laid.all) {
-      const [x, y] = spot(one), up = one.up ? spot(one.up) : from, sign = `${run}|${x.toFixed(1)}|${y.toFixed(1)}|${one.w}|${one.h}|${one.lane.toFixed(2)}|${one.half.toFixed(2)}|${up[0].toFixed(1)}|${up[1].toFixed(1)}|${one.up?.w}|${one.up?.h}|${one.kids.length > 0}|${one.up?.kids.length}|${one.live || !one.kids.length ? one.lines.at(-1)?.wide.toFixed(0) : ""}`;
+      const [x, y] = spot(one), up = one.up ? spot(one.up) : from, sign = `${run}|${slim}|${x.toFixed(1)}|${y.toFixed(1)}|${one.w}|${one.h}|${one.lane.toFixed(2)}|${one.half.toFixed(2)}|${up[0].toFixed(1)}|${up[1].toFixed(1)}|${one.up?.w}|${one.up?.h}|${one.kids.length > 0}|${one.up?.kids.length}|${one.live || !one.kids.length ? one.lines.at(-1)?.wide.toFixed(0) : ""}`;
       let own = courses.get(one.key);
-      if (!own || own.sign !== sign) { const points = streamOf(one, run, from, spot); own = { sign, at: along(points, () => one.half), long: longOf(points) }; }
+      if (!own || own.sign !== sign) { const points = streamOf(one, run, from, spot); own = { sign, at: along(points, () => one.half * slim), long: longOf(points) }; }
       next.set(one.key, own);
       const lit = one.on || lineage.has(one.key), found = sought?.has(one.key) ?? false, a = (far.get(one.key) ?? 0) / most, b = Math.min(1, ((far.get(one.key) ?? 0) + one.lines.length) / most);
       out.push({ key: `loom:${one.key}`, at: own.at, lights: Math.min(7000, own.long * one.half * 1.4), from: a, to: b, world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: one.kids.length ? 0.001 : 0.04, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : lit ? 0.95 : 0.6 });
@@ -333,10 +415,11 @@
     near = full;
     brief = 1 - full;
     step8 = Math.round(Math.log(zoom) / 0.08);
+    if (shownOf !== laid) { shownOf = laid; shown = new Map(laid.all.map((one) => [one.key, { one }])); }
     const inside = laid.all.filter((one) => {
       const [x, y] = spot(one), [left, top] = cam.screen(x, y), [right, bottom] = cam.screen(x + one.w, y + one.h);
       return right > -pad && left < place.w + pad && bottom > -pad && top < place.h + pad;
-    });
+    }).map(({ key }) => shown.get(key)!);
     if (inside.length !== seen.length || inside.some((one, i) => one !== seen[i])) seen = inside;
     moved += 1;
   }
@@ -419,19 +502,41 @@
     const before_ = measure(line.text.slice(0, start - line.at));
     return { x: before_, y: i * LINE + (one.role === "user" ? 10 : 0), w: measure(line.text.slice(0, start - line.at + own.length)) - before_, text: line.text.slice(start - line.at, start - line.at + own.length) };
   }
+  /** What is marked in a passage: the words at which the model was of two minds, each as strongly as it was, and the word
+      by which a way differs from those beside it. */
+  interface Marks { of: readonly [Word, Word]; near: { x: number; y: number; w: number; much: number }[]; first: { x: number; y: number; w: number } | null }
+  const marked_ = new WeakMap<Line[], Marks>();
+  function marksOf(one: Passage): Marks {
+    // (The same lines can be another passage's: they are kept by what they say.)
+    const known = marked_.get(one.lines), of = [one.words[0], one.words.at(-1)!] as const;
+    if (known?.of[0] === of[0] && known.of[1] === of[1]) return known;
+    const own: Marks = { of, near: [], first: null };
+    one.words.forEach((word, n) => {
+      if (word.id === null || (n > 3 && undecided(word) < NEAR)) return;
+      const box = boxAt(one, n), much = undecided(word);
+      if (!box) return;
+      if (!own.first && /[\p{L}\p{N}]/u.test(box.text)) own.first = box;
+      if (much >= NEAR) own.near.push({ ...box, much: (much - NEAR) / (1 - NEAR) });
+    });
+    marked_.set(one.lines, own);
+    return own;
+  }
+  const NEAR = 0.4;
   /** The passage that has a reply's nth word in it, and which of its own that is. */
-  function holding(id: string, n: number): [Passage, number] | null { const one = laid.all.find((own) => own.knots.includes(id) && own.role === "assistant" && n >= own.from && n < own.to); return one ? [one, n - one.from] : null; }
+  function holding(id: string, n: number, channel: "response" | "thinking" = "response"): [Passage, number] | null { const at = n + (channel === "response" ? before_(id) : 0), one = laid.all.find((own) => own.knots.includes(id) && own.role === "assistant" && at >= own.from && at < own.to); return one ? [one, at - one.from] : null; }
+  /** How many words were thought before an answer began. */
+  const before_ = (id: string): number => (writing()?.id === id ? writing()!.thoughts.length : node(id)?.thinking_tokens?.length ?? 0);
 
   /** Where a word of the chat stands on the screen, for a reading's wire. */
   export function where(turnIdx: number, channel: "response" | "thinking", token: number): { left: number; top: number; right: number; bottom: number } | null {
     void moved;
-    const id = chatLog.turns[turnIdx]?.nodeId, found = channel === "response" && id ? holding(id, token) : null, own = found ? boxAt(...found) : null;
+    const id = chatLog.turns[turnIdx]?.nodeId, found = id ? holding(id, token, channel) : null, own = found ? boxAt(...found) : null;
     if (!found || !own) return null;
     const [x, y] = spot(found[0]), [left, top] = cam.screen(x + own.x, y + own.y), [right, bottom] = cam.screen(x + own.x + own.w, y + own.y + LINE);
     return { left, top, right, bottom };
   }
   export const count = (): number => moved;
-  const pressed = $derived.by(() => { const spot_ = simpleUi.reading, id = spot_ ? chatLog.turns[spot_.turnIdx]?.nodeId : null; if (!spot_ || !id || spot_.channel !== "response") return null; const found = (void laid, holding(id, spot_.tokenIdx)); return found ? { key: found[0].key, n: found[1] } : null; });
+  const pressed = $derived.by(() => { const spot_ = simpleUi.reading, id = spot_ ? chatLog.turns[spot_.turnIdx]?.nodeId : null; if (!spot_ || !id) return null; const found = (void laid, holding(id, spot_.tokenIdx, spot_.channel)); return found ? { key: found[0].key, n: found[1] } : null; });
 
   /** Held: the ways on are written from that word. */
   function mark(at: Point): boolean {
@@ -440,6 +545,7 @@
     if (!found.one.on) choose(found.one);
     chosen = found.one.key;
     from = { key: found.one.key, n: found.word! };
+    asking = true;
     return true;
   }
   function press(px: number, py: number): void {
@@ -449,15 +555,34 @@
     const { one, line, word: n } = found;
     // (What is in hand on the ball is gone into: on the map it can be read word by word.)
     if (round && one === inHand) { setSimpleSurface("loom"); return; }
-    if (line && line.at < 0 && near > 0.5) { open = new Set(open.has(one.key) ? [...open].filter((key) => key !== one.key) : [...open, one.key]); choose(one, false); return; }
-    // A word of the way that is being read opens like a word of the chat; anything else is first taken up.
-    if (one.on && n !== null && near > 0.7 && !round && (one.words[n].raw !== null)) {
-      const at = one.from + n, turnIdx = chatLog.turns.findIndex(({ nodeId }) => nodeId !== null && nodeId !== undefined && one.knots.includes(nodeId));
-      chosen = one.key;
-      if (turnIdx >= 0) { openWordReading(turnIdx, at, { channel: "response" }); return; }
-    }
+    if (line && line.at < 0 && near > 0.5) { fold(one); return; }
+    // A word of the way that is being read is where another can begin; anything else is first taken up.
+    if (one.on && n !== null && near > 0.7 && !round && one.words[n].raw !== null && one.words[n].id !== null) { closeWordReading(); chosen = one.key; from = { key: one.key, n }; asking = true; return; }
     choose(one);
   }
+  /** Read a word of the way that is read as a word of the chat is. */
+  function inside(one: Passage, n: number): void {
+    const { raw, thought = false } = one.words[n], at = one.from + n, id = knotOf(one);
+    asking = false; from = null;
+    if (bench) { bench.look(id, raw!, thought); return; }
+    const turnIdx = chatLog.turns.findIndex(({ nodeId }) => nodeId === id);
+    if (turnIdx >= 0) openWordReading(turnIdx, thought ? at : at - before_(id), { channel: thought ? "thinking" : "response" });
+  }
+  /** Where the menu of a word stands: under it, or over it where there is no room below. */
+  const fork = $derived.by(() => {
+    void moved;
+    const one = asking && !round && !dragging && near > 0.6 ? inHand : null, box = one && parted !== null ? boxAt(one, parted) : null;
+    if (!one || !box || parted === null) return null;
+    const [x, y] = spot(one), [left, top] = cam.screen(x + box.x, y + box.y), [right, bottom] = cam.screen(x + box.x + box.w, y + box.y + LINE);
+    if (bottom < place.top || top > room.bottom + 20) return null;
+    const own = { one, n: parted, taken: new Map(parted === 0 ? siblings(one).flatMap((kin) => (kin !== one && kin.words[0].id !== null ? [[kin.words[0].id, kin] as const] : [])) : []) };
+    const rows = Math.min(6, 1 + (one.words[parted].others?.length ?? 0)), tall = finger ? 62 + 46 * rows : 58 + 38 * rows, high = place.top + 4, low = room.bottom + 6, under = low - bottom - 8, over_ = top - 8 - high;
+    // Under the word, or over it where there is more room; and beside it on a screen that has not enough of either.
+    if (Math.max(under, over_) >= Math.min(tall, 236)) { const up = tall > under && over_ > under; return { ...own, side: up ? "over" as const : "under" as const, x: clamp((left + right) / 2, 146, room.right - 146), y: up ? top - 8 : bottom + 8, most: up ? over_ : under }; }
+    const all = Math.min(tall, low - high);
+    return { ...own, side: "beside" as const, x: right + 290 < room.right ? right + 14 : Math.max(8, left - 282), y: clamp((top + bottom - all) / 2, high, low - all), most: all };
+  });
+  const finger = globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
 
   // ---- a hand on it ---------------------------------------------------------------------------------------------
 
@@ -498,7 +623,10 @@
     if (!fingers.delete(event.pointerId)) return;
     if (fingers.size) { trail = []; return; }
     clearTimeout(hold);
-    if (!dragging && !marked && event.type === "pointerup" && event.button === 0) press(...own(event));
+    if (!dragging && !marked && event.type === "pointerup" && event.button === 0) {
+      const pick = bench && (event.metaKey || event.ctrlKey) ? hit(...own(event))?.one : null, id = pick?.role === "assistant" ? endOf(pick) : null;
+      if (id) bench!.pick(id); else press(...own(event));
+    }
     const now = trail.at(-1), then = trail.find(({ at }) => now && now.at - at < 90);
     if (dragging && now && then && event.timeStamp - now.at < 60 && now.at > then.at && !reducedMotion()) { const s = (now.at - then.at) / 1000; (round ? ball : cam).fling((now.x - then.x) / s, (now.y - then.y) / s); wake(); }
     else if (dragging && !round && cam.back()) wake();
@@ -524,20 +652,41 @@
 
   function keys(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as Element).tagName ?? "") || simpleUi.reading) return;
+    // (On the workbench there are other things beside it that keys are for.)
+    if (bench && event.target !== document.body && !host.contains(event.target as Node)) return;
     const one = inHand, k = event.key, [back, on_, less, more] = run === "across" ? ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"] : ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
     const beside_ = one ? (one.up ? one.up.kids : tree.first) : [], at = one ? beside_.indexOf(one) : -1;
     const to = !one ? null : k === back ? one.up : k === on_ ? one.kids.find((kid) => kid.on) ?? one.kids[0] : k === less ? beside_[at - 1] : k === more ? beside_[at + 1] : null;
+    // (With a word in hand the arrow keys go along the words, and out of the passage at its ends.)
+    if (one && asking && parted !== null && (k === "ArrowLeft" || k === "ArrowRight")) {
+      event.preventDefault();
+      let n = parted + (k === "ArrowRight" ? 1 : -1);
+      while (one.words[n] && (one.words[n].raw === null || !boxAt(one, n))) n += k === "ArrowRight" ? 1 : -1;
+      if (one.words[n]) from = { key: one.key, n };
+      return;
+    }
     if (to) { event.preventDefault(); choose(to); return; }
-    if (k === "/") { event.preventDefault(); finding = true; }
+    if (k === "/") { event.preventDefault(); if (bench) bench.find(); else finding = true; }
+    else if (bench && one && (k === "ContextMenu" || (k === "F10" && event.shiftKey))) { event.preventDefault(); menuOf(one); }
     else if (k === "0" || k === "f") { event.preventDefault(); all(); }
     else if (k === "+" || k === "=") { event.preventDefault(); nearer(1.3); }
     else if (k === "-") { event.preventDefault(); nearer(1 / 1.3); }
     else if (one && document.activeElement === host) {
-      if (k === "Enter") { event.preventDefault(); setSimpleSurface("chat"); }
+      if (k === "w" && one.role === "assistant" && !one.live && near > 0.6) { event.preventDefault(); if (!one.on) choose(one); const n = one.words.findIndex((word, i) => word.raw !== null && undecided(word) >= NEAR && boxAt(one, i)); from = { key: one.key, n: Math.max(0, n) }; asking = true; }
+      else if (k === "Enter") { event.preventDefault(); if (bench) bench.open(); else setSimpleSurface("chat"); }
       else if (k === "s") { event.preventDefault(); void star(one); }
       else if (k === "n") { event.preventDefault(); noting = true; }
       else if (k === "Delete" || k === "Backspace") { event.preventDefault(); void remove(one); }
     }
+  }
+
+  /** Everything else that can be done with it, beside the row at its upper right. */
+  function menuOf(one: Passage): void { const id = endOf(one) ?? knotOf(one), box = host.getBoundingClientRect(), at = tools ?? { x: middle[0], y: middle[1] }; bench?.menu(id, { x: box.left + at.x, y: box.top + at.y + 4 }); }
+  /** How many passages are folded away after it. */
+  function away(one: Passage): number {
+    if (!bench?.folded.size) return 0;
+    const count = (id: string): number => (loomTree.children_of.get(id) ?? []).reduce((sum, kid) => sum + 1 + count(kid), 0);
+    return one.ends.reduce((sum, id) => sum + (bench.folded.has(id) ? count(id) : 0), 0);
   }
 
   /** The row of what can be done with the passage in hand, at its upper right. */
@@ -547,9 +696,11 @@
     if (!one || !chosen || one.live || round || near < 0.6 || dragging) return null;
     const [x, y] = spot(one), [right, top] = cam.screen(x + one.w, y), [left] = cam.screen(x, y);
     if (top < place.top - 10 || top > room.bottom - 10 || right < 40 || left > room.right - 20) return null;
-    return { x: clamp(Math.max(right, left + 150), 172, room.right - 12), y: Math.max(place.top + 40, top - 8) };
+    // (Over what is said of it, where something is.)
+    const eye = run === "down" ? place.h : place.h - (beside || crowded ? foot + 14 : 28) - 36 * (place.h - foot > 380 ? 6 : 4) - 18;
+    return { x: clamp(Math.max(right, left + 150), 172, room.right - (top > eye ? 82 : 12)), y: Math.max(place.top + 40, top - 8 - (headed(one) ? 24 * cam.now.zoom : 0)) };
   });
-  const preview = $derived.by(() => { void moved; const one = over && !round && near < 0.4 ? laid.keys.get(over.key) : null; if (!one) return null; const [x, y] = spot(one), [sx, sy] = cam.screen(x + one.w / 2, y); return { x: clamp(sx, 170, place.w - 170), y: sy, under: sy < place.top + 150, text: one.text.length > 220 ? `${one.text.slice(0, 218)}…` : one.text, role: one.role }; });
+  const preview = $derived.by(() => { void moved; const one = over && !round && near < 0.4 ? laid.keys.get(over.key) : null; if (!one) return null; const [x, y] = spot(one), [sx, sy] = cam.screen(x + one.w / 2, y); return { x: clamp(sx, 170, place.w - 170), y: sy, under: sy < place.top + 150, text: one.text.length > 900 ? `${one.text.slice(0, 898)}…` : one.text, role: one.role }; });
   const siblings = (one: Passage) => (one.up ? one.up.kids : tree.first);
 
   onMount(() => { void document.fonts?.ready.then(() => { face += 1; }); void tick().then(() => host?.focus({ preventScroll: true })); });
@@ -557,16 +708,20 @@
 
 <svelte:window onkeydown={keys} />
 
+{#snippet head(one: Passage, after = 0)}
+  {#if one.starred}<Icon name="star" size={13} />{/if}{#each about(one, after) as { text, as }}{#if as === "note"}<em>{text}</em>{:else if as}<b class={as}>{text}</b>{:else}<span>{text}</span>{/if}{/each}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div bind:this={host} class="loom" class:dragging class:word={over?.word != null} class:hand={over !== null} role="application" aria-label="Every way this conversation has gone. The arrow keys go from one passage to another." tabindex="0" style:--near={near} style:--brief={brief}
-  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { over = null; }} onwheel={wheel} oncontextmenu={(event) => { if ((event.target as Element).closest(".keep")) return; event.preventDefault(); if (event.button === 2) mark(own(event)); }}>
-  <River bind:scene stage={threads} />
+<div bind:this={host} class="loom" class:bench={exact} class:dragging class:word={over?.word != null} class:hand={over !== null} role="application" aria-label="Every way this conversation has gone. The arrow keys go from one passage to another." tabindex="0" style:--near={near} style:--brief={brief}
+  onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { over = null; }} onwheel={wheel} oncontextmenu={(event) => { if ((event.target as Element).closest(".keep")) return; event.preventDefault(); if (event.button !== 2) return; const one = bench ? hit(...own(event))?.one : null; if (bench && one) bench.menu(endOf(one) ?? knotOf(one), { x: event.clientX, y: event.clientY }); else if (!bench) mark(own(event)); }}>
+  <River bind:scene stage={exact ? lines : threads} />
   {#if round}
     <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
       {#each tags as { one, x, y, o, wide } (one.key)}
         {#if one === inHand}
           <div class="card" class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
-            {#if headed(one)}<p class="head">{#if one.starred}<Icon name="star" size={13} />{/if}{#if one.share !== null}<span>{percent(one.share)}</span>{/if}{#if one.steered}<b>{formatSteeringSummary(one.steered)}</b>{/if}{#if one.note}<em>{one.note}</em>{/if}</p>{/if}
+            {#if headed(one)}<p class="head">{@render head(one)}</p>{/if}
             <p class="said">{one.text}</p>
           </div>
         {:else}
@@ -577,20 +732,20 @@
   {:else}
   <div class="scene" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
     <div bind:this={ground} class="ground" class:down={run === "down"} role="tree" aria-label="Passages">
-      {#each seen as one (one.key)}
+      {#each seen as { one } (one.key)}
         {@const kin = siblings(one)}
         {@const label = told.get(one.key)}
-        <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px"
+        <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px"
           role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label="{one.role === 'user' ? 'Asked' : 'Answered'}{one.share !== null ? `, ${percent(one.share)} likely` : ''}: {one.text.slice(0, 200)}">
           <div class="in" in:fadeIn={{ duration: 260 }}>
-            {#if (headed(one) || (one.side && one.after)) && near > 0.02}
-              <p class="head">{#if one.starred}<Icon name="star" size={13} />{/if}{#if one.share !== null}<span>{percent(one.share)}</span>{/if}{#if one.side && one.after}<span>{one.after} more after it</span>{/if}{#if one.steered}<b>{formatSteeringSummary(one.steered)}</b>{/if}{#if one.note}<em>{one.note}</em>{/if}</p>
+            {#if (headed(one) || (one.side && one.after) || away(one)) && near > 0.02}
+              <p class="head">{@render head(one, one.side ? one.after : 0)}</p>
             {/if}
             {#if near > 0.02}
               {@const stop = one === inHand && parted !== null ? one.starts[parted + 1] ?? one.text.length : Infinity}
-              <div class="lines">{#each one.lines as line, i (i)}<div class:more={line.at < 0} class:rest={line.at >= stop}>{#if line.at >= 0 && line.at < stop && line.at + line.text.length > stop}{line.text.slice(0, stop - line.at)}<span class="rest">{line.text.slice(stop - line.at)}</span>{:else}{line.text}{/if}</div>{/each}{#if one.live}<i class="caret" style:left="{(one.lines.at(-1)?.wide ?? 0) + 3}px"></i>{/if}</div>
+              <div class="lines">{#each one.lines as line, i (i)}<div class:more={line.at < 0} class:rest={line.at >= stop}>{#if line.at >= 0 && line.at < stop && line.at + line.text.length > stop}{line.text.slice(0, stop - line.at)}<span class="rest">{line.text.slice(stop - line.at)}</span>{:else}{line.text}{/if}</div>{/each}{#if one.live}<i class="caret" style:left="{(one.lines.at(-1)?.wide ?? 0) + 3}px"></i>{:else if one.role === "assistant" && near > 0.5}{@const marks = marksOf(one)}{#if marks.first && one.share !== null && siblings(one).length > 1 && !(one === inHand && parted !== null)}<i class="first" style:left="{marks.first.x - 3}px" style:top="{marks.first.y}px" style:width="{marks.first.w + 5}px"></i>{/if}{#each one.on || over?.key === one.key ? marks.near : [] as { x, y, w, much }, i (i)}<i class="undecided" style:left="{x}px" style:top="{y + 21}px" style:width="{w}px" style:--much={(0.28 + 0.72 * much).toFixed(2)}></i>{/each}{/if}</div>
             {/if}
-            {#if label}<div class="brief" style:width="{label.wide}px" style:--lines={label.lines} in:fadeIn={{ duration: 180 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 160)}</div>{/if}
+            {#if label}<div class="brief" style:width="{label.wide}px" style:--lines={label.lines} style:--over="{label.over}px" style:--inset="{label.inset}px" in:fadeIn={{ duration: 180 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 160)}</div>{/if}
             {#if one === inHand && parted !== null}{@const box = boxAt(one, parted)}{#if box}<i class="caret" style:left="{box.x + box.w + 1}px" style:top="{box.y + 2}px" in:rise></i>{/if}{/if}
             {#if pressed?.key === one.key}{@const box = boxAt(one, pressed.n)}{#if box}<span class="pressed" style:left="{box.x - 4}px" style:top="{box.y - 1}px" style:width="{box.w + 8}px">{box.text}</span>{/if}
             {:else if over?.key === one.key && over.word !== null}{@const box = boxAt(one, over.word)}{#if box}<span class="under" style:left="{box.x - 3}px" style:top="{box.y}px" style:width="{box.w + 6}px"></span>{/if}{/if}
@@ -602,12 +757,19 @@
   {/if}
 
   {#if empty}
-    <div class="none" in:rise style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>Ask something below. Every way the answer goes is kept here, to go back to or go on from.</p></div>
+    <div class="none" in:rise style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>{bench ? "Every way the conversation goes is kept here, to go back to or go on from." : "Ask something below. Every way the answer goes is kept here, to go back to or go on from."}</p></div>
   {/if}
 
   {#if preview}<div class="preview" class:below={preview.under} style:left="{preview.x}px" style:top="{preview.y}px" transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
 
-  {#if tools && inHand && !finding}
+  {#if fork}
+    {@const { one, n } = fork}
+    <Fork word={one.words[n]} taken={fork.taken} {exact} x={fork.x} y={fork.y} side={fork.side} most={fork.most} busy={genStatus.active} onclose={() => { asking = false; from = null; host.focus({ preventScroll: true }); }}
+      ongo={(way) => { asking = false; from = null; choose(way); }} onswap={(id) => { const raw = one.words[n].raw!, answer = knotOf(one); asking = false; from = null; chosen = null; swap(answer, raw, id); }}
+      onwrite={() => { if (held.from) write([held.from]); asking = false; }} onlook={() => inside(one, n)} />
+  {/if}
+
+  {#if tools && inHand && !finding && !fork}
     <div class="tools keep" style:left="{tools.x}px" style:top="{tools.y}px" in:rise={{ y: 4 }} out:fadeOut>
       {#if noting}
         {@const id = endOf(inHand) ?? inHand.knots[0]}
@@ -616,29 +778,33 @@
       {:else}
         <IconButton icon="star" label={inHand.starred ? "Take the mark off" : "Mark it"} pressed={inHand.starred} onclick={() => void star(inHand!)} />
         <IconButton icon="pencil" label="Write a note" onclick={() => { noting = true; }} />
+        {#if inHand.folds}<IconButton icon="expand" label={folded(inHand) ? "Show all of it" : "Fold it"} pressed={!folded(inHand)} onclick={() => fold(inHand!)} />{/if}
         <IconButton icon="trash" label="Cut it, and what follows" disabled={inHand.knots.some(loomNodeIntersectsGeneration)} onclick={() => void remove(inHand!)} />
+        {#if bench}<IconButton icon="menu" label="More" onclick={() => menuOf(inHand!)} />{/if}
       {/if}
     </div>
   {/if}
 
   {#if run !== "down"}
-    <div class="eye keep" style:right="{place.w - room.right + (place.narrow ? 12 : 24)}px" style:bottom="{beside ? foot + 14 : 28}px">
+    <div class="eye keep" style:right="{place.w - room.right + (place.w < 860 ? 12 : 24)}px" style:bottom="{beside || crowded ? foot + 14 : 28}px">
       {#if !round}
         <IconButton icon="search" label="Find a passage (/)" pressed={finding} onclick={find} />
-        <IconButton icon="plus" label="Nearer (+)" onclick={() => nearer(1.35)} /><IconButton icon="minus" label="Farther (−)" onclick={() => nearer(1 / 1.35)} />
+        {#if place.h - foot > 380}<IconButton icon="plus" label="Nearer (+)" onclick={() => nearer(1.35)} /><IconButton icon="minus" label="Farther (−)" onclick={() => nearer(1 / 1.35)} />{/if}
         <IconButton icon="focus" label="See all of it (0)" onclick={all} />
+        <IconButton icon="expand" label={whole ? "Fold long passages" : "Show every word"} pressed={whole} onclick={() => inFull(!whole)} />
       {/if}
-      <IconButton icon="globe" label={round ? "Back to the map" : "See it round"} pressed={round} onclick={() => setSimpleSurface(round ? "loom" : "immersive")} />
+      {#if !exact}<IconButton icon="globe" label={round ? "Back to the map" : "See it round"} pressed={round} onclick={() => setSimpleSurface(round ? "loom" : "immersive")} />{/if}
     </div>
   {/if}
 
-  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found) => { sought = found; }} ongo={(one) => choose(one)} onclose={() => { finding = false; sought = null; host.focus({ preventScroll: true }); }} />{/if}
+  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found) => { wanted = found; }} ongo={(one) => choose(one)} onclose={() => { finding = false; wanted = null; host.focus({ preventScroll: true }); }} />{/if}
 
   {#if cut}<div class="cut keep" style:left="{middle[0]}px" style:bottom="{foot + 18}px" in:rise out:fadeOut><span>{cut.n === 1 ? "One passage cut" : `${cut.n} passages cut`}</span><button type="button" onclick={undo}>Undo</button></div>{/if}
 </div>
 
 <style>
   .loom { position: fixed; inset: 0; overflow: hidden; outline: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .bench { position: absolute; }
   .loom.hand { cursor: pointer; }
   .loom.dragging { cursor: grabbing; }
   .scene, .ground { position: absolute; inset: 0; }
@@ -648,6 +814,7 @@
   .ground { width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
   .passage { position: absolute; left: 0; top: 0; color: var(--ink3); transition: color var(--glide) var(--ease), opacity var(--glide) var(--ease); }
   .on { color: var(--ink); }
+  .thought.on { color: var(--ink2); }
   .told { z-index: 1; }
   .over:not(.on) { color: var(--ink2); }
   .dim { opacity: 0.35; }
@@ -657,6 +824,8 @@
   .held:not(.question) .in::before { content: ""; position: absolute; inset: -7px -13px 0 -11px; border-radius: 14px; background: color-mix(in oklab, var(--tint) 9%, transparent); opacity: var(--near); }
   .held.headed:not(.question) .in::before { top: -27px; }
   .lines { position: absolute; inset: 0; opacity: var(--near); font: 400 16px/24px var(--text); white-space: pre; }
+  /* (A line with nothing in it is one all the same.) */
+  .lines > div { min-height: 24px; }
   .question .lines { padding: 10px 16px; }
   .more { color: var(--tint); font-weight: 500; }
   .head { position: absolute; left: 0; bottom: calc(100% + 3px); display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0; color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: var(--near); }
@@ -664,11 +833,15 @@
   .head b { overflow: hidden; color: var(--tint); font-weight: 500; text-overflow: ellipsis; }
   .head em { overflow: hidden; font-style: normal; text-overflow: ellipsis; }
   .question .head { left: 14px; }
+  .head .pick { color: var(--ink); }
+  .bench .head { max-width: 480px; }
+  /* Down one column what has no room beside the rest is left out: it would come on a second line. */
+  .down .head { flex-wrap: wrap; gap: 0 8px; width: max-content; max-width: var(--rest); height: 18px; overflow: hidden; }
   /* (A label keeps its size on the screen, whatever the loom's is.) */
-  .brief { position: absolute; left: 0; bottom: calc(-10px + 7px / var(--z)); display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); line-clamp: var(--lines); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; opacity: var(--brief); font: 500 13px/17px var(--text); white-space: normal; overflow-wrap: anywhere; }
-  .question .brief { left: 50%; top: 50%; bottom: auto; display: block; height: 24px; padding: 0 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); transform: translate(-50%, -50%) scale(calc(1 / var(--z))); transform-origin: 50% 50%; line-height: 24px; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  .brief { position: absolute; left: calc(var(--inset) / var(--z)); bottom: calc(-10px + var(--over) / var(--z)); display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); line-clamp: var(--lines); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; opacity: var(--brief); font: 500 13px/17px var(--text); white-space: normal; overflow-wrap: anywhere; }
+  .question .brief { left: 50%; top: 50%; bottom: auto; padding: 3.5px 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); transform: translate(-50%, -50%) scale(calc(1 / var(--z))); transform-origin: 50% 50%; text-align: center; text-wrap: balance; }
   .question.on .brief { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
-  .down .brief { top: 50%; bottom: auto; display: block; text-overflow: ellipsis; white-space: nowrap; transform: translateY(-50%) scale(calc(1 / var(--z))); transform-origin: 0 50%; }
+  .down .brief { top: 50%; bottom: auto; transform: translateY(-50%) scale(calc(1 / var(--z))); transform-origin: 0 50%; }
   .down .question .brief { left: 0; text-align: left; }
   .tag, .card { position: absolute; left: 0; top: 0; }
   .tag { overflow: hidden; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 66%, transparent); color: var(--ink2); font: 500 13px/20px var(--text); text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: var(--o); }
@@ -680,6 +853,10 @@
   .card .head { position: static; margin-bottom: 4px; opacity: 1; }
   .said { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; font: 400 15px/23px var(--text); white-space: pre-line; }
   .rest { opacity: 0.38; }
+  /* A word the model nearly wrote another in the place of, and the one a way differs by. */
+  .undecided { position: absolute; height: 2px; border-radius: 1px; background: var(--tint); opacity: calc(var(--much) * 0.8); }
+  .first { position: absolute; z-index: -1; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 17%, transparent); }
+  .question .undecided, .question .first { display: none; }
   .caret { position: absolute; bottom: 3px; width: 6px; height: 19px; border-radius: 3px; background: var(--tint); }
   .pressed { position: absolute; height: 26px; padding: 0 4px; border-radius: 7px; background: var(--tint); color: var(--paper); font: 400 16px/26px var(--text); white-space: pre; }
   .under { position: absolute; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 24%, transparent); }
@@ -693,6 +870,6 @@
   .eye { flex-direction: column; }
   .cut { gap: 12px; padding: 6px 6px 6px 18px; translate: -50% 0; color: var(--ink); font: var(--type-control); }
   .cut button { height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--ink); color: var(--paper); font: inherit; cursor: pointer; }
-  .preview { position: absolute; z-index: 21; width: max-content; max-width: 320px; margin-top: -12px; padding: 12px 16px; translate: -50% -100%; border-radius: 16px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); font: 400 14.5px/21px var(--text); white-space: pre-wrap; pointer-events: none; }
+  .preview { position: absolute; z-index: 21; width: max-content; max-width: 380px; margin-top: -12px; padding: 12px 16px; translate: -50% -100%; border-radius: 16px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); font: 400 14.5px/21px var(--text); white-space: pre-wrap; pointer-events: none; }
   .preview.below { translate: -50% 0; margin-top: 18px; }
 </style>

@@ -19,7 +19,6 @@ import { pushToast } from "./toasts.svelte";
 import { chatLog, genStatus } from "./chat.svelte";
 import { reconcileTokenSelection } from "./selection.svelte";
 import { authoredRowIndex, rowGeometry } from "../tokenRows";
-import { invalidateEdgeLabels } from "./loomUi.svelte";
 import { hydrateProbeRackFromActiveNode } from "./probes.svelte";
 import { sessionState } from "./session.svelte";
 import { sendGenerate } from "./ws.svelte";
@@ -337,30 +336,6 @@ export function syncChatLogFromTree(preserveLiveTokens = true): void {
   reconcileTokenSelection();
 }
 
-function invalidateChangedEdgeLabels(nextNodes: readonly LoomNodeJSON[], removed: readonly string[]): void {
-  const changedEdges = new Set<string>();
-  const invalidateNodeEdges = (node: LoomNodeJSON): void => {
-    if (node.parent_id) changedEdges.add(`${node.parent_id}|${node.id}`);
-    for (const childId of loomTree.children_of.get(node.id) ?? []) {
-      changedEdges.add(`${node.id}|${childId}`);
-    }
-  };
-  for (const next of nextNodes) {
-    const previous = loomTree.nodes.get(next.id);
-    if (!previous || previous.parent_id !== next.parent_id ||
-      (previous.applied_steering ?? previous.recipe?.steering ?? null) !==
-        (next.applied_steering ?? next.recipe?.steering ?? null)) {
-      if (previous) invalidateNodeEdges(previous);
-      invalidateNodeEdges(next);
-    }
-  }
-  for (const id of removed) {
-    const node = loomTree.nodes.get(id);
-    if (node) invalidateNodeEdges(node);
-  }
-  invalidateEdgeLabels(changedEdges);
-}
-
 function replayContextChanged(nextNodes: readonly LoomNodeJSON[], removed: readonly string[]): boolean {
   return removed.length > 0 || nextNodes.some((next) => {
     const previous = loomTree.nodes.get(next.id);
@@ -383,7 +358,7 @@ export function applyTreeSnapshot(
   options: {
     preserveLiveTokens?: boolean;
     allowRevisionRegression?: boolean;
-    reconcileEdgeLabels?: boolean;
+    reconcile?: boolean;
   } = {},
 ): boolean {
   if (
@@ -407,14 +382,12 @@ export function applyTreeSnapshot(
       finishReason: null,
     });
   }
-  if (options.reconcileEdgeLabels && snap.model_id === loomTree.modelId &&
+  if (options.reconcile && snap.model_id === loomTree.modelId &&
     snap.session_id === loomTree.session_id && snap.root_id === loomTree.root_id) {
     const nextIds = new Set(snap.nodes.map((node) => node.id));
     const removed = [...loomTree.nodes.keys()].filter((id) => !nextIds.has(id));
-    invalidateChangedEdgeLabels(snap.nodes, removed);
     if (replayContextChanged(snap.nodes, removed)) invalidateTokenReadoutCache();
   } else {
-    invalidateEdgeLabels();
     invalidateTokenReadoutCache();
   }
   loomTree.loaded = true;
@@ -490,7 +463,6 @@ export function applyTreeDelta(ev: {
   // First event after bootstrap is the rev=1 mutation; accept rev > 0
   // when our local rev is 0 (cold start) without claiming a gap.
   if (loomTree.loaded && ev.rev > loomTree.rev + 1) return false;
-  invalidateChangedEdgeLabels([...(ev.added ?? []), ...(ev.updated ?? [])], ev.removed ?? []);
   if (replayContextChanged(ev.updated ?? [], ev.removed ?? [])) invalidateTokenReadoutCache();
   // ``added``: inject node + extend its parent's children list.  Node
   // payloads from the server may include a ``children`` field
@@ -551,7 +523,7 @@ export async function refreshLoomTree(strict = false): Promise<void> {
   if (genStatus.active && loomTree.loaded) return;
   try {
     const snap = await apiTree.get();
-    applyTreeSnapshot(snap, { reconcileEdgeLabels: true });
+    applyTreeSnapshot(snap, { reconcile: true });
   } catch (e) {
     const msg = userFacingError(e, "The conversation map could not be refreshed.");
     // A refresh failure after the initial snapshot is transient. Keep the

@@ -6,17 +6,17 @@
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { MOST, held, progress, stop, ways, write, type Long } from "../../lib/loom/ways.svelte";
 
-  let { narrow, round = false, onall, onfind, onround }: { narrow: boolean; /** The loom is on its ball. */ round?: boolean; /** On a phone what the loom is looked at with stands here too. */ onall?: () => void; onfind?: () => void; onround?: () => void } = $props();
+  let { narrow, tight = false, round = false, onall, onfind, onround }: { narrow: boolean; /** One row, and no room in it for everything. */ tight?: boolean; /** The loom is on its ball. */ round?: boolean; /** On a phone what the loom is looked at with stands here too. */ onall?: () => void; onfind?: () => void; onround?: () => void } = $props();
   const HOW: { value: Long; label: string }[] = [{ value: "short", label: "Short" }, { value: "long", label: "Long" }, { value: "whole", label: "Full" }];
   const FULL = 8;
-  const at = $derived(progress()), n = $derived(ways.count);
-  const here = $derived(held.part ? (n > 1 ? `${n}${narrow ? "" : " ways"} from here` : "Go on from here") : held.asks ? (n > 1 ? `Answer ${n} ways` : "Answer it") : held.whole ? (n > 1 ? `${n} other answers` : "Another answer") : n > 1 ? `Go on ${n} ways` : "Go on");
+  const at = $derived(progress()), n = $derived(ways.count), less = $derived(narrow || tight);
+  const here = $derived(held.part ? (n > 1 ? `${n}${less ? "" : " ways"} from here` : "Go on from here") : held.asks ? (n > 1 ? `Answer ${n} ways` : "Answer it") : held.whole ? (n > 1 ? `${n} other answers` : "Another answer") : n > 1 ? `Go on ${n} ways` : "Go on");
   const many = $derived(held.ends.length), all = $derived(Math.min(MOST, many * Math.max(1, Math.min(n, Math.floor(MOST / Math.max(1, many))))));
   /** On a phone there is room for one of the two: seen whole it is about all of it, seen near about what is in hand. */
-  const both = $derived(many > 1 && !narrow), whole = $derived(narrow && held.far && many > 1);
+  const both = $derived(many > 1 && !less), whole = $derived(less && held.far && many > 1);
 </script>
 
-<div class="ways" class:narrow>
+<div class="ways" class:narrow class:tight>
   {#if at}
     <p class="at" in:fadeIn role="status"><b>Writing {at.at} of {at.of}</b></p>
     <span class="end">
@@ -29,7 +29,7 @@
       <span class="n">{n} {n === 1 ? "way" : "ways"}</span>
       <input type="range" min="1" max={FULL} step="1" bind:value={ways.count} aria-label="How many ways" aria-valuetext="{n} {n === 1 ? 'way' : 'ways'}" />
     </label>
-    {#if narrow}<span class="eye">{#if !round}<IconButton icon="search" label="Find a passage" onclick={onfind} /><IconButton icon="focus" label="See all of it" onclick={onall} />{/if}<IconButton icon="globe" label={round ? "Back to the map" : "See it round"} pressed={round} onclick={onround} /></span>{/if}
+    {#if narrow}<span class="eye">{#if !round && onfind}<IconButton icon="search" label="Find a passage" onclick={onfind} />{/if}{#if !round}<IconButton icon="focus" label="See all of it" onclick={onall} />{/if}{#if onround}<IconButton icon="globe" label={round ? "Back to the map" : "See it round"} pressed={round} onclick={onround} />{/if}</span>{/if}
     <Segmented label="How long each is" options={HOW} value={ways.long} onchange={(long: Long) => { ways.long = long; }} />
     <span class="end">
       {#if both}<button type="button" disabled={genStatus.active} data-tip="{all} passages, one after another" onclick={() => write(held.ends)}>All {many} branches</button>{/if}
@@ -51,7 +51,7 @@
   .many input { position: absolute; left: 0; top: 0; width: 104px; height: 100%; margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y; }
   .many:has(input:focus-visible) .dots { border-radius: 10px; outline: 2px solid var(--tint); }
   .end { display: flex; gap: 6px; margin-left: auto; }
-  .end button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .end button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--wash2); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .end button:active:not(:disabled) { scale: 0.97; }
   .end .go { background: var(--ink); color: var(--paper); }
   .end button:disabled { opacity: 0.45; cursor: default; }
@@ -60,5 +60,6 @@
   .narrow :global(.seg) { margin-left: -4px; }
   .narrow:not(:has(.at)) .end { flex: 1; }
   .narrow:not(:has(.at)) .end button { flex: 1; padding: 0 8px; }
+  .tight .n { display: none; }
   @media (max-width: 359px) { .narrow .n { display: none; } }
 </style>

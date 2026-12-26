@@ -153,7 +153,7 @@ try {
   assert.equal(tokenReadoutCacheEpoch("lens"), epoch + 1, "ancestor edits invalidate descendant replays");
   applyTreeSnapshot({ ...snapshot, rev: 4 });
   assert.equal(tokenReadoutCacheEpoch("lens"), epoch + 2, "same node IDs in restored chats are not cache hits");
-  applyTreeSnapshot({ ...snapshot, rev: 5, model_id: "other-model" }, { reconcileEdgeLabels: true });
+  applyTreeSnapshot({ ...snapshot, rev: 5, model_id: "other-model" }, { reconcile: true });
   assert.equal(tokenReadoutCacheEpoch("lens"), epoch + 3, "model swaps invalidate every family");
 
   const { highlightScoreFor } = await server.ssrLoadModule("/src/lib/highlight.ts");

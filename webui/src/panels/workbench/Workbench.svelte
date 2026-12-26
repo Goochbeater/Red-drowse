@@ -6,20 +6,20 @@
   // folds into a row over the conversation, the inspector rises as a sheet between the conversation
   // and the composer, and the composer folds away while the sheet is pulled up. A phone on its side
   // (520 px tall or less) is short of height, not width: the conversation keeps the column under
-  // the thread row and the composer, or the inspector, takes a column beside it, and the loom's
-  // map is most of a screen tall on a page that scrolls. The conversation's format sits by the
-  // thread's header: under it in the thread column, else in the folded row.
+  // the thread row and the composer, or the inspector, takes a column beside it. The conversation's
+  // format sits by the thread's header: under it in the thread column, else in the folded row. The
+  // loom has the thread's column too, and the inspector's where the page is not wide, until
+  // something is selected; on a phone it has the screen.
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { Icon, IconButton } from "@stdlogits/logprob";
+  import { Icon } from "@stdlogits/logprob";
   import Chat from "../Chat.svelte";
-  import LoomSidebar from "../loom/LoomSidebar.svelte";
+  import LoomPage from "../loom/LoomPage.svelte";
   import Thread from "./Thread.svelte";
   import ConversationFormat from "./ConversationFormat.svelte";
   import Inspector from "../inspector/Inspector.svelte";
-  import { workbenchUi, showConversation } from "../../lib/stores/workbench.svelte";
+  import { workbenchUi } from "../../lib/stores/workbench.svelte";
   import { clearSelection, selection, selectionIdentity, selectionStep } from "../../lib/stores/selection.svelte";
-  import { loomUiState } from "../../lib/stores/loomUi.svelte";
 
   let { phone = false, active = true }: { phone?: boolean; active?: boolean } = $props();
 
@@ -32,7 +32,6 @@
   // A steering term opens in place over the composer, not in the sheet.
   const selecting = $derived(selection.current.kind !== "none");
   const sheetShown = $derived(!loomPage && (selecting || workbenchUi.sheet));
-  const LOOM_VIEWS: Record<string, string> = { weave: "Weave", map: "Map", path: "Path", options: "Next options", saved: "Starred" };
 
   $effect(() => {
     // The loom takes the phone's column: opening it folds the thread (its way in), which would
@@ -67,7 +66,7 @@
   }
 </script>
 
-<div class="workbench" class:phone class:loom-page={loomPage} class:sheet-shown={phone && sheetShown} class:sheet-up={phone && sheetShown && workbenchUi.sheetOpen}>
+<div class="workbench" class:phone class:loom-page={loomPage} class:selecting class:sheet-shown={phone && sheetShown} class:sheet-up={phone && sheetShown && workbenchUi.sheetOpen}>
   <div class="dw-main">
     <div class="thread-fold">
       <button type="button" class="fold" aria-expanded={threadOpen} aria-controls="workbench-thread" onclick={() => (threadOpen = !threadOpen)}>
@@ -80,15 +79,8 @@
     </aside>
 
     <section class="dw-page" aria-label={loomPage ? "Loom" : "Conversation"}>
-      {#if loomPage}
-        <div class="dw-crumbs loom-crumbs">
-          <button type="button" onclick={showConversation}>Conversation</button><span aria-hidden="true">›</span>
-          <span class="dw-here">{LOOM_VIEWS[loomUiState.view] ?? "Loom"}</span>
-          <span class="dw-crumbs-end"><IconButton icon="close" label="Back to the conversation" onclick={showConversation} /></span>
-        </div>
-      {/if}
       <div class="loom" hidden={!loomPage}>
-        <LoomSidebar active={active && loomPage} />
+        <LoomPage {phone} active={active && loomPage} />
       </div>
       <div class="conversation" hidden={loomPage}>
         <Chat {phone} />
@@ -119,7 +111,9 @@
   .dw-page { align-content: start; height: calc(100dvh - var(--top-h, 68px) - var(--s4)); min-height: 420px; }
   .dw-page { display: flex; flex-direction: column; gap: var(--s4); }
   .conversation, .loom { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
-  .loom-crumbs { flex: none; }
+  /* The loom is the thread seen whole: it has the thread's column too. */
+  .loom-page .thread-fold, .loom-page .dw-thread { display: none; }
+  .loom-page .dw-page { max-width: none; }
 
   /* Wide: the three regions side by side, each scrolling on its own under the header. */
   @media (min-width: 1240px) {
@@ -149,6 +143,9 @@
     .workbench:not(.phone) .dw-thread.folded { display: none; }
     .workbench:not(.phone) .dw-page { grid-column: 1; grid-row: 3; height: auto; min-height: 0; max-width: 720px; padding-bottom: var(--s5); }
     .workbench:not(.phone) .dw-insp { grid-column: 2; grid-row: 1 / -1; max-width: none; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s8); scrollbar-width: thin; }
+    .workbench.loom-page:not(.phone) .dw-page { max-width: none; }
+    .workbench.loom-page:not(.phone, .selecting) .dw-main { grid-template-columns: minmax(0, 1fr); }
+    .workbench.loom-page:not(.phone, .selecting) .dw-insp { display: none; }
   }
 
   /* The phone: one column under the header; the conversation, then the sheet, then the composer. */
@@ -158,8 +155,7 @@
   .phone .dw-thread { flex: none; max-height: 40dvh; overflow-y: auto; padding: 0 var(--s4) var(--s3); }
   .phone .dw-thread.folded { display: none; }
   .phone .dw-page, .phone .conversation:not([hidden]) { display: contents; }
-  .phone .loom { flex: 1 1 0; min-height: 0; overflow: auto; padding: 0 var(--s4); }
-  .phone .loom-crumbs { padding: 0 var(--s4); }
+  .phone .loom { flex: 1 1 0; min-height: 0; padding: 0 var(--s4); }
   .phone :global(.chat-panel), .phone :global(.chat) { display: contents; }
   .phone :global(.chat .log), .phone :global(.chat .raw-host) { order: 1; flex: 1 1 0; min-height: 0; }
   .phone .sheet { order: 2; }
@@ -194,15 +190,6 @@
     .phone .sheet, .phone .sheet.open { grid-column: 2; grid-row: 1 / -1; height: auto; margin: 0 var(--s4) var(--s4) 0; border-radius: var(--r-row); }
     .phone .grab { display: none; }
     .phone.sheet-shown :global(.chat .dock) { display: none; }
-  }
-
-  /* On any short screen the loom page scrolls instead, its map most of a screen tall with room above
-   * it to scroll back by. */
-  @media (max-height: 520px) {
-    .phone.loom-page { height: auto; overflow: visible; }
-    .phone.loom-page .dw-main { height: auto; }
-    .phone.loom-page .loom { flex: none; overflow: visible; }
-    .phone.loom-page :global(.tree-scroll) { min-height: calc(100dvh - 72px); }
   }
 
   /* The sheet shrinks rather than overflow when the thread or the dock leave it less room. */

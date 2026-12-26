@@ -12,13 +12,25 @@ import { bezier, clamp, type Point } from "../river/courses";
 export type Run = "across" | "down";
 
 /** A word of an answer as the loom needs it. */
-export interface Word { id: number | null; text: string; /** How likely it was. */ p: number | null; /** Its place in what the model wrote, for forking there. */ raw: number | null }
+export interface Word {
+  id: number | null; text: string;
+  /** How likely it was. */
+  p: number | null;
+  /** Its place in what the model wrote, for forking there. */
+  raw: number | null;
+  /** What else the model might have written there, the likeliest first. */
+  others?: readonly { id: number; text: string; p: number }[];
+  /** It was thought before the answer, and isn't part of it. */
+  thought?: boolean;
+}
 export interface Knot {
   id: string;
   up: string | null;
   role: "user" | "assistant" | "system";
   text: string;
   words: readonly Word[] | null;
+  /** Who said it, where that is somebody in particular. */
+  name?: string | null;
   steered: string | null;
   starred: boolean;
   note: string;
@@ -52,7 +64,13 @@ export interface Passage {
   note: string;
   /** What steers it, said where it isn't what steers the passage before or beside it. */
   steered: string | null;
+  /** What was thought before the answer. */
+  thought: boolean;
+  name: string | null;
+  /** It is long enough to be told by its beginning and its end. */
   folds: boolean;
+  /** Its numbers stand over it (Technical). */
+  numbers: boolean;
   lines: Line[];
   x: number;
   y: number;
@@ -67,14 +85,14 @@ export interface Passage {
 }
 
 export const LINE = 24, PAD = 16;
-/** The type a passage is set in. */
-export const TYPE = "400 16px/24px";
 /** Down one column the stream is at 0: how far from it the text is, and that of a way not taken. */
 const TEXT = 22, ASIDE = 50;
 /** How far apart two passages are along the stream, and beside it. */
 const GAP = 128, BESIDE = 40;
 /** Lines a folded passage keeps at its beginning, and (where it goes on) at its end. */
 const HEAD = 4, TAIL = 2;
+/** From how many lines on a passage is set wider. */
+const LONG = 12;
 /** Half the width of the whole stream, and the least a way is wide so that it can be seen at all. */
 export const FULL = 7, THIN = 1.1;
 
@@ -83,42 +101,51 @@ export const FULL = 7, THIN = 1.1;
 /** What is drawn of a word: Markdown's marks are for a page, not for a line of text. */
 const plain = (text: string) => text.replace(/\*+(?! )|(?<=\S)\*+|\*\*|__|`/g, "").replace(/(^|\n)#{1,6} ?/g, "$1").replace(/(^|\n)\* /g, "$1- ");
 
-function passage(role: Knot["role"], knots: string[], from: number, words: readonly Word[], up: Passage | null): Passage {
+function passage(role: Knot["role"], knots: string[], from: number, words: readonly Word[], up: Passage | null, exact: boolean): Passage {
   const starts: number[] = [];
   let text = "";
   for (const word of words) {
-    let own = plain(word.text);
+    let own = exact ? word.text : plain(word.text);
     if (!text) own = own.replace(/^\s+/, "");
-    if (/\n\s*$/.test(text)) own = own.replace(/^\s*\n/, "").replace(/^ +/, "");
+    if (!exact && /\n\s*$/.test(text)) own = own.replace(/^\s*\n/, "").replace(/^ +/, "");
     starts.push(text.length);
-    text += own.replace(/\n{2,}/g, "\n");
+    text += exact ? own : own.replace(/\n{2,}/g, "\n");
   }
-  return { key: `${knots[0]}:${from}`, role, knots, ends: [], from, to: from + words.length, text: text.replace(/\s+$/, ""), starts, words, up, kids: [], share: null, on: false, live: false, starred: false, note: "", steered: null, folds: false, lines: [], x: 0, y: 0, w: 0, h: 0, lane: 0, half: FULL, side: false, after: 0 };
+  return { key: `${knots[0]}:${from}`, role, knots, ends: [], from, to: from + words.length, text: text.replace(/\s+$/, ""), starts, words, up, kids: [], share: null, on: false, live: false, starred: false, note: "", steered: null, thought: words[0]?.thought ?? false, name: null, folds: false, numbers: exact && role === "assistant", lines: [], x: 0, y: 0, w: 0, h: 0, lane: 0, half: FULL, side: false, after: 0 };
 }
 
 export interface Delta { first: Passage[]; all: Passage[]; byKnot: Map<string, Passage> }
 
-/** The tree of passages of a conversation. `way` is the one that is being read. */
-export function passages(knots: ReadonlyMap<string, Knot>, kidsOf: (id: string) => readonly string[], root: string, way: ReadonlySet<string>): Delta {
+/** The tree of passages of a conversation. `way` is the one that is being read. `exact`: the text just as it was written,
+    Markdown's marks and all, with the numbers of each answer over it. */
+export function passages(knots: ReadonlyMap<string, Knot>, kidsOf: (id: string) => readonly string[], root: string, way: ReadonlySet<string>, exact = false): Delta {
   const all: Passage[] = [], byKnot = new Map<string, Passage>();
+  /** What steers all the answers that run through a passage: undefined where they aren't steered alike. */
+  const by = ({ knots: ids }: Passage): string | null | undefined => { const one = knots.get(ids[0])?.steered ?? null; return ids.every((id) => (knots.get(id)?.steered ?? null) === one) ? one : undefined; };
   const wordsOf = (knot: Knot): readonly Word[] => (knot.words?.length ? knot.words : [{ id: null, text: knot.text, p: null, raw: null }]);
 
   /** Answers to one thing, from their `from`th word on, all alike before it. */
   function part(group: readonly Knot[], from: number, up: Passage | null, out: Passage[]): void {
-    const by = new Map<string, Knot[]>();
+    const next = new Map<string, Knot[]>();
     for (const knot of group) {
       const word = wordsOf(knot)[from], key = !word ? `${knot.id} ends` : word.id === null ? `${knot.id} whole` : `${word.id}`;
-      const list = by.get(key);
-      if (list) list.push(knot); else by.set(key, [knot]);
+      const list = next.get(key);
+      if (list) list.push(knot); else next.set(key, [knot]);
     }
-    for (const same of by.values()) {
+    for (const same of next.values()) {
       const lists = same.map(wordsOf), least = Math.min(...lists.map(({ length }) => length));
       let to = Math.min(from + 1, least);
-      while (to < least && lists.every((words) => words[to].id !== null && words[to].id === lists[0][to].id)) to += 1;
-      const own = passage(same[0].role, same.map(({ id }) => id), from, lists[0].slice(from, to), up);
+      // (What was thought and what was answered are two passages, alike or not.)
+      while (to < least && lists.every((words) => words[to].id !== null && words[to].id === lists[0][to].id && !words[to].thought === !lists[0][from].thought)) to += 1;
+      const own = passage(same[0].role, same.map(({ id }) => id), from, lists[0].slice(from, to), up, exact);
       own.ends = same.filter((_, i) => lists[i].length === to).map(({ id }) => id);
       own.on = same.some(({ id }) => way.has(id));
-      own.share = by.size > 1 || from > 0 ? own.words[0]?.p ?? null : null;
+      if (from === 0) own.name = same.every(({ name }) => name === same[0].name) ? same[0].name ?? null : null;
+      // (Steered in two ways, one word has two odds: those of the way that is read are told.)
+      const told = Math.max(0, same.findIndex(({ id }) => way.has(id)));
+      own.share = next.size > 1 || (from > 0 && up !== null && up.ends.length > 0) ? lists[told][from]?.p ?? null : null;
+      // Answers that begin alike and are steered differently: it is said where they part.
+      if (from > 0 && up && by(up) === undefined) own.steered = by(own) ?? null;
       out.push(own);
       all.push(own);
       for (const id of own.ends) byKnot.set(id, own);
@@ -138,10 +165,10 @@ export function passages(knots: ReadonlyMap<string, Knot>, kidsOf: (id: string) 
       const own = kids.filter((knot) => knot.role === role);
       if (!own.length) continue;
       if (role === "assistant") part(own, 0, up, out);
-      else for (const knot of own) { const one = passage(role, [knot.id], 0, [{ id: null, text: knot.text, p: null, raw: null }], up); one.ends = [knot.id]; one.on = way.has(knot.id); one.starred = knot.starred; one.note = knot.note; out.push(one); all.push(one); byKnot.set(knot.id, one); grow(knot.id, one, one.kids); }
+      else for (const knot of own) { const one = passage(role, [knot.id], 0, [{ id: null, text: knot.text, p: null, raw: null }], up, exact); one.ends = [knot.id]; one.name = knot.name ?? null; one.on = way.has(knot.id); one.starred = knot.starred; one.note = knot.note; out.push(one); all.push(one); byKnot.set(knot.id, one); grow(knot.id, one, one.kids); }
     }
-    const ways = new Set(out.slice(before).map(({ knots: ids }) => knots.get(ids[0])?.steered ?? ""));
-    for (const one of out.slice(before)) { const by = knots.get(one.knots[0])?.steered ?? null; if (by && (ways.size > 1 || by !== (up ? knots.get(up.knots[0])?.steered ?? null : null))) one.steered = by; }
+    const ways = new Set(out.slice(before).map((one) => by(one) ?? ""));
+    for (const one of out.slice(before)) { const own = by(one); if (own && (ways.size > 1 || own !== (up ? by(up) ?? null : null))) one.steered = own; }
   }
   const first: Passage[] = [];
   grow(root, null, first);
@@ -190,13 +217,24 @@ class Reach {
   take(other: Reach, by: number): void { other.lo.forEach((lo, n) => { this.lo[n] = Math.min(this.lo[n] ?? Infinity, lo + by); this.hi[n] = Math.max(this.hi[n] ?? -Infinity, other.hi[n] + by); }); }
 }
 
-export interface Setting { run: Run; /** How wide a passage's text may be. */ wide: number; measure: (text: string) => number; /** Those that are read in full. */ open: ReadonlySet<string> }
+export interface Setting {
+  run: Run;
+  /** How wide a passage's text may be, and that of a long one, which would else be far taller than what is about it. */
+  wide: number; roomy?: number;
+  measure: (text: string) => number;
+  /** What stands over a passage. (Its stream runs on under all of that before it parts.) */
+  over?: (one: Passage) => readonly string[];
+  /** Every passage is there in full, and not just its beginning and its end. */
+  whole: boolean;
+  /** Those somebody has opened (or folded) by hand. */
+  opened: ReadonlyMap<string, boolean>;
+}
 export interface Bounds { left: number; top: number; right: number; bottom: number }
 
 const widths = new WeakMap<(text: string) => number, Map<string, number>>(), broke = new WeakMap<(text: string) => number, Map<string, Line[]>>();
 
 /** Set every passage in lines and give each its place. Those that have one now are what is returned with the bounds. */
-export function place(delta: Delta, { run, wide, measure, open }: Setting): Bounds & { all: Passage[] } {
+export function place(delta: Delta, { run, wide, roomy = wide, measure, over, whole, opened }: Setting): Bounds & { all: Passage[] } {
   let known = widths.get(measure);
   if (!known || known.size > 60_000) widths.set(measure, (known = new Map()));
   const width = (text: string) => { let own = known.get(text); if (own === undefined) known.set(text, (own = measure(text))); return own; };
@@ -205,18 +243,26 @@ export function place(delta: Delta, { run, wide, measure, open }: Setting): Boun
   const inLines = (text: string, to: number): Line[] => { const key = `${to}|${text}`; let own = before.get(key); if (!own) before.set(key, (own = broken(text, to, width))); return own; };
   function set(one: Passage, to: number): void {
     // (One that is still being written breaks anew at every word, and isn't worth remembering.)
-    const lines = one.live ? broken(one.text || " ", to, width) : inLines(one.text || " ", to), tail = one.kids.length ? TAIL : 0;
-    if (one.side) { one.folds = false; one.lines = lines.length > 2 ? [lines[0], ending(lines[1], to, width)] : lines; }
-    else {
+    const set_ = (by: number) => (one.live ? broken(one.text || " ", by, width) : inLines(one.text || " ", by));
+    let lines = set_(to);
+    if (run === "across" && lines.length > LONG && roomy > to) lines = set_((to = roomy));
+    const tail = one.kids.length ? TAIL : 0;
+    if (one.side) {
+      // (A way that wasn't taken is told by how it begins, whole when it is asked for.)
+      one.folds = lines.length > 4;
+      one.lines = one.folds && !opened.get(one.key) ? [...lines.slice(0, 2), more(lines.slice(2))] : lines;
+    } else {
       one.folds = lines.length > HEAD + tail + 2;
-      if (one.folds && one.live) one.lines = [{ text: "…", at: -1, wide: 0 }, ...lines.slice(-HEAD - TAIL)];
-      else if (one.folds && !open.has(one.key)) {
-        const cut = lines.slice(HEAD, lines.length - tail), words = cut.reduce((sum, { text }) => sum + text.split(" ").filter(Boolean).length, 0);
-        one.lines = [...lines.slice(0, HEAD), { text: `${words} more words`, at: -1, wide: 0 }, ...lines.slice(lines.length - tail)];
+      // (What was thought is folded until somebody wants to read it.)
+      const shut = one.folds && !(opened.get(one.key) ?? (whole && !one.thought));
+      if (shut && one.live) one.lines = [{ text: "…", at: -1, wide: 0 }, ...lines.slice(-HEAD - TAIL)];
+      else if (shut) {
+        one.lines = [...lines.slice(0, HEAD), more(lines.slice(HEAD, lines.length - tail)), ...lines.slice(lines.length - tail)];
       } else one.lines = lines;
     }
     const own = Math.ceil(Math.max(44, ...one.lines.map((line) => line.wide)));
-    one.w = one.role === "user" ? own + 2 * PAD : one.live ? to : own;
+    const heads = over && run === "across" && one.role !== "user" && one.kids.length ? over(one) : [];
+    one.w = one.role === "user" ? own + 2 * PAD : one.live ? to : Math.max(own, Math.min(480, heads.reduce((sum, text) => sum + width(text) * SMALL + 8, 0)));
     one.h = one.lines.length * LINE + (one.role === "user" ? 20 : 0);
   }
   const all = run === "down" ? column(delta, (one) => set(one, one.side ? wide - ASIDE + TEXT : wide)) : (delta.all.forEach((one) => { one.side = false; set(one, wide); }), tidy(delta), delta.all);
@@ -226,8 +272,8 @@ export function place(delta: Delta, { run, wide, measure, open }: Setting): Boun
   if (run === "down" && all.length) { box.left = -12; box.right = TEXT + wide; }
   return all.length ? { ...box, all } : { left: 0, top: 0, right: 0, bottom: 0, all };
 }
-/** A line that says that there is more after it. */
-function ending(line: Line, wide: number, width: (text: string) => number): Line { let text = line.text.trimEnd(); while (text && width(`${text}…`) > wide) text = text.slice(0, -1).trimEnd(); return { text: `${text}…`, at: line.at, wide: width(`${text}…`) }; }
+/** The line that stands for those that are folded away. */
+const more = (lines: readonly Line[]): Line => ({ text: `${lines.reduce((sum, { text }) => sum + text.split(" ").filter(Boolean).length, 0)} more words`, at: -1, wide: 0 });
 
 /** Down one column, for a page that is taller than wide: the way that is being read, and where it parts the ways that
     weren't taken, each in a line or two. */
@@ -278,8 +324,11 @@ function tidy(delta: Delta): void {
   if (delta.first.length > 1) { const middle = offs.at(-1)! / 2; delta.first.forEach((one, i) => shift(one, offs[i] - middle)); }
 }
 
-/** Something is said over it: how likely it was, what steered it, a note. */
-export const headed = (one: Passage): boolean => one.share !== null || one.steered !== null || Boolean(one.note) || one.starred;
+/** Something is said over it: how likely it was, whose it is, what steered it, a note, its numbers. */
+export const headed = (one: Passage): boolean => one.share !== null || one.steered !== null || one.name !== null || Boolean(one.note) || one.starred || one.thought || one.numbers;
+
+/** How near the model came to writing something else at a word, from 0 (it never would have) to 1 (as likely, or likelier). */
+export const undecided = ({ p, others }: Word): number => { const other = others?.[0]?.p ?? 0; return other <= 0 ? 0 : clamp(other / Math.max(p ?? 1, 1e-6), 0, 1); };
 /** How far down a passage its stream is where it runs across the page. */
 export const lineOf = (one: Passage): number => (one.role === "user" ? one.h / 2 : one.h + 10);
 
@@ -296,26 +345,83 @@ function part(ways: readonly Passage[], whole: number, run: Run): void {
 // ---- from far off ---------------------------------------------------------------------------------------------
 
 /** A passage as a map would have it: its beginning, in type that keeps its size however far off the loom is. */
-export interface Label { wide: number; lines: number }
+export interface Label { wide: number; lines: number; /** How high it stands on the screen. */ tall: number; /** How far over the middle of its stream, and in from where the passage begins. */ over: number; inset: number }
 /** The type a label is set in, against a passage's 16 px. */
 const SMALL = 13 / 16 * 1.03, ROW = 17;
 
+/** What has a place on the screen already, to be asked quickly whether something else would lie on it. */
+class Taken {
+  private cells = new Map<string, Set<Bounds>>();
+  private at({ left, top, right, bottom }: Bounds): string[] { const keys: string[] = []; for (let i = Math.floor(left / 120); i <= right / 120; i += 1) for (let j = Math.floor(top / 120); j <= bottom / 120; j += 1) keys.push(`${i}:${j}`); return keys; }
+  free(box: Bounds, but: Bounds | null = null): boolean { return !this.at(box).some((key) => { for (const own of this.cells.get(key) ?? []) if (own !== but && own.left < box.right && own.right > box.left && own.top < box.bottom && own.bottom > box.top) return true; return false; }); }
+  add(box: Bounds): void { for (const key of this.at(box)) { const own = this.cells.get(key); if (own) own.add(box); else this.cells.set(key, new Set([box])); } }
+  drop(box: Bounds): void { for (const key of this.at(box)) this.cells.get(key)?.delete(box); }
+}
+
+const setAt = new WeakMap<(text: string) => number, Map<string, { n: number; split: boolean }>>();
+
 /** Which passages are told by a label at this zoom. What matters most goes first, and the rest where there is still room:
-    all of them are gone through, on the screen or not, so that none comes or goes when the loom is only moved. */
-export function labels(all: readonly Passage[], { zoom: z, run, measure, first, across: whole }: { zoom: number; run: Run; measure: (text: string) => number; first: Passage | null; /** How wide the screen is, for one column. */ across: number }): Map<string, Label> {
-  const out = new Map<string, Label>(), cells = new Map<string, Bounds[]>(), CELL = 120;
+    all of them are gone through, on the screen or not, so that none comes or goes when the loom is only moved. Once each
+    has its line, those that are cut take what room is left over them. */
+export function labels(all: readonly Passage[], { zoom: z, run, measure, first, across: whole, slim = 1 }: { zoom: number; run: Run; measure: (text: string) => number; first: Passage | null; /** How wide the screen is, for one column. */ across: number; /** How much of their width the streams are drawn with. */ slim?: number }): Map<string, Label> {
+  const out = new Map<string, Label>(), taken = new Taken(), streams = new Taken(), column = run === "down";
   const weight = (one: Passage) => (one.role === "user" ? (one.on ? 0 : 3) : one === first ? 1 : one.starred || one.note ? 2 : one.on ? 4 : 6 - (one.share ?? 1)) + (one.kids.length || one.role === "user" ? 0 : -0.4);
-  const cellsOf = (box: Bounds): string[] => { const keys: string[] = []; for (let i = Math.floor(box.left / CELL); i <= box.right / CELL; i += 1) for (let j = Math.floor(box.top / CELL); j <= box.bottom / CELL; j += 1) keys.push(`${i}:${j}`); return keys; };
+  const flat = (one: Passage) => one.text.slice(0, 200).replace(/\n/g, " ");
+  /** Half a stream's width on the screen. */
+  const half = (one: Passage) => Math.max(1, one.half * slim * z), over = (one: Passage) => half(one) + 2.5;
+  /** (Clear of its own stream, where that comes down to it from above.) */
+  const inset = (one: Passage) => (!column && one.up && one.up.y + lineOf(one.up) < one.y + lineOf(one) - 1 ? 7 : 0);
+  if (!column) for (const one of all) {
+    const line = streamOf(one, run, [one.x - 60, one.y + lineOf(one)]), thick = half(one);
+    for (let i = 0; i < line.length - 1; i += 4) { const some = line.slice(i, i + 5), xs = some.map(([x]) => x * z), ys = some.map(([, y]) => y * z); streams.add({ left: Math.min(...xs) - 1, top: Math.min(...ys) - thick, right: Math.max(...xs) + 1, bottom: Math.max(...ys) + thick }); }
+  }
+  const boxOf = (one: Passage, { wide, tall }: Label): Bounds => {
+    const asks = one.role === "user", x = asks && !column ? (one.x + one.w / 2) * z - wide / 2 : one.x * z + inset(one), y = asks || column ? (one.y + one.h / 2) * z - tall / 2 : (one.y + lineOf(one)) * z - over(one) - tall;
+    return { left: x - (asks || column ? 5 : 3), top: y - 1, right: x + wide + 5, bottom: y + tall + 1 };
+  };
+  const tell = (one: Passage, own: Label): Bounds => { const box = boxOf(one, own); taken.add(box); out.set(one.key, own); return box; };
+  const rest: [Passage, number, Bounds | null][] = [], open = (box: Bounds, but: Bounds | null) => taken.free(box, but) && streams.free(box);
+  let known = setAt.get(measure);
+  if (!known || known.size > 20_000) setAt.set(measure, (known = new Map()));
+  /** How many lines a text takes at a width, and whether a word of it is wider than that. */
+  const sets = (text: string, wide: number) => { const key = `${Math.round(wide)}|${text}`; let own = known.get(key); if (!own) { const lines = broken(text, wide / SMALL, measure); known.set(key, (own = { n: lines.length, split: lines.some((line, i) => i > 0 && line.at > 0 && text[line.at - 1] !== " ") })); } return own; };
   for (const one of all.map((own) => [weight(own), own] as const).sort((a, b) => a[0] - b[0]).map(([, own]) => own)) {
-    const asks = one.role === "user", full = measure(one.text.slice(0, 160).replace(/\n/g, " ")) * SMALL, lines = asks || run === "down" ? 1 : clamp(Math.floor((one.h * z + 4) / ROW), 1, 3), column = run === "down";
-    const room = column ? whole - one.x * z : asks ? Math.max(one.w * z, 116) : one.w * z + (one.kids.length ? 0 : 36), wide = Math.ceil(Math.min(room, asks ? full + 20 : full + 1));
     // (A word or two of it says nothing.)
-    if (wide < Math.min(full, 62) || !/[\p{L}\p{N}]{2}/u.test(one.text)) continue;
-    const tall = asks ? 24 : Math.min(lines, Math.ceil(full / wide)) * ROW, x = asks && !column ? (one.x + one.w / 2) * z - wide / 2 : one.x * z, y = asks || column ? (one.y + one.h / 2) * z - tall / 2 : run === "across" ? (one.y + lineOf(one)) * z - 7 - tall : one.y * z;
-    const box = { left: x - 5, top: y - 1, right: x + wide + 5, bottom: y + tall + 1 }, keys = cellsOf(box);
-    if (keys.some((key) => cells.get(key)?.some((own) => own.left < box.right && own.right > box.left && own.top < box.bottom && own.bottom > box.top))) continue;
-    for (const key of keys) { const own = cells.get(key); if (own) own.push(box); else cells.set(key, [box]); }
-    out.set(one.key, { wide, lines });
+    if (!/[\p{L}\p{N}]{2}/u.test(one.text)) continue;
+    const text = flat(one), full = measure(text) * SMALL;
+    if (one.role === "user" && !column) {
+      // A question is told whole where it can be, on two lines if it is long.
+      const one_ = (wide: number): Label => ({ wide, lines: 1, tall: 24, over: 0, inset: 0 });
+      let ways: Label[] = [one_(Math.ceil(Math.min(full + 20, Math.max(one.w * z, 116))))];
+      if (full + 20 > ways[0].wide) { let to = Math.max(96, full / 2 + 6); while (to < 190 && sets(text, to).n > 2) to += 8; ways = [{ wide: Math.ceil(Math.min(190, to) + 20), lines: 2, tall: 2 * ROW + 7, over: 0, inset: 0 }, ...ways]; }
+      const own = ways.find((way) => taken.free(boxOf(one, way)));
+      if (own) tell(one, own);
+      continue;
+    }
+    const lines = column ? 1 : clamp(Math.floor((one.h * z + 4) / ROW), 1, 3), wide = Math.ceil(Math.min(column ? whole - one.x * z : one.w * z + (one.kids.length ? 0 : 36), full + (one.role === "user" ? 20 : 1)));
+    const own: Label = { wide, lines, tall: one.role === "user" ? 24 : Math.min(lines, Math.ceil(full / wide)) * ROW, over: over(one), inset: inset(one) };
+    if (column && !taken.free(boxOf(one, own))) continue;
+    if (!column && (wide < Math.min(full, 62) || !open(boxOf(one, own), null))) { rest.push([one, full, null]); continue; }
+    const box = tell(one, own);
+    if (!column && full > wide * lines * 0.96) rest.push([one, full, box]);
+  }
+  for (let [one, full, box] of rest) {
+    let own = out.get(one.key) ?? null;
+    // One that is short of room on its own stream reaches past the end of it, or takes what little there is.
+    for (let wide = Math.ceil(Math.min(full + 1, 118)); !own && wide >= Math.min(full, 54); wide -= 8) { const next: Label = { wide, lines: 1, tall: ROW, over: over(one), inset: inset(one) }; if (open(boxOf(one, next), null)) { own = next; box = tell(one, own); } }
+    if (!own) continue;
+    // As much of it as there is room for: over up to four lines, and past its own stream, as long as nothing is in the way.
+    const text = flat(one);
+    let best = own, most = 0;
+    for (let lines = 1; lines <= 4; lines += 1) for (let wide = own.wide; wide <= Math.min(230, full + 9); wide += 8) {
+      const now = sets(text, wide), next: Label = { wide: Math.min(wide, Math.ceil(full + 1)), lines, tall: Math.min(lines, now.n) * ROW, over: over(one), inset: inset(one) };
+      if (!open(boxOf(one, next), box)) break;
+      if (now.split && lines > 1) continue;
+      const shown = Math.min(1, lines / now.n) - 0.03 * lines - wide * 0.0004;
+      if (shown > most) { most = shown; best = next; }
+      if (now.n <= lines) break;
+    }
+    if (best !== own) { taken.drop(box!); tell(one, best); }
   }
   return out;
 }

@@ -550,7 +550,7 @@
     <span>Pictures</span>
     <Segmented label="Pictures" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} />
   {/snippet}
-  <div class="shell" class:phone class:is-simple={isSimple} use:tips style:--top-h={`${topHeight}px`}>
+  <div class="shell" class:phone class:is-simple={isSimple} class:loomed={phone && !isSimple && route.room === "workbench" && workbenchUi.page === "loom"} use:tips style:--top-h={`${topHeight}px`}>
     <a class="skip" href="#main">Skip to the workbench</a>
     <div class="top" bind:clientHeight={topHeight}>
     <header class="dw-top" class:simple={isSimple} inert={dialogOpen || paletteState.open || returningHome}>
@@ -704,6 +704,10 @@
   }
   .rooms { min-width: 0; }
   .strip { padding: 0 var(--s4) 6px; }
+  /* On a phone the loom has the screen to itself, and its own way back: without the rooms, and on one that lies on its
+     side without the header either. */
+  .loomed .strip { display: none; }
+  @media (max-height: 520px) { .loomed .dw-top { display: none; } }
   .notices { max-height: 25dvh; overflow-y: auto; overscroll-behavior: contain; }
   .rooms-host { position: relative; z-index: 1; min-width: 0; }
   .is-simple .rooms-host { z-index: auto; }

@@ -1,21 +1,17 @@
-// Loom sidebar UI state — everything the threads column renders that is
-// NOT the tree itself.
+// Loom UI state — everything the loom shows that is NOT the tree itself.
 //
-// Four independent knobs, all in-memory (the server recomputes each from
-// primitives, so none of it is persisted): the modal-request signal the
-// global Ctrl+R/E/B/N/D accelerators poke, the lazy steering-delta edge
-// label cache, the filter-grammar slice (server-resolved node set plus the
-// client-side ``sort:`` term), and the two selection surfaces — the pinned
-// comparison node and the multi-select feeding the cross-branch diff
-// drawer.
+// Three independent knobs, all in-memory: the modal-request signal the
+// global Ctrl+R/E/B/N/D accelerators poke, the filter-grammar slice
+// (server-resolved node set plus the client-side ``sort:`` term), and the
+// two selection surfaces — the pinned comparison node and the multi-select
+// feeding the cross-branch diff drawer.
 
-import { SvelteMap } from "svelte/reactivity";
 import { apiTree, ApiError } from "../runtime/services";
 import { userFacingError } from "../runtime/userFacingError";
 import { loomTree } from "./loom.svelte";
 import { loomTextMatches } from "../loomSearch";
 
-/** Sidebar-modal kind, also pokeable from App.svelte via the global
+/** Modal kind, also pokeable from App.svelte via the global
  *  Ctrl+R/E/B/N/D shortcuts.  ``null`` = no modal. */
 export type LoomModalKind =
   | null
@@ -32,7 +28,7 @@ export interface LoomUiState {
    * changes which projection of it is visible. */
   view: "weave" | "map" | "path" | "options" | "saved";
   /** Request flag: when the App's Ctrl+R/etc handlers want to open a
-   *  modal inside the sidebar, they bump this counter and the sidebar
+   *  modal in the loom, they bump this counter and the loom
    *  reacts.  Counter lets the same modal be re-requested back-to-back
    *  (e.g. user closes regen modal then hits Ctrl+R again). */
   modalRequest: {
@@ -52,70 +48,14 @@ export interface LoomUiState {
   filterHelpOpen: boolean;
 }
 
-/** Loom (threads) UI state.  The threads column is a permanent part of
- *  the layout, so this carries no open/closed flag — only the modal
- *  request signal and the sort / filter-help knobs. */
+/** Loom UI state: which view of it is up, the modal request signal and
+ *  the sort / filter-help knobs. */
 export const loomUiState: LoomUiState = $state({
   view: "map",
   modalRequest: { seq: 0, kind: null, nodeId: null, text: "", n: 1 },
   siblingSort: "default",
   filterHelpOpen: false,
 });
-
-// ================================ steering-delta edge labels ==========
-//
-// Lazy per-edge label cache.  In-memory only; not persisted across
-// reloads (the engine recomputes it from primitives).
-
-/** Lazy cache of steering-delta labels for `parent_id|child_id` edges.
- *  The sidebar fetches on first render; SvelteMap so individual entries
- *  trigger reactivity in the edge components. */
-export const edgeLabelCache: Map<string, string> = $state(new SvelteMap());
-
-/** In-flight fetch dedupe — keys we've already kicked off a request
- *  for.  Cleared after the response lands so retries are possible
- *  when the rev changes. */
-const _edgeLabelInFlight = new Map<string, object>();
-
-function _edgeKey(parentId: string, childId: string): string {
-  return `${parentId}|${childId}`;
-}
-
-/** Fetch (and cache) the steering-delta label for an edge.  Returns
- *  immediately when the entry is already cached.  Bumps reactivity
- *  when the label arrives so all consumers re-render. */
-export function fetchEdgeLabel(parentId: string, childId: string): void {
-  const key = _edgeKey(parentId, childId);
-  if (edgeLabelCache.has(key)) return;
-  if (_edgeLabelInFlight.has(key)) return;
-  const request = {};
-  _edgeLabelInFlight.set(key, request);
-  apiTree
-    .edgeLabel(parentId, childId)
-    .then((r) => {
-      if (_edgeLabelInFlight.get(key) === request) edgeLabelCache.set(key, r.label);
-    })
-    .catch(() => {
-      // Labels are optional. Leave failures uncached so the next tree or
-      // view update can retry; the fetch effect does not observe this cache.
-    })
-    .finally(() => {
-      if (_edgeLabelInFlight.get(key) === request) _edgeLabelInFlight.delete(key);
-    });
-}
-
-/** Invalidate changed edges, or every edge when replacing the whole tree. */
-export function invalidateEdgeLabels(keys?: ReadonlySet<string>): void {
-  if (keys === undefined) {
-    edgeLabelCache.clear();
-    _edgeLabelInFlight.clear();
-    return;
-  }
-  for (const key of keys) {
-    edgeLabelCache.delete(key);
-    _edgeLabelInFlight.delete(key);
-  }
-}
 
 // ----------------------------------------------------- filter --------
 
@@ -144,7 +84,7 @@ let filterRequest = 0;
 
 /** Strip ``sort:surprise`` / ``sort:confidence`` terms out of the filter
  *  expression before it reaches the server.  Sort is a client-side
- *  rendering concern (the DFS walk in LoomSidebar reorders siblings),
+ *  rendering concern (the loom puts the answers in that order),
  *  so the server filter grammar doesn't need to know about it.  Stashes
  *  the resolved mode on ``loomUiState.siblingSort`` and returns the
  *  cleaned expression for the server.  Unknown ``sort:`` values fall
@@ -277,7 +217,7 @@ export function clearNodeSelection(): void {
 
 // ----------------------------------------- modal request signal ------
 
-/** Bump the modalRequest signal so the LoomSidebar opens the named
+/** Bump the modalRequest signal so the loom opens the named
  *  modal with the given seed values. */
 export function requestLoomModal(
   kind: LoomModalKind,

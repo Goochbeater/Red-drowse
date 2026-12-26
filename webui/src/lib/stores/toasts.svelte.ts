@@ -28,7 +28,8 @@ export function pushToast(
   // A toast answers what was just done; the tip that was showing for it would sit over the toast.
   if (typeof document !== "undefined") hideTip();
   toasts.entries = [
-    ...toasts.entries,
+    // (Said again it stands there once, and anew.)
+    ...toasts.entries.filter((toast) => toast.message !== message || toast.kind !== kind || toast.detail !== (opts.detail ?? null)),
     {
       id,
       kind,

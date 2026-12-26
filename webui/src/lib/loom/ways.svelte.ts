@@ -43,6 +43,14 @@ export function write(starts: readonly Start[], count = ways.count): void {
   }
 }
 
+/** Go another way at a word: `token` in its place, and on from there. */
+export function swap(node: string, raw: number, token: number): void {
+  const length = TOKENS[ways.long];
+  ways.asked = (progress() ? ways.asked : 0) + 1;
+  held.follow?.();
+  void sendFork(node, raw, token, false, { label: LABEL, ...(Number.isFinite(length) ? { maxTokens: length } : {}) });
+}
+
 /** Stop the one that is being written, or all of them. */
 export function stop(all = false): void {
   if (all) { for (const { id, label } of [...pendingActions.queue]) if (label === LABEL) cancelPendingAction(id); ways.asked = 0; }
@@ -50,8 +58,8 @@ export function stop(all = false): void {
 }
 
 /** What has been written so far of the answer that is being written. */
-export function writing(): { id: string; tokens: NonNullable<(typeof chatLog.turns)[number]["tokens"]> } | null {
+export function writing(): { id: string; tokens: NonNullable<(typeof chatLog.turns)[number]["tokens"]>; /** What it thought before. */ thoughts: NonNullable<(typeof chatLog.turns)[number]["tokens"]> } | null {
   if (!genStatus.active || chatLog.pendingIndex === null) return null;
   const turn = chatLog.turns[chatLog.pendingIndex];
-  return turn?.nodeId ? { id: turn.nodeId, tokens: turn.tokens ?? [] } : null;
+  return turn?.nodeId ? { id: turn.nodeId, tokens: turn.tokens ?? [], thoughts: turn.thinkingTokens ?? [] } : null;
 }
