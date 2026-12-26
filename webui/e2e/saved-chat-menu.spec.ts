@@ -112,13 +112,15 @@ test("options support keyboard, outside dismissal, one open menu, and viewport-e
   else await trigger(page).click();
   await page.mouse.click(5, 400);
   await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
-  // A press on another row's button first puts this menu away, so there is only ever one.
+  // A press on another row's button first puts this menu away, so there is only ever one. (With room for it the menu
+  // hangs below its own button, so the button of the row above can be pressed.)
+  await page.setViewportSize({ ...page.viewportSize()!, height: 1000 });
   const second = page.locator('[data-saved-conversation="chat-1"]').getByRole("button", { name: /^More for / });
-  const at = (await second.boundingBox())!;
-  await trigger(page).click();
+  const at = (await trigger(page).boundingBox())!;
+  await second.click();
   await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
   await expect.poll(() => page.getByRole("menu").count()).toBeLessThanOrEqual(1);
-  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+  await expect(second).toHaveAttribute("aria-expanded", "false");
   await page.keyboard.press("Escape");
   // A row at the foot of a small window still gets its whole menu on screen.
   await page.setViewportSize({ width: 320, height: 640 });

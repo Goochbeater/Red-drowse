@@ -130,18 +130,23 @@ test("page navigation and footer links reflow at narrow widths and enlarged text
     for (const { width, fontSize } of [{ width: 320, fontSize: "100%" }, { width: 390, fontSize: "200%" }]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(size => document.documentElement.style.fontSize = size, fontSize);
-      await expect.poll(() => page.evaluate(() => {
+      await expect.poll(() => page.evaluate((app) => {
         const regions = [...document.querySelectorAll<HTMLElement>(".page-header, .door-top, .page-footer")];
-        return regions.length === 2 && regions.every(region =>
+        return regions.length === (app ? 1 : 2) && regions.every(region =>
           region.scrollWidth <= region.clientWidth + 1
           && [...region.querySelectorAll("a, button")].filter(control => control.getClientRects().length).every(control => {
             const box = control.getBoundingClientRect();
             return box.width > 0 && box.left >= -1 && box.right <= innerWidth + 1;
           }));
-      })).toBe(true);
-      // The public pages' links move into the menu on a phone; the foot of the page keeps them in sight.
-      await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeVisible();
-      await expect(page.getByRole("navigation", { name: "Footer", exact: true })).toBeVisible();
+      }, path.startsWith("/app"))).toBe(true);
+      // The public pages' links move into the menu on a phone; the foot of the page keeps them in sight. The app's own pages have only the menu.
+      const menu = page.getByRole("button", { name: "Menu", exact: true });
+      await expect(menu).toBeVisible();
+      if (path.startsWith("/app")) {
+        await menu.click();
+        for (const name of ["About Drowse", "Privacy", "Source code"]) await expect(page.getByRole("menuitem", { name, exact: true })).toBeVisible();
+        await page.keyboard.press("Escape");
+      } else await expect(page.getByRole("navigation", { name: "Footer", exact: true })).toBeVisible();
     }
   }
 });

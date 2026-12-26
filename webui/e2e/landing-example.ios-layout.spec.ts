@@ -257,7 +257,7 @@ test("the reply panel holds its height between settings and honors reduced motio
   await expect(panel).toHaveCSS("background-color", background);
 });
 
-test("the example announces a committed setting after a key press or a pointer drag", async ({ page }) => {
+test("the example announces a committed setting after a key press or a pointer drag", async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("http://127.0.0.1:4176/");
   const demo = page.getByRole("region", { name: "Recorded Drowse example" });
@@ -268,6 +268,8 @@ test("the example announces a committed setting after a key press or a pointer d
   await slider.focus();
   await slider.press("End");
   await expect(live).toHaveText(`More welcoming, strength 0.15. Reply: ${recording.runs[6].text.trim()}`);
+  // (The emulated phone's sliders follow a finger only, and Playwright has none that drags.)
+  if (isMobile) return;
   // drowse's Slider fires change at the end of a drag that moved it: quiet while dragging, then one announcement.
   const box = (await slider.boundingBox())!;
   await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);

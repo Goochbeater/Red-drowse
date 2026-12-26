@@ -1,4 +1,4 @@
-import { downloadButton } from "./workbench-navigation";
+import { downloadButton, everyModel, thisDevice } from "./workbench-navigation";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import type {
@@ -63,6 +63,7 @@ test("base models are listed apart and explain text completion before selection"
       })),
     })],
   });
+  await everyModel(page);
   const heading = page.getByRole("heading", { name: /^Base models/ });
   await expect(heading).toContainText("They go on with a text and don't answer questions.");
   const list = page.getByRole("list", { name: "Base models", exact: true });
@@ -91,6 +92,7 @@ test("base models are listed apart and explain text completion before selection"
 test("model deletion requires confirmation and allows a new download", async ({ page }) => {
   await mountHostedApp(page);
   await updateSnapshot(page, { models: [model("recommended", { installed: true, setupComplete: true })] });
+  await everyModel(page);
   await about(page, "recommended model").click();
   const remove = page.getByRole("button", { name: "Remove it", exact: true });
   await expect(remove).toBeDisabled();
@@ -104,6 +106,7 @@ test("model deletion requires confirmation and allows a new download", async ({ 
   await page.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(remove).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "recommended model is off this device. Its chats are kept." })).toBeVisible();
+  await page.goBack();
   await expect(downloadButton(page)).toBeEnabled();
 });
 
@@ -266,11 +269,14 @@ test("first run preselects the recommended model, says it suits the device, and 
     download: { ...initialSnapshot.download, phase: "idle", modelVariantId: undefined },
   });
   await expect(title(page)).toHaveAccessibleName("recommended model");
+  await everyModel(page);
   await expect(row(page, "recommended model")).toContainText("Suits this device");
   await expect(row(page, "eligible model")).not.toContainText("Suits this device");
+  await page.goBack();
   await expect(downloadButton(page)).toBeVisible();
   await updateSnapshot(page, { headline: "Device check complete" });
   await expect(title(page)).toHaveAccessibleName("recommended model");
+  await everyModel(page);
   const second = row(page, "eligible model").getByRole("button", { name: "Download", exact: true });
   await second.focus();
   await second.press("Enter");
@@ -307,6 +313,7 @@ test("hosted onboarding uses truthful download actions", async ({ page }) => {
   await expect(first.getByRole("alert")).toContainText("The connection was lost.");
   await expect(first.getByRole("button", { name: "Go on", exact: true })).toBeVisible();
 
+  await everyModel(page);
   await expect(row(page, "blocked model")).toContainText("Not on this device");
   await expect(row(page, "blocked model").getByRole("button", { name: "Download", exact: true })).toHaveCount(0);
 });
@@ -347,6 +354,7 @@ test("model rows show catalog-backed SAE availability", async ({ page }) => {
     download: { ...initialSnapshot.download, phase: "idle" },
   });
 
+  await everyModel(page);
   await about(page, "Qwen3 1.7B").click();
   await expect(row(page, "Qwen3 1.7B")).toContainText("Reads at most");
   await expect(row(page, "Qwen3 1.7B")).not.toContainText("(SAE)");
@@ -411,6 +419,7 @@ test("an unverified iPhone model starts one download with storage protection dec
     download: { ...initialSnapshot.download, phase: "idle" },
     storage: { ...initialSnapshot.storage, persisted: false },
   });
+  await everyModel(page);
   await row(page, "uncertain model").getByRole("button", { name: "Download", exact: true }).click();
   const first = arrival(page, "uncertain model");
   const warning = first.getByRole("alert").filter({ hasText: reason });
@@ -420,8 +429,10 @@ test("an unverified iPhone model starts one download with storage protection dec
   await warning.getByRole("button", { name: "Try it anyway", exact: true }).click();
   await expect(warning).toHaveCount(0);
   await expect(first).toContainText("Starting");
+  await expect(first.getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
+  await everyModel(page);
   await expect(row(page, "uncertain model").getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
-  await expect(page.getByRole("region", { name: "This device", exact: true })).toContainText("The browser may clear models and chats if it runs low on room.");
+  await expect(await thisDevice(page)).toContainText("The browser may clear models and chats if it runs low on room.");
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "downloading", modelVariantId: "model-uncertain" } });
   await expect(page.getByRole("status").filter({ hasText: "uncertain model is downloading." })).toHaveCount(1);
   expect(await downloads(page)).toEqual([
@@ -445,7 +456,8 @@ test("hosted onboarding explains storage protection without repeating the downlo
     storage: { ...initialSnapshot.storage, persisted: false },
   });
 
-  const device = page.getByRole("region", { name: "This device", exact: true });
+  await everyModel(page);
+  const device = await thisDevice(page);
   await expect(device).toContainText("The browser may clear models and chats if it runs low on room.");
   await device.getByRole("button", { name: "Protect it", exact: true }).click();
   await expect(device).toContainText("The browser said no for now.");
@@ -455,7 +467,39 @@ test("hosted onboarding explains storage protection without repeating the downlo
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "installed", persistenceDenied: false }, storage: { ...initialSnapshot.storage, persisted: true } });
   await expect(device).toContainText("Protected: the browser won't clear it by itself.");
   expect(await downloads(page)).toEqual([]);
+  await page.goBack();
   await expect(arrival(page, "recommended model").getByRole("button", { name: "Open", exact: true })).toBeEnabled();
+});
+
+test("the first page is one screen, and everything else opens from it and closes again", async ({ page }) => {
+  await mountHostedApp(page);
+  await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "idle" } });
+  const fits = () => page.evaluate(() => document.documentElement.scrollHeight <= innerHeight);
+  for (const [width, height] of [[1440, 900], [390, 844], [390, 664], [382, 580], [1194, 834]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(fits, { message: `${width} by ${height}` }).toBe(true);
+  }
+  await expect(page.getByRole("list", { name: "Chat models", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Other models", exact: true }).click();
+  await expect(title(page)).toHaveText("Models");
+  await expect(rows(page)).toHaveCount(4);
+  await page.getByRole("button", { name: "recommended model", exact: true }).click();
+  await expect(title(page)).toHaveAccessibleName("recommended model");
+  // While it comes in there is a reply to read and the look to choose, each over the page.
+  await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "downloading", modelVariantId: "model-recommended" } });
+  for (const [width, height] of [[1440, 900], [390, 844], [390, 664], [382, 580], [1194, 834]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(fits, { message: `coming in, ${width} by ${height}` }).toBe(true);
+  }
+  for (const [open, name] of [["Read a reply", "A recorded reply"], ["How it looks", "How should Drowse look?"]]) {
+    const button = page.getByRole("button", { name: open, exact: true });
+    await button.click();
+    const over = page.getByRole("dialog", { name, exact: true });
+    await expect(over).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(over).toHaveCount(0);
+    await expect(button).toBeFocused();
+  }
 });
 
 test("hosted onboarding presents model load failures as retryable failures", async ({ page }) => {
@@ -487,6 +531,7 @@ test("mobile warning actions keep safe choices first visually and in focus order
     download: { ...initialSnapshot.download, phase: "idle" },
   });
 
+  await everyModel(page);
   await row(page, "uncertain model").getByRole("button", { name: "Download", exact: true }).click();
   const actions = arrival(page, "uncertain model").getByRole("alert").getByRole("button");
   await expectSafeActionFirst(page, actions, [

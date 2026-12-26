@@ -1,7 +1,7 @@
 import {
   arrived,
-  chatsHeading, downloadButton, composer, inspectToken, inspector, openMenuItem, preferView, returnToChats, selectRoom,
-  sendMessage, setAppearance, settle, sourceUrl, toolDialog,
+  chatsHeading, downloadButton, composer, everyModel, inspectToken, inspector, openMenuItem, preferView, returnToChats, selectRoom,
+  sendMessage, setAppearance, settle, sourceUrl, thisDevice, toolDialog,
 } from "./workbench-navigation";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readdir, readFile } from "node:fs/promises";
@@ -218,6 +218,7 @@ const artifactsSection = (page: Page, name: string): Locator => page
 
 /** The fixture model's row in the list of all models, opened: what comes with it, its source and its license. */
 async function modelRow(page: Page): Promise<Locator> {
+  await everyModel(page);
   const row = page.getByRole("list", { name: "Chat models" }).getByRole("listitem").filter({ hasText: "Qwen3 1.7B fixture" });
   await row.getByRole("button", { name: "Qwen3 1.7B fixture: more about it", exact: true }).click();
   return row;
@@ -685,7 +686,7 @@ test("model storage notice retries protection without repeating instructions or 
   });
   await openFixtureWorkbench(page);
   await page.goto(`${devUrl}/app?fixture=1&choose=1`);
-  const device = page.getByRole("region", { name: "This device", exact: true });
+  const device = await thisDevice(page);
   const protect = device.getByRole("button", { name: "Protect it", exact: true });
   await expect(protect).toHaveCount(1);
   await protect.click();
@@ -700,6 +701,7 @@ test("model storage notice retries protection without repeating instructions or 
   }
   await page.evaluate(() => sessionStorage.setItem("test-grant", "yes"));
   await page.reload();
+  await thisDevice(page);
   await protect.click();
   await expect(device).toContainText("Protected: the browser won't clear it by itself.");
   await expect(protect).toHaveCount(0);
@@ -1049,7 +1051,7 @@ test("first run includes the R lens and SAE while additional model tools remain 
   await expect(row.getByRole("switch")).toHaveCount(1);
   await expect(row.getByRole("switch")).not.toBeChecked();
 
-  await downloadButton(page).click();
+  await row.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.locator(".shell")).toBeVisible();
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
@@ -1247,7 +1249,7 @@ test("models without an SAE say that no SAE is available", async ({ page }) => {
   const row = await modelRow(page);
   await expect(row.locator(".tool").filter({ hasText: "R lens" }).first()).toBeVisible();
   await expect(row.locator(".tool").filter({ hasText: "SAE" })).toHaveCount(0);
-  await downloadButton(page).click();
+  await row.getByRole("button", { name: "Download", exact: true }).click();
   await arrived(page);
   const features = await instrument(page, "Features");
   await expect(features).toContainText("no SAE");
@@ -1255,6 +1257,8 @@ test("models without an SAE say that no SAE is available", async ({ page }) => {
   await sendMessage(page, "Inspect without an SAE");
   await inspectToken(page, "deterministic");
   await page.keyboard.press("Escape");
+  // (The token's panel gives way to the reply's, each with this button.)
+  await expect(features.getByRole("button", { name: "Choose an SAE", exact: true })).toHaveCount(1);
   await features.getByRole("button", { name: "Choose an SAE", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("Artifacts");
   await expect(artifactsSection(page, "SAEs")).toHaveAttribute("aria-current", "page");
@@ -1270,18 +1274,18 @@ test("changing models closes the runtime and opens installed model choices", asy
   await expect(page.getByRole("heading", { name: "Models" }))
     .toBeVisible();
   const installed = page.getByRole("list", { name: "Chat models" }).getByRole("listitem").filter({ hasText: "Qwen3 1.7B fixture" });
-  await expect(installed).toContainText("on this device");
+  await expect(installed.getByRole("button", { name: "Open", exact: true })).toBeEnabled();
   await expect(installed.getByRole("button", { name: "Open", exact: true })).toBeVisible();
 });
 
 test("installed standard and R-lens packs swap live without fitting", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1`);
   await expect(downloadButton(page)).toBeVisible();
-  const rLensChoice = (await modelRow(page)).getByRole("switch", { name: "Download layers with it", exact: true });
+  const row = await modelRow(page), rLensChoice = row.getByRole("switch", { name: "Download layers with it", exact: true });
   await expect(rLensChoice).not.toBeChecked();
   await rLensChoice.click();
   await expect(rLensChoice).toBeChecked();
-  await downloadButton(page).click();
+  await row.getByRole("button", { name: "Download", exact: true }).click();
   await arrived(page);
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
@@ -2438,7 +2442,7 @@ test("installed PWA shell remains available offline without preloading the model
   await page.goto("/app", { waitUntil: "domcontentloaded" });
 
   await expect(page.getByRole("link", { name: "Drowse home" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "This device", exact: true })).toBeVisible();
+  await expect(page.locator("#models-title")).toBeVisible();
 });
 
 pwaTest("an installed PWA update waits for consent and reloads without clearing local data", async ({

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
+import { everyModel } from "./workbench-navigation";
 
 test("the Models page separates all model types without clipping and downloads in place", async ({ page }) => {
   test.setTimeout(60_000);
@@ -69,6 +70,7 @@ test("the Models page separates all model types without clipping and downloads i
   expect(await page.locator("body").getAttribute("data-downloaded")).toBeNull();
   await chat.getByRole("listitem").filter({ hasText: "Gemma 3 1B" }).getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-downloaded", "gemma-chat");
+  await everyModel(page);
   await base.getByRole("button", { name: "Gemma 3 1B PT: more about it", exact: true }).click();
   await base.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-opened", JSON.stringify({ id: "gemma-base", options: { resetSession: true } }));

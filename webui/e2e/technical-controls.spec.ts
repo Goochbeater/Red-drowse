@@ -17,7 +17,7 @@ async function open(page: Page) {
 async function samplingSection(page: Page) {
   // (The section is named by its line: "Sampling temperature 0, …".)
   const section = inspector(page).getByRole("region", { name: /^Sampling / });
-  if (!await section.isVisible()) await page.getByRole("button", { name: /^temperature / }).click();
+  if (!await section.isVisible()) await page.getByRole("button", { name: /^Sampling: temperature / }).click();
   await expect(section).toBeVisible();
   const line = section.getByRole("button", { name: /^Sampling temperature / });
   if (await line.getAttribute("aria-expanded") !== "true") await line.click();

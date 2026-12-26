@@ -1,4 +1,4 @@
-import { setAppearance, settle } from "./workbench-navigation";
+import { everyModel, setAppearance, settle } from "./workbench-navigation";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
@@ -65,7 +65,7 @@ async function home(page: Page, installed = true) {
     let shown = show();
     Object.assign(fixture, { reopen: () => { void unmount(shown); shown = show(); } });
   }, { moduleUrl: `/@fs/${resolve("src/hosted/ui/HostedApp.svelte")}`, installed });
-  await expect(page.getByRole("list", { name: "Chat models", exact: true })).toBeVisible();
+  await everyModel(page);
 }
 
 const row = (page: Page, name: string) => page.getByRole("listitem").filter({ has: page.getByRole("button", { name: new RegExp(`^${name}: `) }) });
@@ -82,17 +82,20 @@ test("one press downloads in place, verifies before ready, and opens the model w
   await get(page, "Gemma 3 4B").click();
   await expect(progress(page, "Gemma 3 4B")).toBeVisible();
   await expect(arrival(page, "Gemma 3 4B")).toContainText("Starting");
+  await everyModel(page);
   await expect(row(page, "Gemma 3 4B").getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
   await expect(get(page, "Qwen3 0.6B")).toBeDisabled();
   await page.evaluate(() => (window as any).downloads.progress(570_000_000));
-  await expect(progress(page, "Gemma 3 4B")).toHaveAttribute("aria-valuenow", "25");
   await expect(row(page, "Gemma 3 4B")).toContainText("25% of 2.3 GB");
   await row(page, "Gemma 3 4B").screenshot({ path: testInfo.outputPath("inline-progress.png") });
+  // What is coming in is said at the foot of the list, and leads back to it.
+  await page.getByRole("button", { name: /^Gemma 3 4B 25%/ }).click();
+  await expect(progress(page, "Gemma 3 4B")).toHaveAttribute("aria-valuenow", "25");
   await page.evaluate(() => (window as any).downloads.progress(570_000_000, { offline: true }));
   await expect(arrival(page, "Gemma 3 4B")).toContainText("Waiting for a connection");
   await page.evaluate(() => (window as any).downloads.progress(2_280_000_000));
   await expect(arrival(page, "Gemma 3 4B")).toContainText("Checking the files");
-  await expect(row(page, "Gemma 3 4B").getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
+  await expect(arrival(page, "Gemma 3 4B").getByRole("button", { name: "Open", exact: true })).toHaveCount(0);
   expect((await log(page)).opens).toEqual([]);
   await page.evaluate(() => (window as any).downloads.finish());
   await expect.poll(() => log(page)).toEqual({

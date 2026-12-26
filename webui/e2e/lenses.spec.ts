@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { arrived, downloadButton, composer, devUrl, openLayoutWorkbench, selectRoom, sendMessage, sourceUrl } from "./workbench-navigation";
+import { arrived, downloadButton, composer, devUrl, everyModel, openLayoutWorkbench, selectRoom, sendMessage, sourceUrl } from "./workbench-navigation";
 
 // drowse 6.0's two lenses in the browser: the S lens reads a layer as input tokens, the R lens as
 // output words. The Lens room reads both at a token (the layout fixture's token anatomy, through
@@ -90,8 +90,9 @@ test("the four lenses show what is loaded and offer the missing packs", async ({
 test("a first run offers the S lens and units, and units bring their lenses", async ({ page }) => {
   await page.goto(`${devUrl}/app?layoutFixture=setup&fixtureInstruments=1`);
   await expect(downloadButton(page)).toBeVisible();
+  await everyModel(page);
   await page.getByRole("button", { name: "Qwen3 1.7B fixture: more about it", exact: true }).click();
-  const models = page.getByRole("region", { name: "All models", exact: true });
+  const models = page.getByRole("region", { name: "Models", exact: true });
   const tool = (name: string) => models.locator(".tool").filter({ has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) });
   const sLens = models.getByRole("switch", { name: "Download early layers with it", exact: true });
   const units = models.getByRole("switch", { name: "Download neurons and heads with it", exact: true });
@@ -117,6 +118,7 @@ test("a first run offers the S lens and units, and units bring their lenses", as
   await units.click();
   await expect(units).toBeChecked();
 
+  await page.goBack();
   await downloadButton(page).click();
   await arrived(page);
   expect(await page.evaluate(async url => (await import(url)).getHostedController().snapshot.installedPackIds, sourceUrl("lib/runtime/registry.ts")))

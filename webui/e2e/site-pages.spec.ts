@@ -20,16 +20,29 @@ async function expectWebGpuRequirement(page: Page) {
     : "This browser can't run Drowse yet. Try a current version of Chrome, Edge or Safari 26 or later on a computer with a graphics processor.");
 }
 
-test("Credits lists the team and thanks, reflows, and links to ways to contribute", async ({ page, browserName }, testInfo) => {
+/** (A public page is there before its script is, so a first press may come too early.) */
+async function openMenu(page: Page): Promise<void> {
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await expect(async () => {
+    if (await menu.getAttribute("aria-expanded") !== "true") await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
+  }).toPass();
+}
+
+test("Credits lists the team and thanks, reflows, and links to ways to contribute", async ({ page, browserName, isMobile }, testInfo) => {
   test.slow();
   const errors: string[] = [];
-  page.on("pageerror", error => errors.push(error.message));
+  // (WebKit reports the shell's own check as an error where leaving the page cut it short.)
+  page.on("pageerror", error => { if (!/app-recovery=\d+ due to access control checks/.test(error.message)) errors.push(error.message); });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Primary navigation" });
-  await expect(nav.getByRole("link", { name: "Contribute", exact: true })).toHaveAttribute("href", "/contribute");
+  // On a phone the public pages' links are in the menu.
+  if (isMobile) await openMenu(page);
+  const link = (name: string) => isMobile ? page.getByRole("menuitem", { name, exact: true }) : page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name, exact: true });
+  if (isMobile) await expect(link("Contribute")).toBeVisible();
+  else await expect(link("Contribute")).toHaveAttribute("href", "/contribute");
   await expect(page.getByRole("link", { name: /^(Source|View source)$/ })).toHaveCount(0);
-  await nav.getByRole("link", { name: "Credits", exact: true }).click();
+  await link("Credits").click();
   await expect(page).toHaveURL(/\/credits$/);
   await expect(page).toHaveTitle("Credits · Drowse");
   await expect(page.getByRole("heading", { name: "Credits.", exact: true })).toBeVisible();
@@ -68,7 +81,7 @@ test("Credits lists the team and thanks, reflows, and links to ways to contribut
         .filter(element => !element.closest('nav[aria-label="Primary navigation"], .citation pre code'))
         .filter(element => element.getBoundingClientRect().right > innerWidth + 1)
         .map(element => `${element.tagName}.${element.className}: ${element.getBoundingClientRect().right}`))).toEqual([]);
-      for (const link of await nav.getByRole("link").all()) {
+      for (const link of await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link").all()) {
         await link.scrollIntoViewIfNeeded();
         const box = (await link.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
@@ -82,7 +95,7 @@ test("Credits lists the team and thanks, reflows, and links to ways to contribut
   await expect(page.getByRole("heading", { name: "Credits.", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Drowse home", exact: true }).click();
   // Still at a phone's width: the pages are in the menu.
-  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await openMenu(page);
   await expect(page.getByRole("menuitem", { name: "Contribute", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);

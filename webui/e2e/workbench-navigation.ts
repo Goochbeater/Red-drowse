@@ -20,7 +20,8 @@ export const chatStatus = (page: Page): Locator => page.locator('.chat > [role="
 /** The app is open, and the models page, which fades out over it, has gone. */
 export async function arrived(page: Page): Promise<void> {
   await expect(composer(page)).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("#models-title")).toHaveCount(0);
+  // (The page it came from fades out behind it, its own field still on it.)
+  await expect(page.locator(".page-route")).toHaveCount(1);
 }
 
 /** Keeps the choice of view, as someone who had made it: the workbench's tests drive Technical unless they say otherwise. */
@@ -30,6 +31,22 @@ export async function preferView(page: Page, view: "simple" | "technical" = "tec
 
 /** The first visit's one button: it downloads the model that suits the device, and the app opens when it is ready. */
 export const downloadButton = (page: Page): Locator => page.getByRole("main").getByRole("button", { name: /^Download \d/ });
+
+/** All the models: a page of its own where one model has the first page to itself (its address ends in #all). */
+export async function everyModel(page: Page): Promise<void> {
+  await expect(page.locator("#models-title")).toBeVisible();
+  await page.evaluate(() => { location.hash = "#all"; });
+  await expect(page.getByRole("list", { name: "Chat models", exact: true })).toBeVisible();
+}
+
+/** What the models page says of the device: its room, its storage, its checks. */
+export async function thisDevice(page: Page): Promise<Locator> {
+  const device = page.getByRole("region", { name: "This device", exact: true });
+  const more = device.getByRole("button", { name: /^This device/ }).first();
+  await expect(more).toBeVisible();
+  if (await more.getAttribute("aria-expanded") === "false") await more.click();
+  return device;
+}
 
 /** Opens the worker fixture runtime's first page, installs the fixture model and waits for the
  *  workbench's composer. `query` is appended to `/app?fixture=1`. */
@@ -147,6 +164,7 @@ export async function settle(page: Page): Promise<void> {
 
 /** The homepage's example is fetched when it is nearly in sight, and fades in. */
 export async function exampleShown(page: Page): Promise<void> {
+  await page.getByRole("region", { name: "Recorded Drowse example" }).scrollIntoViewIfNeeded();
   await expect(page.getByLabel(/^Reply\. Arrow keys/).first()).toBeVisible();
 }
 

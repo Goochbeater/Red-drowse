@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { everyModel, thisDevice } from "./workbench-navigation";
 
 const devUrl = "http://127.0.0.1:4176";
 const moduleUrl = (path: string) => `/@fs${resolve(path)}`;
@@ -105,7 +106,8 @@ for (const surface of ["models", "chats"] as const) {
       page.on("pageerror", error => errors.push(error.message));
       await mountNotice(page, surface, scenario);
       const models = surface === "models";
-      const notice = models ? page.getByRole("region", { name: "This device", exact: true }) : page.locator("#saved-chats .safe");
+      if (models) await everyModel(page);
+      const notice = models ? await thisDevice(page) : page.locator("#saved-chats .safe");
       await expect(notice).toContainText(models ? "The browser may clear models and chats" : "Your chats are only in this browser");
       // Models keeps the button beside the fact; Chats keeps it in the menu for all chats.
       const more = page.getByRole("button", { name: "More for all chats", exact: true });

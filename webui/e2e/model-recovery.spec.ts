@@ -188,6 +188,8 @@ test("recovery preserves memory warnings and download availability gates", async
   await expect(warning).toContainText("This model may exceed available memory");
   expect(await calls(page)).toEqual([]);
   await warning.getByRole("button", { name: "Other models", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Chat models", exact: true })).toBeVisible();
+  await page.goBack();
   await expect(warning).toHaveCount(0);
   expect(await calls(page)).toEqual([]);
   await download.click();
