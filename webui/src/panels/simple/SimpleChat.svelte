@@ -638,6 +638,32 @@
   .prompt-chip:hover { background: var(--wash2); }
   .prompt-chip:active { scale: 0.98; }
 
+  @media (max-height: 480px) {
+    .empty-stage {
+      gap: var(--s2);
+      padding: var(--s1) var(--s4) var(--s4);
+    }
+    .empty-stage :global(svg) {
+      height: 22px;
+      width: auto;
+    }
+    .empty-title {
+      font-size: 26px;
+      line-height: 1.1;
+    }
+    .empty-sub {
+      font: var(--type-small);
+    }
+    .prompts {
+      gap: var(--s1);
+      margin-top: 0;
+    }
+    .prompt-chip {
+      padding: 5px var(--s3);
+      font: var(--type-meta);
+    }
+  }
+
   /* ---- Active thread ---- */
   .thread {
     display: grid;

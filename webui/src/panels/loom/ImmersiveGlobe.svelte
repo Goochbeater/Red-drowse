@@ -491,7 +491,7 @@
     pointer-events: none;
   }
   .sphere-shell {
-    fill: color-mix(in oklch, var(--wash) 52%, transparent);
+    fill: color-mix(in oklab, var(--wash) 46%, transparent);
     stroke: var(--pane-edge);
     stroke-width: 1;
   }
@@ -593,13 +593,18 @@
   }
   .globe-controls :global(.ctrl-pane) {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: var(--s1);
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
     padding: var(--s1);
   }
+  .globe-controls :global(.ctrl-pane)::-webkit-scrollbar { display: none; }
   .ctrl-btn, .ctrl-primary {
+    flex: none;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -611,6 +616,15 @@
     white-space: nowrap;
     cursor: pointer;
     transition: background-color var(--fast) var(--ease), opacity var(--fast) var(--ease), scale var(--fast) var(--ease);
+  }
+  @media (max-width: 560px) {
+    .ctrl-btn, .ctrl-primary {
+      height: 34px;
+      padding: 0 var(--s2);
+      font-size: 13px;
+    }
+    .g-card { width: min(192px, 56vw); }
+    .g-card.user { width: min(168px, 50vw); }
   }
   .ctrl-btn {
     background: transparent;

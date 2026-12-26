@@ -311,7 +311,7 @@
   .simple-shell {
     position: relative;
     height: calc(100dvh - var(--top-h, 64px));
-    min-height: 360px;
+    min-height: 200px;
     overflow: hidden;
     background: var(--paper);
   }
@@ -328,19 +328,21 @@
     z-index: 26;
     display: flex;
     flex-direction: column;
+    justify-content: flex-start;
     pointer-events: none;
   }
   .reading-dock > :global(*) {
     pointer-events: auto;
-    height: 100%;
+    max-height: 100%;
+    height: auto;
   }
 
-  /* ---- Upright phone bottom sheet ---- */
+  /* ---- Upright phone & short-screen bottom sheet ---- */
   .sheet-scrim {
     position: fixed;
     inset: 0;
     z-index: 44;
-    background: color-mix(in oklab, var(--wash2) 68%, transparent);
+    background: color-mix(in oklab, var(--wash2) 64%, transparent);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
   }
@@ -350,9 +352,16 @@
     right: var(--s2);
     bottom: var(--s2);
     z-index: 45;
-    max-height: 78dvh;
+    height: min(64dvh, 520px);
+    max-height: calc(100dvh - 56px);
     display: flex;
     flex-direction: column;
+  }
+  @media (max-height: 460px) {
+    .reading-sheet {
+      height: min(82dvh, 300px);
+      max-height: calc(100dvh - 20px);
+    }
   }
 
   /* ---- Floating composer & steer dock ---- */

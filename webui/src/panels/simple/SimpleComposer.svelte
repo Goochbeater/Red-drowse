@@ -112,7 +112,7 @@
       class:has-active={activeSteerCount > 0}
       aria-label={activeSteerCount > 0 ? `Steer (${activeSteerCount} active)` : "Steer"}
       aria-expanded={simpleUi.steerOpen}
-      data-tip="Steer concepts or neurons"
+      data-tip={simpleUi.steerOpen ? undefined : "Steer concepts or neurons"}
       onclick={toggleSteer}
     >
       <Icon name="sliders" size={16} />
@@ -159,6 +159,9 @@
     display: grid;
     gap: var(--s1);
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
     padding: var(--pad);
   }
   .context-bar {
@@ -166,16 +169,20 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--s2);
+    min-width: 0;
     padding: var(--s1) var(--s3) 0;
     color: var(--ink3);
     font: var(--type-meta);
   }
   .context-text {
+    flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
   .context-x {
+    flex: none;
     display: grid;
     place-items: center;
     width: 24px;

@@ -227,10 +227,16 @@
 
   async function submitCustomWord(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const word = customWord;
+    const rawWord = customWord;
     const targetNodeId = nodeId;
     const targetRawIndex = rawIndex;
-    if (!word || !targetNodeId || targetRawIndex === null || genStatus.active) return;
+    const origText = token?.text ?? "";
+    if (!rawWord.trim() || !targetNodeId || targetRawIndex === null || genStatus.active) return;
+    // Preserve leading space when replacing a word-initial token with a plain word.
+    const word =
+      origText.startsWith(" ") && !rawWord.startsWith(" ") && !/^[.,!?;:)'"\]]/.test(rawWord)
+        ? ` ${rawWord}`
+        : rawWord;
     customWord = "";
     onbeforefork?.();
     await sendTextFork(targetNodeId, targetRawIndex, word);
@@ -745,6 +751,9 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    max-height: 100%;
+  }
+  .reading-wrap.is-sheet {
     height: 100%;
   }
   .reading-wrap :global(.reading-pane) {
@@ -752,14 +761,18 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    height: 100%;
+    max-height: 100%;
     overflow: hidden;
     --r: var(--r-pane);
     --pad: var(--s4);
     padding: var(--s4);
   }
+  .reading-wrap:not(.is-sheet) :global(.reading-pane) {
+    min-height: min(340px, 56dvh);
+  }
   .reading-wrap.is-sheet :global(.reading-pane) {
-    border-radius: var(--r-pane) var(--r-pane) 0 0;
+    height: 100%;
+    border-radius: var(--r-pane) var(--r-pane) var(--r-row) var(--r-row);
   }
 
   .progress-bar {

@@ -916,6 +916,21 @@
     align-items: center;
     gap: var(--s1);
   }
+  @media (max-width: 820px) {
+    .toolbar-area :global(.loom-bar) {
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--r-pill);
+    }
+    .toolbar-area :global(.loom-bar)::-webkit-scrollbar { display: none; }
+    .bar-group {
+      flex-wrap: nowrap;
+      flex: none;
+    }
+  }
   .branch-stepper {
     display: inline-flex;
     align-items: center;
