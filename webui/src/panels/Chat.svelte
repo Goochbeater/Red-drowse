@@ -1620,6 +1620,7 @@
     .log { padding: var(--s4) var(--s4) 0; }
     .ab-grid { grid-template-columns: minmax(0, 1fr); }
     .dock { padding: var(--s2) var(--s4) var(--s4); }
+    @media (max-height: 520px) { .dock { gap: 0; padding-top: 0; padding-bottom: var(--s3); } }
     .turn-plan { grid-template-columns: minmax(0, 1fr); }
     .dw-compose { gap: var(--s1); padding: var(--s2) var(--s2) var(--s2) var(--s4); }
     .dw-compose .input { min-height: 32px; }

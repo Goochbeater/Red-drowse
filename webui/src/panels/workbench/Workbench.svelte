@@ -181,7 +181,8 @@
       grid-template-rows: auto auto minmax(0, 1fr);
       column-gap: var(--s4);
     }
-    .phone:not(.loom-page) .thread-fold { grid-column: 1; grid-row: 1; }
+    .phone:not(.loom-page) .thread-fold { grid-column: 1; grid-row: 1; flex-wrap: nowrap; padding-right: 0; gap: var(--s2); }
+    .phone:not(.loom-page) .thread-fold :global(.seg > button) { padding-inline: 12px; }
     .phone:not(.loom-page) .dw-thread { grid-column: 1; grid-row: 2; }
     .phone :global(.chat .log) { grid-column: 1; grid-row: 3; }
     .phone :global(.chat .raw-host) { grid-column: 1 / -1; grid-row: 3; }

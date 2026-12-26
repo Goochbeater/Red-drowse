@@ -81,8 +81,8 @@
   let bootError: string | null = $state(null);
   let returningHome = $state(false);
   let phone = $state(false);
-  /** Too narrow for the rooms to stand in the header beside the mark. */
-  let narrow = $state(false);
+  /** Too narrow for the rooms to stand in the header beside the mark; and a phone on its side, where they scroll there, for a row of their own would take the reply's room. */
+  let narrow = $state(false), lying = $state(false);
   let topHeight = $state(68);
   let dialogEl: HTMLElement | null = $state(null);
   let headerMenu: HeaderMenu | null = $state(null);
@@ -132,12 +132,13 @@
     // The phone: narrow, or short (a phone on its side), where the workbench is one column (Workbench lays a short one
     // out in two).
     const query = window.matchMedia("(max-width: 720px), (max-height: 520px)");
-    const slim = window.matchMedia("(max-width: 760px)");
-    const update = () => { phone = query.matches; narrow = slim.matches; };
+    const slim = window.matchMedia("(max-width: 760px)"), low = window.matchMedia("(max-height: 520px) and (min-width: 480px) and (max-width: 760px)");
+    const update = () => { phone = query.matches; narrow = slim.matches; lying = low.matches; };
     update();
     query.addEventListener("change", update);
     slim.addEventListener("change", update);
-    return () => { stop(); query.removeEventListener("change", update); slim.removeEventListener("change", update); };
+    low.addEventListener("change", update);
+    return () => { stop(); query.removeEventListener("change", update); slim.removeEventListener("change", update); low.removeEventListener("change", update); };
   });
 
   onMount(() => registerWorkspaceController({
@@ -542,7 +543,11 @@
         </div>
       {:else}
         <button type="button" class="dw-mark mark" onclick={clickMark}>drowse</button>
-        {#if !narrow}
+        {#if lying}
+          <nav class="rooms lying" aria-label="Rooms" bind:this={strip}>
+            <Tabs scroll label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
+          </nav>
+        {:else if !narrow}
           <nav class="rooms" aria-label="Rooms">
             <Tabs label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
           </nav>
@@ -558,7 +563,7 @@
         </div>
       {/if}
     </header>
-    {#if narrow && !isSimple}
+    {#if narrow && !lying && !isSimple}
       <nav class="rooms strip" aria-label="Rooms" bind:this={strip} inert={dialogOpen || paletteState.open || returningHome}>
         <Tabs scroll label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
       </nav>
@@ -671,6 +676,7 @@
     gap: var(--s3);
   }
   .rooms { min-width: 0; }
+  .lying { flex: 1; }
   .strip { padding: 0 var(--s4) 6px; }
   /* On a phone the loom has the screen to itself, and its own way back: without the rooms, and on one that lies on its
      side without the header either. */
