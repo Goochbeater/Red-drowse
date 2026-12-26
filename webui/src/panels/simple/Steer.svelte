@@ -80,7 +80,7 @@
     if (on.length) out.push({ name: "On now", rows: on.map(rowOf) });
     const rest = (rows: Row[]) => rows.filter(({ key }) => !on.some((one) => one.key === key));
     if (!finder.query.trim()) { for (const { name, rows } of grouped) { const left = rest(rows); if (left.length) out.push({ name, rows: left }); } return out; }
-    if (asked.mode === "id") { if (asked.ref) out.push({ name: null, rows: rest([{ kind: "unit", key: asked.ref.id, pole: "+" }]) }); return out; }
+    if (asked.mode === "id") { if (asked.ref && !finder.missing) out.push({ name: null, rows: rest([{ kind: "unit", key: asked.ref.id, pole: "+" }]) }); return out; }
     const q = finder.query.trim().toLowerCase(), like = concepts.filter(({ info, labels: names }) => info.name.toLowerCase().includes(q) || names.some((one) => plain(one).toLowerCase().includes(q)));
     if (like.length) out.push({ name: null, rows: rest(like) });
     if (word && hasWords && !/\s/.test(word)) out.push({ name: "A word to keep in mind", rows: rest([{ kind: "word", key: `jlens/${word}`, word }]) });

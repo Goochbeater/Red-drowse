@@ -1,6 +1,7 @@
 // Looking for a neuron by a word it writes or fires on, or by its address.
 import { apiInstruments } from "../runtime/services";
-import { parseQuery } from "../units";
+import { sessionState } from "../stores/session.svelte";
+import { absentUnit, parseQuery } from "../units";
 import type { UnitTopHitJSON } from "../types";
 import type { UnitLabels } from "../../drawers/token/labels.svelte";
 
@@ -10,6 +11,8 @@ export class Finder {
   looking = $state(false);
   nothing: string | null = $state(null);
   readonly asked = $derived(parseQuery(this.query));
+  /** The address names nothing this model has: why. */
+  readonly missing = $derived(this.asked.mode === "id" && this.asked.ref ? absentUnit(this.asked.ref, sessionState.info?.architecture) : null);
   readonly word = $derived(this.query.trim() && this.asked.mode === "word" ? this.query.trim() : null);
   #timer: ReturnType<typeof setTimeout> | null = null;
   #serial = 0;
@@ -21,7 +24,7 @@ export class Finder {
     this.stop();
     const own = ++this.#serial, { asked } = this;
     this.hits = []; this.nothing = null; this.looking = false;
-    if (asked.mode === "id") { if (asked.ref) this.labels.want([{ unit: asked.ref.id }]); return; }
+    if (asked.mode === "id") { this.nothing = this.missing; if (asked.ref && !this.missing) this.labels.want([{ unit: asked.ref.id }]); return; }
     const word = this.word;
     if (!word || !able) return;
     this.looking = true;

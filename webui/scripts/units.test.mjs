@@ -141,7 +141,7 @@ try {
 
   const units = await server.ssrLoadModule("/src/lib/units.ts");
   const {
-    parseUnit, unitTitle, lensText, orderedHalves, mergedTokens, withAgreement, unitFacts, labelText, scaleText,
+    parseUnit, absentUnit, unitTitle, lensText, orderedHalves, mergedTokens, withAgreement, unitFacts, labelText, scaleText,
     firesOn, peakIndex, decodeFloat16, decileCuts, shadeOf, strongestColumns, fieldGeometry, parseQuery,
     peakPole,
   } = units;
@@ -169,6 +169,20 @@ try {
   assert.equal(unitTitle("L3/ov165"), "L3ov165");
   assert.equal(unitTitle("L5/N12"), "L5N12");
   assert.equal(parseQuery("L3/o").mode, "id", "a reference being typed searches by ID");
+  // A unit the loaded model doesn't have is told apart from one it has.
+  const dense = { model_type: "qwen3", layers: 28, hidden_size: 2048, neurons_per_layer: 6144, heads_per_layer: 16 };
+  const absent = (id, shape = dense) => absentUnit(parseUnit(id), shape);
+  assert.equal(absent("L27n6143"), null);
+  assert.equal(absent("L27Q15"), null);
+  assert.equal(absent("L28n1"), "There is no L28n1 in this model. It has 28 layers, 0 to 27.");
+  assert.equal(absent("L2n6144"), "There is no L2n6144 in this model. A layer has 6,144 neurons, 0 to 6,143.");
+  assert.equal(absent("L20Q17"), "There is no L20Q17 in this model. A layer has 16 attention heads, 0 to 15.");
+  assert.match(absent("L3ov17"), /^This model has no OV neurons/);
+  const gated = { ...dense, attention_neurons: [0, 512] };
+  assert.equal(absent("L1ov511", gated), null);
+  assert.match(absent("L1ov512", gated), /0 to 511/);
+  assert.match(absent("L0ov1", gated), /Layer 0 has no OV neurons/);
+  assert.equal(absent("L99n1", null), null, "a shape not known yet refuses nothing");
 
   // Lenses: the depth's family first, the other faded; an absent primary yields.
   assert.equal(lensText({ lens: "R:out", family: "R" }), "R · out");

@@ -15,7 +15,7 @@
   import { saeLoaded, sessionState } from "../../../lib/stores/session.svelte";
   import { refreshManifoldList, steerRack } from "../../../lib/stores/steering.svelte";
   import { unitsAvailable } from "../../../lib/stores/units.svelte";
-  import { parseUnit } from "../../../lib/units";
+  import { absentUnit, parseUnit } from "../../../lib/units";
 
   type Kind = "concept" | "word" | "unit" | "feature";
   onMount(() => { if (steerRack.catalog.length === 0 && !steerRack.loading) void refreshManifoldList(); });
@@ -51,7 +51,7 @@
     try {
       if (kind === "word") selector = `${both ? as : lensNamespaceReady("jlens") ? "jlens" : "slens"}/${(await apiInstruments.validateLensToken(text)).word}`;
       else if (kind === "feature") selector = `sae/${(await apiInstruments.validateSaeFeature(Number(text.replace(/^(?:sae\/|f)/iu, "")))).id}`;
-      else { selector = parseUnit(text)?.id ?? null; if (!selector) wrong = "That is not a unit's ID. They read like L20n512 or L23Q13."; }
+      else { selector = parseUnit(text)?.id ?? null; if (!selector) wrong = "That is not a unit's ID. They read like L20n512 or L23Q13."; else if ((wrong = absentUnit(parseUnit(text)!, sessionState.info?.architecture) ?? "")) selector = null; }
     } catch (error) { wrong = userFacingError(error, kind === "word" ? `“${text}” is not one token here.` : `There is no feature ${text}.`); }
     if (selector && await attach(selector, text)) said = "";
   }

@@ -8,6 +8,7 @@
   // Below, the units as rows (ID, label, a meter, the value) and the chosen one whole, as the
   // inspector shows it and arranged as its Neuron Lens page is (UnitView).
   // Without a bound catalog, one link leads to the Artifacts room's unit catalog.
+  import { sessionState } from "../../lib/stores/session.svelte";
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Icon, MorphText, Segmented, Token, tokenParts } from "@stdlogits/logprob";
@@ -37,6 +38,7 @@
     FIRES_AT,
     labelText,
     parseQuery,
+    absentUnit,
     parseUnit,
     scaleText,
     signedValue as signed,
@@ -194,9 +196,12 @@
     const pole = h.pole === "-" ? "-" : "+";
     return { id: h.unit, layer: h.layer, kind: "mlp", value: h.score, label: labelOf(h.unit, pole, h.label), pole };
   }));
+  const missing = $derived(q.mode === "id" && q.ref ? absentUnit(q.ref, sessionState.info?.architecture) : null);
+  /** Two units this model has, as they are typed. */
+  const like = $derived(`L14n392 or ${sessionState.info?.architecture?.attention_neurons ? "L3ov165" : "L3Q2"}`);
   const rows = $derived.by((): Row[] => {
     if (q.mode === "id") {
-      if (!q.ref) return [];
+      if (!q.ref || missing) return [];
       const id = q.ref.id;
       const hit = activeRows.find(r => r.id === id);
       return [hit ?? { id, layer: q.ref.layer, kind: q.ref.kind, value: null, label: unitLabelFor(id), pole: "+" }];
@@ -337,7 +342,7 @@
         <Icon name="search" size={18} />
         <label class="sr-only" for="unit-q">Search units</label>
         <input id="unit-q" type="search" autocomplete="off" spellcheck="false" bind:this={search} value={query}
-          placeholder={narrow.current ? "A word, or L14n392" : "Search a word, or an ID like L14n392 or L3ov165"}
+          placeholder={narrow.current ? "A word, or L14n392" : `Search a word, or an ID like ${like}`}
           oninput={(e) => typed((e.currentTarget as HTMLInputElement).value)}
           onkeydown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape" && query) { e.preventDefault(); clear(); } }} />
         {#if query}
@@ -365,7 +370,7 @@
       {:else if !target}
         <div class="ghost-atlas none">
           <span class="head">No reply yet</span>
-          <p class="meta">Send a message to map active neurons across layers, or search a word or neuron ID (like L14n392 or L3ov165) above.</p>
+          <p class="meta">Send a message to map active neurons across layers, or search a word or neuron ID (like {like}) above.</p>
           <button type="button" class="dw-quiet" onclick={() => goto("workbench")}>Workbench<Icon name="right" /></button>
         </div>
       {:else}
@@ -396,7 +401,7 @@
         {:else if rowsLoading}
           <div class="ghost-rows" aria-hidden="true">{#each [0, 1, 2, 3] as k (k)}<i></i>{/each}</div>
         {:else if q.mode === "id"}
-          <p class="meta none">No unit {committed.trim()}</p>
+          <p class="meta none">{missing ?? `No unit ${committed.trim()}`}</p>
         {:else if word}
           <p class="meta none">No unit writes <Token token={word.shown} /></p>
         {:else if data}

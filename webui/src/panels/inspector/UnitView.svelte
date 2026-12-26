@@ -43,7 +43,7 @@
   import { pushUnit, silenceUnit } from "../../lib/steerActions";
   import { formatUnitTerm } from "../../lib/expression";
   import { unitPage } from "../../lib/neuronLens";
-  import { firesOn, lensText, orderedHalves, parseUnit, peakPole, poleOf, readLabel, unitFacts, unitTitle, withAgreement } from "../../lib/units";
+  import { absentUnit, firesOn, lensText, orderedHalves, parseUnit, peakPole, poleOf, readLabel, unitFacts, unitTitle, withAgreement } from "../../lib/units";
   import { UNIT_NOUNS, canPush, isPoled, isTapped, type UnitTerm } from "../../lib/unitTerms";
   import type { UnitLabelJSON, UnitPlaceJSON } from "../../lib/types";
 
@@ -62,7 +62,8 @@
   let hideHubs = $state(true);
 
   $effect(() => { if (!unitsState.catalogRead) void loadCatalog(); });
-  $effect(() => { if (!genStatus.active) requestUnitRead(id, hideHubs); });
+  const none = $derived(ref ? absentUnit(ref, sessionState.info?.architecture) : null);
+  $effect(() => { if (!genStatus.active && !none) requestUnitRead(id, hideHubs); });
   const loaded = $derived(unitRead(id, hideHubs));
   /** The read in the other hub mode stands in while this one loads, so the switch never blanks. */
   const read = $derived<UnitRead | null>(loaded?.value ?? unitRead(id, !hideHubs)?.value ?? null);
@@ -75,7 +76,7 @@
   interface Column { title: string; label: (label: UnitLabelJSON) => [string | null | undefined, number | null | undefined]; groups: Group[] }
   const poles = $derived<readonly ("+" | "-")[]>(poled ? ["+", "-"] : ["+"]);
   /** The unit's whole entry in the catalog, where there is one: both sides' labels, its firing in real text, examples. */
-  $effect(() => { requestUnitEntry(id); });
+  $effect(() => { if (!none) requestUnitEntry(id); });
   const entered = $derived(unitEntry(id));
   const entryOf = (side: "+" | "-") => entered?.poles.find((own) => own.pole === (poled ? side : null)) ?? null;
   const labelOf = (side: "+" | "-") => entryOf(side)?.label ?? (read ? readLabel(read, side) : null);
@@ -190,6 +191,7 @@
 {/snippet}
 
 <div class="unit" style:--tint={tint ?? undefined}>
+  {#if none}<header><div class="top"><h2 class="dw-title">{unitTitle(id)}</h2></div><p class="meta">{none}</p></header>{:else}
   <header>
     <div class="top">
       <h2 class="dw-title">{unitTitle(id)}</h2>
@@ -299,6 +301,7 @@
       {:else}<i class="ghost-plot" aria-hidden="true"></i>{/if}
     </section>
   {/if}
+{/if}
 </div>
 
 <style>

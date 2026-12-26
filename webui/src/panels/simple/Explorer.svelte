@@ -14,7 +14,7 @@
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { replayIndex } from "../../lib/tokenRows";
   import { canPush, isPoled, isTapped, UNIT_PUSH_MAX, type UnitKind } from "../../lib/unitTerms";
-  import { parseUnit, peakPole, unitTitle } from "../../lib/units";
+  import { absentUnit, parseUnit, peakPole, unitTitle } from "../../lib/units";
   import { about, along, bed, capital, firings, near, stands, telling } from "../../lib/simple/explore";
   import { Finder } from "../../lib/simple/finder.svelte";
   import { Holding } from "../../lib/simple/holding.svelte";
@@ -42,7 +42,7 @@
   // ---- the one that is open -------------------------------------------------------------------------------------
 
   const ref = $derived(simpleUi.unit ? parseUnit(simpleUi.unit.id) : null);
-  const inside = $derived(ref !== null && ref.layer < layers && (ref.kind !== "mlp" || ref.index < each));
+  const inside = $derived(ref !== null && absentUnit(ref, shape) === null);
   const poled = $derived(ref ? isPoled(ref.kind) : false);
   let side = $state<"+" | "-">("+");
   const pole = $derived(poled ? side : null);
@@ -216,8 +216,9 @@
           </div>
         </article>
       {:else if ref || (finder.asked.mode === "id" && finder.asked.ref)}
-        {@const asked = ref ?? (finder.asked.mode === "id" ? finder.asked.ref : null)}
-        {#if asked && asked.layer < layers && (asked.kind !== "mlp" || asked.index < each)}<div class="rows">{@render line(asked.id, null, null, undefined, null)}</div>{:else}<p class="note">There is no {asked ? unitTitle(asked.id) : "such neuron"} in this model. It has {layers} layers of {each.toLocaleString("en-US")} neurons.</p>{/if}
+        {@const asked = (ref ?? (finder.asked.mode === "id" ? finder.asked.ref : null))!}
+        {@const none = absentUnit(asked, shape)}
+        {#if none}<p class="note">{none}</p>{:else}<div class="rows">{@render line(asked.id, null, null, undefined, null)}</div>{/if}
       {:else if finder.word}
         {#each finder.hits as { by, list }, n (by)}
           <div class="rows" in:rise={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null)}{/each}</div>

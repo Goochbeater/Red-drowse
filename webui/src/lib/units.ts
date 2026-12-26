@@ -10,6 +10,7 @@
 import { formatValue, stem } from "@stdlogits/logprob";
 import { UNIT_TOKENS, type UnitKind } from "./unitTerms";
 import type {
+  ModelArchitectureJSON,
   ActivityPeak,
   OvNeuronPoleJSON,
   OvNeuronReadJSON,
@@ -56,6 +57,22 @@ export function parseUnit(text: string): UnitRef | null {
  *  parse comes back as is. */
 export function unitTitle(id: string): string {
   return parseUnit(id)?.id.replace("/", "") ?? id;
+}
+
+/** What a model of this shape has none of, in a sentence; null where it has the unit, or where its shape doesn't tell. */
+export function absentUnit(ref: UnitRef, shape: ModelArchitectureJSON | null | undefined): string | null {
+  if (!shape) return null;
+  const count = (n: number) => n.toLocaleString("en-US"), no = `There is no ${unitTitle(ref.id)} in this model.`;
+  if (ref.layer >= shape.layers) return `${no} It has ${shape.layers} layers, 0 to ${shape.layers - 1}.`;
+  const each = (n: number | null | undefined, noun: string) => (n != null && ref.index >= n ? `${no} A layer has ${count(n)} ${noun}, 0 to ${count(n - 1)}.` : null);
+  if (ref.kind === "mlp") return each(shape.neurons_per_layer, "neurons");
+  if (ref.kind === "head") return each(shape.heads_per_layer, "attention heads");
+  if (ref.kind === "ov" || ref.kind === "qk") {
+    if (!shape.attention_neurons) return `This model has no ${ref.kind.toUpperCase()} neurons. Its attention is read head by head, like L${ref.layer}Q0.`;
+    const own = shape.attention_neurons[ref.layer] ?? 0;
+    if (ref.kind === "ov" && ref.index >= own) return own ? `${no} Layer ${ref.layer} has ${count(own)} OV neurons, 0 to ${count(own - 1)}.` : `${no} Layer ${ref.layer} has no OV neurons.`;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- reads
