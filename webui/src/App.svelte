@@ -294,8 +294,8 @@
 
   const DIALOG_LABELS: Partial<Record<DrawerName, string>> = {
     advanced_sampling: "Sampling settings",
-    compare: "Compare controls by layer",
-    correlation: "Compare saved readings",
+    compare: "Compare two concepts by layer",
+    correlation: "Compare concepts",
     help: "Help and shortcuts",
     feedback: "Feedback",
     load_conversation: "Saved chats",
@@ -700,11 +700,12 @@
   .scrim { position: fixed; inset: 0; z-index: 50; background: var(--veil); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .dialog {
     position: fixed;
-    inset: var(--s5) var(--s5) var(--s5) auto;
+    inset: var(--s5) var(--s5) auto auto;
     z-index: 51;
     display: flex;
     flex-direction: column;
     width: min(960px, calc(100vw - var(--s5) * 2));
+    max-height: calc(100dvh - var(--s5) * 2);
     overflow: hidden;
     border-radius: var(--r-row);
     background: var(--paper);
@@ -712,6 +713,8 @@
   }
   .dialog.narrow { width: min(520px, calc(100vw - var(--s5) * 2)); }
   .dialog:focus { outline: none; }
+  /* Whatever tool is in it, its name is set one way. */
+  .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { font: 600 24px/32px var(--display); letter-spacing: -0.02em; }
   .boot { display: grid; gap: var(--s4); justify-items: start; max-width: 640px; margin: 0 auto; padding: var(--s9) var(--s6); }
   .boot p { color: var(--ink2); overflow-wrap: anywhere; }
   @media (prefers-reduced-transparency: reduce) { .scrim { background: var(--paper); opacity: 0.9; } }
@@ -725,7 +728,7 @@
     .mark { margin-right: auto; }
     .dw-top-end { margin-left: 0; min-width: 0; }
     .dw-model { min-width: 0; }
-    .dialog, .dialog.narrow { inset: var(--s4) 0 0; width: 100%; border-radius: var(--r-row) var(--r-row) 0 0; }
+    .dialog, .dialog.narrow { inset: auto 0 0; width: 100%; max-height: calc(100dvh - var(--s4)); border-radius: var(--r-row) var(--r-row) 0 0; }
     .booting { inset: 80px var(--s4) auto; }
   }
 </style>

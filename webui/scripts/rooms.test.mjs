@@ -99,7 +99,7 @@ try {
   catalog = { model_id: "HuggingFaceTB/SmolLM2-360M-Instruct", available: false, bound: false, slug: null, repo: "stdlogits/neuron-lens", revision: "r", credit: null, reason: "no neuron-lens catalog for this model", binding: null };
   await units.loadCatalog();
   html = render(UnitCatalog).body;
-  assert.match(html, /no neuron-lens catalog for this model/);
+  assert.match(html, /Neuron Lens has no labels for this model\./);
   assert.doesNotMatch(html, /Fetch labels/);
 
   // Regression (a9, Wave 6): setup lived in the Lens room, so "Choose a lens", "Choose an SAE" and

@@ -122,7 +122,7 @@
 .dw-empty { display: grid; gap: var(--s3); justify-items: start; max-width: 520px; padding: var(--s6); border-radius: var(--r-row); background: var(--wash); }
 .dw-empty p { color: var(--ink2); font: var(--type-small); }
 /* A tip has the ground and the edge of a menu: on the dark page frosted glass alone would be lost. */
-.tip { padding: 9px 14px; border-radius: 14px; background: var(--menu); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
+.tip { z-index: 110; padding: 9px 14px; border-radius: 14px; background: var(--menu); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
 
 /* On a wash, the pieces that sit on a wash step up to wash2. */
 .dw-empty .dw-quiet { background: var(--wash2); }

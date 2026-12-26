@@ -30,6 +30,8 @@
     binding ? `${count(binding.files)} files` : "",
     fetched ? `fetched ${fetched}` : "",
   ].filter(Boolean).join(" · "));
+  /** The models it has labels for, where the reason names them. */
+  const labelled = $derived(/catalogued(?: families)?: ([^)]+)\)/.exec(catalog?.reason ?? "")?.[1].split(", ").map((id) => id.split("/").at(-1)).join(", ") ?? "");
 </script>
 
 <section class="dw-sec panel" aria-labelledby="artifact-units-head">
@@ -48,7 +50,7 @@
       {#if bound && catalog.credit}<span class="meta">{catalog.credit}</span>{/if}
     </div>
   {:else if catalog?.reason}
-    <p class="meta">{catalog.reason}</p>
+    <p class="meta">Neuron Lens has no labels for this model.{#if labelled}{" "}It has them for {labelled}.{/if}</p>
   {:else if loading}
     <div class="ghost" aria-hidden="true"></div>
   {/if}

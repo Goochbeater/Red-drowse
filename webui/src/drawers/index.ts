@@ -131,16 +131,16 @@ export const DRAWERS: Record<DrawerName, DrawerEntry> = {
     load: () => import("./CorrelationDrawer.svelte"),
     launcher: {
       group: "analysis",
-      label: "Compare saved readings…",
-      keywords: "cosine similarity vectors",
+      label: "Compare concepts…",
+      keywords: "correlations cosine similarity vectors directions readings",
     },
   },
   compare: {
     load: () => import("./CompareDrawer.svelte"),
     launcher: {
       group: "analysis",
-      label: "Compare controls by layer…",
-      keywords: "cross-layer cosine",
+      label: "Compare two concepts by layer…",
+      keywords: "cross-layer cosine controls",
     },
   },
   health: {

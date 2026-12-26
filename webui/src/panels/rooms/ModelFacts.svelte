@@ -36,7 +36,7 @@
     lensRow("S"), lensRow("R"),
     ...(unitsShown ? [{
       key: "units", name: "Unit labels", section: "units", action: catalog?.available && !catalog.bound ? "Fetch labels" : "Unit catalog",
-      what: catalog?.bound ? [catalog.slug ?? catalog.repo, catalog.credit].filter(Boolean).join(" · ") : catalog?.available ? "To fetch" : unitsState.catalogRead ? catalog?.reason ?? "None for this model" : "",
+      what: catalog?.bound ? [catalog.slug ?? catalog.repo, catalog.credit].filter(Boolean).join(" · ") : catalog?.available ? "To fetch" : unitsState.catalogRead ? "None for this model" : "",
       cells: Array.from({ length: n }, () => (catalog?.bound ? 1 : 0)), tip: (l: number) => (catalog?.bound ? `L${l} · labelled` : `L${l} · no labels`),
     }] : []),
     ...(saeFamily ? [{

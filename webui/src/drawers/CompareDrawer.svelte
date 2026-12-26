@@ -152,21 +152,19 @@
 <aside class="drawer" aria-label="Pairwise compare">
   <header class="drawer-header">
     <div class="title">
-      <h2 class="dw-title">Compare by layer</h2>
+      <h2 class="dw-title">Compare two concepts by layer</h2>
       <div class="dw-facts">
         {#if data}
           <span><b>{conceptA}</b> × <b>{conceptB}</b></span>
           <span><b>{layersA.length}</b> × <b>{layersB.length}</b> layers</span>
           <span>{data.model ?? "-"}</span>
-        {:else}
-          <span>{names.length < 2 ? "Needs two controls" : "Choose two controls"}</span>
         {/if}
       </div>
     </div>
     <IconButton icon="close" label="Close" onclick={onClose} />
   </header>
 
-  <div class="picker-row">
+  {#if names.length}<div class="picker-row">
     <label class="picker">
       <span class="meta">Rows</span>
       <Select
@@ -185,15 +183,15 @@
         ariaLabel="Concept B"
       />
     </label>
-  </div>
+  </div>{/if}
 
   <div class="body" aria-busy={loading}>
     {#if error}
-      <p class="empty" role="alert">Comparison failed: {error}</p>
+      <p class="empty" role="alert">They could not be compared. {error}</p>
     {:else if loading && !matrix}
       <div class="dw-blocks" role="status" aria-label="Loading layer comparison"><i></i><i></i></div>
     {:else if !matrix || layersA.length === 0 || layersB.length === 0}
-      <p class="empty">Nothing to compare yet</p>
+      <p class="empty">{names.length < 2 ? "Fit or install two concepts for this model, and how alike they are at each layer is shown here." : "Choose two concepts."}</p>
     {:else}
       <p class="focused-cell" role="status"><MorphText text={focusedCell} numbers={false} /></p>
       <div class="grid-scroll">
@@ -238,12 +236,12 @@
 
 <style>
   /* Two controls compared layer by layer: rows are the first, columns the second. */
-  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s6) 0; color: var(--ink2); }
+  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); }
   .drawer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s5); }
   .title { display: grid; gap: var(--s1); min-width: 0; }
   .picker-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
   .picker { display: grid; gap: var(--s1); min-width: 0; }
-  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--s6); }
+  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--s5); }
   .empty { color: var(--ink3); font: var(--type-small); }
   .focused-cell { min-height: 20px; margin: 0 0 var(--s3); color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
   .matrix-pick { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: crosshair; }

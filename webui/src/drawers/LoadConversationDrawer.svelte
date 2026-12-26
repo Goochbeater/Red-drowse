@@ -416,7 +416,7 @@
 
 <style>
   /* Saved chats: a search, then one row per chat, the open one in wash2; its actions as quiet text. */
-  .drawer-shell { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s6) 0; color: var(--ink2); }
+  .drawer-shell { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); }
   .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
   .toolbar { display: grid; gap: var(--s3); }
   .search-field input { width: 100%; height: 40px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-small); }
@@ -425,7 +425,7 @@
   .storage-protection { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s3) var(--s3) var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); }
   .storage-protection strong { color: var(--ink); font: var(--type-control); }
   .storage-protection .dw-quiet { background: var(--wash2); }
-  .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 calc(var(--s3) * -1); padding: 0 0 var(--s6); }
+  .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 calc(var(--s3) * -1); padding: 0 0 var(--s5); }
   .body > p { margin: 0 var(--s3) var(--s3); }
   .notice, .error { color: var(--ink); font: var(--type-small); }
   .conversation-list { display: grid; gap: 2px; }
