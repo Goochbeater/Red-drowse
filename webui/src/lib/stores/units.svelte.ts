@@ -8,6 +8,7 @@
 // ask with the matching ``request*`` from an ``$effect``; nothing is asked while a generation runs
 // (the model is busy), so a view asks again once it ends. A runtime without unit reads
 // (``unitReadsAvailable``) has none of this, and the views that need it hide.
+import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
 import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
@@ -261,7 +262,8 @@ export function unitEntry(id: string): UnitCatalogEntryJSON | null {
 
 export function requestUnitEntry(id: string): void {
   const read = runtimeClient.instruments.unitCatalogEntry;
-  if (!read || entries.has(id)) return;
+  // (Not something the view that asks waits on: a failure would have it ask again at once, and on and on.)
+  if (!read || untrack(() => entries.has(id))) return;
   entries.set(id, null);
   read(id).then((entry) => { if (entry) entries.set(id, entry); }, () => { entries.delete(id); });
 }
