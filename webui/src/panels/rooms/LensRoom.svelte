@@ -10,7 +10,7 @@
   import LensLayers from "./lens/LensLayers.svelte";
   import { cachedTokenAnatomy } from "../../lib/runtime/tokenReadoutCache";
   import { apiInstruments } from "../../lib/runtime/services";
-  import { userFacingError } from "../../lib/runtime/userFacingError";
+  import { readingError, userFacingError } from "../../lib/runtime/userFacingError";
   import { chatLog, genStatus, effectiveRawMode } from "../../lib/stores/chat.svelte";
   import { loomTree } from "../../lib/stores/loom.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
@@ -84,7 +84,7 @@
     if (!key || !at || at.index === null || genStatus.active || both?.key === key) return;
     cachedTokenAnatomy(at.nodeId, at.index, { k: 8, units: 1, patterns: 0, steered: view.steered || steering === null, raw: effectiveRawMode() }).then(
       ({ measurements: { anatomy } }) => { if (bothKey === key) both = anatomy ? { key, layers: anatomy.layers, id: anatomy.token.token_id, error: null } : { key, layers: [], id: -1, error: "No reading came back for this token." }; },
-      (error: unknown) => { if (bothKey === key) both = { key, layers: [], id: -1, error: userFacingError(error, "This token's lenses could not be replayed.") }; });
+      (error: unknown) => { if (bothKey === key) both = { key, layers: [], id: -1, error: readingError(error, "This token's lenses could not be replayed.") }; });
   });
 
   // ---------- the lens probes over the reply

@@ -5,7 +5,7 @@ import { RUN, nextRun, runOf, type Density, type Shade } from "../lensGrid";
 import type { LensFamily, LensSite } from "../lensRoom";
 import type { LensGridJSON, LensGridTrack } from "../runtime/contracts";
 import { apiInstruments } from "../runtime/services";
-import { userFacingError } from "../runtime/userFacingError";
+import { readingError } from "../runtime/userFacingError";
 import { genStatus } from "./chat.svelte";
 
 export interface GridSetting { nodeId: string; /** How many tokens it has (a reply continued is read again). */ tokens: number; family: LensFamily; site: LensSite; steered: boolean; raw: boolean }
@@ -89,7 +89,7 @@ class LensGridStore {
       for (const track of grid.watch) tracks.set(track.token_id, track);
       this.runs.set(run, { grid: held?.grid ?? grid, tracks });
     } catch (error) {
-      if (this.#key === key) this.error = userFacingError(error, "The lens could not be read here.");
+      if (this.#key === key) this.error = readingError(error, "The lens could not be read here.");
     } finally {
       this.busy = false;
       this.#next();

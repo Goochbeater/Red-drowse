@@ -130,6 +130,16 @@ export function userFacingError(
   return raw;
 }
 
+/** What a reading of a word, a neuron or a lens says when it fails. It may have to fetch a file first, and one that can't
+ *  be fetched isn't the model's own download stopping. */
+export function readingError(error: unknown, fallback: string): string {
+  const raw = errorMessage(error), code = errorCode(error) || inferredCode(raw);
+  if (/NETWORK|FETCH|OFFLINE|RANGE_|DOWNLOAD_(?!CANCELLED|REQUEST_CANCELLED|HTTP_REJECTED|REDIRECT_REJECTED)/u.test(code)) {
+    return "Reading this takes a file that isn't on this device yet, and it can't be reached. Check your connection and try again.";
+  }
+  return userFacingError(error, fallback);
+}
+
 /** The statuses whose server text is addressed to the user (``RequestError`` 400, a missing
  *  artifact 404, a busy model 409, a composition refusal 422). */
 const REQUEST_STATUSES = new Set([400, 404, 409, 422]);

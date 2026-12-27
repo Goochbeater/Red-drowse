@@ -13,7 +13,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
 import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
 import { replayCapabilities, unitReadsAvailable } from "../runtime/contracts";
-import { UNITS_UNAVAILABLE, unreadable, userFacingError } from "../runtime/userFacingError";
+import { readingError, UNITS_UNAVAILABLE, unreadable, userFacingError } from "../runtime/userFacingError";
 import type {
   TokenScore,
   UnitReadJSON,
@@ -121,7 +121,7 @@ function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgres
     },
     (error) => {
       noteUnread(error);
-      map.set(key, { status: "error", value: null, error: userFacingError(error, "This could not be read. Try again."), never: unreadable(error) !== null });
+      map.set(key, { status: "error", value: null, error: readingError(error, "This could not be read. Try again."), never: unreadable(error) !== null });
     },
   );
 }

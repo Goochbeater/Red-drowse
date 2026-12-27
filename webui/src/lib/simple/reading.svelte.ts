@@ -5,7 +5,7 @@ import { cachedTokenAnatomy, cachedTokenAttention, cachedTokenReadout } from "..
 import { runtimeClient } from "../runtime/client";
 import { replayCapabilities, unitReadsAvailable } from "../runtime/contracts";
 import { apiInstruments } from "../runtime/services";
-import { userFacingError } from "../runtime/userFacingError";
+import { readingError } from "../runtime/userFacingError";
 import { UnitLabels } from "../../drawers/token/labels.svelte";
 import { decodeFloat16 } from "../units";
 import { layerDepth } from "../charts/depth";
@@ -64,7 +64,7 @@ export class WordData {
       this.of = key;
     } catch (error) {
       if (serial !== this.#serial) return;
-      this.error = userFacingError(error, "This word can't be read right now.");
+      this.error = readingError(error, "This word can't be read right now.");
     }
     if (serial === this.#serial) this.loading = false;
   }
@@ -86,7 +86,7 @@ export class WordData {
       this.labels.want(read.words.flatMap(({ looks }) => looks.flatMap(({ asked, found, brought }) => [...asked, ...found, ...brought])).filter(({ fitted }) => !fitted));
     } catch (error) {
       if (serial !== this.#heed) return;
-      this.attentionError = userFacingError(error, "This word can't be read right now.");
+      this.attentionError = readingError(error, "This word can't be read right now.");
     }
     if (serial === this.#heed) this.attending = false;
   }
