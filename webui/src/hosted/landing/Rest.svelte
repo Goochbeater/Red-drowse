@@ -13,6 +13,6 @@
   $effect(() => { if (scene && h > 30) scene.lay([{ key: "river", units: true, lights: 0, sway: clamp(h * 0.02, 2, 9), gather: 1, at: bed({ left: -70, right: w + 70, top: h * 0.16, bottom: h * 0.84 }, clamp(h * 0.14, 11, 70)) }]); });
 </script>
 
-<div class="rest" bind:clientWidth={w} bind:clientHeight={h} aria-hidden="true"><River bind:scene edge={{ left: 0, top: 110, right: 0, bottom: 90 }} /></div>
+<div class="rest" bind:clientWidth={w} bind:clientHeight={h} aria-hidden="true"><River bind:scene edge={{ left: 0, top: 110, right: 0, bottom: 24 }} /></div>
 
 <style>.rest { position: absolute; inset: 0; }</style>

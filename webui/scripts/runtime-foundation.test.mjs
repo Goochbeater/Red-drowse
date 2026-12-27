@@ -783,7 +783,7 @@ try {
   test("says what can't be read here, and offers no second try for it", () => {
     for (const message of [
       "units are unavailable for Qwen/Qwen3.5-2B-Base: no neutral statistics",
-      "Qwen 3.5 2B Base ships no lens or units packs, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.",
+      "Qwen3.5 2B Base ships no lens or units packs, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.",
       "L5/N12: the browser runtime reads and steers MLP neurons, attention neurons and attention heads; experts are read-only or unavailable here",
     ]) {
       const said = userErrors.unreadable(new Error(message));

@@ -240,7 +240,7 @@ try {
 
   const { default: Landing } = await server.ssrLoadModule("/src/hosted/ui/Landing.svelte");
   const landing = render(Landing).body;
-  for (const name of ["Gemma 3 270M", "Gemma 3 1B", "Gemma 3 4B", "Qwen3 1.7B", "Qwen3 4B", "Gemma 3 1B PT", "GPT-2 Base (124M)", "Pythia 70M Deduped Base", "Qwen 3.5 2B Base"]) {
+  for (const name of ["Gemma 3 270M", "Gemma 3 1B", "Gemma 3 4B", "Qwen3 1.7B", "Qwen3 4B", "Gemma 3 1B PT", "GPT-2 Base (124M)", "Pythia 70M Deduped Base", "Qwen3.5 2B Base"]) {
     assert.ok(landing.includes(name), `${name} remains represented on the landing page`);
   }
   assert.doesNotMatch(landing, /Under evaluation|\bbeta\b|Polythetic|Saklas/);

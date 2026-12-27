@@ -168,7 +168,7 @@
         { name: "Gemma 3 1B PT", id: "gemma3-1b-pt-q4f32_1", provider: "Google" },
         { name: "GPT-2 Base (124M)", id: "gpt2-base-f16", provider: "OpenAI" },
         { name: "Pythia 70M Deduped Base", id: "pythia-70m-base-f16", provider: "EleutherAI" },
-        { name: "Qwen 3.5 2B Base", id: "qwen35-2b-base-q4f32_1", provider: "Qwen" },
+        { name: "Qwen3.5 2B Base", id: "qwen35-2b-base-q4f32_1", provider: "Qwen" },
       ],
     },
   ];

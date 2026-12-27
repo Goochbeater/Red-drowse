@@ -22,7 +22,7 @@ test("the Models page separates all model types without clipping and downloads i
       ["gemma-base", "Gemma 3 1B PT", "base", true],
       ["pythia-base", "Pythia 70M Deduped Base", "base", true],
       ["gpt-base", "GPT-2 Base (124M)", "base", true],
-      ["qwen-base", "Qwen 3.5 2B Base", "base", true],
+      ["qwen-base", "Qwen3.5 2B Base", "base", true],
     ].map(([id, name, modelType, setupComplete]) => ({
       id, modelId: id, name, modelType, setupComplete, installed: setupComplete, catalogAvailable: true, fit: "eligible", tier: "fastest",
       sourceUrl: "https://example.com", contextTokens: 4096, language: "English", license: { name: "Apache-2.0", url: "https://example.com/license" },
