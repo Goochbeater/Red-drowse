@@ -38,8 +38,8 @@ try {
   assert.doesNotMatch(modelsSection, /GB/, "the model roster stays free of download sizes");
   assert.match(html, /Gemma 3 270M keeps 16-bit weights where the larger models use 4-bit, so its download is nearly the size of Gemma 3 1B(?:’|&#39;|')s\./);
 
-  // The prerendered requirement is neutral and visible; the WebGPU probe only replaces it.
-  assert.match(html, /<span class="requirement[^"]*" data-webgpu="unknown">Needs a browser with WebGPU, such as current Chrome, Edge or Safari 26 or later\.<\/span>/);
+  // The prerendered requirement is neutral and visible; the WebGPU probe only adds whether this browser meets it.
+  assert.match(html, /<h3[^>]*>A browser with WebGPU<\/h3> *<p[^>]*>Current Chrome, Edge, Brave, or Arc, or Safari 26 or later\. Firefox support is a preview\.(?:<!--[^>]*-->| )*<span class="requirement[^"]*" data-webgpu="unknown">(?:<!--[^>]*-->)*<\/span>/);
   assert.doesNotMatch(html, /Chrome or Safari · compatible device required/);
   assert.match(landingSource, /gpu\.requestAdapter\(\)/);
   assert.doesNotMatch(landingSource, /import[^;]*runtime\/capabilities/, "the landing probe does not pull in the app's capability checker");
@@ -56,11 +56,15 @@ try {
   assert.match(html, /href="\/privacy"[^>]*>What leaves your device/);
   assert.match(html, /href="https:\/\/github\.com\/[^"]+#installation"[^>]*>Install with pip/);
   assert.match(html, /<main id="main" tabindex="-1"[\s>]/);
-  assert.match(html, /<h1 id="hero-title"[^>]*>See inside <br[^>]*>your model\.<\/h1>/);
+  // The top is the name and the way in, and no other words; what it is about comes under it.
+  const hero = html.match(/<section class="hero[\s\S]*?<\/section>/)[0];
+  assert.equal(hero.replace(/<!--[\s\S]*?-->|<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), "drowse Open Drowse");
+  assert.match(html, /<h2 id="example-title"[^>]*>See inside your model\.<\/h2>/);
   assert.doesNotMatch(landingSource, /scrollbar-width: none|::-webkit-scrollbar\) \{\s*display: none/);
 
   // The hero's words are the page's own, before and without its light, which is fetched after them.
-  assert.doesNotMatch(landingSource, /<canvas|<video|import HeroLight from|river\/engine/);
+  assert.doesNotMatch(landingSource, /<canvas|<video|import HeroLight from|import Top from|river\/engine/);
+  assert.match(landingSource, /void import\("\.\.\/landing\/Top\.svelte"\)/);
   assert.match(landingSource, /void import\("\.\.\/landing\/HeroLight\.svelte"\)/);
   assert.doesNotMatch(landingSource, /animation:[^;]*infinite/, "nothing on the landing loops");
   // Every number in the hero's reading is the recording's: the run steered toward welcoming at 0.10,

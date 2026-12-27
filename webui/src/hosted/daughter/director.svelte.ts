@@ -26,6 +26,8 @@ const SPARE = 220;
 const BACK = 1.48;
 /** What each click from the third on does: how far the red has spread in the name (px), how hard the name beats, how far
  * its ring goes (a share of the screen's diagonal), how far the page is pushed (px), and the petals shaken loose. */
+/** How much larger the name is here than in a header, where these are measured: on the home page it is the first picture. */
+const wide = (box: DOMRect) => Math.max(1, box.width / 150);
 const BEATS: Record<number, { seep: number; beat: number; ring: number; push: number; petals: number }> = {
   3: { seep: 26, beat: 1, ring: 0, push: 0, petals: 0 },
   4: { seep: 38, beat: 1.05, ring: 0.26, push: 2, petals: 1 },
@@ -164,7 +166,7 @@ class Director {
     const box = mark.getBoundingClientRect();
     if (n === 3) this.dip(mark, click.detail || click.type === "pointerup" ? click.clientX - box.left : box.width / 2, box.height / 2);
     this.ready();
-    this.seep(mark, beat.seep);
+    this.seep(mark, beat.seep * wide(box));
     if (still()) return;
     if (beat.beat > 1) mark.animate({ transform: ["scale(1)", `scale(${beat.beat})`, "scale(0.985)", "scale(1)"], offset: [0, 0.2, 0.6, 1], easing: ["cubic-bezier(.2,.7,.3,1)", "cubic-bezier(.4,0,.4,1)", "ease-out"] }, { duration: 520 + n * 30, composite: "add" });
     if (beat.ring) this.ring(box, beat, n);
@@ -639,7 +641,7 @@ class Director {
     if (!mark) return;
     const box = mark.getBoundingClientRect();
     this.dip(mark, box.width / 2, box.height / 2);
-    mark.style.setProperty("--seep", "260px");
+    mark.style.setProperty("--seep", `${260 * wide(box)}px`);
   }
 
   /** Whether the page is only made ready, and the site is on. */

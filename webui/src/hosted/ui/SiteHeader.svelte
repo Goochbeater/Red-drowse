@@ -1,27 +1,30 @@
 <script lang="ts">
-  import { Segmented, ThemeButton } from "@stdlogits/logprob";
+  import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "@stdlogits/drowse/webui/lib/theme";
-  import { LOOKS, look } from "@stdlogits/drowse/webui/lib/look.svelte";
   import HeaderMenu, { type MenuGroup } from "@stdlogits/drowse/webui/lib/ui/HeaderMenu.svelte";
-  import { knock } from "./passage";
+  import SettingsOver from "./SettingsOver.svelte";
 
   // The public pages' header, laid out as the app's is: the name set in type is the mark, then the pages as quiet links
-  // (on a phone, in the menu), then the one way in, and a menu with the theme and the graphics.
-  type Current = "home" | "models" | "credits" | "contact" | "learn" | "privacy" | "about" | "contribute";
+  // (on a phone, in the menu), the theme, the one way in, and a menu.
+  type Current = "home" | "models" | "credits" | "contact" | "privacy" | "about" | "contribute";
 
   let { current, siteNavigation = true }: { current?: Current; siteNavigation?: boolean } = $props();
 
-  let w = $state(1280);
+  let w = $state(1280), settings = $state(false);
   const phone = $derived(w <= 720), go = (href: string) => () => location.assign(href);
-  const PAGES: { label: string; href: string; at: Current }[] = [{ label: "Learn", href: "/learn", at: "learn" }, { label: "Models", href: "/app?choose=1", at: "models" }, { label: "Credits", href: "/credits", at: "credits" }, { label: "Contribute", href: "/contribute", at: "contribute" }];
-  const groups = $derived<MenuGroup[]>(siteNavigation && phone ? [{ items: PAGES.map(({ label, href, at }) => ({ label, disabled: current === at, run: go(href) })) }] : []);
+  const PAGES: { label: string; href: string; at: Current }[] = [{ label: "Models", href: "/app?choose=1", at: "models" }, { label: "Credits", href: "/credits", at: "credits" }, { label: "Contribute", href: "/contribute", at: "contribute" }];
+  const groups = $derived<MenuGroup[]>([
+    ...(siteNavigation && phone ? [{ items: PAGES.map(({ label, href, at }) => ({ label, disabled: current === at, run: go(href) })) }] : []),
+    { items: [{ label: "Settings", run: () => { settings = true; } }] },
+  ]);
 </script>
 
-{#snippet extra()}<span>Theme</span><ThemeButton {theme} /><span>Graphics</span><Segmented label="Graphics" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} />{/snippet}
+{#snippet extra()}<span>Theme</span><ThemeButton {theme} />{/snippet}
 
 <header bind:clientWidth={w} class="page-header">
+  <!-- (The homepage says the name and offers the way in itself, large.) -->
   <div class="page-leading">
-    <a class="page-brand" href="/" aria-label="Drowse home" aria-current={current === "home" ? "page" : undefined} translate="no" onclick={current === "home" ? knock : undefined} onpointerup={current === "home" ? knock : undefined}>drowse</a>
+    {#if current !== "home"}<a class="page-brand" href="/" aria-label="Drowse home" translate="no">drowse</a>{/if}
   </div>
   {#if siteNavigation}
     <nav aria-label="Primary navigation">
@@ -29,13 +32,17 @@
     </nav>
   {/if}
   <div class="header-end">
-    {#if siteNavigation}<a class="open-action" href="/app">Open Drowse</a>{/if}
-    <HeaderMenu {groups} {extra} />
+    {#if !phone}<ThemeButton {theme} />{/if}
+    {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open Drowse</a>{/if}
+    <HeaderMenu {groups} extra={phone ? extra : undefined} />
   </div>
 </header>
+{#if settings}<SettingsOver onclose={() => { settings = false; }} />{/if}
 
 <style>
   .page-header {
+    position: relative;
+    z-index: 2;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "leading nav end";
@@ -47,6 +54,7 @@
     padding: var(--s4) var(--gutter);
   }
   .page-leading { grid-area: leading; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+  .page-leading:empty { display: none; }
   .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; view-transition-name: drowse-mark; }
   nav { grid-area: nav; display: flex; align-items: center; gap: var(--s5); min-width: 0; overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }

@@ -16,4 +16,5 @@
   $effect(() => { if (!scene || !words.length) return; scene.lay(courses, first ? { seconds: 1.6 } : { seconds: 0.45, swerve: 0 }); first = false; });
 </script>
 
-<River bind:scene />
+<!-- (It goes out over the figure's edges, so that no side of the river is cut.) -->
+<River bind:scene edge={{ left: 0, top: 110, right: 0, bottom: 170 }} />

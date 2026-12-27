@@ -7,10 +7,12 @@
   import CapabilityDemo from "./CapabilityDemo.svelte";
   import Later from "../landing/Later.svelte";
   import type HeroLight from "../landing/HeroLight.svelte";
+  import type NightTop from "../landing/Top.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
   import { shapeOf } from "./modelShapes";
   import { view } from "./door.svelte";
+  import { knock } from "./passage";
   import { siteTitle, sourceRepository } from "../../../scripts/site-metadata.mjs";
 
   // The hero's reading: one real prediction from the recorded example below (src/hosted/data/
@@ -55,7 +57,10 @@
     };
   });
 
-  // The prerendered page states the requirement; the probe only replaces it with a result.
+  // The first picture: the name and the button over a sea of light, loaded after them. (../landing/Top.svelte)
+  let Top = $state.raw<Component<Parameters<typeof NightTop>[1]> | null>(null), top = $state<HTMLElement | null>(null), name = $state<HTMLElement | null>(null), foot = $state<HTMLElement | null>(null), way = $state<HTMLElement | null>(null), lit = $state(false);
+
+  // The prerendered page states the requirement; the probe only adds whether this browser meets it.
   let webGpu = $state<"unknown" | "available" | "unavailable">("unknown");
 
   async function probeWebGpu(): Promise<typeof webGpu> {
@@ -101,19 +106,14 @@
     let active = true;
     void probeWebGpu().then((result) => { if (active) webGpu = result; });
     requestAnimationFrame(restoreHash);
+    void import("../landing/Top.svelte").then((module) => { if (active) Top = module.default; }).catch(() => { /* (As below.) */ });
     void import("../landing/HeroLight.svelte").then((module) => { if (active) Light = module.default; }).catch(() => { /* (The words stand without it.) */ });
     const set = () => { typeset += 1; };
     document.fonts?.addEventListener("loadingdone", set);
     return () => { active = false; document.fonts?.removeEventListener("loadingdone", set); };
   });
 
-  const requirement = $derived(
-    webGpu === "available"
-      ? "WebGPU is available in this browser. Drowse checks your device's memory next."
-      : webGpu === "unavailable"
-        ? "This browser can't run Drowse yet. Try a current version of Chrome, Edge or Safari 26 or later on a computer with a graphics processor."
-        : "Needs a browser with WebGPU, such as current Chrome, Edge or Safari 26 or later.",
-  );
+  const requirement = $derived(webGpu === "available" ? "This browser has it." : webGpu === "unavailable" ? "This browser doesn't have it yet." : "");
 
   const capabilities = [
     {
@@ -218,15 +218,16 @@
   <SiteHeader current="home" />
 
   <main id="main" tabindex="-1">
-    <section class="hero" aria-labelledby="hero-title">
-      <h1 id="hero-title">See inside <br />your model.</h1>
-      <p class="lede">
-        Run a language model on your device. Inspect its predictions and test
-        how changes to its internal activity affect its replies.
-      </p>
-      <div class="hero-action-row">
-        <a class="primary-action" href="/app">Open Drowse</a>
-        <span class="requirement" data-webgpu={webGpu}>{requirement}</span>
+    <section class="hero" class:lit bind:this={top} aria-labelledby="hero-title">
+      {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onready={(own) => { lit = own; }} />{/if}
+      <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>drowse</span><i bind:this={foot} aria-hidden="true"></i></h1>
+      <a class="primary-action" href="/app" bind:this={way}>Open Drowse</a>
+    </section>
+
+    <section class="example" aria-labelledby="example-title">
+      <div class="section-intro">
+        <h2 id="example-title">See inside your model.</h2>
+        <p class="section-description">Run a language model on your device. Inspect its predictions and test how changes to its internal activity affect its replies.</p>
       </div>
       <figure class="reading" aria-labelledby="reading-title" bind:this={figure} bind:clientWidth={across} bind:clientHeight={high}>
         {#if Light && laid}<Light {...laid} />{/if}
@@ -294,21 +295,13 @@
       <p class="model-note">Gemma 3 270M keeps 16-bit weights where the larger models use 4-bit, so its download is nearly the size of Gemma 3 1B's.</p>
     </section>
 
-    <section class="looks" id="looks" aria-labelledby="looks-title">
-      <div class="section-intro">
-        <h2 id="looks-title">Choose how it looks.</h2>
-        <p class="section-description">Start simple or see every number, with pictures drawn in light or in plain lines. This page changes with it, and so does the app.</p>
-      </div>
-      <Later load={() => import("./LookChoice.svelte")} props={{}} high="240px" />
-    </section>
-
     <section class="guide" id="requirements" aria-labelledby="requirements-title">
       <h2 id="requirements-title">What you need.</h2>
       <ul class="facts">
         {#each requirements as item (item.title)}
           <li>
             <h3>{item.title}</h3>
-            <p>{item.body}</p>
+            <p>{item.body}{#if item === requirements[0]}{" "}<span class="requirement" data-webgpu={webGpu}>{requirement}</span>{/if}</p>
           </li>
         {/each}
       </ul>
@@ -367,20 +360,24 @@
   .landing-shell { position: relative; display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
   main { --in: max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(88px, 13vh, 168px); }
   main:focus { outline: none; }
-  main > :not(.hero, .closing) { padding-inline: var(--in); }
+  main > :not(.hero, .example, .closing), .example .section-intro { padding-inline: var(--in); }
+  .requirement { color: var(--ink); }
   a { transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease), text-decoration-color var(--fast) var(--ease); }
-  h1 { color: var(--ink); font: 600 clamp(52px, 8.4vw, 148px)/0.98 var(--display); letter-spacing: -0.035em; }
+  h1 { margin: 0; color: var(--ink); }
   h2 { color: var(--ink); font: 600 clamp(34px, 4.4vw, 68px)/1.04 var(--display); letter-spacing: -0.025em; text-wrap: balance; }
   h3, dt { color: var(--ink); font: 600 18px/26px var(--display); letter-spacing: -0.005em; }
 
-  .hero { display: grid; justify-items: center; align-content: start; grid-template-rows: auto auto auto 1fr; min-height: calc(100svh - 72px); padding-top: clamp(20px, 6.4vh, 84px); text-align: center; }
-  .lede { max-width: 34em; margin: clamp(14px, 2.2vh, 24px) var(--gutter) 0; color: var(--ink2); font: 500 clamp(17px, 1.35vw, 21px)/1.5 var(--text); text-wrap: balance; }
-  .hero-action-row { display: grid; justify-items: center; gap: 12px; margin: clamp(18px, 3vh, 32px) var(--gutter) 0; }
+  /* The name over the sea. (The picture goes up behind the header, and on under the fold until it has gone out.) */
+  .hero { --under: 16svh; position: relative; display: grid; justify-items: center; align-content: start; box-sizing: border-box; height: 100svh; margin-top: -72px; padding-top: 72px; }
+  .hero h1 { position: relative; z-index: 1; margin-top: clamp(12px, 12.5svh, 170px); font: 600 min(21.5vw, 38svh)/1 var(--display); letter-spacing: -0.03em; transition: color 0.6s var(--ease); }
+  .hero h1 span { view-transition-name: drowse-mark; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .hero h1 i { display: inline-block; width: 0; height: 0; }
+  .hero.lit h1 { color: transparent; }
+  .hero .primary-action { position: relative; z-index: 1; margin-top: clamp(14px, 3.4svh, 40px); }
   .primary-action { display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 26px; background: var(--ink); color: var(--paper); font: 600 17px/24px var(--text); white-space: nowrap; }
   .primary-action:active { scale: 0.97; }
-  .requirement { max-width: 46em; color: var(--ink3); font: var(--type-small); text-wrap: balance; }
 
-  .reading { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.44fr); align-items: stretch; justify-self: stretch; box-sizing: border-box; min-height: clamp(340px, 46vh, 560px); margin: clamp(-90px, -8vh, -30px) 0 0; padding-inline: var(--in); text-align: start; }
+  .reading { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.44fr); align-items: stretch; justify-self: stretch; box-sizing: border-box; min-height: clamp(340px, 46vh, 560px); margin: 0; padding-inline: var(--in); text-align: start; }
   .sentence { position: relative; z-index: 1; align-self: center; justify-self: start; padding-bottom: 6vh; }
   .from { display: flex; flex-wrap: wrap; gap: 0 12px; margin-bottom: 6px; color: var(--ink3); font: var(--type-small); }
   .from span:first-child { color: var(--ink2); }
@@ -398,8 +395,10 @@
   .trust-line a, .text-link, .faq a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
   .section-intro { display: grid; gap: 16px; max-width: 820px; }
+  .example .section-intro { box-sizing: border-box; max-width: calc(820px + 2 * var(--in)); }
   .section-description { max-width: 38em; color: var(--ink2); font: 500 clamp(17px, 1.3vw, 20px)/1.5 var(--text); text-wrap: pretty; }
-  .capabilities, .models, .looks, .guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 4.4vh, 56px); }
+  .example { position: relative; z-index: 1; margin-top: clamp(16px, 5svh, 64px); }
+  .example, .capabilities, .models, .guide { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 4.4vh, 56px); }
   .capabilities ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(72px, 11vh, 136px); }
   .capabilities li { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 4vh, 48px); }
   .told { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr); gap: 8px clamp(32px, 6vw, 88px); align-items: baseline; }
@@ -443,7 +442,6 @@
   .closing-action { position: relative; z-index: 1; align-self: start; display: grid; justify-items: center; gap: 12px; }
   .closing-action p { color: var(--ink2); font: 500 16px/24px var(--text); }
 
-  @media (min-width: 900px) { h1 :global(br) { display: none; } }
   @media (hover: hover) {
     .primary-action:hover { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
     .trust-line a:hover, .text-link:hover, .faq a:hover { text-decoration-color: var(--ink3); }
@@ -457,8 +455,8 @@
   }
   @media (max-width: 720px) {
     main { gap: 88px; }
-    .hero { min-height: calc(100svh - 64px); padding-top: clamp(8px, 3vh, 28px); }
-    h1 { font-size: clamp(44px, 15.2vw, 96px); }
+    .hero { margin-top: -64px; padding-top: 64px; }
+    .hero h1 { margin-top: 19svh; font-size: min(27vw, 36svh); }
     .reading { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 380px; margin-top: 28px; }
     .sentence { padding-bottom: 0; }
     .next { margin: 34px 0 0 46%; }
