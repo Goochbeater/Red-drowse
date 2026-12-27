@@ -4,7 +4,6 @@
   // or for how the app is to look. All the models there are stand on a page of their own, where whoever has some begins.
   import { onMount, tick } from "svelte";
   import { Expander, Icon, Pane, expand, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
-  import Sheet from "@stdlogits/drowse/webui/lib/ink/Sheet.svelte";
   import { registerModelPicker } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
   import { clearConversationOpen, peekConversationOpen } from "@stdlogits/drowse/webui/lib/conversationOpen";
   import { conversationLibrary } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
@@ -89,7 +88,6 @@
 
 <svelte:window onpopstate={() => { listed = location.hash === ALL; }} />
 <a class="skip-link" href="#models">Skip to the models</a>
-<Sheet />
 <div class="app-shell" inert={over} use:tips>
   <DoorHeader {controller} current="models" places={!first} onChats={onChats ?? onBack} onModels={all} />
   <main id="models">

@@ -281,11 +281,13 @@
         const timeout = new Promise<void>((resolve) => {
           timer = window.setTimeout(resolve, MODEL_CHOICE_CLEANUP_TIMEOUT_MS);
         });
-        await Promise.race([
-          controller.unload().catch(() => undefined),
-          timeout,
+        // (Once the model is let go of, the shell takes the app down and shows the models. Where that fails, the page begins anew.)
+        const gone = await Promise.race([
+          controller.unload().then(() => true, () => false),
+          timeout.then(() => false),
         ]);
         if (timer !== undefined) window.clearTimeout(timer);
+        if (gone) return;
       }
       window.location.replace(url.href);
     });

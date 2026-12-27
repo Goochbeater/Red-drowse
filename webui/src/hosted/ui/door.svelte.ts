@@ -13,6 +13,8 @@ const read = (key: string): string => { try { return sessionStorage.getItem(key)
 /** A first message for the app to send as soon as it is open; none, to have nothing sent. */
 export function keepMessage(text: string | null): void { try { if (text) sessionStorage.setItem(DRAFT, text); else sessionStorage.removeItem(DRAFT); } catch { /* (It is only not kept over a reload.) */ } }
 export { APP_MODES };
+/** What has been written to a model that isn't here yet and wasn't sent: the app goes on with it. */
+export const begun = { text: "" };
 
 /** The app's view, chosen at the door: it opens in it. */
 class View { mode = $state<AppMode>(keptMode() ?? "simple"); set = (next: AppMode): void => { this.mode = next; keepMode(next); }; }
@@ -35,6 +37,8 @@ export class Door {
   error = $state<string | null>(null);
   told = $state<string | null>(null);
   busy = $state(false);
+  /** It is on its way open: from the word go, and as soon as the last of its files is here. */
+  private entering = $state(false);
   runtimeClass = $state<BrowserRuntimeClass | null>(null);
   apple = $state(false);
   /** Whether asking the browser to protect the storage has been refused. */
@@ -50,7 +54,8 @@ export class Door {
     if (phase === "idle" || phase === "checking") return "checking";
     if (phase !== "supported" || (this.snapshot.catalogError !== undefined && !this.models.some(({ installed }) => installed))) return "unable";
     if (!model) return "none";
-    if (runtime.phase === "loading" && (runtime.modelVariantId ?? model.id) === model.id) return "opening";
+    // (Once it is ready the app is put up behind this page, which stays as it is until the app stands there.)
+    if ((this.entering || runtime.phase === "loading" || runtime.phase === "ready") && (runtime.modelVariantId ?? model.id) === model.id && (this.own ? download.phase !== "downloading" && download.phase !== "requesting_persistence" : true)) return "opening";
     if (runtime.phase === "failed" && (runtime.modelVariantId ?? model.id) === model.id) return "stuck";
     if (this.own && download.phase === "requesting_persistence") return "asking";
     if (this.own && download.phase === "downloading") return "coming";
@@ -77,10 +82,25 @@ export class Door {
     if (progress.bytesTotal > 0 && progress.bytesReceived >= progress.bytesTotal) return "Checking the files";
     if (progress.offline) return "Waiting for a connection";
     if (progress.stalled) return "Waiting for data";
-    return this.wait ? `About ${this.wait} left` : "Working out how long";
+    return this.wait ? `About ${this.wait} left` : "Downloading";
   });
   /** About how long it still takes, in words, once that can be told. */
-  readonly wait = $derived.by(() => { const { progress } = this; return progress?.etaSeconds && !progress.calculatingEta && !progress.offline && !progress.stalled && progress.bytesReceived < progress.bytesTotal ? spoken((progress.etaSeconds[0] + progress.etaSeconds[1]) / 2) : null; });
+  wait = $state<string | null>(null);
+  /** What came when, over the last half minute; and the last word given, which is counted down until it is clearly wrong. */
+  private came: { at: number; got: number }[] = [];
+  private word: { at: number; left: number } | null = null;
+  private time({ phase, progress }: HostedShellSnapshot["download"]): void {
+    if (phase !== "downloading" || !progress || progress.offline || progress.stalled || progress.bytesReceived >= progress.bytesTotal) { this.came = []; this.word = null; this.wait = null; return; }
+    const at = performance.now() / 1000, got = progress.bytesReceived;
+    if (this.came.length && got < this.came.at(-1)!.got) this.came = [];
+    this.came.push({ at, got });
+    while (this.came.length > 2 && at - this.came[1].at > 30) this.came.shift();
+    const first = this.came[0], took = at - first.at;
+    if (took < 4 || got <= first.got) return;
+    const left = ((progress.bytesTotal - got) * took) / (got - first.got), told = this.word && this.word.left - (at - this.word.at);
+    if (told === null || (at - this.word!.at > 8 && Math.abs(left - told) > 0.3 * Math.max(told, 12))) this.word = { at, left };
+    this.wait = spoken(this.word!.left - (at - this.word!.at));
+  }
   readonly loose = $derived((this.snapshot.storage !== undefined && this.snapshot.storage.persisted !== true) || this.snapshot.download.persistenceDenied === true);
 
   private picked = false;
@@ -93,6 +113,7 @@ export class Door {
       this.apple = signals?.appleMobile === true;
       this.runtimeClass = signals?.runtimeClass ?? null;
       this.snapshot = next;
+      this.time(next.download);
       if (this.chosen && next.models.some(({ id }) => id === this.chosen)) return void this.reopen(next);
       const wanted = this.how.wanted ?? (next.download.phase === "idle" || next.download.phase === "locked" ? undefined : next.download.modelVariantId);
       this.chosen = next.models.find(({ id }) => id === wanted)?.id ?? null;
@@ -117,9 +138,9 @@ export class Door {
 
   // ---- what is written meanwhile
 
-  write(text: string): void { this.message = text; this.queued = false; keepMessage(null); }
-  send(): void { const text = this.message.trim(); if (!text) return; this.message = text; this.queued = true; keepMessage(text); }
-  take(): void { this.queued = false; keepMessage(null); }
+  write(text: string): void { this.message = begun.text = text; this.queued = false; keepMessage(null); }
+  send(): void { const text = this.message.trim(); if (!text) return; this.message = text; begun.text = ""; this.queued = true; keepMessage(text); }
+  take(): void { this.queued = false; begun.text = this.message; keepMessage(null); }
 
   // ---- what can be done
 
@@ -135,10 +156,11 @@ export class Door {
     if (this.risky(model) && !sure) { this.asking = { what: "risk", id: model.id }; return; }
     this.asking = null; this.error = null; this.told = null;
     try {
-      await this.controller.download(model.id, { explicitUnsafeOverride: sure });
+      const come = this.controller.subscribe(({ download }) => { if (download.phase === "installed" && download.modelVariantId === model.id) this.entering = true; });
+      try { await this.controller.download(model.id, { explicitUnsafeOverride: sure }); } finally { come(); }
       const next = this.controller.current(), now = next.models.find(({ id }) => id === model.id);
       if (now?.installed && next.download.phase === "installed" && next.runtime.available && next.runtime.phase !== "ready") await this.open({ sure });
-    } catch { /* (The shell's own state says what went wrong.) */ }
+    } catch { /* (The shell's own state says what went wrong.) */ } finally { this.entering = false; }
   }
   pause(): void { void this.controller.cancelDownload(); }
   /** Open the chosen model where it was left, or with a new chat. (Every chat is in the library, so a new one loses nothing.) */

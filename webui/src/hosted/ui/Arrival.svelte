@@ -45,7 +45,7 @@
     : "A language model that runs in this browser. What you write stays on this device.",
   );
   const short = $derived(model ? door.short(model) : 0), asked = $derived(model && door.asking?.id === model.id ? door.asking.what : null);
-  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. What has come is kept." : step === "failed" ? "It stopped." : step === "opening" ? "All of it is here" : door.queued && door.wait ? `It answers in about ${door.wait}` : door.left);
+  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. What has come is kept." : step === "failed" ? "It stopped." : step === "opening" ? "" : door.queued && door.wait ? `It answers in about ${door.wait}` : door.left);
 
   // ---- the field ----------------------------------------------------------------------------------------------
 
@@ -63,7 +63,7 @@
   $effect(() => { void high; void w; void step; void door.queued; measure(); });
   onMount(() => { const watch = new ResizeObserver(measure); watch.observe(room!.parentElement!); for (const own of room!.parentElement!.children) if (own !== room) watch.observe(own); return () => watch.disconnect(); });
   const shape = $derived(shapeOf(model?.modelId ?? "qwen3-1.7b"));
-  $effect(() => { if (live) pictures.take({ layers: shape.layers, units: [shape.each, 0, 0] }); });
+  $effect(() => { if (live) pictures.take({ layers: shape.layers, units: [shape.each, shape.attention, 0] }); });
 
   /** How far it is lit, on its way to how far the files are. */
   const front = new Soft([untrack(() => door.share)], 0.7);
@@ -75,6 +75,8 @@
     if (!frame) { last = performance.now(); frame = requestAnimationFrame(light); }
   });
   onMount(() => () => cancelAnimationFrame(frame));
+  // While it opens, light goes through it, as it will at each word.
+  $effect(() => { if (step !== "opening" || !live) return; pictures.beat(); const beats = setInterval(() => pictures.beat(), 1500); return () => clearInterval(beats); });
   const course = $derived(bed({ left: -70, right: w + 70, top: top + high * 0.16, bottom: top + high * 0.84 }, clamp(high * 0.13, 11, 62)));
   /** What has come is lit as it will be; the rest is only there to be seen where it goes. */
   const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = (70 + lit * w) / (w + 140) - 0.12 * clamp(1 - lit * 40, 0, 1); for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * clamp((edge - i / (n - 1)) * 40 + 0.5, 0, 1); return own; });
@@ -99,7 +101,7 @@
   <div class="slot">
     {#if writes && !chat}
       {#if door.queued}
-        <div class="said" in:rise={{ duration: 260 }}><p>{door.message}</p>{#if step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}</div>
+        <div class="said" in:rise={{ duration: 260 }}><p>{door.message}</p></div>
       {:else}
         <div class="write" in:rise={{ duration: 260 }}>
           <Pane as="form" field radius="28px" pad="8px" class="door-field" onsubmit={send}>
@@ -129,8 +131,9 @@
       {@render missing()}
     {/if}
     {#if writes}
-      <div class="state" class:waits={door.queued} in:fadeIn>
-        <span>{status}</span>
+      <div class="state" in:fadeIn>
+        <span class="left">{status}</span>
+        {#if door.queued && step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}
         {#if step === "coming" || step === "asking" || step === "stopping"}<button type="button" class="dw-quiet" disabled={step !== "coming"} onclick={() => door.pause()}>Pause</button>
         {:else if step === "paused" || step === "failed"}<button type="button" class="dw-button" onclick={() => void door.get(true)}>Go on</button>{/if}
       </div>
@@ -140,12 +143,14 @@
   </div>
 
   <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `${name}, as much as has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined}></div>
-  {#if lit > 0.002 && lit < 0.999 && high > 60}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{crest - 12}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
+  {#if lit > 0.002 && lit < 0.999 && high > 60 && step !== "opening"}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{crest - 12}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
   {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button></div>{/if}
 </section>
 
 <style>
   .arrival { --own: min(696px, calc(100% - 2 * var(--gutter))); position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(100svh - 72px); }
+  /* (As wide as the app's own field, in one column and in two: lib/simple/place.) */
+  @media (max-width: 859px), (max-width: 939px) and (orientation: portrait) { .arrival { --own: min(680px, calc(100% - 2 * var(--gutter))); } }
   .who, .slot { position: relative; z-index: 2; width: var(--own); }
   .who { padding-top: clamp(16px, 9vh, 112px); text-align: center; }
   h1 { margin: 0; color: var(--ink); font: 600 clamp(38px, 4.6vw, 68px)/1.06 var(--display); letter-spacing: -0.02em; text-wrap: balance; outline: 0; }
@@ -165,24 +170,25 @@
   .write { width: 100%; }
   .slot :global(form.door-field) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 8px; }
   .slot :global(form.door-field.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
-  textarea { display: block; width: 100%; max-height: 140px; padding: 7px 8px 7px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/26px var(--text); resize: none; scrollbar-width: none; }
+  textarea { display: block; align-self: start; width: 100%; max-height: 140px; padding: 7px 8px 7px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/26px var(--text); resize: none; scrollbar-width: none; }
   textarea::placeholder { color: var(--ink3); opacity: 1; }
   .send { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; transition: background-color var(--glide) var(--ease), scale var(--fast) var(--ease); }
   .send:active:not(:disabled) { scale: 0.93; }
   .send:disabled { background: color-mix(in oklab, var(--ink3) 20%, transparent); color: var(--ink3); cursor: default; }
-  .said { display: grid; justify-items: end; gap: 6px; width: 100%; }
-  .said p { max-width: 86%; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 17px/26px var(--text); text-wrap: pretty; overflow-wrap: anywhere; }
-  .state { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; min-height: 40px; margin-top: 16px; color: var(--ink2); font: 500 15px/22px var(--text); font-variant-numeric: tabular-nums; }
-  .waits { justify-content: space-between; flex-wrap: nowrap; width: 100%; }
+  .said { display: grid; justify-items: end; align-content: end; width: 100%; min-height: 58px; }
+  /* (The chat's own bubble: panels/simple/SimpleChat.) */
+  .said p { max-width: min(86%, 34em); padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 16.5px/25px var(--text); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: wrap; }
+  .state { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 40px; margin-top: 16px; color: var(--ink2); font: 500 15px/22px var(--text); font-variant-numeric: tabular-nums; }
+  .left { flex: 1; min-width: 0; padding-left: 22px; }
   .room { flex: 1; align-self: stretch; min-height: clamp(150px, 26vh, 300px); }
   .front { position: absolute; z-index: 1; translate: -50% -100%; padding: 3px 12px; border-radius: 17px; background: color-mix(in oklab, var(--paper) 78%, transparent); color: var(--ink); font: 600 20px/28px var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
   .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
   .down button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--paper) 72%, transparent); color: var(--ink2); font: 500 15px/22px var(--text); cursor: pointer; }
   @media (hover: hover) { .down button:hover { color: var(--ink); } }
-  @media (max-width: 720px), (max-height: 520px) {
-    .arrival { min-height: calc(100svh - 64px); }
-    .who { padding-top: clamp(10px, 4vh, 40px); }
-    .line { font-size: 16px; line-height: 24px; }
+  @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(100svh - 64px); } .line { font-size: 16px; line-height: 24px; } }
+  /* (Where the app has its field at the foot of the page, so has this one: lib/simple/place and panels/simple/Home.) */
+  @media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 611px) {
+    .who { padding-top: clamp(14px, 5vh, 40px); }
     .room { order: 1; }
     .slot { order: 2; margin-top: 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
     .down { order: 3; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
@@ -191,7 +197,9 @@
   @media (max-width: 345px) { .go { gap: 8px; padding-inline: 16px; font-size: 14.5px; white-space: nowrap; } }
   @media (max-width: 720px) and (max-height: 760px) { .down button { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
   @media (max-width: 720px) and (max-height: 620px) { .slot { padding-bottom: 6px; } }
+  @media (max-height: 560px) { .who { padding-top: 2px; } h1 { font-size: 32px; } }
+  @media (max-width: 559px) and (max-height: 700px) { h1 { font-size: 36px; } .who { padding-top: 6px; } }
   /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
-  @media (min-width: 721px) and (min-height: 521px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
-  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down button { height: 40px; } h1 { font-size: 30px; } .room { min-height: 60px; } }
+  @media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
+  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down button { height: 40px; } .room { min-height: 60px; } }
 </style>

@@ -43,8 +43,9 @@
   nav a[aria-current="page"] { background: var(--ink); color: var(--paper); }
   @media (hover: hover) { nav a:not([aria-current]):hover { color: var(--ink); } }
   .end { display: flex; align-items: center; justify-self: end; gap: var(--s2); }
-  .mode { margin-right: 4px; }
-  .mode :global(.seg) { background: color-mix(in oklab, var(--wash2) 72%, transparent); }
+  /* (The app's own, to the px.) */
+  .mode :global(.seg) { padding: 3px; background: color-mix(in oklab, var(--wash2) 72%, transparent); }
+  .mode :global(.seg button) { height: 28px; padding: 0 var(--s3); font: var(--type-meta); }
   @media (max-width: 720px), (max-height: 520px) { .door-top { height: 64px; padding: 10px clamp(12px, 4vw, 20px); gap: 8px; } }
   @media (pointer: coarse) { nav a { height: 38px; } }
   @media (max-width: 360px) { nav a { padding: 0 14px; } }
