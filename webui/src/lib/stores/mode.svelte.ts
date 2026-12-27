@@ -14,6 +14,7 @@ import { clearSelection, select, selection } from "./selection.svelte";
 import { conversationLibrary } from "./savedConversations.svelte";
 import { sessionState } from "./session.svelte";
 import { goto, route } from "./rooms.svelte";
+import { handover } from "../handover.svelte";
 
 import { keepMode, keptMode, type AppMode } from "../appMode";
 export type { AppMode };
@@ -130,6 +131,7 @@ export function dismissMigratedNote(): void {
 /** Switch between Simple and Technical on the exact same conversation, steering, and selection. */
 export function setAppMode(next: AppMode): void {
   if (viewMode.mode === next && viewMode.initialized) return;
+  handover.along();
   viewMode.mode = next;
   viewMode.initialized = true;
   if (next === "simple") {

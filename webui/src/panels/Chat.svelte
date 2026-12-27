@@ -124,8 +124,10 @@
   /** A window that is wide but not high (a phone unfolded): the field takes one line of it. */
   const short = new MediaQuery("max-height: 620px");
   let textareaRef: HTMLTextAreaElement | null = $state(null);
-  // What was being written when the app opened is gone on with here.
-  $effect(() => { if (!handover.given) return; const begun = handover.take(); untrack(() => { input ||= begun; void tick().then(() => textareaRef?.focus()); }); });
+  // What was being written when the app opened, or in Simple, is gone on with here (a base model's text in its own
+  // editor).
+  $effect(() => { if (!handover.given || rawMode) return; const { text, typing } = handover.take(); untrack(() => { input ||= text; if (typing) void tick().then(() => textareaRef?.focus()); }); });
+  $effect(() => { if (!rawMode) return handover.writes(() => input); });
   let clearConversationArmed = $state(false);
   let rolePlanOpen = $state(false);
   let rolePlanShell: HTMLDivElement | null = $state(null);

@@ -19,7 +19,9 @@
   // first; toggling render mode never mutates the tree, only generation
   // and explicit edits do.
 
-  import { onMount, tick, type Snippet } from "svelte";
+  import { onMount, tick, untrack, type Snippet } from "svelte";
+  import { handover } from "../lib/handover.svelte";
+  import { joined } from "../lib/simple/joined";
   import { registerRawBufferController } from "../lib/workspaceController";
   import StatusFooter from "./StatusFooter.svelte";
   import RecipeBar from "./RecipeBar.svelte";
@@ -133,17 +135,27 @@
     selection = { start: textareaRef.selectionStart, end: textareaRef.selectionEnd, text: draft, nodeId: activeLeaf };
   }
 
+  function write(text: string): void {
+    editedTokenViews = text === bufferText ? null : projectEditedTokens(editedTokenViews ?? tokenViews, text);
+    draft = text;
+    dirty = draft !== bufferText;
+    committing = false;
+    mode = "edit";
+  }
+
+  // What was being added to the text in Simple is gone on with here.
+  $effect(() => {
+    if (!handover.given) return;
+    const { text, typing } = handover.take();
+    untrack(() => { if (text && !dirty) write(bufferText + joined(bufferText, text)); if (typing) void tick().then(() => textareaRef?.focus()); });
+  });
+  onMount(() => handover.writes(() => (dirty && draft.startsWith(bufferText) ? draft.slice(bufferText.length).trimStart() : "")));
+
   onMount(() => registerRawBufferController({
     read: () => ({ text: draft, dirty, busy: committing || preparingSelection, selection: selection ? { start: selection.start, end: selection.end } : null }),
     update: async (change) => {
       editError = null;
-      if (change.text !== undefined) {
-        editedTokenViews = change.text === bufferText ? null : projectEditedTokens(editedTokenViews ?? tokenViews, change.text);
-        draft = change.text;
-        dirty = draft !== bufferText;
-        committing = false;
-        mode = "edit";
-      }
+      if (change.text !== undefined) write(change.text);
       if (change.selection !== undefined) selection = { ...change.selection, text: draft, nodeId: activeLeaf };
       await tick();
       if (selection && textareaRef) textareaRef.setSelectionRange(selection.start, selection.end);
@@ -593,7 +605,7 @@
   });
 
   onMount(() => {
-    draft = bufferText;
+    if (!dirty) draft = bufferText;
   });
 </script>
 

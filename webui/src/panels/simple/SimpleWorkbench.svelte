@@ -40,8 +40,9 @@
   let strip: HTMLElement | null = $state(null);
   const unfolded = $derived.by(() => { const now = foot; return dock && strip ? dock.clientHeight + Math.max(0, strip.scrollHeight - strip.clientHeight) : now; });
 
-  // What was being written when the app opened is gone on with here.
-  $effect(() => { if (!handover.given) return; const begun = handover.take(); untrack(() => { draft ||= begun; void tick().then(() => composer?.focus()); }); });
+  // What was being written when the app opened, or in Technical, is gone on with here.
+  $effect(() => { if (!handover.given) return; const { text, typing } = handover.take(); untrack(() => { draft ||= text; if (typing) void tick().then(() => composer?.focus()); }); });
+  onMount(() => handover.writes(() => draft));
 
   const place = $derived(placed(w, h, top, shore));
   const empty = $derived(chatLog.turns.length === 0 && !genStatus.active);
