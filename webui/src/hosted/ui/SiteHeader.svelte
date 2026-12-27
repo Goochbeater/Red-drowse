@@ -21,11 +21,9 @@
 
 {#snippet extra()}<span>Theme</span><ThemeButton {theme} />{/snippet}
 
-<header bind:clientWidth={w} class="page-header">
+<header bind:clientWidth={w} class="page-header" class:home={current === "home"}>
   <!-- (The homepage says the name and offers the way in itself, large.) -->
-  <div class="page-leading">
-    {#if current !== "home"}<a class="page-brand" href="/" aria-label="Drowse home" translate="no">drowse</a>{/if}
-  </div>
+  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href="/" aria-label="Drowse home" translate="no">drowse</a></div>{/if}
   {#if siteNavigation}
     <nav aria-label="Primary navigation">
       {#each PAGES as { label, href, at } (at)}<a {href} aria-current={current === at ? "page" : undefined}>{label}</a>{/each}
@@ -54,7 +52,7 @@
     padding: var(--s4) var(--gutter);
   }
   .page-leading { grid-area: leading; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-  .page-leading:empty { display: none; }
+  .page-header.home { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nav end"; }
   .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; view-transition-name: drowse-mark; }
   nav { grid-area: nav; display: flex; align-items: center; gap: var(--s5); min-width: 0; overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
