@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { arrived, downloadButton } from "./workbench-navigation";
+import { arrived, downloadButton, setAppearance } from "./workbench-navigation";
 import { dashboardSource } from "../scripts/drowse-package.mjs";
 
 // Every page opens dark, whatever the system has, until someone turns it light with the one theme button.
@@ -26,9 +26,9 @@ test("fresh pages open dark on a light system and store nothing", async ({ page 
 });
 
 test("the theme button turns the page light and back, and each look holds through reloads", async ({ page }) => {
+  // (In the header, and on a phone in its menu.)
   await page.goto(devUrl);
-  await page.getByRole("button", { name: "Use the light theme" }).first().click();
-  await expect(root(page)).toHaveAttribute("data-theme", "light");
+  await setAppearance(page, "Light");
   expect(await page.evaluate(() => localStorage.getItem("drowse.theme"))).toBe("light");
   await expect.poll(() => themeColor(page)).toEqual(["#ffffff"]);
   await page.reload();
@@ -38,8 +38,7 @@ test("the theme button turns the page light and back, and each look holds throug
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(root(page)).toHaveAttribute("data-theme", "light");
   await page.goto(devUrl);
-  await page.getByRole("button", { name: "Use the dark theme" }).first().click();
-  await expect(root(page)).toHaveAttribute("data-theme", "dark");
+  await setAppearance(page, "Dark");
   await expect.poll(() => themeColor(page)).toEqual(["#0b0d12"]);
 });
 
