@@ -36,7 +36,7 @@
 {#if settings}<SettingsOver {controller} onclose={() => { settings = false; }} />{/if}
 
 <style>
-  .door-top { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s4); height: 72px; box-sizing: border-box; }
+  .door-top { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); gap: var(--s5); height: 72px; box-sizing: border-box; }
   .dw-mark { justify-self: start; view-transition-name: drowse-mark; }
   nav { display: flex; padding: 4px; border-radius: var(--r-pill); background: color-mix(in oklab, var(--wash2) 72%, transparent); }
   nav a { display: grid; place-items: center; height: 32px; padding: 0 20px; border-radius: var(--r-pill); color: var(--ink2); font: var(--type-control); transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
