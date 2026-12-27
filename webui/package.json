@@ -65,7 +65,7 @@
     "@noble/hashes": "2.3.0",
     "@stdlogits/drowse": "https://codeload.github.com/stdlogits/drowse/tar.gz/7a5352ef35f727fb3faf9503d4b6e6cb7f176b44",
     "@stdlogits/logprob": "https://codeload.github.com/stdlogits/logprob/tar.gz/refs/tags/v0.2.0",
-    "@stdlogits/melatonin": "https://codeload.github.com/stdlogits/melatonin/tar.gz/refs/tags/v0.5.4",
+    "@stdlogits/melatonin": "https://codeload.github.com/stdlogits/melatonin/tar.gz/refs/tags/v0.5.5",
     "fflate": "0.8.3",
     "yaml": "2.9.0"
   }
