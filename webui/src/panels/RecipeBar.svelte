@@ -252,7 +252,7 @@
     .terms > .dw-term { max-width: min(100%, 268px); }
     .is-unit .dw-span, .dw-term:not(.is-unit) > .source { display: none; }
     @supports (animation-timeline: scroll()) {
-      .terms { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more linear both; animation-timeline: scroll(self inline); }
+      .terms { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more-above linear both, more-below linear both; animation-timeline: scroll(self inline); animation-range: 0 28px, calc(100% - 40px) 100%; }
     }
     .dw-recipe .dw-term, .dw-recipe .dw-add, .undo { height: 44px; }
     /* The open editor is taller than a phone's dock can hold, and the workbench does not scroll:

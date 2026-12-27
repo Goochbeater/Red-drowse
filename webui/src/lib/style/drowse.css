@@ -139,9 +139,10 @@
 /* What scrolls in a dialog, and any list that says so, fades out where there is more of it and ends where it ends. */
 @property --more-above { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --more-below { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@keyframes more { 0% { --more-above: 0px; --more-below: 32px; } 6% { --more-above: 14px; } 94% { --more-below: 32px; } 100% { --more-above: 14px; --more-below: 0px; } }
+@keyframes more-above { from { --more-above: 0px; } to { --more-above: 14px; } }
+@keyframes more-below { from { --more-below: 32px; } to { --more-below: 0px; } }
 @supports (animation-timeline: scroll()) {
-  .dialog .body:not(.body .body), .dw-more { -webkit-mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more linear both; animation-timeline: scroll(self); }
+  .dialog .body:not(.body .body), .dw-more { -webkit-mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more-above linear both, more-below linear both; animation-timeline: scroll(self); animation-range: 0 28px, calc(100% - 40px) 100%; }
 }
 @keyframes dw-pass { from { translate: -80% 0; --pass: var(--deep); } 70%, to { translate: 80% 0; --pass: var(--late); } }
 @media (prefers-reduced-motion: reduce) { .dw-blocks > i::after { animation: none; opacity: 0; } }
