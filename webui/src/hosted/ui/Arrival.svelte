@@ -9,6 +9,8 @@
   import { clamp } from "@stdlogits/drowse/webui/lib/river/courses";
   import { along, bed } from "@stdlogits/drowse/webui/lib/simple/explore";
   import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
+  import { glazed, stir } from "@stdlogits/drowse/webui/lib/river/panes";
+  import { caretAt } from "@stdlogits/drowse/webui/lib/simple/caret";
   import { formatBytes } from "../../lib/format/bytes";
   import { shapeOf } from "./modelShapes";
   import { neuronsToCome, sizeOf, type Door } from "./door.svelte";
@@ -104,8 +106,8 @@
         <div class="said" in:rise={{ duration: 260 }}><p>{door.message}</p></div>
       {:else}
         <div class="write" in:rise={{ duration: 260 }}>
-          <Pane as="form" field radius="28px" pad="8px" class="door-field" onsubmit={send}>
-            <textarea bind:this={field} value={door.message} rows="1" placeholder={base ? "Write the beginning of something" : "Ask anything"} aria-label={base ? "The beginning of a text" : "First message"} oninput={(event) => door.write(event.currentTarget.value)} onkeydown={key}></textarea>
+          <Pane as="form" field radius="28px" pad="8px" class="door-field" onsubmit={send} {@attach glazed(28)}>
+            <textarea bind:this={field} value={door.message} rows="1" placeholder={base ? "Write the beginning of something" : "Ask anything"} aria-label={base ? "The beginning of a text" : "First message"} oninput={(event) => { door.write(event.currentTarget.value); const at = caretAt(event.currentTarget); stir(event.currentTarget, at.x, at.y, 0.55); }} onkeydown={key}></textarea>
             <button type="submit" class="send" disabled={!door.message.trim()} aria-label="Send it as soon as the model is here"><Icon name="arrowUp" size={18} /></button>
           </Pane>
         </div>
@@ -169,7 +171,8 @@
   .ask p { max-width: 32em; color: var(--ink2); font: 500 16px/24px var(--text); text-align: center; }
   .write { width: 100%; }
   .slot :global(form.door-field) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 8px; }
-  .slot :global(form.door-field.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
+  .slot :global(form.door-field.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); transition: background-color 0.24s var(--ease), box-shadow 0.4s var(--ease); }
+  .slot :global(form.door-field.pane-field[data-lit]::before) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--lit-shadow), inset 0 0 0 1px var(--pane-edge); }
   textarea { display: block; align-self: start; width: 100%; max-height: 140px; padding: 7px 8px 7px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/26px var(--text); resize: none; scrollbar-width: none; }
   textarea::placeholder { color: var(--ink3); opacity: 1; }
   .send { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; transition: background-color var(--glide) var(--ease), scale var(--fast) var(--ease); }

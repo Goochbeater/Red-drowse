@@ -462,5 +462,11 @@
     .glyph { width: 92px; }
   }
   @media (max-width: 480px) { .facts { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
+  /* A phone on its side: the name steps up, so there is a sea to look at. */
+  @media (max-height: 520px) {
+    .hero { --under: 34svh; }
+    .hero h1 { margin-top: 0; font-size: min(17vw, 29svh); }
+    .hero .primary-action { margin-top: 6px; }
+  }
   @media (forced-colors: active) { .primary-action { border: 1px solid ButtonText; } .row[aria-pressed="true"] { outline: 1px solid Highlight; } }
 </style>
