@@ -251,7 +251,7 @@ export class ResidentLens {
     if (this.freed) return Promise.reject(lensReleased());
     let matrix = this.matrices.get(layer);
     if (matrix === undefined) {
-      matrix = this.packs.lensMatrix("R", "out", layer, NEVER).then((data) => {
+      matrix = this.packs.lensMatrix("R", "out", layer, "write", NEVER).then((data) => {
         if (data === null) {
           throw Object.assign(new Error(`The installed R lens has no fitted out layer ${layer}`), {
             code: "JLENS_PACK_LAYER_MISMATCH",

@@ -7,6 +7,7 @@ import type {
   BrowserInstrumentPackArtifacts,
   BrowserModelArtifact,
   BrowserModelLoadRequest,
+  LensInput,
 } from "./modelBackend";
 import type { BrowserSaeFitIdentity } from "../artifacts/fittedAuthoring";
 import type {
@@ -38,6 +39,20 @@ const LOCAL_LENS_V7_SITE_KEYS = ["layers", "tensor_files", "tensor_sha256"];
 // `split_half` ({layer: difference}). `odd` belongs only to a checkpoint, so a
 // durable manifest (every pack's) that carries it is malformed.
 const LOCAL_LENS_V7_OPTIONAL_SITE_KEYS = ["split_half"];
+// Lens format v8: core's canonical read law applied by the pack builder, so each place holds one
+// read-ready matrix per input (`write`, `read`), one shard each, with both sites and `split_half`
+// required and the raw bundle they came from named by digest.
+const LOCAL_LENS_V8_KEYS = [
+  "bundle", "d_model", "dtype", "format", "format_version", "kind", "model_fingerprint",
+  "model_layer_count", "model_source_fingerprint", "n_prompts", "readout", "seq_len", "sites",
+].sort();
+const LENS_INPUTS = ["write", "read"] as const;
+const LENS_V8_SITE_KEYS = ["layers", "read", "split_half", "write"];
+const LENS_BUNDLE_FORMAT = "stdlogits.lens.v1";
+/** The bundle's fields every shard's metadata repeats. */
+const LENS_BUNDLE_SHARD_FIELDS = [
+  "rules", "rules_hash", "target_layer", "skip_first", "doc_weighting", "n_docs", "d_model", "n_layers",
+] as const;
 // A lens pack holds one family: the R family (the RelP R or the standard J) in a `jlens` pack,
 // the S family in an `slens` pack, each at `out` (required) and `mid`. A full-depth pack holds
 // every layer, one shard per (site, layer); the live readout's R:out layers install with the
@@ -51,7 +66,8 @@ const LENS_LAYER_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 /** Decoded units layer files (reads and contrast statistics) kept in memory. */
 const UNITS_LAYER_CACHE_MAX_BYTES = 96 * 1024 * 1024;
 const S_EMBEDDING_STATISTICS_FORMAT = "drowse-s-embedding-statistics-v1";
-const UNITS_PACK_FORMAT = "drowse-units-pack-v1";
+// v2 is v1's files and shapes, its statistics taken through a v8 lens pack's matrix per input.
+const UNITS_PACK_FORMATS = ["drowse-units-pack-v1", "drowse-units-pack-v2"];
 
 export type BrowserLensFamily = "R" | "S";
 export type BrowserLensSite = "out" | "mid";
@@ -203,7 +219,9 @@ interface BrowserJlens {
   readonly sites: ReadonlyMap<string, LensManifestSite>;
   readonly files: PackFiles;
   readonly manifestPath: string;
-  /** The live readout's R:out matrices, resident while the pack is active. */
+  /** A v8 pack's bundle, which its shards name; null for v7. */
+  readonly bundle: LensBundle | null;
+  /** The live readout's R:out `write` matrices, resident while the pack is active. */
   readonly jacobians: ReadonlyMap<number, Float32Array>;
   readonly words: Map<string, { row: number; tokenId: number }>;
   readonly unembedding: Float32Array;
@@ -242,6 +260,7 @@ interface BrowserSlens {
   readonly sites: ReadonlyMap<string, LensManifestSite>;
   readonly files: PackFiles;
   readonly manifestPath: string;
+  readonly bundle: LensBundle | null;
   readonly statisticsPath: string;
   /** Python's canonical digest of `embedding-statistics.json`, which a units pack binds. */
   readonly statisticsIdentity: string;
@@ -583,16 +602,22 @@ export class BrowserInstrumentRegistry {
     return (family === "R" ? this.jlens : this.slens)?.identity ?? null;
   }
 
+  /** Whether `family`'s pack holds a matrix per input (v8); otherwise one serves both. */
+  lensSplit(family: BrowserLensFamily): boolean {
+    return ((family === "R" ? this.jlens : this.slens)?.bundle ?? null) !== null;
+  }
+
   /**
-   * One lens matrix `[d, d]` (R's `J_L` or S's `K_L`, row-major as fitted) at `site`/`layer`:
-   * the readout's resident copy, else the layer's shard, fetched and verified against the
-   * manifest on first read and kept while memory allows. `null` when the pack holds no such
-   * layer, which is that read's absent half. Refuses when the family has no pack.
+   * One lens matrix `[d, d]` (R's `J_L` or S's `K_L`, row-major as stored) at `site`/`layer`
+   * for `input`: the readout's resident copy, else the layer's shard, fetched and verified
+   * against the manifest on first read and kept while memory allows. `null` when the pack holds
+   * no such layer, which is that read's absent half. Refuses when the family has no pack.
    */
   async lensMatrix(
     family: BrowserLensFamily,
     site: BrowserLensSite,
     layer: number,
+    input: LensInput,
     signal: AbortSignal,
   ): Promise<Float32Array | null> {
     const lens = family === "R" ? this.jlens : this.slens;
@@ -604,13 +629,17 @@ export class BrowserInstrumentRegistry {
     }
     const entry = lens.sites.get(site);
     if (entry === undefined || !entry.layers.includes(layer)) return null;
-    if (family === "R" && site === "out") {
+    const file = entry[input].tensorFiles[String(layer)];
+    if (family === "R" && site === "out" && file === entry.write.tensorFiles[String(layer)]) {
       const resident = (lens as BrowserJlens).jacobians.get(layer);
       if (resident !== undefined) return resident;
     }
     const hiddenSize = this.loadRequest.variant.runtimeIdentity.model.hiddenSize;
-    return this.lensLayers.get(`${family}:${lens.bindingId}:${site}:${layer}`, signal, async (shared) => {
-      const data = await readLensShard(lens.files, lens.manifestPath, entry, layer, hiddenSize, shared);
+    // Keyed by the shard, so a v7 pack's one matrix is fetched and decoded once for both inputs.
+    return this.lensLayers.get(`${family}:${lens.bindingId}:${site}:${layer}:${file}`, signal, async (shared) => {
+      const data = await readLensShard(
+        lens.files, lens.manifestPath, lens.bundle, family, site, input, entry, layer, hiddenSize, shared,
+      );
       return { value: data, bytes: data.byteLength };
     });
   }
@@ -1215,29 +1244,44 @@ function reconstructSaeCentroids(
   };
 }
 
-/** One site of a lens v7 manifest: its layers, their shards, and the fit's
- *  split-half difference per layer when the fit recorded one. */
-export interface LensManifestSite {
-  readonly layers: number[];
+/** One input's shards at a site. */
+export interface LensSiteShards {
   readonly tensorFiles: Readonly<Record<string, string>>;
   readonly tensorDigests: Readonly<Record<string, string>>;
+}
+
+/** One site of a lens manifest: its layers, the shards of each input (the same object twice in
+ *  v7), and the fit's split-half difference per layer when the fit recorded one. */
+export interface LensManifestSite {
+  readonly layers: number[];
+  readonly write: LensSiteShards;
+  readonly read: LensSiteShards;
   readonly splitHalf: Readonly<Record<string, number>> | null;
 }
 
+/** A v8 manifest's `bundle`: the raw lens bundle's file digest and its `LensBundleMeta`. */
+export interface LensBundle {
+  readonly sha256: string;
+  readonly meta: Readonly<Record<string, unknown>>;
+}
+
 /**
- * The sites of a durable lens v7 manifest under the reader rule drowse 6.0
- * froze: each site holds exactly the
- * required keys plus, optionally, `split_half` (every layer, finite and
- * non-negative); `odd` is a checkpoint's and never valid here. `null` when
+ * The sites of a durable lens manifest. v7, under the reader rule drowse 6.0
+ * froze: each site holds exactly the required keys plus, optionally,
+ * `split_half` (every layer, finite and non-negative); `odd` is a checkpoint's
+ * and never valid here. v8: both sites, each exactly its layers, `split_half`
+ * and a `write` and a `read` shard table named by the contract. `null` when
  * any site is malformed.
  */
 export function lensManifestSites(
   manifest: Record<string, unknown>,
 ): Map<string, LensManifestSite> | null {
+  const v8 = manifest.format_version === 8;
   const sites = manifest.sites;
   if (
     !isRecord(sites) || Object.keys(sites).length === 0 ||
-    Object.keys(sites).some((site) => !LOCAL_LENS_V7_SITES.includes(site))
+    Object.keys(sites).some((site) => !LOCAL_LENS_V7_SITES.includes(site)) ||
+    v8 && LOCAL_LENS_V7_SITES.some((site) => !(site in sites))
   ) return null;
   const parsed = new Map<string, LensManifestSite>();
   for (const name of LOCAL_LENS_V7_SITES) {
@@ -1246,20 +1290,29 @@ export function lensManifestSites(
     if (!isRecord(site)) return null;
     const keys = Object.keys(site);
     if (
-      LOCAL_LENS_V7_SITE_KEYS.some((key) => !keys.includes(key)) ||
-      keys.some((key) => !LOCAL_LENS_V7_SITE_KEYS.includes(key) &&
-        !LOCAL_LENS_V7_OPTIONAL_SITE_KEYS.includes(key))
+      v8
+        ? !sameStrings(keys.sort(), LENS_V8_SITE_KEYS)
+        : LOCAL_LENS_V7_SITE_KEYS.some((key) => !keys.includes(key)) ||
+          keys.some((key) => !LOCAL_LENS_V7_SITE_KEYS.includes(key) &&
+            !LOCAL_LENS_V7_OPTIONAL_SITE_KEYS.includes(key))
     ) return null;
-    const { layers, tensor_files: tensorFiles, tensor_sha256: tensorDigests } = site;
-    if (!integerList(layers) || !isRecord(tensorFiles) || !isRecord(tensorDigests)) return null;
+    const { layers } = site;
+    if (!integerList(layers)) return null;
     const layerKeys = layers.map(String).sort();
-    if (
-      !sameStrings(Object.keys(tensorFiles).sort(), layerKeys) ||
-      !sameStrings(Object.keys(tensorDigests).sort(), layerKeys) ||
-      Object.values(tensorFiles).some((file) => typeof file !== "string" || !safeBasename(file)) ||
-      Object.values(tensorDigests).some((digest) =>
-        typeof digest !== "string" || !/^[0-9a-f]{64}$/u.test(digest))
-    ) return null;
+    let write: LensSiteShards | null;
+    let read: LensSiteShards | null;
+    if (v8) {
+      [write, read] = LENS_INPUTS.map((input) => {
+        const table = site[input];
+        if (!isRecord(table) || !sameStrings(Object.keys(table).sort(), ["tensor_files", "tensor_sha256"])) return null;
+        const shards = lensSiteShards(table, layerKeys);
+        return shards !== null && layers.every((layer) =>
+          shards.tensorFiles[String(layer)] === `${name}.${input}.layer-${layer}.safetensors`) ? shards : null;
+      });
+    } else {
+      write = read = lensSiteShards(site, layerKeys);
+    }
+    if (write === null || read === null) return null;
     let splitHalf: Record<string, number> | null = null;
     if ("split_half" in site) {
       const values = site.split_half;
@@ -1270,14 +1323,48 @@ export function lensManifestSites(
       ) return null;
       splitHalf = values as Record<string, number>;
     }
-    parsed.set(name, {
-      layers,
-      tensorFiles: tensorFiles as Record<string, string>,
-      tensorDigests: tensorDigests as Record<string, string>,
-      splitHalf,
-    });
+    parsed.set(name, { layers, write, read, splitHalf });
   }
   return parsed;
+}
+
+function lensSiteShards(table: Record<string, unknown>, layerKeys: string[]): LensSiteShards | null {
+  const { tensor_files: tensorFiles, tensor_sha256: tensorDigests } = table;
+  if (
+    !isRecord(tensorFiles) || !isRecord(tensorDigests) ||
+    !sameStrings(Object.keys(tensorFiles).sort(), layerKeys) ||
+    !sameStrings(Object.keys(tensorDigests).sort(), layerKeys) ||
+    Object.values(tensorFiles).some((file) => typeof file !== "string" || !safeBasename(file)) ||
+    Object.values(tensorDigests).some((digest) =>
+      typeof digest !== "string" || !/^[0-9a-f]{64}$/u.test(digest))
+  ) return null;
+  return {
+    tensorFiles: tensorFiles as Record<string, string>,
+    tensorDigests: tensorDigests as Record<string, string>,
+  };
+}
+
+/** A v8 manifest's own records (`format`, `bundle`, `readout`), or null when any is malformed. */
+function lensBundle(manifest: Record<string, unknown>, hiddenSize: number): LensBundle | null {
+  const { bundle, readout } = manifest;
+  if (
+    manifest.format !== "drowse-lens-pack" ||
+    !isRecord(readout) || !sameStrings(Object.keys(readout).sort(), ["law", "rslens"]) ||
+    readout.law !== "canonical" || typeof readout.rslens !== "string" || readout.rslens === "" ||
+    !isRecord(bundle) || !sameStrings(Object.keys(bundle).sort(), ["meta", "sha256"]) ||
+    typeof bundle.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(bundle.sha256) || !isRecord(bundle.meta)
+  ) return null;
+  const meta = bundle.meta;
+  const corpus = isRecord(meta.extra) && isRecord(meta.extra.corpus) ? meta.extra.corpus : null;
+  if (
+    meta.format !== LENS_BUNDLE_FORMAT || meta.d_model !== hiddenSize ||
+    LENS_BUNDLE_SHARD_FIELDS.some((key) => meta[key] === undefined) ||
+    corpus === null || !sameStrings(Object.keys(corpus).sort(), ["documents", "sequence_length", "sha256", "spec"]) ||
+    typeof corpus.spec !== "string" || corpus.spec === "" ||
+    typeof corpus.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(corpus.sha256) ||
+    !positiveInteger(corpus.documents) || !positiveInteger(corpus.sequence_length)
+  ) return null;
+  return { sha256: bundle.sha256, meta };
 }
 
 /**
@@ -1406,24 +1493,27 @@ function pythonJsonString(value: string): string {
   return `${output}"`;
 }
 
-/** The `out` site of a hosted lens pack's manifest, under every check the loader makes: drowse's
- *  v7 fp32 format, an R-family kind (J or R), this model's fingerprint and depth, and layers
- *  inside its layer map. */
-/** A v7 manifest of `family` bound to the loaded runtime, under the loader's checks; its sites.
- *  `out` is required (an R pack's live readout reads it); `mid` is optional (pre-6.0 packs). */
+/** A manifest of `family` bound to the loaded runtime, under the loader's checks: its sites, and
+ *  its bundle when it is v8. `out` is required (an R pack's live readout reads it); `mid` is
+ *  optional in v7 (pre-6.0 packs). */
 function browserLensSites(
   manifest: Record<string, unknown>,
   request: BrowserModelLoadRequest,
   family: BrowserLensFamily,
-): Map<string, LensManifestSite> {
+): { sites: Map<string, LensManifestSite>; bundle: LensBundle | null } {
   const sites = lensManifestSites(manifest);
   const code = family === "R" ? "JLENS_PACK_INVALID" : "SLENS_PACK_INVALID";
+  const v8 = manifest.format_version === 8;
+  const hiddenSize = request.variant.runtimeIdentity.model.hiddenSize;
+  const bundle = v8 ? lensBundle(manifest, hiddenSize) : null;
   if (
     sites === null || !sites.has("out") ||
-    !sameStrings(Object.keys(manifest).sort(), LOCAL_LENS_V7_KEYS) ||
-    manifest.format_version !== 7 || !FAMILY_KINDS[family].has(manifest.kind as string) ||
-    manifest.checkpoint !== false || manifest.consumed_prefix_sha256 !== null ||
-    manifest.dtype !== "float32" || manifest.d_model !== request.variant.runtimeIdentity.model.hiddenSize ||
+    !sameStrings(Object.keys(manifest).sort(), v8 ? LOCAL_LENS_V8_KEYS : LOCAL_LENS_V7_KEYS) ||
+    (v8
+      ? bundle === null || manifest.kind !== family || !positiveInteger(manifest.seq_len)
+      : manifest.format_version !== 7 || !FAMILY_KINDS[family].has(manifest.kind as string) ||
+        manifest.checkpoint !== false || manifest.consumed_prefix_sha256 !== null) ||
+    manifest.dtype !== "float32" || manifest.d_model !== hiddenSize ||
     !nonnegativeInteger(manifest.n_prompts) ||
     !boundToModel(manifest.model_fingerprint, request) ||
     manifest.model_source_fingerprint !== request.variant.runtimeIdentity.model.sourceRevision ||
@@ -1431,7 +1521,7 @@ function browserLensSites(
   ) {
     throw instrumentError(
       code,
-      `The lens pack is not an ${family}-family lens in drowse's v7 fp32 format with an out site`,
+      `The lens pack is not an ${family}-family lens in drowse's v7 or v8 fp32 format with an out site`,
     );
   }
   for (const site of sites.values()) {
@@ -1442,7 +1532,27 @@ function browserLensSites(
       );
     }
   }
-  return sites;
+  return { sites, bundle };
+}
+
+/** Every shard a v8 manifest names must be in the pack's closure under the digest it states
+ *  (a v7 shard is checked when it is read). */
+function assertLensShards(
+  files: PackFiles,
+  manifestPath: string,
+  sites: ReadonlyMap<string, LensManifestSite>,
+  code: "JLENS_PACK_INVALID" | "SLENS_PACK_INVALID",
+): void {
+  for (const site of sites.values()) {
+    for (const input of LENS_INPUTS) {
+      for (const layer of site.layers) {
+        const path = siblingPath(manifestPath, site[input].tensorFiles[String(layer)]);
+        if (files.sha256(path) !== site[input].tensorDigests[String(layer)]) {
+          throw instrumentError(code, `Lens shard ${path} has a mismatched tensor digest`);
+        }
+      }
+    }
+  }
 }
 
 function lensSummaryOf(
@@ -1485,7 +1595,7 @@ async function lensSourceSummary(
     );
     if (manifest.kind !== "J" && manifest.kind !== "R") return null;
     kind = manifest.kind;
-    return lensSummaryOf("R", kind, browserLensSites(manifest, request, "R"), manifest.n_prompts as number);
+    return lensSummaryOf("R", kind, browserLensSites(manifest, request, "R").sites, manifest.n_prompts as number);
   } catch {
     // An unreadable inactive pack must not fail the model load; selecting it refuses loudly.
     request.signal.throwIfAborted();
@@ -1493,27 +1603,52 @@ async function lensSourceSummary(
   }
 }
 
-/** One (site, layer) matrix of a lens pack: its shard (one file per layer, or a pre-6.0 file
- *  holding several), checked against the manifest's digest and keys. */
+/** One (site, layer, input) matrix of a lens pack: its shard (one file per layer, or a pre-6.0
+ *  file holding several), checked against the manifest's digest and keys, and a v8 shard's own
+ *  metadata against the place the manifest gives it. */
 async function readLensShard(
   files: PackFiles,
   manifestPath: string,
+  bundle: LensBundle | null,
+  family: BrowserLensFamily,
+  siteName: BrowserLensSite,
+  input: LensInput,
   site: LensManifestSite,
   layer: number,
   hiddenSize: number,
   signal: AbortSignal,
 ): Promise<Float32Array> {
-  const path = siblingPath(manifestPath, site.tensorFiles[String(layer)]);
-  if (files.sha256(path) !== site.tensorDigests[String(layer)]) {
-    throw instrumentError("JLENS_PACK_INVALID", `Lens layer ${layer} has a mismatched tensor digest`);
+  const shards = site[input];
+  const path = siblingPath(manifestPath, shards.tensorFiles[String(layer)]);
+  const code = family === "R" ? "JLENS_PACK_INVALID" : "SLENS_PACK_INVALID";
+  if (files.sha256(path) !== shards.tensorDigests[String(layer)]) {
+    throw instrumentError(code, `Lens layer ${layer} has a mismatched tensor digest`);
   }
   const reader = await tensorArtifactReader(await files.file(path, signal), signal);
   const expected = site.layers
-    .filter((candidate) => site.tensorFiles[String(candidate)] === site.tensorFiles[String(layer)])
+    .filter((candidate) => shards.tensorFiles[String(candidate)] === shards.tensorFiles[String(layer)])
     .map((candidate) => `layer_${candidate}`)
     .sort();
   if (!sameStrings(reader.keys, expected)) {
-    throw instrumentError("JLENS_PACK_INVALID", `Lens shard ${path} has unexpected tensor keys`);
+    throw instrumentError(code, `Lens shard ${path} has unexpected tensor keys`);
+  }
+  if (bundle !== null) {
+    let meta: unknown = null;
+    try {
+      meta = JSON.parse(reader.description.metadata.meta);
+    } catch {
+      // Refused below.
+    }
+    const extra = isRecord(meta) && isRecord(meta.extra) ? meta.extra : null;
+    if (
+      reader.description.metadata.format !== LENS_BUNDLE_FORMAT ||
+      !isRecord(meta) || meta.format !== LENS_BUNDLE_FORMAT || meta.kind !== family ||
+      LENS_BUNDLE_SHARD_FIELDS.some((key) => meta[key] !== bundle.meta[key]) ||
+      extra === null || extra.site !== siteName || extra.input !== input || extra.layer !== layer ||
+      extra.bundle_sha256 !== bundle.sha256
+    ) {
+      throw instrumentError(code, `Lens shard ${path} says it is not ${family}:${siteName} ${input} at layer ${layer} of this bundle`);
+    }
   }
   return reader.tensor(`layer_${layer}`, [hiddenSize, hiddenSize]).data;
 }
@@ -1533,15 +1668,16 @@ async function loadJlens(
   ]);
   const manifest = jsonObject(manifestArtifact, manifestText);
   const hiddenSize = request.variant.runtimeIdentity.model.hiddenSize;
-  const sites = browserLensSites(manifest, request, "R");
+  const { sites, bundle } = browserLensSites(manifest, request, "R");
   const out = sites.get("out")!;
   const files = new PackFiles(pack);
+  if (bundle !== null) assertLensShards(files, manifestArtifact.manifest.path, sites, "JLENS_PACK_INVALID");
   // The live readout's layers: the out layers whose shard installs with the pack (every layer of
   // a pre-6.0 pack, the readout's evenly spaced set of a full-depth one).
   const layerMap = out.layers.filter((layer) => packFileResidency(
     pack.pack,
     request.variant,
-    siblingPath(manifestArtifact.manifest.path, out.tensorFiles[String(layer)]),
+    siblingPath(manifestArtifact.manifest.path, out.write.tensorFiles[String(layer)]),
   ) === "install");
   if (layerMap.length === 0) {
     throw instrumentError("JLENS_PACK_INVALID", "The R lens pack installs no readout layer");
@@ -1549,7 +1685,7 @@ async function loadJlens(
   const jacobians = new Map<number, Float32Array>();
   for (const layer of layerMap) {
     jacobians.set(layer, await readLensShard(
-      files, manifestArtifact.manifest.path, out, layer, hiddenSize, request.signal,
+      files, manifestArtifact.manifest.path, bundle, "R", "out", "write", out, layer, hiddenSize, request.signal,
     ));
   }
   if (
@@ -1599,6 +1735,7 @@ async function loadJlens(
     sites,
     files,
     manifestPath: manifestArtifact.manifest.path,
+    bundle,
     jacobians,
     words,
     unembedding: vocabularyTensors.tensor("unembedding", [words.size, hiddenSize]).data,
@@ -1623,7 +1760,9 @@ async function loadSlens(
     textArtifact(statisticsArtifact, request.signal),
   ]);
   const manifest = jsonObject(manifestArtifact, manifestText);
-  const sites = browserLensSites(manifest, request, "S");
+  const { sites, bundle } = browserLensSites(manifest, request, "S");
+  const files = new PackFiles(pack);
+  if (bundle !== null) assertLensShards(files, manifestArtifact.manifest.path, sites, "SLENS_PACK_INVALID");
   const record = jsonObject(statisticsArtifact, statisticsText);
   const mask = isRecord(record.mask) ? record.mask : null;
   if (
@@ -1662,8 +1801,9 @@ async function loadSlens(
     identity: lensIdentity(manifestText),
     bindingId: manifestArtifact.manifest.sha256,
     sites,
-    files: new PackFiles(pack),
+    files,
     manifestPath: manifestArtifact.manifest.path,
+    bundle,
     statisticsPath: statisticsArtifact.manifest.path,
     statisticsIdentity: lensIdentity(statisticsText),
     statisticsRecord: record,
@@ -1742,7 +1882,7 @@ async function loadUnits(
   const headKept = isRecord(record.head_kept) ? record.head_kept : invalid("no head vocabulary");
   const layersRecord = isRecord(record.layers) ? record.layers : invalid("no layers");
   if (
-    record.format !== UNITS_PACK_FORMAT ||
+    !UNITS_PACK_FORMATS.includes(record.format as string) ||
     !boundToModel(record.runtime_identity_sha256, request) ||
     record.model_layer_count !== identity.layerMap.length || record.d_model !== identity.hiddenSize ||
     !positiveInteger(record.d_ff) || !positiveInteger(record.n_heads) || !positiveInteger(record.head_dim) ||

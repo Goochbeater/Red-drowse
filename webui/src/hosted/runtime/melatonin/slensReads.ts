@@ -16,6 +16,7 @@
 // layers the S weights cover (the others add nothing to it).
 
 import type { ProbeInfo, ScalarReadingJSON } from "../../../lib/types";
+import type { LensInput } from "../modelBackend";
 import { roundReading } from "../measurementRows";
 import { DEFAULT_LENS_BAND, LensNotFittedError, layerDepth, sWeights, type LensBand } from "../units/lensReads";
 import { compilerUnitsPackSource, type UnitsPackCompiler } from "../units/packSource";
@@ -54,8 +55,8 @@ export interface SlensSource {
   readonly identity: string;
   /** The S lens's `out` layers, ascending. */
   readonly layers: readonly number[];
-  /** `K_L` `[d, d]` row-major (residual rows, embedding columns). */
-  matrix(layer: number): Promise<Float32Array>;
+  /** `K_L` `[d, d]` row-major (residual rows, embedding columns) for `input`. */
+  matrix(layer: number, input: LensInput): Promise<Float32Array>;
   /** The neutral `out` means `[L, d]` every S read of a residual centres on. */
   outMeans(): Promise<Float32Array>;
   statistics(): Promise<SlensStatistics>;
@@ -96,7 +97,7 @@ export function slensSource(
     band: packs.band,
     identity: lens.identity,
     layers: [...lens.layers("out")].sort((a, b) => a - b),
-    matrix: (layer) => lens.fetch("out", layer),
+    matrix: (layer, input) => lens.fetch("out", layer, input),
     async outMeans() {
       const { out } = await packs.means();
       if (out === null) {
@@ -201,7 +202,7 @@ export class SlensReader {
       const h = hidden(layer);
       const at = layer * d;
       for (let i = 0; i < d; i += 1) c[i] = Math.fround(h[i] - means[at + i]);
-      const u = pullback(c, await this.source.matrix(layer), d);
+      const u = pullback(c, await this.source.matrix(layer, "write"), d);
       const den = Math.fround(Math.sqrt(Math.max(quadratic(u, stats.sigmaE, d), MIN_VARIANCE)));
       for (let p = 0; p < P; p += 1) {
         const e = centred[p];
@@ -237,13 +238,14 @@ export class SlensReader {
     return Math.fround(sum);
   }
 
-  /** `{L: K_L ẽ_v}` over every S:out layer (native `register_input_direction`'s footprints). */
+  /** `{L: K_L ẽ_v}` over every S:out layer (native `register_input_direction`'s footprints): the
+   *  `read` matrix, the footprint a token leaves. */
   async directions(tokenId: number): Promise<Map<number, Float32Array>> {
     const d = this.source.hiddenSize;
     const e = await this.centred(tokenId);
     const out = new Map<number, Float32Array>();
     for (const layer of this.layers) {
-      const matrix = await this.source.matrix(layer);
+      const matrix = await this.source.matrix(layer, "read");
       const direction = new Float32Array(d);
       for (let i = 0; i < d; i += 1) {
         let sum = 0;

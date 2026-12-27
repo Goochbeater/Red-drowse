@@ -32,7 +32,7 @@ export async function lensProbeReadings(
       if (layers.length === 0) continue;
       const p: number[] = [];
       for (const layer of layers) {
-        const { matrix } = await outputTransport(context, lens, layer, "out");
+        const { matrix } = await outputTransport(context, lens, layer, "out", "write");
         const row = out.slice(layer * d, (layer + 1) * d);
         const x = matrix === null ? row : await transport(context, row, matrix, true);
         const scored = await context.backend.vocabTokenLogits(f32Tensor(x, [1, d]), i32Tensor(Int32Array.of(probe.token_id), [1, 1]));

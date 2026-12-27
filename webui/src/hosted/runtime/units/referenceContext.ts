@@ -1,6 +1,6 @@
 // A units read context over host-held lens matrices and statistics (the reference backend's
 // tests, the fixture runtimes): matrices upload on first use, as B6's per-layer packs do.
-import { f32Tensor, u32Tensor, type BlockSitesLensLayer, type BrowserBlockSitesBackend, type LensSite } from "../modelBackend";
+import { f32Tensor, u32Tensor, type BlockSitesLensLayer, type BrowserBlockSitesBackend, type LensInput, type LensSite } from "../modelBackend";
 import type { DenseModelWeights } from "./denseModel";
 import type { LensBand, LensFamilyName, UnitsEmbeddings, UnitsLens, UnitsReadContext } from "./lensReads";
 
@@ -19,6 +19,8 @@ export function hostLens(
   family: LensFamilyName,
   tables: ReadonlyMap<LensSite, ReadonlyMap<number, Float32Array>>,
   d: number,
+  /** The covector matrices where they differ from `tables` (a v8 lens). */
+  readTables: ReadonlyMap<LensSite, ReadonlyMap<number, Float32Array>> = new Map(),
 ): UnitsLens {
   const resident = new Map<string, Promise<BlockSitesLensLayer>>();
   const sites = (["out", "mid"] as const).filter((site) => tables.has(site));
@@ -26,11 +28,12 @@ export function hostLens(
     family,
     sites,
     layers: (site) => [...(tables.get(site)?.keys() ?? [])].sort((a, b) => a - b),
-    matrix(site, layer) {
-      const key = `${site}:${layer}`;
+    matrix(site, layer, input) {
+      const read = input === "read" ? readTables.get(site)?.get(layer) : undefined;
+      const key = `${site}:${read ? "read" : "write"}:${layer}`;
       let found = resident.get(key);
       if (!found) {
-        const matrix = tables.get(site)?.get(layer);
+        const matrix = read ?? tables.get(site)?.get(layer);
         if (!matrix) throw new Error(`no ${family}:${site} matrix at L${layer}`);
         found = backend.uploadLensLayer(family === "R" ? "r" : "s", site, layer, f32Tensor(matrix, [d, d]));
         resident.set(key, found);
@@ -65,7 +68,8 @@ export interface ReferenceContextOptions {
   readonly model: DenseModelWeights;
   readonly modelId: string;
   readonly band: LensBand;
-  /** `"R:out"` → layer → `[d, d]`; a family with no entry is not selected. */
+  /** `"R:out"` → layer → `[d, d]`; a family with no entry is not selected. `"R:out:read"`
+   *  overrides the matrices covectors read through. */
   readonly lenses: ReadonlyMap<string, ReadonlyMap<number, Float32Array>>;
   readonly keep: Uint8Array;
   readonly mask: { readonly source: string; readonly detail: string };
@@ -79,11 +83,14 @@ export function referenceReadContext(options: ReferenceContextOptions): UnitsRea
   const d = options.model.hiddenSize;
   const family = (name: LensFamilyName): UnitsLens | null => {
     const tables = new Map<LensSite, ReadonlyMap<number, Float32Array>>();
+    const readTables = new Map<LensSite, ReadonlyMap<number, Float32Array>>();
     for (const site of ["out", "mid"] as const) {
       const table = options.lenses.get(`${name}:${site}`);
       if (table) tables.set(site, table);
+      const read = options.lenses.get(`${name}:${site}:read`);
+      if (read) readTables.set(site, read);
     }
-    return tables.size ? hostLens(options.backend, name, tables, d) : null;
+    return tables.size ? hostLens(options.backend, name, tables, d, readTables) : null;
   };
   let embeddings: Promise<UnitsEmbeddings> | null = null;
   return {

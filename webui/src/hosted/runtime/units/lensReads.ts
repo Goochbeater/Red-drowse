@@ -9,6 +9,7 @@ import {
   type BlockSitesLensLayer,
   type BlockSitesResident,
   type BrowserBlockSitesBackend,
+  type LensInput,
   type LensSite,
 } from "../modelBackend";
 
@@ -71,8 +72,8 @@ export interface UnitsLens {
   readonly sites: readonly LensSite[];
   /** The fitted layers at `site`, ascending. */
   layers(site: LensSite): readonly number[];
-  /** The matrix at `(site, layer)` on the device. */
-  matrix(site: LensSite, layer: number): Promise<BlockSitesLensLayer>;
+  /** The matrix at `(site, layer)` for `input`, on the device. */
+  matrix(site: LensSite, layer: number, input: LensInput): Promise<BlockSitesLensLayer>;
 }
 
 /** Native `LensNotFittedError` (404). */
@@ -151,13 +152,14 @@ export async function outputTransport(
   lens: UnitsLens,
   layer: number,
   site: LensSite,
+  input: LensInput,
 ): Promise<{ matrix: BlockSitesLensLayer | null; label: string }> {
   if (site === "out" && layer === context.nLayers - 1) {
     requireLensSite(lens, "out");
     return { matrix: null, label: LOGIT_LENS };
   }
   requireLensMatrix(lens, site, layer);
-  return { matrix: await lens.matrix(site, layer), label: lensLabel(lens.family, site) };
+  return { matrix: await lens.matrix(site, layer, input), label: lensLabel(lens.family, site) };
 }
 
 function requireLensSite(lens: UnitsLens, site: LensSite): void {
@@ -197,6 +199,8 @@ export interface VectorReadRequest {
   readonly layer: number;
   readonly site: LensSite;
   readonly of: ReadOf;
+  /** Whether the rows are vectors (`write`) or covectors (`read`). */
+  readonly input: LensInput;
 }
 
 /** Rows `[n, d]` times a resident lens matrix: `x @ Mᵀ` (`transpose`) or `x @ M`. */
@@ -265,10 +269,10 @@ export async function readVectors(
     let matrix: BlockSitesLensLayer | null;
     try {
       if (family === "R") {
-        ({ matrix, label } = await outputTransport(context, lens, request.layer, request.site));
+        ({ matrix, label } = await outputTransport(context, lens, request.layer, request.site, request.input));
       } else {
         requireLensMatrix(lens, request.site, request.layer);
-        matrix = await lens.matrix(request.site, request.layer);
+        matrix = await lens.matrix(request.site, request.layer, request.input);
       }
     } catch (error) {
       if (error instanceof LensNotFittedError) return absent(label, error.message);

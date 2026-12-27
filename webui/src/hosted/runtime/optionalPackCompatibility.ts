@@ -46,14 +46,16 @@ export function lensReadoutLayers(layerMap: readonly number[], hiddenSize: numbe
 }
 
 export type PackLayerShard =
-  | { readonly kind: "lens"; readonly site: "out" | "mid"; readonly layer: number }
+  /** `input` is a v8 shard's; a v7 shard serves both and names none. */
+  | { readonly kind: "lens"; readonly site: "out" | "mid"; readonly layer: number; readonly input?: "write" | "read" }
   | { readonly kind: "units"; readonly part: "reads" | "contrast"; readonly layer: number };
 
-const LENS_SHARD = /^(out|mid)\.layer-(0|[1-9]\d{0,4})\.safetensors$/u;
+const LENS_SHARD = /^(out|mid)(?:\.(write|read))?\.layer-(0|[1-9]\d{0,4})\.safetensors$/u;
 const UNITS_SHARD = /^(reads|contrast)\.layer-(0|[1-9]\d{0,4})\.safetensors$/u;
 
-/** The per-layer shard a pack file is, by its path: a lens pack's `<kind>/<site>.layer-<L>` or a
- *  units pack's `units/<part>.layer-<L>` (`null` for every other file and kind). */
+/** The per-layer shard a pack file is, by its path: a lens pack's `<kind>/<site>.layer-<L>` (v7)
+ *  or `<kind>/<site>.<write|read>.layer-<L>` (v8), or a units pack's `units/<part>.layer-<L>`
+ *  (`null` for every other file and kind). */
 export function packLayerShard(
   pack: Pick<CatalogInstrumentPack, "kind">,
   path: string,
@@ -64,7 +66,9 @@ export function packLayerShard(
   if (parts.length < 2 || parts.at(-2) !== pack.kind) return null;
   if (pack.kind === "jlens" || pack.kind === "slens") {
     const match = LENS_SHARD.exec(name);
-    return match === null ? null : { kind: "lens", site: match[1] as "out" | "mid", layer: Number(match[2]) };
+    if (match === null) return null;
+    const shard = { kind: "lens" as const, site: match[1] as "out" | "mid", layer: Number(match[3]) };
+    return match[2] === undefined ? shard : { ...shard, input: match[2] as "write" | "read" };
   }
   if (pack.kind === "units") {
     const match = UNITS_SHARD.exec(name);
@@ -83,7 +87,7 @@ export function packFileResidency(
 ): "install" | "on_demand" {
   const shard = packLayerShard(pack, path);
   if (shard === null) return "install";
-  if (pack.kind === "jlens" && shard.kind === "lens" && shard.site === "out") {
+  if (pack.kind === "jlens" && shard.kind === "lens" && shard.site === "out" && shard.input !== "read") {
     const { layerMap, hiddenSize } = variant.runtimeIdentity.model;
     return lensReadoutLayers(layerMap, hiddenSize).includes(shard.layer) ? "install" : "on_demand";
   }

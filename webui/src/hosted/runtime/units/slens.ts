@@ -1,6 +1,6 @@
 // The S readout (B1 §3.3, §5.1): footprint z of residuals, `slens/` probe rows and the `slens/` atom directions
 // `K^{out}_L ẽ_v`, with native's refusals.
-import { f32Tensor, type BlockSitesLensLayer } from "../modelBackend";
+import { f32Tensor, type BlockSitesLensLayer, type LensInput } from "../modelBackend";
 import { layerDepth, readS, requireLensMatrix, sWeights, type UnitsReadContext } from "./lensReads";
 
 /** Native `InvalidTokenIdError` (400). */
@@ -31,12 +31,12 @@ export async function requireKeptToken(context: UnitsReadContext, word: string, 
 }
 
 /** The S:out lens layers, refusing when there is no S lens (or no `out` site). */
-export async function sOutLayers(context: UnitsReadContext): Promise<{ layers: number[]; matrices: BlockSitesLensLayer[] }> {
+export async function sOutLayers(context: UnitsReadContext, input: LensInput): Promise<{ layers: number[]; matrices: BlockSitesLensLayer[] }> {
   const lens = context.s;
   if (lens === null) throw noInputLens(context);
   if (!lens.sites.includes("out")) requireLensMatrix(lens, "out", -1);
   const layers = [...lens.layers("out")];
-  return { layers, matrices: await Promise.all(layers.map((layer) => lens.matrix("out", layer))) };
+  return { layers, matrices: await Promise.all(layers.map((layer) => lens.matrix("out", layer, input))) };
 }
 
 /** `slens/<word>`'s profile: `{L: K^{out}_L ẽ_v}` over every S:out layer (`register_input_direction`). */
@@ -45,7 +45,7 @@ export async function slensAtomDirections(
   word: string,
   tokenId: number,
 ): Promise<Map<number, Float32Array>> {
-  const { layers, matrices } = await sOutLayers(context);
+  const { layers, matrices } = await sOutLayers(context, "read");
   await requireKeptToken(context, word, tokenId);
   const embeddings = await context.embeddings();
   const directions = await context.backend.footprintDirections(matrices, Int32Array.of(tokenId), embeddings.resident);
@@ -101,7 +101,7 @@ export async function slensProbeRows(
   hidden: Float32Array,
   tokenIds: Int32Array,
 ): Promise<{ layers: number[]; depths: number[]; weights: number[]; rows: Float32Array[] }> {
-  const { layers, matrices } = await sOutLayers(context);
+  const { layers, matrices } = await sOutLayers(context, "write");
   const embeddings = await context.embeddings();
   const means = context.means.out;
   if (means === null) throw new Error("the slens/ probes need the neutral out means");
@@ -137,6 +137,6 @@ export async function footprintTop(
   const d = context.hiddenSize;
   const means = context.means.out!;
   const x = Float32Array.from(residuals, (value, i) => value - means[layer * d + (i % d)]);
-  const result = await readS(context, x, await lens.matrix("out", layer), k);
+  const result = await readS(context, x, await lens.matrix("out", layer, "write"), k);
   return { ids: result.ids, z: result.values, width: result.width };
 }

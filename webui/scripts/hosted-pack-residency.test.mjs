@@ -18,8 +18,8 @@ const server = await createServer({
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-function safetensors(tensors) {
-  const header = {};
+function safetensors(tensors, metadata) {
+  const header = metadata === undefined ? {} : { __metadata__: metadata };
   let offset = 0;
   const parts = [];
   for (const [name, { shape, data }] of Object.entries(tensors)) {
@@ -147,7 +147,7 @@ try {
     signal: new AbortController().signal,
     onDeviceLost() {},
   });
-  const registry = await load(async (file, signal) => {
+  let registry = await load(async (file, signal) => {
     signal.throwIfAborted();
     fetched.push(file.path);
     return new File([files.get(file.path)], file.path);
@@ -155,18 +155,20 @@ try {
   const signal = new AbortController().signal;
   assert.deepEqual(registry.descriptor().jlens.layers, [0, 1, 2, 3], "the readout's layers stay resident");
   assert.deepEqual(registry.lensSiteLayers("R", "mid"), layerMap);
-  const out2 = await registry.lensMatrix("R", "out", 2, signal);
+  assert.equal(registry.lensSplit("R"), false);
+  const out2 = await registry.lensMatrix("R", "out", 2, "write", signal);
+  assert.equal(await registry.lensMatrix("R", "out", 2, "read", signal), out2, "v7's one matrix serves both inputs");
   assert.equal(out2[0], 200);
   assert.deepEqual(fetched, [], "a readout layer is never fetched");
   const [mid4, again] = await Promise.all([
-    registry.lensMatrix("R", "mid", 4, signal),
-    registry.lensMatrix("R", "mid", 4, signal),
+    registry.lensMatrix("R", "mid", 4, "write", signal),
+    registry.lensMatrix("R", "mid", 4, "read", signal),
   ]);
   assert.equal(mid4[1], 451);
   assert.equal(again, mid4);
   assert.deepEqual(fetched, ["packs/jlens/mid.layer-4.safetensors"], "one fetch per layer, then the cache");
-  assert.equal(await registry.lensMatrix("R", "out", 4, signal), null, "R:out holds no last block: an absent half");
-  await assert.rejects(registry.lensMatrix("S", "out", 0, signal), { code: "SLENS_PACK_UNAVAILABLE" });
+  assert.equal(await registry.lensMatrix("R", "out", 4, "write", signal), null, "R:out holds no last block: an absent half");
+  await assert.rejects(registry.lensMatrix("S", "out", 0, "write", signal), { code: "SLENS_PACK_UNAVAILABLE" });
   const [source] = registry.jlensSources();
   assert.deepEqual(Object.keys(source.summary.coverage.sites), ["out", "mid"]);
   assert.deepEqual(source.summary.coverage.sites.mid.layers, layerMap);
@@ -182,8 +184,8 @@ try {
     return new File([files.get(file.path)], file.path);
   });
   const quitter = new AbortController();
-  const first = gated.lensMatrix("R", "mid", 2, quitter.signal);
-  const second = gated.lensMatrix("R", "mid", 2, signal);
+  const first = gated.lensMatrix("R", "mid", 2, "write", quitter.signal);
+  const second = gated.lensMatrix("R", "mid", 2, "read", signal);
   await new Promise((resolve) => setTimeout(resolve, 10));
   quitter.abort(new Error("reader left"));
   await assert.rejects(first, /reader left/u);
@@ -191,14 +193,14 @@ try {
   release();
   assert.equal((await second)[0], 250);
   const lone = new AbortController();
-  const abandoned = gated.lensMatrix("R", "mid", 3, lone.signal);
+  const abandoned = gated.lensMatrix("R", "mid", 3, "write", lone.signal);
   await new Promise((resolve) => setTimeout(resolve, 10));
   lone.abort(new Error("gone"));
   await assert.rejects(abandoned, /gone/u);
   assert.equal(fetchSignal.aborted, true, "the last reader leaving aborts the fetch");
   // A reader arriving while the aborted fetch is still settling starts its own.
   const abortedRelease = release;
-  const comeback = gated.lensMatrix("R", "mid", 3, signal);
+  const comeback = gated.lensMatrix("R", "mid", 3, "write", signal);
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(fetchSignal.aborted, false, "the next reader does not join the aborted fetch");
   abortedRelease();
@@ -206,12 +208,199 @@ try {
   assert.equal((await comeback)[0], 350);
 
   const offline = await load(undefined);
-  await assert.rejects(offline.lensMatrix("R", "mid", 0, signal), { code: "INSTRUMENT_PACK_LAYER_UNAVAILABLE" });
+  await assert.rejects(offline.lensMatrix("R", "mid", 0, "write", signal), { code: "INSTRUMENT_PACK_LAYER_UNAVAILABLE" });
 
   // A fetched file that is not the catalog's refuses.
   const lying = await load(async (file) => new File([new Uint8Array(file.bytes + 1)], file.path));
-  await assert.rejects(lying.lensMatrix("R", "mid", 1, signal), { code: "INSTRUMENT_PACK_ARTIFACT_MISMATCH" });
+  await assert.rejects(lying.lensMatrix("R", "mid", 1, "write", signal), { code: "INSTRUMENT_PACK_ARTIFACT_MISMATCH" });
   console.log("ok - hosted pack residency: install set, on-demand layers, fetch once, refusals");
+
+  // Lens format v8: a matrix per input at each place, each shard naming its place and bundle.
+  {
+    const bundleMeta = {
+      format: "stdlogits.lens.v1", rules: "relp", rules_hash: "r1", kind: "RS", target_layer: null, skip_first: 16,
+      doc_weighting: "positions", n_docs: 64, split_half: {}, d_model: d, n_layers: 5,
+      extra: { corpus: { spec: "fixture", sha256: "0".repeat(64), documents: 64, sequence_length: 128 } },
+    };
+    const bundleSha = "7".repeat(64);
+    // Every (family, site, input, layer) has its own first entry.
+    const first = (family, name, input, layer) =>
+      (family === "S" ? 1000 : 0) + (name === "mid" ? 500 : 0) + (input === "read" ? 100 : 0) + layer * 10 + 1;
+    const matrix = (family, name, input, layer) =>
+      Array.from({ length: d * d }, (_, i) => first(family, name, input, layer) + i);
+    const v8Pack = (family, { change = () => {}, shard = () => {} } = {}) => {
+      const kind = family === "R" ? "jlens" : "slens";
+      const root = `packs/${kind}`;
+      const held = new Map();
+      const sites = {};
+      for (const [name, layers] of [["out", family === "R" ? [0, 1, 2, 3] : layerMap], ["mid", layerMap]]) {
+        const entry = { layers, split_half: Object.fromEntries(layers.map((layer) => [String(layer), 0.25])) };
+        for (const input of ["write", "read"]) {
+          const table = { tensor_files: {}, tensor_sha256: {} };
+          for (const layer of layers) {
+            const meta = {
+              ...bundleMeta, kind: family,
+              extra: { site: name, input, layer, bundle_sha256: bundleSha },
+            };
+            const metadata = { format: "stdlogits.lens.v1" };
+            if (name === "mid" && input === "read" && layer === 1) shard(meta, metadata);
+            const file = `${name}.${input}.layer-${layer}.safetensors`;
+            const bytes = safetensors(
+              { [`layer_${layer}`]: { shape: [d, d], data: matrix(family, name, input, layer) } },
+              { ...metadata, meta: JSON.stringify(meta) },
+            );
+            held.set(`${root}/${file}`, bytes);
+            table.tensor_files[String(layer)] = file;
+            table.tensor_sha256[String(layer)] = sha(bytes);
+          }
+          entry[input] = table;
+        }
+        sites[name] = entry;
+      }
+      const manifest = {
+        format: "drowse-lens-pack", format_version: 8, kind: family, dtype: "float32", d_model: d,
+        n_prompts: 64, seq_len: 128, model_fingerprint: variant.modelIdentitySha256,
+        model_source_fingerprint: variant.runtimeIdentity.model.sourceRevision, model_layer_count: 5,
+        bundle: { sha256: bundleSha, meta: structuredClone(bundleMeta) },
+        readout: { law: "canonical", rslens: "1.1.0" }, sites,
+      };
+      change(manifest);
+      held.set(`${root}/manifest.json`, new TextEncoder().encode(JSON.stringify(manifest)));
+      if (family === "R") {
+        for (const name of ["browser-vocabulary.json", "browser-vocabulary.safetensors"]) {
+          held.set(`${root}/${name}`, files.get(`packs/jlens/${name}`));
+        }
+      } else {
+        const statisticsBytes = safetensors({ mean_E: { shape: [d], data: [0, 0, 0, 0] }, sigma_E: { shape: [d, d], data: new Array(d * d).fill(0) } });
+        const mask = new Uint8Array(4);
+        held.set(`${root}/embedding-statistics.safetensors`, statisticsBytes);
+        held.set(`${root}/embedding-mask.bin`, mask);
+        held.set(`${root}/embedding-statistics.json`, new TextEncoder().encode(JSON.stringify({
+          format: "drowse-s-embedding-statistics-v1", runtime_identity_sha256: variant.modelIdentitySha256, d_emb: d,
+          vocab_rows: 8, embedding_scale: 1, mask: { source: "x", detail: "x", kept: 1 }, tokenizer_fingerprint: "x",
+          tensor_file: "embedding-statistics.safetensors", tensor_sha256: sha(statisticsBytes),
+          mask_file: "embedding-mask.bin", mask_file_sha256: sha(mask), mask_words: 1, mask_digest: "tokenizer",
+        })));
+      }
+      const packFiles = [...held].map(([path, bytes]) => ({
+        path, role: "instrument", url: `https://huggingface.co/x/y/resolve/${"a".repeat(40)}/${path}`,
+        revision: "a".repeat(40), bytes: bytes.byteLength, sha256: sha(bytes),
+      }));
+      return {
+        held,
+        pack: {
+          id: `fixture-${kind}`, kind, displayName: `fixture ${family} lens`,
+          modelIdentitySha256: variant.modelIdentitySha256, files: packFiles,
+        },
+      };
+    };
+    const fetchedShards = [];
+    const loadV8 = (...packs) => BrowserInstrumentRegistry.load({
+      model: { id: "fixture" }, variant, requiredCorePack: { files: [] }, contextTokens: 2048, adapter: {},
+      artifacts: [],
+      optionalPacks: packs.map(({ pack, held }) => {
+        const artifactOf = (file) => ({ manifest: file, file: new File([held.get(file.path)], file.path) });
+        return {
+          pack,
+          artifacts: packInstallFiles(pack, variant).map(artifactOf),
+          fetchFile: async (file) => {
+            fetchedShards.push(file.path);
+            return artifactOf(file).file;
+          },
+        };
+      }),
+      activationSpool: {}, signal: new AbortController().signal, onDeviceLost() {},
+    });
+
+    const r = v8Pack("R");
+    const s = v8Pack("S");
+    assert.deepEqual(
+      packLayerShard(jlens, "packs/jlens/mid.read.layer-3.safetensors"),
+      { kind: "lens", site: "mid", layer: 3, input: "read" },
+    );
+    assert.equal(packLayerShard(jlens, "packs/jlens/mid.both.layer-3.safetensors"), null);
+    assert.deepEqual(
+      packInstallFiles(r.pack, variant).map((file) => file.path).filter((path) => path.includes("layer-")),
+      [0, 1, 2, 3].map((layer) => `packs/jlens/out.write.layer-${layer}.safetensors`),
+      "only the readout's `write` shards install",
+    );
+    assert.equal(packFileResidency({ kind: "slens" }, identity, "packs/slens/out.write.layer-0.safetensors"), "on_demand");
+
+    registry = await loadV8(r, s);
+    assert.equal(registry.lensSplit("R"), true);
+    assert.equal(registry.lensSplit("S"), true);
+    for (const family of ["R", "S"]) {
+      for (const name of ["out", "mid"]) {
+        for (const input of ["write", "read"]) {
+          const read = await registry.lensMatrix(family, name, 2, input, signal);
+          assert.equal(read[0], first(family, name, input, 2), `${family}:${name} ${input}`);
+        }
+      }
+    }
+    assert.ok(!fetchedShards.includes("packs/jlens/out.write.layer-2.safetensors"), "the readout's layers are resident");
+    assert.ok(fetchedShards.includes("packs/jlens/out.read.layer-2.safetensors"));
+    assert.deepEqual(registry.descriptor().jlens.layers, [0, 1, 2, 3]);
+    assert.deepEqual(registry.jlensSources()[0].summary.coverage.sites.mid.splitHalf["4"], 0.25);
+    // A `jlens/` atom is `W_U[v] @ M` through `write` (the fixture's one unembedding row is e_0).
+    const atom = (layer) => Array.from({ length: d }, (_, i) => first("R", "out", "write", layer) + i);
+    assert.deepEqual([...registry.jlensToken("yes").directions.get(2)], atom(2));
+    await registry.prepareJlensWords(["zz"], {
+      tokenizeText: async () => [9], vocabularySize: () => 16, decodeTokens: async () => "zz",
+      unembeddingRows: async () => Float32Array.of(1, 0, 0, 0),
+    });
+    assert.deepEqual([...registry.jlensToken("zz").directions.get(3)], atom(3));
+    // The units members' view of the same packs passes the input through.
+    const { compilerUnitsPackSource } = await server.ssrLoadModule("/src/hosted/runtime/units/packSource.ts");
+    const source = compilerUnitsPackSource(() => ({ instrumentRegistry: () => registry }), "fixture", signal);
+    assert.equal(source.lens("S").split, true);
+    for (const input of ["write", "read"]) {
+      assert.equal((await source.lens("S").fetch("out", 1, input))[0], first("S", "out", input, 1));
+    }
+
+    // Manifests that are not the contract's.
+    for (const [label, change] of [
+      ["another format", (m) => { m.format = "drowse-lens"; }],
+      ["another version", (m) => { m.format_version = 9; }],
+      ["the J kind", (m) => { m.kind = "J"; }],
+      ["an extra key", (m) => { m.corpus_spec = "fixture"; }],
+      ["no readout", (m) => { delete m.readout; }],
+      ["another law", (m) => { m.readout.law = "raw"; }],
+      ["no bundle digest", (m) => { delete m.bundle.sha256; }],
+      ["no corpus", (m) => { delete m.bundle.meta.extra.corpus; }],
+      ["another width in the bundle", (m) => { m.bundle.meta.d_model = 8; }],
+      ["no mid site", (m) => { delete m.sites.mid; }],
+      ["no read input", (m) => { delete m.sites.mid.read; }],
+      ["no write input", (m) => { delete m.sites.out.write; }],
+      ["no split-half", (m) => { delete m.sites.out.split_half; }],
+      ["a layer without a shard", (m) => { delete m.sites.mid.read.tensor_files["1"]; }],
+      ["a shard under another name", (m) => { m.sites.mid.read.tensor_files["1"] = "mid.write.layer-1.safetensors"; }],
+    ]) {
+      await assert.rejects(loadV8(v8Pack("R", { change })), { code: "JLENS_PACK_INVALID" }, label);
+    }
+    await assert.rejects(
+      loadV8(v8Pack("R", { change: (m) => { m.sites.mid.read.tensor_sha256["1"] = "1".repeat(64); } })),
+      { code: "JLENS_PACK_INVALID", message: /mismatched tensor digest/u },
+    );
+    await assert.rejects(
+      loadV8(v8Pack("S", { change: (m) => { m.sites.mid.read.tensor_sha256["1"] = "1".repeat(64); } })),
+      { code: "SLENS_PACK_INVALID", message: /mismatched tensor digest/u },
+    );
+    // A shard whose own metadata names another place loads with the pack and refuses when read.
+    for (const [label, shard] of [
+      ["no format", (_meta, metadata) => { delete metadata.format; }],
+      ["another family", (meta) => { meta.kind = "S"; }],
+      ["another site", (meta) => { meta.extra.site = "out"; }],
+      ["another input", (meta) => { meta.extra.input = "write"; }],
+      ["another layer", (meta) => { meta.extra.layer = 2; }],
+      ["another bundle", (meta) => { meta.extra.bundle_sha256 = "8".repeat(64); }],
+      ["other rules", (meta) => { meta.rules_hash = "r2"; }],
+    ]) {
+      const wrong = await loadV8(v8Pack("R", { shard }));
+      await assert.rejects(wrong.lensMatrix("R", "mid", 1, "read", signal), { code: "JLENS_PACK_INVALID" }, label);
+      assert.equal((await wrong.lensMatrix("R", "mid", 1, "write", signal))[0], first("R", "mid", "write", 1));
+    }
+    console.log("ok - lens format v8: a matrix per input, checked against the manifest and each shard's own metadata");
+  }
 
   // The core pack's neutral statistics: stacked over layers, deeper tensors stored rank 2.
   const { isNeutralStatisticsPath, readNeutralStatistics } = await server.ssrLoadModule(

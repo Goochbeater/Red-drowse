@@ -150,6 +150,8 @@ try {
   const sLayers = [0, 1, 2, 4];
   const next = stream(7);
   const matrices = new Map(sLayers.map((layer) => [layer, Float32Array.from({ length: d * d }, next)]));
+  // A split lens: what a residual is read through (`write`) and what a token's footprint is (`read`).
+  const footprints = new Map(sLayers.map((layer) => [layer, matrices.get(layer).map((value, i) => value * 0.5 + ((i * 7) % 5) / 4)]));
   const outMeans = Float32Array.from({ length: nLayers * d }, () => next() / 4);
   const meanE = Float32Array.from({ length: d }, () => next() / 8);
   const factor = Float32Array.from({ length: d * d }, next);
@@ -178,7 +180,7 @@ try {
   const sPack = {
     band: { lo: 0.15, hi: 0.35 },
     lens: (family) => family === "S"
-      ? { source: "s-pack", identity: "s-identity", sites: ["out"], layers: () => sLayers, fetch: async (_site, layer) => matrices.get(layer) }
+      ? { source: "s-pack", identity: "s-identity", sites: ["out"], layers: () => sLayers, fetch: async (_site, layer, input) => (input === "write" ? matrices : footprints).get(layer) }
       : null,
     means: async () => ({ out: outMeans, mid: null }),
     embeddingStatistics: async () => ({ meanE, sigmaE, mask, embeddingScale: scale, source: "corpus", detail: "x", maskDigest: "abc123" }),
@@ -219,7 +221,7 @@ try {
     assert.deepEqual([...directions.keys()], sLayers);
     const e = centred(3);
     for (const layer of sLayers) {
-      const K = matrices.get(layer);
+      const K = footprints.get(layer);
       directions.get(layer).forEach((value, i) => near(value, e.reduce((sum, ej, j) => sum + K[i * d + j] * ej, 0), `direction ${layer}`));
     }
     assert.equal(await reader.kept(13), false);

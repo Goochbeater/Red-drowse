@@ -258,8 +258,10 @@ try {
       const probe = [...new Set([layers[0], layers[Math.floor(layers.length / 2)], layers.at(-1)])]
         .filter((layer) => layer !== undefined);
       for (const layer of probe) {
-        const matrix = await registry.lensMatrix(family, site, layer, signal);
-        assert.equal(matrix?.length, square, `${family}:${site} L${layer}`);
+        for (const input of registry.lensSplit(family) ? ["write", "read"] : ["write"]) {
+          const matrix = await registry.lensMatrix(family, site, layer, input, signal);
+          assert.equal(matrix?.length, square, `${family}:${site} ${input} L${layer}`);
+        }
       }
       read[site] = { layers: layers.length, checked: probe };
     }

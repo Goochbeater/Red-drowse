@@ -186,7 +186,9 @@ try {
       lensSource: (family) => family === "R" ? registry.source : null,
       lensIdentity: () => `identity-${registry.source}`,
       lensSiteLayers: () => fitted,
-      lensMatrix: async (_family, _site, layer) => jacobians.get(layer) ?? null,
+      // Residuals are read through `write`; the other input's matrix would not.
+      lensMatrix: async (_family, _site, layer, input) =>
+        jacobians.get(layer)?.map((value) => input === "write" ? value : -value) ?? null,
       saeWeights: () => sae,
     };
     return registry;

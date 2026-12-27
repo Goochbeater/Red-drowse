@@ -92,10 +92,10 @@ export async function tokenAnatomy(
   for (let layer = 0; layer < n; layer += 1) {
     const steering = delta(layer, layout.out, layout.outPre);
     injected.push(steering.some((value) => Math.abs(value) > 0));
-    requests.push({ rows: tap(layer, layout.out, d), layer, site: "out", of: "residual" });
-    requests.push({ rows: delta(layer, layout.mid, layout.blockIn), layer, site: "mid", of: "direction" });
-    requests.push({ rows: delta(layer, layout.outPre, layout.mid), layer, site: "out", of: "direction" });
-    requests.push({ rows: steering, layer, site: "out", of: "direction" });
+    requests.push({ rows: tap(layer, layout.out, d), layer, site: "out", of: "residual", input: "write" });
+    requests.push({ rows: delta(layer, layout.mid, layout.blockIn), layer, site: "mid", of: "direction", input: "write" });
+    requests.push({ rows: delta(layer, layout.outPre, layout.mid), layer, site: "out", of: "direction", input: "write" });
+    requests.push({ rows: steering, layer, site: "out", of: "direction", input: "write" });
   }
   const reads = await readVectors(context, requests, options.k);
   const finalOut = tap(n - 1, layout.out, d);
@@ -118,7 +118,7 @@ export async function tokenAnatomy(
       if (!lens.sites.includes(site)) return out;
       const layers = [...lens.layers(site)].sort((a, b) => a - b);
       if (layers.length === 0) return out;
-      const matrices: BlockSitesLensLayer[] = await Promise.all(layers.map((layer) => lens.matrix(site, layer)));
+      const matrices: BlockSitesLensLayer[] = await Promise.all(layers.map((layer) => lens.matrix(site, layer, "write")));
       const rows = new Float32Array(layers.length * d);
       layers.forEach((_, i) => rows.set(u, i * d));
       const g = await backend.lensTransport(f32Tensor(rows, [layers.length, 1, d]), matrices, false);

@@ -23,7 +23,7 @@ interface FixtureUnits {
 
 let loaded: Promise<FixtureUnits> | null = null;
 
-function fixtureUnits(): Promise<FixtureUnits> {
+export function fixtureUnits(): Promise<FixtureUnits> {
   loaded ??= (async () => {
     const file = (await import("../fixtures/units-tiny-models-v1.json")).default as unknown as TinyModelFile & {
       neutral: { statements: string[] };
@@ -175,6 +175,7 @@ function synthesizedPacks(file: TinyModelFile & { neutral: { statements: string[
     identity: `fixture-${family.toLowerCase()}-lens`,
     sites: (["out", "mid"] as const).filter((site) => lenses.has(`${family}:${site}`)),
     layers: (site: "out" | "mid") => [...(lenses.get(`${family}:${site}`)?.keys() ?? [])].sort((a, b) => a - b),
+    split: false,
     fetch: async (site: "out" | "mid", layer: number) => lenses.get(`${family}:${site}`)!.get(layer)!,
   });
   return {
@@ -237,7 +238,7 @@ function quadratic(matrix: Float32Array, u: Float32Array): number {
 }
 
 /** Node replays over a fixture loom: a node's text as byte tokens after its path's texts. */
-function fixtureReplay(tree: () => LoomTreeJSON, tokenizer: TinyTokenizer): UnitsNodeReplayPort {
+export function fixtureReplay(tree: () => LoomTreeJSON, tokenizer: TinyTokenizer): UnitsNodeReplayPort {
   return {
     async nodeForward(nodeId, rawIndex) {
       const nodes = new Map(tree().nodes.map((entry) => [entry.id, entry]));

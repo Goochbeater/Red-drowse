@@ -277,6 +277,51 @@ const jlensResult = JSON.parse(validJlens.stdout);
 assert.deepEqual(jlensResult.descriptor.layers, [0]);
 assert.deepEqual(jlensResult.descriptor.words, [{ word: "hello", tokenId: 1 }]);
 
+// The same pack in lens format v8: both sites, a shard per input.
+const jlens8 = join(root, "jlens-v8-pack");
+await mkdir(join(jlens8, "packs", "jlens"), { recursive: true });
+const bundleMeta = {
+  format: "stdlogits.lens.v1", rules: "relp", rules_hash: "r", kind: "RS", target_layer: null, skip_first: 16,
+  doc_weighting: "positions", n_docs: 1, split_half: {}, d_model: lock.hiddenSize, n_layers: lock.layerMap.length,
+  extra: { corpus: { spec: "fixture", sha256: "c".repeat(64), documents: 1, sequence_length: 4 } },
+};
+const shards = [];
+const sites8 = {};
+for (const name of ["out", "mid"]) {
+  sites8[name] = { layers: [0], split_half: { 0: 0 } };
+  for (const input of ["write", "read"]) {
+    const file = `${name}.${input}.layer-0.safetensors`;
+    const bytes = encodeFp32Safetensors(
+      { layer_0: { shape: [lock.hiddenSize, lock.hiddenSize], data: new Float32Array(lock.hiddenSize * lock.hiddenSize) } },
+      { metadata: {
+        format: "stdlogits.lens.v1",
+        meta: JSON.stringify({ ...bundleMeta, kind: "R", extra: { site: name, input, layer: 0, bundle_sha256: "d".repeat(64) } }),
+      } },
+    );
+    shards.push([`packs/jlens/${file}`, bytes]);
+    sites8[name][input] = { tensor_files: { 0: file }, tensor_sha256: { 0: sha256(bytes) } };
+  }
+}
+const jlens8Manifest = Buffer.from(`${JSON.stringify({
+  bundle: { meta: bundleMeta, sha256: "d".repeat(64) }, d_model: lock.hiddenSize, dtype: "float32",
+  format: "drowse-lens-pack", format_version: 8, kind: "R", model_fingerprint: fingerprint,
+  model_layer_count: lock.layerMap.length, model_source_fingerprint: lock.sourceRevision, n_prompts: 1,
+  readout: { law: "canonical", rslens: "1.1.0" }, seq_len: 4, sites: sites8,
+}, null, 2)}\n`);
+const jlens8Files = [
+  ["packs/jlens/manifest.json", jlens8Manifest],
+  ["packs/jlens/browser-vocabulary.json", vocabularyManifest],
+  [vocabularyTensorName, vocabularyTensor],
+  ...shards,
+];
+await Promise.all(jlens8Files.map(([path, bytes]) => writeFile(join(jlens8, path), bytes)));
+await writePackManifest(jlens8, jlens8Files);
+const validJlens8 = JSON.parse((await exec(process.execPath, [
+  script, lock.id, "jlens", jlens8, "--runtime-lock", candidateLock,
+])).stdout);
+assert.deepEqual(validJlens8.descriptor.layers, [0]);
+assert.deepEqual(validJlens8.readBack.lens.mid, { layers: 1, checked: [0] });
+
 const invalid = join(root, "invalid-pack");
 await mkdir(invalid, { recursive: true });
 await writeFile(join(invalid, "manifest.json"), saeManifest);

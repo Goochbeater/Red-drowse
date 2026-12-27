@@ -11,6 +11,7 @@ import {
   type BlockSitesLensLayer,
   type BlockSitesResident,
   type BrowserBlockSitesBackend,
+  type LensInput,
   type LensSite,
 } from "../modelBackend";
 import type { BlockSpec } from "./blockSpec";
@@ -55,8 +56,10 @@ export interface UnitsPackLens {
   readonly identity: string;
   readonly sites: readonly LensSite[];
   layers(site: LensSite): readonly number[];
-  /** `[d, d]` fp32 (`J_L` or `K_L`). */
-  fetch(site: LensSite, layer: number): Promise<Float32Array>;
+  /** Whether the pack holds a matrix per input (v8); otherwise one serves both. */
+  readonly split: boolean;
+  /** `[d, d]` fp32 (`J_L` or `K_L`) for `input`. */
+  fetch(site: LensSite, layer: number, input: LensInput): Promise<Float32Array>;
 }
 
 /** What B6's packs give the units members (core pack: statistics, means, whitener; lens
@@ -173,11 +176,12 @@ export function residentLens(
     family,
     sites: lens.sites,
     layers: (site) => lens.layers(site),
-    matrix(site, layer) {
-      const key = `${site}:${layer}`;
+    matrix(site, layer, input) {
+      // One upload where one matrix serves both inputs.
+      const key = `${site}:${lens.split ? input : "write"}:${layer}`;
       let found = resident.get(key);
       if (!found) {
-        found = lens.fetch(site, layer).then((matrix) =>
+        found = lens.fetch(site, layer, input).then((matrix) =>
           backend.uploadLensLayer(family === "R" ? "r" : "s", site, layer, f32Tensor(matrix, [d, d])));
         resident.set(key, found);
         track(found);

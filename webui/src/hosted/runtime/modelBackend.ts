@@ -216,6 +216,9 @@ export interface BlockSitesResident<K extends BlockSitesResidentKind = BlockSite
 
 export type LensFamily = "r" | "s";
 export type LensSite = "out" | "mid";
+/** What a lens matrix is read with: a vector (a residual, a unit's write) or a covector (what a
+ *  neuron or head reads with). A v7 lens pack answers both with its one matrix per place. */
+export type LensInput = "write" | "read";
 
 /** One fp32 lens matrix, resident as a `[1, d, d]` chunk (v4's one-matrix-per-chunk rule): R's
  *  `J_L` or S's `K_L`, fetched per layer on first read (PLAN: full-depth packs, B1 §5.3). */

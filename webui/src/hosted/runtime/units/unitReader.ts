@@ -3,7 +3,7 @@
 // vocabulary work runs on the block-sites backend; everything averaged over the vocabulary or
 // the neutral corpus comes from the offline artifacts (`population_artifacts`' keys).
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
-import { f32Tensor, i32Tensor, UNIT_VOCAB_ROWS, type BlockSitesLensLayer } from "../modelBackend";
+import { f32Tensor, i32Tensor, UNIT_VOCAB_ROWS, type BlockSitesLensLayer, type LensInput } from "../modelBackend";
 import type { BlockSpec } from "./blockSpec";
 import { UNIT_NOUNS, type UnitKind } from "../../../lib/unitTerms";
 import { isGrammarError, isUnitNamespace, parseUnitRef, resolveLayerSelector, type LayerSelector } from "../steeringExpression";
@@ -275,22 +275,22 @@ export class UnitReader {
     return `the ${family} lens holds no ${site} matrix at L${layer}`;
   }
 
-  private async sMatrix(layer: number, site: "out" | "mid"): Promise<BlockSitesLensLayer | null> {
-    return holds(this.context.s, site, layer) ? this.context.s.matrix(site, layer) : null;
+  private async sMatrix(layer: number, site: "out" | "mid", input: LensInput): Promise<BlockSitesLensLayer | null> {
+    return holds(this.context.s, site, layer) ? this.context.s.matrix(site, layer, input) : null;
   }
 
-  private async rMatrix(layer: number, site: "out" | "mid"): Promise<BlockSitesLensLayer | null> {
-    return holds(this.context.r, site, layer) ? this.context.r.matrix(site, layer) : null;
+  private async rMatrix(layer: number, site: "out" | "mid", input: LensInput): Promise<BlockSitesLensLayer | null> {
+    return holds(this.context.r, site, layer) ? this.context.r.matrix(site, layer, input) : null;
   }
 
   /** `_r_matrix`: the R transport and label, `(null, null)` without one. */
-  private async rTransport(layer: number, site: "out" | "mid"): Promise<{ matrix: BlockSitesLensLayer | null; label: string | null }> {
+  private async rTransport(layer: number, site: "out" | "mid", input: LensInput): Promise<{ matrix: BlockSitesLensLayer | null; label: string | null }> {
     const lens = this.context.r;
     if (lens === null || !lens.sites.includes(site)) return { matrix: null, label: null };
     if (!(site === "out" && layer === this.nLayers - 1) && !lens.layers(site).includes(layer)) {
       return { matrix: null, label: null };
     }
-    return outputTransport(this.context, lens, layer, site);
+    return outputTransport(this.context, lens, layer, site, input);
   }
 
   private catalogBlock(): { bound: false; slug: null; url: null; credit: null; reason: string } {
@@ -394,8 +394,8 @@ export class UnitReader {
     firesRows.set(plus, 0);
     firesRows.set(minus, d);
     const [writesReads, firesReads] = await readVectors(this.context, [
-      { rows: writesRows, layer: ref.layer, site: "out", of: "direction" },
-      { rows: firesRows, layer: ref.layer, site: "mid", of: "direction" },
+      { rows: writesRows, layer: ref.layer, site: "out", of: "direction", input: "write" },
+      { rows: firesRows, layer: ref.layer, site: "mid", of: "direction", input: "read" },
     ], k);
     let writes = writesReads.map(place);
     let fires = firesReads.map(place);
@@ -447,6 +447,7 @@ export class UnitReader {
     where: "writes" | "fires",
   ): Promise<PlaceReadJSON[]> {
     const { layer, site } = places[0];
+    const input = where === "writes" ? "write" : "read";
     const d = this.d;
     const n = places.length;
     const table = await this.layerArtifacts(layer, "contrast");
@@ -460,7 +461,7 @@ export class UnitReader {
     let sHalves = places.map((p) => p.s);
     const [rNames, sNames] = populations;
     if (rHalves.some((h) => h.absent === null)) {
-      const { matrix, label } = await this.rTransport(layer, site);
+      const { matrix, label } = await this.rTransport(layer, site, input);
       if (label !== null && table.has(`R.${rNames[0]}.mean`)) {
         const x = matrix === null ? rows : (await this.context.backend.lensTransport(f32Tensor(rows, [1, n, d]), [matrix], true)).data;
         const all = Int32Array.from({ length: n * V }, (_, i) => i % V);
@@ -476,7 +477,7 @@ export class UnitReader {
       }
     }
     if (sHalves.some((h) => h.absent === null)) {
-      const matrix = await this.sMatrix(layer, site);
+      const matrix = await this.sMatrix(layer, site, input);
       if (matrix !== null && table.has(`S.${sNames[0]}.mean`)) {
         const u = (await this.context.backend.lensTransport(f32Tensor(rows, [1, n, d]), [matrix], false)).data;
         const unit = new Float32Array(d * n);
@@ -570,7 +571,7 @@ export class UnitReader {
   private async bFactor(layer: number, heads: readonly number[], table: UnitLayerArtifacts): Promise<Float32Array | null> {
     const hd = this.spec.headDim;
     const d = this.d;
-    const through = layer - 1 < 0 ? null : await this.sMatrix(layer - 1, "out");
+    const through = layer - 1 < 0 ? null : await this.sMatrix(layer - 1, "out", "read");
     if (layer - 1 >= 0 && through === null) return null;
     const rows = (await this.context.backend.unitWeightRows("head_read", heads.map((h) => ({ kind: "head" as const, layer, index: h })))).data;
     const width = heads.length * hd;
@@ -594,11 +595,11 @@ export class UnitReader {
       for (let i = 0; i < d; i += 1) for (let a = 0; a < hd; a += 1) write[i * width + n * hd + a] = writes[(n * d + i) * hd + a];
     });
     if (family === "R") {
-      const j = await this.rMatrix(layer, "mid");
+      const j = await this.rMatrix(layer, "mid", "write");
       if (j === null) return null;
       return { kind: "unembed", factor: await this.matrixTimes(j, write, width, false), label: lensLabel("R", "mid") };
     }
-    const kMid = await this.sMatrix(layer, "mid");
+    const kMid = await this.sMatrix(layer, "mid", "write");
     if (kMid === null) return null;
     return { kind: "embed", factor: await this.matrixTimes(kMid, write, width, true), label: lensLabel("S", "mid") };
   }
@@ -763,9 +764,9 @@ export class UnitReader {
       for (let a = 0; a < hd; a += 1) for (let i = 0; i < d; i += 1) projections[i * width + role * hd + a] = p[a * d + i];
     }
     const energies = new Map<LensFamilyName, Float64Array>();
-    const sThrough = at < 0 ? null : await this.sMatrix(at, "out");
+    const sThrough = at < 0 ? null : await this.sMatrix(at, "out", "read");
     if (at < 0 || sThrough !== null) energies.set("S", await this.inputEnergies("embed", sThrough, true, projections, ids));
-    const jOut = at < 0 ? null : await this.rMatrix(at, "out");
+    const jOut = at < 0 ? null : await this.rMatrix(at, "out", "read");
     if (jOut !== null) energies.set("R", await this.inputEnergies("unembed", jOut, false, projections, ids));
     const labels: Record<LensFamilyName, string | null> = {
       S: at < 0 ? "embedding" : this.context.s === null ? null : lensLabel("S", "out"),
@@ -909,7 +910,9 @@ export class UnitReader {
     let rP: Float64Array[] | null = null;
     let sZ: Float64Array[] | null = null;
     let sFz: Float64Array[] | null = null;
-    const { matrix: rMatrix, label: rLabel } = await this.rTransport(layer, site);
+    // What a neuron fires on is a covector, so the token is brought to it through `read`.
+    const input = by === "writes" ? "write" : "read";
+    const { matrix: rMatrix, label: rLabel } = await this.rTransport(layer, site, input);
     if (rLabel !== null) {
       // g = (γ_f ⊙ W_U[v]) J (the identity at the logit lens): lg_n = ρ_n · g·x_n.
       const g = rMatrix === null
@@ -939,7 +942,7 @@ export class UnitReader {
         }
       }
     }
-    const sMatrix = await this.sMatrix(layer, site);
+    const sMatrix = await this.sMatrix(layer, site, input);
     let sLabel: string | null = null;
     if (sMatrix !== null) {
       sLabel = lensLabel("S", site);

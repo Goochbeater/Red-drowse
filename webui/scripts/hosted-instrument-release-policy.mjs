@@ -17,7 +17,7 @@ const NATIVE_LENS_CORPUS = JSON.parse(await readFile(
 ));
 
 /** Instrument kinds whose publication and catalog admission run this policy (`--release`): the
- *  lenses and units drowse fits natively, and a provider R lens for a model it cannot fit. */
+ *  lenses and units fitted here, and a provider R lens for a model that is not. */
 export const RELEASE_POLICY_KINDS = Object.freeze(["jlens", "slens", "units"]);
 
 export async function validateReleaseInstrumentPack({
@@ -29,8 +29,8 @@ export async function validateReleaseInstrumentPack({
   modelLock,
   nativeLensCorpus = NATIVE_LENS_CORPUS,
 }) {
-  // A model drowse fits natively ships its own R and S lenses and units; a provider R lens is
-  // only for the models it cannot fit (GPT-2, Pythia), and S and units only for those it can.
+  // A model whose lenses are fitted here ships its own R and S lenses and units; a provider R lens
+  // is only for the others (GPT-2, Pythia), which have no S lens or units.
   if (kind === "jlens" && providerInstrument(kind, instrumentManifest) && nativeLensModel(modelLock)) {
     throw new Error(`${modelLock.id}'s release R lens is drowse's native fit, not a provider lens`);
   }
@@ -45,7 +45,7 @@ export async function validateReleaseInstrumentPack({
       modelLock,
     );
   }
-  // R and S lenses and the units statistics are drowse's own artifacts, fitted natively on the
+  // R and S lenses and the units statistics are Drowse's own artifacts, fitted offline on the
   // browser weights over the pinned lens corpus (release-corpus/native-lens-corpus.json).
   // Their release closure is the pinned corpus and its approved attribution review.
   if (kind === "jlens" || kind === "slens" || kind === "units") {
@@ -333,12 +333,19 @@ function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
   const layers = modelLock.layerMap.map((_, index) => index);
   const expected = { out: family === "R" ? layers.slice(0, -1) : layers, mid: layers };
   const sites = manifest?.sites ?? {};
+  // v7 states its corpus and fit on the manifest; v8 names the raw bundle, whose metadata
+  // carries them.
+  const v8 = manifest?.format_version === 8;
+  const bundled = v8 ? manifest.bundle?.meta?.extra?.corpus ?? {} : null;
   if (
-    manifest?.format_version !== 7 || manifest.kind !== family || manifest.dtype !== "float32" ||
-    manifest.checkpoint !== false || manifest.corpus_spec !== corpus.corpusSpec ||
-    manifest.corpus_hash_kind !== "token_ids_v1" ||
+    (v8
+      ? manifest.format !== "drowse-lens-pack" || manifest.readout?.law !== "canonical" ||
+        bundled.spec !== corpus.corpusSpec
+      : manifest?.format_version !== 7 || manifest.checkpoint !== false ||
+        manifest.corpus_spec !== corpus.corpusSpec || manifest.corpus_hash_kind !== "token_ids_v1" ||
+        manifest.estimator_policy?.direction !== (family === "R" ? "output" : "input")) ||
+    manifest.kind !== family || manifest.dtype !== "float32" ||
     manifest.d_model !== modelLock.hiddenSize || manifest.model_layer_count !== modelLock.layerMap.length ||
-    manifest.estimator_policy?.direction !== (family === "R" ? "output" : "input") ||
     canonical(Object.keys(sites).sort()) !== canonical(["mid", "out"]) ||
     Object.entries(expected).some(([site, wanted]) =>
       canonical(sites[site]?.layers) !== canonical(wanted) ||
@@ -347,10 +354,12 @@ function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
     throw new Error(`the release ${family} lens is not a full-depth native lens over the pinned lens corpus`);
   }
   const minimums = corpus.minimums;
+  const fitted = v8 ? bundled.documents : manifest.usable_prompt_count;
   if (
     !positiveInteger(manifest.n_prompts) || manifest.n_prompts < minimums.prompts ||
-    !positiveInteger(manifest.usable_prompt_count) || manifest.usable_prompt_count < minimums.prompts ||
-    !positiveInteger(manifest.seq_len) || manifest.seq_len < minimums.sequenceLength
+    !positiveInteger(fitted) || fitted < minimums.prompts ||
+    !positiveInteger(manifest.seq_len) || manifest.seq_len < minimums.sequenceLength ||
+    v8 && !(bundled.sequence_length >= minimums.sequenceLength)
   ) {
     throw new Error(
       `a release ${family} lens requires at least ${minimums.prompts} documents of ${minimums.sequenceLength} tokens`,
@@ -362,9 +371,9 @@ function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
   return {
     source: "native",
     family,
-    corpusSpec: manifest.corpus_spec,
+    corpusSpec: corpus.corpusSpec,
     attributionApproval: corpus.attributionApproval,
-    prompts: manifest.usable_prompt_count,
+    prompts: fitted,
     sequenceLength: manifest.seq_len,
     layers: { out: expected.out.length, mid: expected.mid.length },
     ...(family === "R" ? { words: vocabulary.words.length } : {}),
@@ -375,7 +384,7 @@ function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
 function validateNativeUnits(record, modelLock, corpus) {
   const binding = record?.binding ?? {};
   if (
-    record?.format !== "drowse-units-pack-v1" || record.model_layer_count !== modelLock.layerMap.length ||
+    !["drowse-units-pack-v1", "drowse-units-pack-v2"].includes(record?.format) || record.model_layer_count !== modelLock.layerMap.length ||
     record.d_model !== modelLock.hiddenSize ||
     Object.keys(record.layers ?? {}).length !== modelLock.layerMap.length ||
     [

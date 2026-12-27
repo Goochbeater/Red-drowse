@@ -240,6 +240,46 @@ await assert.rejects(
   }),
   /at least 64 documents/,
 );
+// v8 keeps v7's requirements, with the corpus in the bundle it names.
+const bundledLens = (family) => {
+  const { sites } = nativeLens(family);
+  return {
+    format: "drowse-lens-pack", format_version: 8, kind: family, dtype: "float32",
+    d_model: modelLock.hiddenSize, model_layer_count: depth, n_prompts: 64, seq_len: 128,
+    readout: { law: "canonical", rslens: "1.1.0" },
+    bundle: { sha256: "f".repeat(64), meta: { extra: { corpus: {
+      spec: nativeCorpus.corpusSpec, sha256: "c".repeat(64), documents: 64, sequence_length: 128,
+    } } } },
+    sites,
+  };
+};
+const releaseLens = (manifest, kind = "jlens") => validateReleaseInstrumentPack({
+  directory: join(root, `native-${kind}`), kind, instrumentManifest: manifest,
+  vocabularyManifest: { words: [{ word: "yes", row: 0, token_id: 1 }] }, runtimeLock, modelLock,
+  nativeLensCorpus: approvedCorpus,
+});
+assert.deepEqual(await releaseLens(bundledLens("R")), {
+  source: "native", family: "R", corpusSpec: nativeCorpus.corpusSpec, attributionApproval: approval,
+  prompts: 64, sequenceLength: 128, layers: { out: depth - 1, mid: depth }, words: 1,
+});
+assert.equal((await releaseLens(bundledLens("S"), "slens")).layers.out, depth);
+for (const [label, change, error] of [
+  ["an eight-layer pack", (manifest) => { manifest.sites.out = site([0, 1, 2, 3, 4, 5, 6, 7]); }, /full-depth/],
+  ["no mid site", (manifest) => { delete manifest.sites.mid; }, /full-depth/],
+  ["no split-half", (manifest) => { delete manifest.sites.mid.split_half; }, /full-depth/],
+  ["another corpus", (manifest) => { manifest.bundle.meta.extra.corpus.spec = "hf:other"; }, /full-depth/],
+  ["no bundle", (manifest) => { delete manifest.bundle; }, /full-depth/],
+  ["another law", (manifest) => { manifest.readout.law = "raw"; }, /full-depth/],
+  ["another format", (manifest) => { manifest.format = "drowse-lens"; }, /full-depth/],
+  ["the S kind in an R pack", (manifest) => { manifest.kind = "S"; }, /full-depth/],
+  ["too few documents", (manifest) => { manifest.bundle.meta.extra.corpus.documents = 32; }, /at least 64 documents/],
+  ["short documents", (manifest) => { manifest.bundle.meta.extra.corpus.sequence_length = 64; }, /at least 64 documents/],
+  ["too few prompts", (manifest) => { manifest.n_prompts = 32; }, /at least 64 documents/],
+]) {
+  const manifest = bundledLens("R");
+  change(manifest);
+  await assert.rejects(releaseLens(manifest), error, label);
+}
 // A pack without the notice, or with another one, does not ship.
 await writeFile(join(root, "native-slens", "packs", "slens", "ATTRIBUTION.md"), "FineWeb-Edu");
 await assert.rejects(
@@ -268,6 +308,19 @@ assert.deepEqual(await validateReleaseInstrumentPack({
   directory: join(root, "native-units"), kind: "units", instrumentManifest: unitsRecord, runtimeLock, modelLock,
   nativeLensCorpus: approvedCorpus,
 }), { source: "native", layers: depth, nullRank: 6, attributionApproval: approval });
+assert.equal((await validateReleaseInstrumentPack({
+  directory: join(root, "native-units"), kind: "units",
+  instrumentManifest: { ...unitsRecord, format: "drowse-units-pack-v2" }, runtimeLock, modelLock,
+  nativeLensCorpus: approvedCorpus,
+})).layers, depth);
+await assert.rejects(
+  validateReleaseInstrumentPack({
+    directory: join(root, "native-units"), kind: "units",
+    instrumentManifest: { ...unitsRecord, format: "drowse-units-pack-v3" }, runtimeLock, modelLock,
+    nativeLensCorpus: approvedCorpus,
+  }),
+  /bind its lenses/,
+);
 for (const neutral of [{}, { sha256: "d".repeat(64) }]) {
   await assert.rejects(
     validateReleaseInstrumentPack({
