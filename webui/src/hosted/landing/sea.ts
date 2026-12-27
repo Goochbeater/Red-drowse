@@ -7,10 +7,10 @@
 // is on the water until it is passed.
 
 const HEAD = "#version 300 es\nprecision highp float;precision highp int;\n";
-const WAVES = 13, DROPS = 10;
+export const WAVES = 13, DROPS = 10;
 
 /** The water: where a point of it is, and which way it leans. Shorter waves go out with the distance, below a light's size. */
-const WATER = `
+export const WATER = `
 uniform vec4 waves[${WAVES}];   // the way it goes (as 2 pi over its length), how high, how fast
 uniform vec4 drops[${DROPS}];   // where it fell (x, z), how long ago, how hard
 uniform float clock;
@@ -125,7 +125,7 @@ export type Rgb = readonly [number, number, number];
 const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 /** A swell that comes toward the shore, and on it shorter and shorter waves that go more and more their own way. */
-function weather(): Float32Array {
+export function weather(): Float32Array {
   const out = new Float32Array(4 * WAVES), next = random(20), longest = 27, shortest = 0.9;
   for (let i = 0; i < WAVES; i += 1) {
     const u = i / (WAVES - 1), long = longest * (shortest / longest) ** u, k = (2 * Math.PI) / long, way = -Math.PI / 2 + [0.52, -0.34, 0.18, -0.72][i % 4] * (0.75 + 0.9 * u) + (next() - 0.5) * (0.3 + 1.2 * u), steep = 0.1 - 0.036 * u;
