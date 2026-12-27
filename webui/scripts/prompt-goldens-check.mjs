@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// drowse-core's prompt render, tokenized segment by segment with melatonin's tokenizer, against
-// native drowse's golden ids (browser-runtime/prompt_goldens.py: the pinned chat template through
-// apply_chat_template, or build_chat_input through the built-in grammar, tokenized whole by HF).
+// drowse-core's prompt render, tokenized segment by segment with melatonin's tokenizer, against the
+// ids of the model's own chat template, tokenized whole by Hugging Face
+// (browser-runtime/prompt_goldens.py).
 //
 // Usage: prompt-goldens-check.mjs TOKENIZER_DIR GOLDENS.json
 //   TOKENIZER_DIR holds the model's tokenizer.json (and tokenizer_config.json, config.json and
@@ -46,24 +46,21 @@ try {
     tokenId: (content) => settings.addedTokens.get(content) ?? null,
     bosTokenId: settings.bosTokenId,
   };
-  let failed = !goldens.autopsyMatchesBuiltin;
-  console.log(`${goldens.grammar}: pinned template autopsy ${goldens.autopsyMatchesBuiltin ? "matches" : "DIFFERS from"} the built-in grammar`);
+  let failed = false;
+  console.log(`${goldens.grammar}: ${goldens.cases.length} golden prompts`);
   for (const golden of goldens.cases) {
     const messages = [
       ...(golden.system ? [{ role: "system", content: golden.system }] : []),
-      ...golden.turns.map((turn) => ({ role: turn.seat, content: turn.text, ...(turn.label ? { name: turn.label } : {}) })),
+      ...golden.turns.map((turn) => ({ role: turn.role, content: turn.text })),
     ];
     const { ids } = renderPromptIds({
       input: { kind: "chat", messages },
-      generationSeat: golden.genSeat,
-      generationRoleName: golden.genLabel,
-      // The thinking the golden was rendered with (a format-1 golden has none: off).
-      thinking: golden.thinking ?? false,
+      thinking: golden.thinking,
     }, { kind: "grammar", grammar }, core, promptTokenizer);
     const at = golden.ids.findIndex((id, index) => ids[index] !== id);
     const same = at === -1 && ids.length === golden.ids.length;
     if (!same) failed = true;
-    console.log(`  ${golden.id.padEnd(18)} ${same ? "=" : `≠ at ${at === -1 ? ids.length : at}`} (${golden.ids.length} ids, ${golden.source})`);
+    console.log(`  ${golden.id.padEnd(18)} ${same ? "=" : `≠ at ${at === -1 ? ids.length : at}`} (${golden.ids.length} ids)`);
   }
   if (failed) {
     console.error("prompt goldens: FAILED");

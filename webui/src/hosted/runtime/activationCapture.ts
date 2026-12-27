@@ -142,8 +142,8 @@ function validatePlan(plan: ActivationCapturePlan): ActivationCapturePlan {
 }
 
 /** A fit's capture identity, drowse-core's (`crates/drowse-core/src/capture.rs`), which native
- *  drowse computes through `drowse._core` from the same inputs, so a fit either runtime records is
- *  current in the other when both record the same `model_fingerprint`:
+ *  computed from the same inputs, so a fit native recorded is current here when it records the same
+ *  `model_fingerprint`:
  *
  *  - `captureRenderSha256`, the rows: the node partition, then each row's token ids and the
  *    position its state pools at (the last content token), nodes in the fit's order and each

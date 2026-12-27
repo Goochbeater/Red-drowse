@@ -272,8 +272,8 @@ try {
   // Columns count code points and whitespace is `str.isspace`, as Python's lexer sees a `str`: an
   // astral character inside a clause no longer shifts later columns, a lone surrogate never shows
   // in a message, NEL and the information separators are spaces and U+FEFF is not. Each input is
-  // stripped as the validate route strips it. The outcomes are drowse 6.0's own
-  // (`_Parser(_lex(text.strip())).parse()` on the pinned drowse, run from the venv).
+  // stripped as the validate route strips it. The outcomes are native drowse's own
+  // (`_Parser(_lex(text.strip())).parse()` in 6.0).
   const { pythonStrip } = grammar;
   for (const [input, expected] of [
     ["0.5 calm{\ud83d\ude00} $", {"error": "unexpected character '$' (col 12)"}],

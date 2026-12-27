@@ -28,7 +28,7 @@ export interface FittedNeutralWhitener {
 
 /**
  * The neutral rows `build_hosted_packs.py` writes (`neutral-rows.safetensors`, `layer_<L>`
- * `[N, D]` fp32): the activations drowse's own whitener is built from. One row-major matrix per
+ * `[N, D]` fp32): the activations a core pack's whitener is built from. One row-major matrix per
  * runtime layer, widened to the kernel's f64.
  */
 export function decodeNeutralRows(

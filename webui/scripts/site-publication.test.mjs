@@ -5,14 +5,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { contributeLinks, guidePages, homeSummary, htmlGuidePaths, sitePages } from "./site-content.mjs";
 import { discoveryLinks, discoveryTags, guideMarkdown, hiddenPaths, markdownPath, publicationAssets, publicPaths, sitemapPaths, sitePublication } from "./site-publication.mjs";
 import { prefersMarkdown } from "./discovery-worker.mjs";
 import { agentCatalogPaths, agentResources, contentSignals } from "./agent-discovery.mjs";
 import { prerenderLanding } from "./prerender-hosted.mjs";
-import { repositoryRoot } from "./repository.mjs";
 
 const origin = "https://drowse.example";
 const lastmod = "2026-10-29";
@@ -370,22 +369,19 @@ test("prerender preserves the actual landing content without visible machine-res
   assert.match(css, /\.landing-shell\.svelte-/);
 });
 
-test("every source link in the guides names a file at the pin or in this repository, and its heading", async () => {
-  // drowse's files resolve in the pinned package, this site's in its own tree; a #fragment must be
-  // a Markdown heading of that file as GitHub slugs it.
-  const roots = {
-    "https://github.com/stdlogits/drowse/blob/main/": pathToFileURL(`${repositoryRoot}/`),
-    "https://github.com/stdlogits/drowse.ai/blob/main/": new URL("../../", import.meta.url),
-  };
+test("every source link in the guides names a file in this repository, and its heading", async () => {
+  // A #fragment must be a Markdown heading of that file as GitHub slugs it.
+  const prefix = "https://github.com/stdlogits/drowse.ai/blob/main/";
+  const root = new URL("../../", import.meta.url);
   const slug = heading => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");
   const links = [...homeSummary.links, ...guidePages.flatMap(page => page.sections.flatMap(section => section.links ?? []))];
   const hrefs = [...links.map(link => link.href), ...Object.values(contributeLinks)];
   let checked = 0;
   for (const href of hrefs) {
-    const prefix = Object.keys(roots).find(root => href.startsWith(root));
-    if (!prefix) continue;
+    assert.doesNotMatch(href, /github\.com\/stdlogits\/drowse(?!\.ai)/, "the retired repository");
+    if (!href.startsWith(prefix)) continue;
     const [path, fragment] = href.slice(prefix.length).split("#");
-    const text = await readFile(new URL(path, roots[prefix]), "utf8").catch(() => null);
+    const text = await readFile(new URL(path, root), "utf8").catch(() => null);
     assert.ok(text !== null, `${href} names a file that does not exist`);
     if (fragment) {
       const headings = [...text.matchAll(/^#{1,6}\s+(.+)$/gmu)].map(match => slug(match[1]));

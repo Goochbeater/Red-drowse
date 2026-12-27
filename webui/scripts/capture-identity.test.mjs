@@ -1,6 +1,5 @@
-// The browser fitter's capture identity against the pinned drowse package's
-// tests/fixtures/capture_identity.json, the digests native drowse computes through
-// drowse._core. Each fixture render goes through the browser's own call
+// The browser fitter's capture identity against tests/fixtures/capture_identity.json, the digests
+// native drowse computed through the same drowse-core. Each fixture render goes through the browser's own call
 // (prepareActivationCaptureRows: rows as the runtime prepares them, the node partition as the
 // fitter's group offsets), so the layout it hands drowse-core is checked, not only the core:
 // the golden/* renders are every capture row native renders for a tokenizer's prompt goldens.

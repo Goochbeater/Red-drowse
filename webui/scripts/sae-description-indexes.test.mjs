@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 // same way, so it must not grow an extensionless value import.
 import { loadSaeDescription } from "../src/lib/saeDescriptions.ts";
 
-// The `description_source` the local server sends for a SAELens gemma-scope-2
-// release (drowse/sae/sources.py::list_sae_sources): the saeId form, no folder.
+// The `description_source` of a Gemma Scope 2 release named by its SAE id
+// rather than by a folder.
 const local = [
   ["270m", 12, "range"],
   ["1b", 13, "Reuters"],

@@ -311,7 +311,7 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
   for (const expression of expressions) {
     const result = await submit(expression);
     // The program the backend runs for it (its private compile: unit writes and jlens directions
-    // read off the loaded model first), for compile parity against native.
+    // read off the loaded model first).
     let program: Record<string, unknown> = {};
     if (settings.onlyExpressions) {
       try {
@@ -420,10 +420,10 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
   return report;
 }
 
-/** The in-app fit of one manifold, `detail` (a native folder's corpus, read by the driver), on
+/** The in-app fit of one manifold, `detail` (a folder's corpus, read by the driver), on
  *  the loaded model: the backend's own `manifolds.fit` over a real activation spool and fitting
  *  worker, as the UI's Fit button runs it. Returns the installed archive and its fitted sidecar's
- *  identity fields, for native drowse to check the capture against (`--fit` in the driver). */
+ *  identity fields, for the driver's report (`--fit`). */
 export async function fit(settings: AppCheckSettings & { detail: ManifoldInfo }): Promise<Record<string, unknown>> {
   const variant: ModelVariant = settings.model.variants[0];
   const contextTokens = variant.contextProfiles[0].contextTokens;

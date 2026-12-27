@@ -96,7 +96,7 @@ export class BrowserInstrumentRuntime {
   }
 
   /** The engine's live lens and SAE readouts. Each family the engine serves starts live when its
-   *  pack is installed, every fitted layer for the lens (`drowse serve` turns both on). */
+   *  pack is installed, every fitted layer for the lens. */
   configureReadouts(readouts: BrowserLiveReadouts | null): void {
     this.readouts = readouts;
     const descriptor = this.compiler.instrumentDescriptor();

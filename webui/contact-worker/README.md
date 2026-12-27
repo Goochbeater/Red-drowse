@@ -83,10 +83,7 @@ behaves as before and ignores `turnstileToken`.
 
 Turn the secret on only after both forms send a token. Tokens are single-use, so
 the client must reset the widget after each attempt. The widget's site key must
-list every hostname that shows the form; the loopback-served `drowse serve`
-dashboard also needs its own CSP to allow `https://challenges.cloudflare.com` in
-`script-src` and `frame-src`. Otherwise local feedback submissions fail
-verification. Use Cloudflare's published test keys for local development.
+list every hostname that shows the form. Use Cloudflare's published test keys for local development.
 
 ## Delivery and privacy contract
 
@@ -101,10 +98,9 @@ verification. Use Cloudflare's published test keys for local development.
   U+0085, and U+2028/U+2029, so the subject line cannot be visually spoofed.
 - Only the HTTPS `https://drowse.ai` origin is always allowed. HTTP/HTTPS
   loopback origins (`localhost`, `127.0.0.1`, `[::1]`) are allowed only when
-  `ALLOW_LOCAL_ORIGINS` is `"true"`. The dashboard served by `drowse serve`
-  posts from loopback, so setting it to `"false"` disables that feedback form
-  (it falls back to direct email). Other native-server origins can use direct
-  email. Origin checks are not authentication; non-browser clients can send any
+  `ALLOW_LOCAL_ORIGINS` is `"true"`, which lets a local dev server post, and
+  dashboards of the retired Python edition that people still run; `"false"`
+  leaves those with direct email. Origin checks are not authentication; non-browser clients can send any
   `Origin` header.
 - Limits are five attempts per minute per IP and 60 valid attempts per minute
   per Cloudflare location, plus a global cap of `DAILY_LIMIT` send attempts per

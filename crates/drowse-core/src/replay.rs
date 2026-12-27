@@ -130,7 +130,7 @@ pub struct HeadGramKernel {
 /// (from `model.norm_weights("blocks.{L}.attn.post_norm")["weight"]`), or
 /// `None` without a sandwich norm. Set `centred = true` on LayerNorm models
 /// (GPT-2, Pythia) to centre each output column over `d_model` before scaling,
-/// matching `drowse.model.units.head_write_matrix`.
+/// matching native `head_write_matrix`.
 pub fn pack_head_gram(
     n_heads: u32,
     head_dim: u32,

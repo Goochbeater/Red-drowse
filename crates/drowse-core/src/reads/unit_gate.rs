@@ -18,7 +18,7 @@
 use crate::error::{CoreError, ErrorKind, Result};
 use crate::naming::UnitKind;
 
-/// The floor a unit reading's scale is clamped to (`drowse.units.capture.SCALE_FLOOR`).
+/// The floor a unit reading's scale is clamped to (native `SCALE_FLOOR`).
 pub const UNIT_SCALE_FLOOR: f64 = 1e-6;
 
 fn value(message: impl Into<String>) -> CoreError {

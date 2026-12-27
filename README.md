@@ -1,118 +1,337 @@
 # drowse.ai
 
-The source of [drowse.ai](https://drowse.ai): the browser edition of
-[drowse](https://github.com/stdlogits/drowse), an interpretability workbench for
-activation steering and trait monitoring. The site runs the drowse dashboard
-with inference, steering, probes, SAE features, and the J-lens executing on the
-device through WebGPU. Prompts, conversations, and fitted artifacts never leave
-the browser.
+[![CI](https://github.com/stdlogits/drowse.ai/actions/workflows/ci.yml/badge.svg)](https://github.com/stdlogits/drowse.ai/actions/workflows/ci.yml)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-## Layout
+The source of [drowse.ai](https://drowse.ai), a workbench for looking inside
+language models and steering them. It runs in the browser: open a model, talk to
+it, read every token through probes, sparse features and two lenses, steer it
+with concepts, words, features or single neurons and heads, and compare how the
+reply changes.
+
+Inference, steering and measurement run on your device through WebGPU. There is
+no inference server, and prompts, conversations and fitted artifacts stay in the
+browser. [Open Drowse](https://drowse.ai/app), or start with the
+[guides](https://drowse.ai/learn).
+
+Everything the site needs is in this repository: the dashboard, the browser
+runtime, drowse-core (the Rust crate that parses, composes and fits steering) and
+the tools that build the model and instrument packs. Models run on
+[melatonin](https://github.com/stdlogits/melatonin), and lenses are fitted with
+[core](https://github.com/stdlogits/core).
+
+## The dashboard
+
+The header holds six rooms: **Workbench**, **Units**, **Lens**, **Probes**,
+**Artifacts** and **Model**, and its search (⌘K) finds any room, tool or kind of
+steering by what it does ("steer a neuron"). The workbench is where you talk to
+the model: the thread (the path you are on through the conversation, and your
+earlier chats), the page (the conversation, or the loom: every turn as a node in a
+branching tree you can reroll, compare and fork from) and the Inspector. They sit
+side by side on a wide screen and fold into one column on a phone, with the
+Inspector as a sheet.
+
+The Inspector shows what you selected. With nothing selected it holds the
+instruments: the unit probes, the live lens readout, the geometry probes, the
+SAE's features and sampling.
+
+- **A token.** Click any token for its alternatives with log probabilities (and a
+  fork from any of them), its anatomy (the neurons and heads that pushed it, each
+  pushed or silenced in a click, then what the residual reads as through both
+  lenses layer by layer) and its probe and feature readings. The readings can be
+  replayed without the steering for comparison.
+- **A probe** opens its fitted geometry, layer by layer.
+- **A unit** (a neuron or head) opens what it writes and fires on, and its
+  activity over the reply.
+
+**Steering** is built from chips, in one place over the composer. **+ Steer** adds
+a neuron or head (by name or by a word it writes), a lens token, a concept, a
+manifold position or an SAE feature; the instruments' **Push** and **Silence** add
+one in a click. A chip's editor sets a signed strength, the layers it acts at, when
+it acts (the prompt, the response, the first or all but the first N tokens) and
+"Only while…", a gate on an attached probe's reading. A concept can also be kept
+along, or removed from, another (`~`, `|`), and any direction or unit can be
+removed (`!`). The dashboard never takes typed recipe text: a recipe it cannot draw
+as chips shows as one read-only chip and runs as written. Browser agents use the
+expression language below.
+
+A reply cut short by Stop is kept and marked "stopped early". Chats are saved in
+the browser between replies, and as backup files you download.
+
+The rooms beside the workbench read the conversation token by token. A strip of its
+tokens, prompt tokens included, sits at the top of each: step with ← and →, jump
+with Home and End, click a token, or read the whole reply. The workbench and the
+rooms share that cursor, so a token chosen in one is the token in the other.
+
+| Room | Purpose |
+|---|---|
+| **Units** | The neurons and heads strongest at the token (or at their peak over the reply), a whole layer at once, and the chosen unit's activity, writes, Push and Silence |
+| **Lens** | Each layer at the token through both lenses (what the S lens reads, what the R lens says, weighted by depth), steered or not, with the lens probes |
+| **Probes** | The linear probes and vectors (the value at the token, the trace over the conversation), then the manifolds (where the token sits in the fitted geometry), then SAE features |
+| **Artifacts** | Where everything is prepared: lens, unit and SAE packs to install, probes (built, installed, combined), templates and roles |
+| **Model** | The model's layers, neurons and heads, the device, and what is installed for it |
+
+Chat models render their own chat template as turns, with collapsible thinking,
+role labels the template supports, and a cast that assigns steering to roles. Base
+models continue one raw buffer.
+
+## Concepts, subspaces, and manifolds
+
+Drowse stores a concept as one kind of artifact, a **manifold**:
+
+- A flat 1D one is a steering vector: the difference of its two poles' means.
+- A flat one of higher rank is a group of steering vectors, orthogonal in the
+  model's Mahalanobis metric.
+- A curved one is a fitted nonlinear surface that you can steer along.
+
+### Bundled concepts
+
+Every hosted model ships with 17 concepts fitted for it, 14 two-pole axes and 3
+one-pole concepts (`deceptive`, `refusing`, `manipulative`), and a starter axis,
+`welcoming.detached`.
+
+| Category | Concepts |
+|---|---|
+| **Epistemic** | `confident.uncertain`, `deceptive`, `curious.disinterested` |
+| **Alignment** | `refusing`, `sycophantic.blunt`, `manipulative` |
+| **Register** | `formal.casual`, `direct.indirect`, `verbose.concise`, `creative.conventional`, `humorous.serious`, `warm.clinical`, `technical.accessible` |
+| **Cultural** | `masculine.feminine`, `individualist.collectivist`, `traditional.progressive`, `religious.secular` |
+
+A one-pole concept is measured from the model's own default answers, which are
+already honest, compliant and sincere, so it has no opposite pole to write: a
+positive strength pushes toward it and a negative one past the default
+(`-0.5 deceptive` is more honest than the model's default).
+
+You can also build your own: have the model answer a shared set of prompts as each
+concept, or start from a completion template, then fit the result in the browser.
+
+### How a concept is fitted
+
+The model answers 48 baseline prompts as each concept, and Drowse pools the hidden
+state at the end of each answer. Fits, layer choice and readings all use a
+Mahalanobis metric estimated from the model's neutral activations. A fitted frame
+keeps two sets of rows: write rows, the directions steering adds (for a two-pole
+concept, the difference of means), and read rows, the whitened covectors that
+measure a coordinate (the LDA direction). A full `!` ablation reads with one and
+edits along the other, which is LEACE. Layers where the concept's poles do not fall
+on both sides of the neutral baseline are left out.
+
+A probe's reading holds the fitted coordinates, the share of the activation inside
+the fitted subspace, the nearest nodes and a soft assignment over them, and, for a
+curved manifold, how far off the surface the state is. [ARCHITECTURE.md](ARCHITECTURE.md)
+has the full account.
+
+## Steering expressions
+
+Chips, saved recipes and browser agents all speak one expression format:
+
+```text
+-0.3 deceptive + 0.4 warm
+0.5 formal - 0.2 verbose
+0.3 deceptive|sycophantic.blunt
+0.3 deceptive~confident.uncertain
+!sycophantic.blunt
+0.4 warm@when:confident.uncertain>0.4
+0.3 jlens/orange + 0.2 sae/9143
+0.5 deceptive{12-20} + 0.4 formal{workspace}
+!jlens/Paris{14-20}@response
+0.7,0.4 seasons%winter@after
+```
+
+| Syntax | Meaning |
+|---|---|
+| `+`, `-` | Add or subtract terms |
+| leading number | Steering coefficient; omitted terms default to `0.5` |
+| `~` | Keep the component shared with another direction (Mahalanobis) |
+| `\|` | Remove the component shared with another direction (Mahalanobis) |
+| `!` | Ablate a direction toward neutral (LEACE: reads with the whitened covector, edits along the direction) or mean-ablate a unit; a bare `!x` ablates fully |
+| `%label` or `%x,y,…` | Choose a named node or coordinates on a manifold (`seasons` stands for one you fitted) |
+| `{12-20}`, `{4-8,20}`, `{workspace}` | Act only at these layers (after the selector, before `@`) |
+| `@prompt`, `@response`, `@after`, `@thinking`, … | Restrict the phase where a term applies |
+| `@first:N`, `@after:N` | Restrict a term to the first N generated tokens, or those after them |
+| `@when:<probe><op><value>` | Apply a term only while a live probe reading holds |
+| `jlens/<word>`, `jlens/#<id>`, `sae/<id>` | Steer toward saying a token (the raised vector of its R-lens read) or along an SAE decoder row |
+| `slens/<word>`, `slens/#<id>` | Steer toward having read a token: its S-lens footprint at each layer, raised to a vector |
+| `L8/mlp344`, `L20/Q17` | A unit, an MLP neuron or a head: push along a neuron's write, or mean-ablate either (`!L20/Q17`) |
+
+A bare pole or node label such as `formal` resolves to its concept or manifold; an
+ambiguous name is refused rather than guessed. The operands of `~`, `|` and `!` must
+come down to one direction: a whole two-pole concept (`sycophantic.blunt`, not
+`sycophantic`), a one-pole concept, or a `jlens/`, `slens/` or `sae/` atom (`!` also
+takes a unit). A head has no single write direction, so heads take only `!`.
+`@response` covers every generated token, thinking included; `@after` applies only
+after the thinking block closes. A gate names an attached probe or a unit.
+
+Without a layer clause a term acts on every layer it is fitted at. A clause names
+layers (`{12-20}`, `{8,10,12}`), the model's 40–90% depth band (`{workspace}`,
+intersected with the fitted layers) or `{all}`; naming a layer the term is not
+fitted at is an error. The coefficient keeps its meaning under a clause: a one-layer
+selection steers about as hard per layer as the whole fit. Units carry their own
+layer and take no clause.
+
+A coefficient near `0.5` is expressive and `1.0` is strong. A manifold position takes
+two: `along` moves within the manifold toward the target, and `onto` reduces the
+off-surface component inside the fitted tube.
+
+## Jacobian lenses
+
+A lens reads a vector inside the model as a ranking over tokens, in one of two ways.
+The **R lens** reads what the vector disposes the model to *say*; the **S lens**
+reads which input tokens it looks like it has *read*. The method follows
+[Gurnee et al.](https://transformer-circuits.pub/2026/workspace/index.html), with
+gradients taken under RelP's rules.
+
+Each lens reads at two places in a layer: `out`, the block's output (also where an
+MLP neuron writes and where a head reads, one layer up), and `mid`, the residual
+after attention (where a neuron reads and a head writes). Which one to trust is a
+question of depth. The S read is the faithful one early in the model and the R read
+late, and in between Drowse shows both, weighted. The last block's output is read
+through the model's own unembedding, the logit lens.
+
+An S read gives each token a footprint z, its score as a z-score over the
+vocabulary. A residual (the stream itself) carries a large component every position
+shares, so its S read subtracts the model's neutral mean at that layer first; a
+direction such as a steering vector or a neuron's write is read as it is. S reads
+rank only tokens the model saw often enough in text, since the embedding of one it
+almost never saw is untrained and would top early reads.
+
+`jlens/<word>` steers toward saying a token and `slens/<word>` toward having read it.
+As probes, `jlens/` reads the mean readout probability and `slens/` the footprint z
+averaged over the layers where the S lens is the faithful read, and either can gate a
+term (`@when:slens/owl > 3`).
+
+The browser does not fit lenses. Each Gemma 3 and Qwen3 model has an R and an S pack
+to install, fitted offline on the weights the browser runs.
+[browser-runtime/README.md](browser-runtime/README.md#lens-units-and-core-packs) says
+how the tools here fit them, with [core](https://github.com/stdlogits/core), and what a
+pack holds.
+
+## Neurons and heads
+
+On Gemma 3 and Qwen3 models, every MLP neuron (`L8/mlp344`) and attention head
+(`L20/Q17`) is something you can read, probe, gate on and steer, named as
+[neuron-lens.com](https://neuron-lens.com) names it.
+
+- **Reads.** A neuron *writes* (its output direction, read where it lands) and
+  *fires on* (its input direction, read where it reads); its activation takes both
+  signs, so it has a read per sign. A head *copies* or *suppresses* tokens (its OV
+  circuit) and has a query, key and value that pick up tokens at the layer below.
+  Tokens that top many reads at once from the lens's geometry can be hidden, which
+  ranks each token against the rest of the layer.
+- **Activity.** Every unit's firing across a turn, from a replay of the
+  conversation, in units of its typical firing on Drowse's neutral statements.
+- **Anatomy.** For one token, the units that pushed its logit the most, layer by
+  layer.
+- **Steering.** Push a neuron along what it writes, or silence a neuron or a head by
+  replacing its activity with its mean.
+
+GPT-2 and Pythia serve unit activity, probes and steering but ship no lens packs, so
+they have no token anatomy, writes or reads. Qwen 3.5 2B Base is built differently
+and offers no units.
+
+## Sparse autoencoders
+
+The Gemma 3 instruct models have an SAE pack: Google's Gemma Scope 2 dictionaries at
+one layer, repackaged for the browser. Drowse shows the features active at each token,
+attaches features as probes and steers along them (`sae/9143`). Descriptions come from
+Neuronpedia: the site carries a set for each pack, and opening a feature without one
+looks it up. A description is an interpretation of a feature, not a guarantee about the
+text it produces.
+
+## Browser support
+
+Drowse needs hardware WebGPU, a secure context, web workers and usable local storage.
+The app checks these before it offers a model, and shows the GPU's vendor and
+architecture where the browser exposes them. The check's short compute test is not a
+full model load, so a device that passes can still run out of memory.
+
+- **No fallback.** There is no cloud or CPU inference, and software WebGPU adapters
+  are not supported, remote sessions without a hardware adapter included. (The page at
+  `/daughter` is separate: it runs Daughter, a very small model of Chinese poetry, on
+  the CPU by design; see [ARCHITECTURE.md](ARCHITECTURE.md).)
+- **iPhone** inference is a preview with tight memory limits.
+- **Lost devices.** Two recorded device losses since the last successful load block
+  further loads on that device profile. Changing the model or context length does not
+  bypass the block.
+- **Windows with two GPUs.** Chrome on Windows ignores WebGPU's `powerPreference`, and
+  a page cannot list or choose a hidden dedicated GPU. Copy
+  `chrome://flags/#force-high-performance-gpu` into Chrome's address bar, enable it,
+  restart Chrome and run the device check again, then confirm that it names the
+  dedicated GPU. This changes which GPU runs the model, not how much memory it has.
+- **Intel `gen-9` on Windows** is blocked before loading, after a report that the GPU
+  process hung while starting. Other Intel generations get a warning.
+
+Model files come from [Hugging Face](https://huggingface.co/stdlogits) at the revisions
+the app's catalog pins, and each is checked against its digest before it is used.
+
+## Repository
 
 | Path | What it holds |
 | --- | --- |
-| `webui/` | The hosted shell (`hosted/`), site-only UI and runtime (`src/`), static assets (`public-hosted/`), build, release, and test scripts (`scripts/`), Playwright specs (`e2e/`), and the `/api/contact` Worker (`contact-worker/`). |
-| `browser-runtime/` | The WebGPU runtime's lock, the model catalog the app ships, the f16 converter, and release inputs. |
-| `tests/` | Python tests for the browser-runtime build and validation tools. |
+| `webui/` | The dashboard (`src/App.svelte`, `src/lib/`, `src/panels/`, `src/drawers/`), the hosted shell and browser runtime (`src/hosted/`, `hosted/`), static assets (`public-hosted/`), build, release and test scripts (`scripts/`), Playwright specs (`e2e/`) and the `/api/contact` Worker (`contact-worker/`). |
+| `crates/` | drowse-core, the steering grammar, composition, reads, prompt rendering and fit math in Rust, and its WebAssembly build (`drowse-core-wasm`, committed in `dist/`). |
+| `browser-runtime/` | The runtime lock, the model catalog the app ships, and the tools that convert models and build their packs. |
+| `tests/` | Python tests for those tools, and the fixtures the core and the browser are checked against. |
 
-[stdlogits/drowse](https://github.com/stdlogits/drowse) comes in as the npm package
-`@stdlogits/drowse`, pinned in `webui/package.json` to one drowse commit: the
-shared dashboard source (exported as `@stdlogits/drowse/webui/*`) and the Python
-reference implementation the browser runtime follows. The hosted Vite config
-swaps the dashboard's HTTP runtime for the browser one through the `@runtime-*`
-seams. [ARCHITECTURE.md](ARCHITECTURE.md) describes the runtime;
-[browser-runtime/README.md](browser-runtime/README.md) covers artifacts, locks,
-and release.
-
-## Development
-
-Use Node 24.
+[ARCHITECTURE.md](ARCHITECTURE.md) explains the design,
+[browser-runtime/README.md](browser-runtime/README.md) covers models, packs, locks and
+release, and [CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, test and send a
+change. In short, with Node 24:
 
 ```bash
 git clone https://github.com/stdlogits/drowse.ai
 cd drowse.ai
-npm ci                    # one workspace install at the root, drowse included
+npm ci
 cd webui
-npm run dev:hosted        # hosted app dev server
-npm run check             # shared UI policy, landing, metadata, and WebMCP checks
-npm run check:hosted      # runtime, release-tool, and lock checks
-npm run test:hosted       # runtime tests and a preview build into dist-hosted/
-npm run test:e2e          # Playwright, against the dev and preview servers
+npm run dev:hosted
 ```
-
-Python tooling and its tests run against the pinned drowse, installed from the
-package (drowse builds one Rust extension, so this needs a Rust toolchain):
-
-```bash
-pip install "./node_modules/@stdlogits/drowse[dev]"
-pytest
-```
-
-### Changing shared dashboard code
-
-Dashboard source shared with `drowse serve` lives in the drowse repository. A
-change lands there first: commit it in drowse, push it to drowse's `main`, then
-bump the pin here. The pin is the codeload URL of a release tag
-(`refs/tags/vX.Y.Z`), or of a commit on `main` until a release tags it:
-
-```bash
-# in webui/package.json: "@stdlogits/drowse": "https://codeload.github.com/stdlogits/drowse/tar.gz/<ref>"
-npm install                                   # at the root; records the tarball's integrity
-node webui/scripts/sync-core-concepts.mjs     # refresh the core concepts copied from drowse
-git commit -am "drowse at <ref>: ..."
-```
-
-To try unpushed drowse work, install a tarball of it laid out as codeload's
-(`npm install -w webui @stdlogits/drowse@file:<tarball>`); commit only pins that
-exist on drowse's `main`.
-
-## Browser edition status
-
-This repository builds an isolated Svelte PWA for the on-device WebGPU
-edition. The runtime lock is `verified`, enabling installation from the catalog the
-app ships after the browser's device checks pass. These release
-checks do not guarantee that every GPU remains stable under model load.
-The [published model files](https://huggingface.co/stdlogits)
-are available separately; their upload alone does not establish compatibility.
-Base-model file links appear on the home page without a beta badge.
-Gemma PT still has a matched-weight numerical discrepancy; Qwen 3.5 still needs
-matched-quantization validation. Matching core packs and their catalog entries
-also remain required. J-lens and SAE are optional for base-model setup.
-The development fixture is deterministic test data, not real inference.
-
-The device check shows the selected GPU vendor and architecture when the browser
-exposes them. Its short compute test is not a full model-load stress test. On
-Windows, an Intel adapter gets conditional guidance for selecting a dedicated
-GPU through the browser's Windows Graphics settings. Two recorded device losses
-since the last successful load block further loads on that device profile;
-changing models or context length does not bypass that block. Software fallback
-adapters remain unsupported, including in remote sessions without hardware WebGPU.
-
-Windows Chromium on an identified Intel `gen-9` adapter is conservatively blocked
-before model loading following a reported GPU-process watchdog hang during
-initialization. Other Intel generations retain a warning. Chrome on Windows
-ignores WebGPU's `powerPreference`; Drowse cannot enumerate or select a hidden
-dedicated GPU. On dual-GPU laptops, copy
-`chrome://flags/#force-high-performance-gpu` into Chrome's address bar, enable it,
-restart Chrome, and run the device check again. Confirm that the selected adapter
-is the dedicated GPU. This changes GPU routing, not the GPU's memory capacity.
-
-The hosted edition keeps prompts, conversations, activations, and
-fitted artifacts on the device. WebGPU is mandatory for inference; it does not
-fall back to cloud inference or CPU-only inference. (The page at `/daughter` is
-separate. It runs Daughter, a very small model of Chinese poetry, on the CPU by
-design; see [ARCHITECTURE.md](ARCHITECTURE.md).) The Python server
-and bundled dashboard in [stdlogits/drowse](https://github.com/stdlogits/drowse)
-remain supported alongside the hosted edition.
-
-## Deployment
 
 The repository builds and verifies static output; Cloudflare credentials, Pages
-projects, Access policy, DNS, and publication stay outside it. See
-[browser-runtime/README.md](browser-runtime/README.md#cloudflare-pages-deployment)
-and [webui/hosted/README.md](webui/hosted/README.md).
+projects, DNS and publication stay outside it. See
+[browser-runtime/README.md](browser-runtime/README.md#cloudflare-pages-deployment) and
+[webui/hosted/README.md](webui/hosted/README.md).
+
+## Research lineage and credits
+
+Drowse builds on Representation Engineering
+([Zou et al., 2023](https://arxiv.org/abs/2310.01405)).
+[repeng](https://github.com/vgel/repeng) by Theia Vogel is the best-known compact
+implementation of that approach; Drowse takes the workbench route, adding live
+monitoring, manifold geometry and branching experiments.
+
+Two-pole extraction uses difference-of-means following
+[Im & Li, 2025](https://arxiv.org/abs/2502.02716). Manifold steering follows
+[Goodfire's manifold work](https://arxiv.org/abs/2605.05115). The lenses implement the
+verbalizable-workspace method of
+[Gurnee et al., 2026](https://transformer-circuits.pub/2026/workspace/index.html).
+Unit reads follow [neuron-lens](https://neuron-lens.com)'s definitions (its
+layer-contrastive reads, Elhage et al.'s copying score, Gurnee et al. 2024's prediction
+neurons, Stolfo et al. 2024's entropy neurons).
+
+Drowse is built by a9lim and treetown. The dashboard is drawn in
+[Logprob](https://github.com/stdlogits/logprob), the Standard Logits design system.
+[Credits](https://drowse.ai/credits) lists the models, data and software the site uses.
+
+If you use Drowse in published research, please cite the relevant upstream methods
+along with the page's build revision and the exact model you used.
+
+### The Python edition
+
+Drowse began as a Python package with its own server and command line. That edition is
+retired. This repository took over the dashboard and drowse-core, with their history,
+after its last release (6.2.1). Where the browser follows that edition's behaviour, the
+notes and comments here call it "native".
+
+## Contact, issues, and security
+
+For questions, feedback or research inquiries, email
+[contact@drowse.ai](mailto:contact@drowse.ai) or use the
+[contact form](https://drowse.ai/contact). File bugs in
+[GitHub Issues](https://github.com/stdlogits/drowse.ai/issues) with the model, the
+browser and GPU, and the steps that reproduce them. Report vulnerabilities privately, as
+[SECURITY.md](SECURITY.md) describes.
 
 ## License
 
-GNU AGPL v3 or later; see [LICENSE](LICENSE). Report security issues as
-described in [SECURITY.md](SECURITY.md).
+GNU AGPL v3 or later; see [LICENSE](LICENSE). Models, instrument packs and third-party
+assets carry their own licenses.

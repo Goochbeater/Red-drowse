@@ -214,10 +214,9 @@ export interface ManifoldNodeSpec {
   role?: string | null;
 }
 
-/** PCA discover-fit diagnostics block surfaced in the inspector.
- *  Wire-shape mirror of ``drowse.geometry.manifold.PcaDiagnostics``.  Tensor
- *  fields are flattened to plain number[]'s server-side; everything
- *  else is a primitive. */
+/** PCA discover-fit diagnostics block surfaced in the inspector: tensor
+ *  fields are flattened to plain number[]'s, everything else is a
+ *  primitive. */
 export interface ManifoldPcaDiagnostics {
   per_component_variance: number[];
   cumulative_variance: number[];
@@ -225,8 +224,7 @@ export interface ManifoldPcaDiagnostics {
   threshold: number;
 }
 
-/** Spectral (Laplacian-eigenmaps) discover-fit diagnostics block.
- *  Wire-shape mirror of ``drowse.geometry.manifold.SpectralDiagnostics``. */
+/** Spectral (Laplacian-eigenmaps) discover-fit diagnostics block. */
 export interface ManifoldSpectralDiagnostics {
   eigenvalues: number[];
   picked_k: number;
@@ -421,9 +419,8 @@ export interface ExtractRequest {
    * mutually exclusive with ``sae``. */
   role?: string | null;
   /** Destination namespace for the extracted 1/2-node manifold folder.
-   *  ``null`` / unset lands under
-   *  ``~/.drowse/manifolds/local/<canonical>/``; another value selects
-   *  ``manifolds/<namespace>/<canonical>/``. */
+   *  ``null`` / unset lands in ``local/``; another value selects that
+   *  namespace. */
   namespace?: string | null;
   /** Regenerate/re-author the manifold corpus and refit even when a valid
    *  fitted tensor exists. Default false keeps the exact cache hit. */
@@ -601,7 +598,7 @@ export interface WSGenerationProgressEvent {
 }
 
 /** Logit-pass (v2.3): one alternative the model considered at this
- *  position.  Wire-shape mirror of ``drowse.generation.results.TokenAlt``.
+ *  position.
  *  ``logprob`` is the post-sampler natural-log probability under the
  *  post-temperature / post-top-p / post-top-k distribution sampling
  *  actually drew from. */
@@ -699,8 +696,8 @@ export interface WSErrorEvent {
 
 // ----------------------------------------------------- loom (v2.3) --
 
-/** Wire-shape mirror of drowse.loom.tree.LoomNode.  Optional fields are
- * absent on the wire when null/empty server-side to keep payloads slim. */
+/** A loom node as the runtime sends it.  Optional fields are absent when
+ * null or empty, to keep payloads slim. */
 /** One token-row inside a node's ``tokens`` / ``thinking_tokens`` array:
  *  exactly these keys (the loom reader refuses any other, and the earlier
  *  row-level ``probes`` / ``per_layer_scores`` copies; ``lib/tokenRows.ts``

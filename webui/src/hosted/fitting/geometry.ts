@@ -1,6 +1,5 @@
-// The fitting worker's geometry job: drowse-core's geometry stage, as `drowse._core.fit_geometry`
-// runs it for Python. The row source is the host's, so the worker streams the spool and the script
-// tests stream memory through the same code.
+// The fitting worker's geometry job: drowse-core's geometry stage. The row source is the host's, so
+// the worker streams the spool and the script tests stream memory through the same code.
 
 import type { Manifold as CoreManifold, Whitener as CoreWhitener } from "@stdlogits/drowse-core";
 import type { DrowseCore } from "../runtime/drowseCore";

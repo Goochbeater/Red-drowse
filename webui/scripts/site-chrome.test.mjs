@@ -71,8 +71,7 @@ try {
   assert.match(home, /class="chat-meta">\s*<time[\s\S]*?<\/time>\s*<SavedChatMenu/);
 
   // The name: the mark in a header is "drowse" set in type, as the 6.0 dashboard draws it; running
-  // copy and metadata say "Drowse", as drowse's README and standardlogits.com do. Lowercase drowse
-  // stays for the package, the CLI and the server ("drowse serve").
+  // copy and metadata say "Drowse", as the README and standardlogits.com do.
   const { siteName, siteTitle } = await import("./site-metadata.mjs");
   const index = await readFile("hosted/index.html", "utf8");
   const config = await readFile("vite.hosted.config.ts", "utf8");

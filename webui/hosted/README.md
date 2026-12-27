@@ -1,9 +1,7 @@
 # Hosted Drowse shell
 
-This Vite root wraps the dashboard source from the drowse package
-(`@stdlogits/drowse/webui`) with the browser runtime. Dependencies install once at
-the repository root (an npm workspace), the package among them, so its shared
-files resolve them too.
+This Vite root wraps the dashboard (`../src`) with the browser runtime.
+Dependencies install once at the repository root, an npm workspace.
 
 ```bash
 npm ci                        # from the repository root
@@ -84,9 +82,8 @@ For local Pages verification, build with a public origin, serve the output with
 The dated findings and indexing follow-up are in `docs/GEO-AUDIT-REPORT.md`.
 
 The hosted application consumes compatible precomputed SAE and lens packs (the
-R and S lenses, fitted with drowse's `fit_lens`) on the GPU for steering, probes,
-gates, live readout, and token replay. It does not train SAEs or fit lenses.
-Those authoring workflows remain available only through the Python runtime; the
-browser worker rejects either request even if a client constructs one manually.
-Browser manifold and template fitting is a separate supported workflow and does
+R and S lenses, fitted offline with core's `rslens`) on the GPU for steering, probes,
+gates, live readout, and token replay. It does not train SAEs or fit lenses: that is
+release work (`browser-runtime/README.md`), and the browser worker rejects either
+request even if a client constructs one manually. Browser manifold and template fitting is a separate supported workflow and does
 not modify an installed SAE or lens.

@@ -1381,8 +1381,7 @@ export interface TreeRestoreResponse {
  * (position 0), whose values are 0 and never peak, or is ``None``.
  * ``traces`` maps each requested unit to one value per token.  Every value
  * is over the unit's reading scale, whose source ``scale`` names
- * (``{"source": "catalog" | "neutral", "detail"}``,
- * :meth:`~drowse.units.stats.UnitScales.describe`), and ``top`` ranks every
+ * (``{"source": "catalog" | "neutral", "detail"}``), and ``top`` ranks every
  * unit by it.
  */
 export interface UnitActivityJSON {

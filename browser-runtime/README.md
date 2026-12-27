@@ -1,8 +1,8 @@
 # Drowse browser runtime
 
 The hosted application runs every model on melatonin, Standard Logits' WebGPU engine
-(`@stdlogits/melatonin`), with drowse-core's wasm (`@stdlogits/drowse`) for the steering
-grammar and geometry. Production loading is enabled only when `runtime-lock.json` has
+(`@stdlogits/melatonin`), with drowse-core's wasm (`@stdlogits/drowse-core`, built from
+`crates/`) for the steering grammar and geometry. Production loading is enabled only when `runtime-lock.json` has
 `status: "verified"`.
 
 The runtime lock (`runtime-lock.json`, schema 3, `runtime-lock.schema.json`) binds two things.
@@ -23,17 +23,15 @@ the whole runtime identity (model and engine). A pack bound to any other identit
 load.
 
 The browser core-pack compiler loads each release model's required neutral whitener and seed
-manifold pack. Steering expressions parse with drowse-core's grammar (the
-`@stdlogits/drowse/core` wasm), so the browser accepts exactly what Python does, and every
-expression composes on drowse-core (native `SteeringComposer.compose` over the browser's
-resolved atoms) into one melatonin hook program: affine pushes and mean-replacement ablations
-with native's Mahalanobis normalization, mean-normalized per-layer share and gain; `~`/`|`
-projections; response, prompt, count and thinking phases; prior-step gates on residual
-(geometry) probes and on neuron and head taps; and curved manifold steering over bounded,
-unbounded, periodic or spherical domains of up to four intrinsic dimensions. `jlens/`, `sae/`
-and `slens/` atoms steer with directions read from their packs on the CPU (a `jlens/` word's
-direction is its unembedding row, read from melatonin, through each fitted layer's R lens).
-drowse's `attn/`, `query/` and `expert/` units parse, and the browser refuses them as
+manifold pack. Steering expressions parse with drowse-core's grammar and compose on
+drowse-core over the browser's resolved atoms into one melatonin hook program: affine pushes and
+mean-replacement ablations with Mahalanobis normalization, a mean-normalized per-layer share and
+gain; `~`/`|` projections; response, prompt, count and thinking phases; prior-step gates on
+residual (geometry) probes, lens and SAE probes, and neuron and head taps; and curved manifold
+steering over bounded, unbounded, periodic or spherical domains of up to four intrinsic
+dimensions. `jlens/`, `sae/` and `slens/` atoms steer with directions read from their packs on
+the CPU (a `jlens/` word's direction is its unembedding row, read from melatonin, through each
+fitted layer's R lens). OV and QK neurons and experts parse, and the browser refuses them as
 unavailable (`UnitsUnavailableError`). Every published pack passes the semantic validator
 (`validate-hosted-core-pack.mjs`, `validate-hosted-instrument-pack.mjs`) before catalog
 inclusion.
@@ -42,9 +40,8 @@ Optional instrument packs are checked against the catalog closure, schema, tenso
 shapes, layer map and digests when they load. An SAE v1 fp32 pack provides `W_dec[id]`
 steering directions and may include `packs/sae/features.json`, an exact v1 sidecar with
 `{format_version, model_id, release, features}` and sparse `{label, max_act}` rows; the loader
-rejects the whole pack when any row is malformed or outside the SAE width. An R-lens v7 pack
-provides its per-layer Jacobians. Live R-lens and SAE readouts (per-token top rows, lens and
-SAE probes and gates) do not run on melatonin yet; they return with resident lens matrices.
+rejects the whole pack when any row is malformed or outside the SAE width. "Lens, units and
+core packs" below describes the lens packs.
 
 Qwen chat models carry tokenizer-derived `<think>` delimiter IDs in the runtime lock. Loading
 retokenizes the delimiters with the installed tokenizer and attests the result before the
@@ -78,14 +75,13 @@ compares both engines with the installed packages. What drowse.ai asks of melato
   context's `onDeviceLost` and `onOutOfMemory`, which reach the worker through the load
   request's `onDeviceLost` (a lost device reloads on a fresh one; an out-of-memory error is
   recorded as the device's memory refusal).
-- **Next.** `runCustomWgsl` for drowse-owned reductions (the replay and block sites),
-  resident lens matrices for live readouts, and exact device-side top-K for the sampler.
+- **Readouts.** `createLensMatrix` and `lensReadLayers` (the live R readout, its layer aggregate
+  and `jlens/` probes, exact on the device), `createSae` (feature readouts and probes), and
+  `runCustomWgsl` and custom WGSL hooks for the unit products and drowse-core's replay reducers.
 
-Not served on melatonin yet, each refused in its own words: the block-sites surface (the
-units room's token anatomy, unit activity, attention patterns and static unit reads, 422
-`UnsupportedBlockError`), live lens and SAE readouts (422 `LIVE_READOUT_UNAVAILABLE`), forced
-replay and replay scoring (so fitting's template scoring), measurement envelopes,
-position-targeted steering, and named-role, user-seat and scene-stitched generation.
+A model whose blocks core's `BlockSpec` does not describe (Qwen3.5 2B Base, a hybrid of linear and
+full attention) has no unit sites, and every unit call on it is refused (422
+`UnsupportedBlockError`).
 
 ## Hosted repository provisioning
 
@@ -101,7 +97,7 @@ npm run provision:hosted:check
 npm run provision:hosted:create
 ```
 
-A model's files are Hugging Face's layout for its weight format (`MODEL_FILE_LAYOUT` in drowse's
+A model's files are Hugging Face's layout for its weight format (`MODEL_FILE_LAYOUT` in
 `webui/src/lib/runtime/modelFiles.ts`). An f16 model is `config.json`, one `model.safetensors`
 whose every tensor is F16 (or index-named shards with `model.safetensors.index.json`),
 `tokenizer.json`, `tokenizer_config.json` and, when present, `chat_template.jinja` and
@@ -148,10 +144,10 @@ npm run publish:hosted:model -- MODEL_ID SNAPSHOT --record REVISION
 The packs (core, R and S lenses, units, SAE) are built and published with their own tools:
 
 ```bash
-DROWSE_HOME=FITS_HOME ../browser-runtime/build-hosted-packs.sh MODEL_ID   # R, S, units, core statistics
+../browser-runtime/build-hosted-packs.sh MODEL_ID MODEL_DIR PACKS_DIR LENS_DIR   # R, S, units, core statistics
 npm run build:hosted:whitener -- MODEL_ID MODEL_DIR CORE_DIR \
   --manifold-source ../browser-runtime/release-inputs/core-manifolds/NAME ... \
-  [--neutral-statistics PACKS/MODEL_ID/SHA16/core]   # Gemma 3 and Qwen 3
+  [--neutral-statistics PACKS_DIR/core]   # every model but Qwen3.5 base
 npm run validate:hosted:core-pack -- MODEL_ID CORE_DIR
 npm run assemble:hosted:pack -- PACK_DIR
 npm run validate:hosted:instrument-pack -- MODEL_ID sae|jlens|slens PACK_DIR
@@ -177,9 +173,8 @@ uses the ordinary instrument validator: exact runtime/context compatibility,
 safe tensor shapes and dtypes, finite values, readable manifests, and successful
 loading by the browser instrument registry.
 
-The offline SAE pack builder mirrors Python's local-training default: it rounds 65%
-model depth with Python's ties-to-even rule, then resolves that slot through the
-runtime lock's `layerMap`. The current locks select layer 18 for Qwen3-1.7B and
+The offline SAE pack builder takes the layer at 65% of the model's depth, rounded with ties
+to even, and resolves that slot through the runtime lock's `layerMap`. The current locks select layer 18 for Qwen3-1.7B and
 layer 23 for Qwen3-4B. An explicit `--layer` overrides the default and must name
 a layer in that map.
 
@@ -208,52 +203,46 @@ accept.
 The whitener builder is a physical WebGPU release tool. It fits the reduced
 Mahalanobis representation with the shipped Rust/WASM kernel
 (`src/hosted/fitting/neutralWhitener.ts`) and writes separately bound 2K and 4K
-`neutral-whitener` pairs. For every model whose neutral pass drowse runs natively (Gemma 3,
-Qwen 3, GPT-2 and Pythia: the families its layer anatomy reads), `--neutral-statistics` is
-required: it names `build_hosted_packs.py`'s `core/`
-(unit statistics and the `out` and `mid` means of drowse's neutral pass, and the pass's
-activation rows, `neutral-rows.safetensors`), and the whitener is fitted from those
-native rows, the ones drowse's own whitener and so the units pack's write norms are built
-from. The shipped `neutral-statistics.json` then names the rows and each context's
-whitener digest (`whitener`), and the units pack binds the rows' digest, so the browser
-refuses units over any other whitener (GPT-2 and Pythia ship no units pack: native lens
-transport refuses them, so their unit reads stop at activity, anatomy and steering). For
-Qwen3.5 base, whose hybrid stack drowse refuses, the builder renders the bundled 96-row
-neutral corpus on melatonin and fits from those captures. `--browser-neutral-rows` does the same for a natively
-fitted model, as an engine comparison: its output carries no neutral statistics, so it
-is not a releasable core pack. The model loads once, in the largest context (residuals
-do not depend on the session's length); every context shares the whitener and each
-concept's fit and differs only in the context binding its sidecars and archives carry.
+`neutral-whitener` pairs. For every model core describes (Gemma 3, Qwen 3, GPT-2 and Pythia),
+`--neutral-statistics` is required: it names `build_hosted_packs.py`'s `core/` (unit
+statistics and the `out` and `mid` means of the neutral pass, and the pass's activation rows,
+`neutral-rows.safetensors`), and the whitener is fitted from those rows, the ones the units
+pack's write norms are whitened by. The shipped `neutral-statistics.json` then names the rows
+and each context's whitener digest (`whitener`), and the units pack binds the rows' digest, so
+the browser refuses units over any other whitener (GPT-2 and Pythia ship no lens or units pack,
+so their units stop at activity, probes and steering). For Qwen3.5 base, whose hybrid stack the
+neutral pass does not read, the builder renders the bundled 96-row neutral corpus on melatonin
+and fits from those captures. `--browser-neutral-rows` does the same for any other model, as an
+engine comparison: its output carries no neutral statistics, so it is not a releasable core
+pack. The model loads once, in the largest context (residuals do not depend on the session's
+length); every context shares the whitener and each concept's fit and differs only in the
+context binding its sidecars and archives carry.
 The builder refuses an existing output directory and checks the model files, model
 identity, layer map, transfer digest, and context bindings. Each `--manifold-source`
 (repeat it, one per concept) names a v10 PCA discover folder; the builder captures its
 nodes through the same runtime and fits
 them as the in-app fit does, through drowse-core's geometry (a one-node concept folds
-against the neutral mean, as drowse's `_fit_monopolar` does), producing one browser-fitted
+against the neutral mean), producing one browser-fitted
 `.drowse` per concept and context, the core concepts first-run steering and the probe
 rack start from. The independent validator (`validate:hosted:core-pack`) checks every
 context closure, that each context carries exactly the core roster
-(`release-inputs/core-manifolds/`), that a natively fitted model carries the neutral
-statistics bound to every context's whitener, and every browser archive before the pack
-manifest is assembled; `--neutral-rows PACKS/MODEL_ID/SHA16/core/neutral-rows.safetensors`
+(`release-inputs/core-manifolds/`), that a model with neutral statistics carries them
+bound to every context's whitener, and every browser archive before the pack
+manifest is assembled; `--neutral-rows PACKS_DIR/core/neutral-rows.safetensors`
 also refits the whitener from the rows and requires the pack's.
 
-The core concepts are drowse 6.0's default roster: every bundled concept tagged in a
-default probe category (epistemic, alignment, register, cultural; `session.py`
-`PROBE_CATEGORIES`), seventeen in all, among them the one-node `deceptive`,
-`refusing` and `manipulative`, which fold against the neutral mean.
-`webui/scripts/sync-core-concepts.mjs` copies them from the pinned drowse package into
-`release-inputs/core-manifolds/` (rerun it after a pin bump; the release-tool tests
-fail while the copies drift). Beside them sits the hosted starter `welcoming.detached`
+The core concepts are the default roster: every bundled concept tagged with a default probe
+category (epistemic, alignment, register, cultural), seventeen in all, among them the one-node
+`deceptive`, `refusing` and `manipulative`, which fold against the neutral mean. Their sources
+are `release-inputs/core-manifolds/`. Beside them sits the hosted starter `welcoming.detached`
 (original text, CC0-1.0), which the recorded landing demo steers. Every source's
 responses are aligned to the canonical baseline prompts, carry machine-readable
 authorship and license provenance, and contain no fitted model tensors. Each build
 fits them on melatonin itself, so every archive is bound to the model identity and
 context and to the whitener the same build writes. Each fit records drowse-core's capture
-identity (capture version 4, bound to the model identity), so native drowse accepts the
-archive as current for a load that claims that fingerprint
-(`melatonin_app_compile_reference.py` does, over the q4 oracle); a pack built before version 4
-records the browser's own digests, which native cannot reproduce, until a build refits it.
+identity (capture version 4, bound to the model identity), which a refit in the app
+reproduces; a pack built before version 4 records the browser's own earlier digests until a
+build refits it.
 
 The SAE builder is offline developer release tooling and is never shipped as a
 hosted user feature. It renders a release
@@ -270,8 +259,9 @@ The residual capture (`npm run capture:hosted:residuals -- MODEL_ID MODEL_DIR IN
 OUTPUT_DIR`, capture schema 6) is the browser half of a cross-engine check of a converted
 model: every layer's residual at the requested positions of a fixed input, the greedy
 continuation of a raw prompt, and optionally how a capture row with named roles renders.
-The other half is a native reference over the same weights (for a q4f32_1 model, drowse on
-`mlc_q4_torch.py`'s dequantized weights).
+The other half is any reference over the same weights: `browser_model.py` loads a converted
+model into Transformers in fp32, a q4f32_1 one through `mlc_q4_torch.py`'s dequantized weights.
+"Checking a model" does this end to end.
 
 The Gemma 3 instruct models' SAE packs are not trained here: they are Google's Gemma Scope 2
 JumpReLU SAEs (`resid_post`, 16k, `l0_medium`, the layer at 65% depth), packaged unchanged as
@@ -281,64 +271,95 @@ same tensor bytes; only the manifest's `model_fingerprint` changes.
 
 ## Lens, units and core packs
 
-Hosted lenses are drowse's own fits. For each model with units (the six whose blocks
-drowse 6.0 describes: the four Gemma 3 and two Qwen3 models), drowse fits R and S at
-`out` and `mid` (`drowse lens fit`, `fit_lens`) over the pinned FineWeb-Edu corpus
-(`release-corpus/native-lens-corpus.json`: 64 documents of 128 tokens), counts the
-corpus's tokens (`lens counts`) and runs the neutral pass (`unit stats`), all in fp32 on
-the weights the browser runs: the dequantized q4 export, or for the q0f32 Gemma 3 270M
-its source checkpoint, bit for bit. The recipe and its runbook are in the parity
-handoff (`B2-fits.md`); lens fitting is never part of the hosted application.
+Hosted lenses are fitted offline with [core](https://github.com/stdlogits/core)'s `rslens` and
+read by core's **canonical readout law**. For each model with units (the four Gemma 3 and two
+Qwen3 models), one run goes from the converted model to checked packs. It needs
+`requirements.txt`; the fit needs a GPU, and the rest runs on a CPU:
 
-`build_hosted_packs.py` turns one model's native artifacts into packs bound to one
-runtime identity, without refitting; `build-hosted-packs.sh MODEL_ID` runs it with the
-identity `webui/scripts/hosted-runtime-identity.mjs` reads from the runtime lock,
-assembles each pack, reads it back through the browser registry and records sizes
-(`hosted-pack-sizes.mjs`). Output goes to a staging directory,
-`~/.drowse-parity/packs/MODEL_ID/<runtime sha256 prefix>/`; nothing is published.
-W4's recompiled libraries change the runtime identity: rerun the script with the new
-lock. The costly part, the units contrast statistics, is cached by drowse in its home,
-so a rebind takes seconds.
+```bash
+cd webui
+node scripts/hosted-pack-inputs.mjs MODEL_ID MODEL_DIR INPUTS.json
+python3 ../browser-runtime/fit_lens.py MODEL_DIR --inputs INPUTS.json --output LENS_DIR --device cuda
+../browser-runtime/build-hosted-packs.sh MODEL_ID MODEL_DIR PACKS_DIR LENS_DIR
+```
 
-- **`jlens`** (the R family): every layer of R, `out` L0..n−2 (the last block's `out`
-  read is the logit lens) and `mid` L0..n−1, one shard per (site, layer)
-  (`<site>.layer-<L>.safetensors`, key `layer_<L>`), the native files byte for byte, so
-  each shard's digest is the native manifest's. The v7 manifest is drowse's with three
-  fields bound to the runtime: `model_fingerprint` (the runtime identity's digest),
-  `model_source_fingerprint` (its source revision) and `model_layer_count`. The pack's
-  `pack.json` keeps the native identities. The curated browser vocabulary rides along.
-- **`slens`** (the S family): every layer of S at both sites, and the S embedding
-  statistics (B1 §5.1): `mean_E`, `Σ_E` (`embedding-statistics.safetensors`), the token
-  mask as little-endian u32 words, bit `v & 31` of word `v >> 5` set when token `v` is
-  kept (`embedding-statistics.mask.u32`), and `embedding-statistics.json` with the mask's
-  description (`{source: "corpus", detail, kept}`), the counting tokenizer's
-  fingerprint and file digest (`tokenizer_sha256`, the runtime's: the browser refuses the
-  statistics under another tokenizer) and the embedding scale. They are exactly the
-  session's `TokenEmbeddings`.
-- **`units`**: per layer `reads.layer-<L>` (population scalars per lens and population,
-  head-norm derivatives, whitened write norms) and `contrast.layer-<L>` (the `[V]`
-  statistics only `hide_hubs` reads), both straight from
-  `UnitReader.population_artifacts(layer)`; the null basis model-wide; `units.json` binds
-  the runtime, the R and S packs (`lens_identity` of their manifests), the S statistics
-  and the neutral pass every statistic averages over, with the digest of its rows (the
-  write norms' whitener, and the core pack's, are built from them). `build_hosted_packs.py`
-  refuses a layer without `neurons.write_norms`. Rank-3 tensors are stored
+1. `hosted-pack-inputs.mjs` checks MODEL_DIR against the runtime lock and writes the model's
+   identity and the 96 neutral rows, rendered and tokenized by the app's own code.
+2. `fit_lens.py` fits R and S at `out` and `mid` of every layer under RelP's rules
+   (`fit_rs_lenses`) over the pinned FineWeb-Edu corpus (`release-corpus/native-lens-corpus.json`:
+   64 documents of 128 tokens), in fp32 on the weights the browser runs: a q4 model's dequantized
+   (`browser_model.py`), an f16 model's as they are. LENS_DIR holds the raw bundle,
+   `lens.safetensors` (`stdlogits.lens.v1`: the plain lenses with the Hessians and covariances
+   the law needs, 13 GB for a 4B model), and how often the corpus holds each token.
+3. `build_hosted_packs.py`, through the script, runs the neutral pass (`neutral_pass.py`), applies
+   the law, takes the unit statistics (`unit_statistics.py`) and writes PACKS_DIR; the script
+   assembles each pack, reads it back through the browser registry and records sizes
+   (`hosted-pack-sizes.mjs`). Nothing is published. `KINDS=core` needs no lens and is all GPT-2
+   and Pythia take.
+
+**The readout law.** A bundle stores a lens as fitted. How it must be conditioned before it is
+multiplied depends on what goes in: a vector (a residual, or what a neuron or head writes) or a
+covector (what one reads with). That takes f64 eigendecompositions of matrices up to 2560 square
+per layer, too much for a browser, so the packs hold the finished matrices, one per input. `x` is
+a row vector:
+
+| Matrix | Input `x` | Read | Built as (`rslens.RSLenses`) |
+|---|---|---|---|
+| R `write` | a vector | `x @ M.T`, then the final norm and unembedding | `r_conditioned(point, l)` |
+| R `read` | a covector | `x @ M.T`, then the final norm and unembedding | raw `R @ read_metric(point, l)` |
+| S `read` | a covector | `u = x @ M`, then z over the centred embeddings | `s_conditioned(point, l)` |
+| S `write` | a vector (a residual less the neutral mean at its site, or a write) | `u = x @ M`, then z over the centred embeddings | `polar(point, l).T @ raw S` |
+
+R has no matrix at the last block's `out`, whose read is the logit lens. Everything else covers
+every layer.
+
+| What the app reads | Matrices |
+|---|---|
+| The live readout, `jlens/` probes, any residual or added direction through R | R `write` |
+| `slens/` probes and gates, any residual or added direction through S | S `write` |
+| What a neuron fires on | R and S `mid` `read` |
+| What a head's query, key and value read | R and S `out` `read`, the block below |
+| A head's OV map: its write, and a token's footprint through its value | R and S `mid` `write`; S `out` `read`, the block below |
+| `jlens/` steering atoms (`W_U[v] @ M`), and anatomy's cotangents pulled back through R | R `write` |
+| `slens/` steering atoms, the footprint a token leaves (`M @ e_v`) | S `out` `read` |
+
+- **`jlens`** and **`slens`** (format version 8): one shard per site, input and layer
+  (`<site>.<write|read>.layer-<L>.safetensors`, key `layer_<L>`, fp32), each a `stdlogits.lens.v1`
+  file that `rslens.load_bundle` opens and that names the bundle it came from. `manifest.json`
+  carries the model binding (`model_fingerprint`, the model identity's digest;
+  `model_source_fingerprint`, its source revision; `model_layer_count`), the bundle's digest and
+  metadata, `readout` (`{"law": "canonical", "rslens": VERSION}`), and per site the layers, each
+  shard's digest and the fit's split-half difference. The R pack brings the curated browser
+  vocabulary. The S pack brings the statistics of the embeddings it scores against: their mean
+  and covariance (`embedding-statistics.safetensors`), the mask of tokens an S read ranks, as
+  little-endian u32 words, bit `v & 31` of word `v >> 5` set when token `v` is kept
+  (`embedding-statistics.mask.u32`), and `embedding-statistics.json` with the mask's source, the
+  counting tokenizer's digest (the browser refuses the statistics under another tokenizer) and the
+  embedding scale.
+- **Version 7**, the packs published before the law, hold one matrix per site and layer, a plain
+  lens, and the app reads both inputs through it. Nothing converts a v7 pack to v8: a plain lens
+  does not carry the statistics the law needs, so a model moves by being fitted again.
+- **`units`** (`drowse-units-pack-v2`): per layer `reads.layer-<L>` (population scalars per lens
+  and population, head-norm derivatives, whitened write norms) and `contrast.layer-<L>` (the
+  per-token statistics that only hiding hub tokens reads), taken through the matrices the two lens
+  packs ship; the null basis model-wide; and `units.json`, which binds the model, the R and S
+  packs, the S statistics and the neutral rows. Rank-3 tensors are stored
   `[prod(shape[:-1]), shape[-1]]` with their logical shapes recorded.
-- **core statistics**: `core/neutral-statistics.*` (unit statistics, `out` and `mid`
-  means, stacked over layers) and `core/neutral-rows.safetensors` (the neutral pass's
-  rows, a build input that does not ship), added to the core pack by the whitener
-  builder above, which fits the core whitener from the rows.
+- **core statistics**: `core/neutral-statistics.*` (unit statistics, `out` and `mid` means, stacked
+  over layers) and `core/neutral-rows.safetensors` (the neutral pass's rows, a build input that does
+  not ship), added to the core pack by the whitener builder above, which fits the core whitener
+  from the rows.
 
-**Full depth.** Every layer of R and S at both sites ships, so unit reads, the anatomy
-and every head read reach every layer as natively; the eight-layer cap is gone. A lens or
-units pack installs its manifests, model-wide statistics and the live readout's R:out
-layers (up to eight, evenly spaced over the blocks before the last, within 448 MiB:
-`lensReadoutLayers`, the readout's rule since the first lens packs), so the readout runs
-offline after an install as before. Every other layer file is fetched the first time a
-read needs it, verified against the catalog closure and added to the pack's
-install (`packFileResidency`, `VerifiedArtifactDownloader.downloadPackFile`, the
-worker's `fetchFile`); the registry keeps recently read layers decoded
-(`BrowserInstrumentRegistry.lensMatrix`, `embeddingStatistics`, `unitsLayer`).
+**Full depth.** Every layer of R and S at both sites ships, so unit reads and the anatomy reach
+every layer. A lens or units pack installs its manifests, model-wide statistics and the live
+readout's R `out` layers (up to eight, evenly spaced over the blocks before the last, within
+448 MiB: `lensReadoutLayers`), so the readout runs offline after an install. Every other layer file
+is fetched the first time a read needs it, verified against the catalog closure and added to the
+pack's install (`packFileResidency`, `VerifiedArtifactDownloader.downloadPackFile`, the worker's
+`fetchFile`); the registry keeps recently read layers decoded (`BrowserInstrumentRegistry`'s
+`lensMatrix`, `embeddingStatistics`, `unitsLayer`).
+
+The published packs (version 7):
 
 | model | R pack (installs) | S pack (installs) | units | core statistics |
 |---|---|---|---|---|
@@ -346,10 +367,34 @@ worker's `fetchFile`); the registry keeps recently read layers decoded
 | gemma3-1b-instruct, gemma3-1b-pt | 259 MiB (41.1) | 268 MiB (5.1) | 339 MiB (0.1) | 2.4 MiB |
 | qwen3-1.7b | 881 MiB (129) | 912 MiB (16) | 240 MiB (0.2) | 2.6 MiB |
 
-One lens layer is `d² · 4` bytes (1.6, 5.1, 16 and 25 MiB for d = 640, 1152, 2048, 2560); a
-units layer is about 11.4 MiB of contrast statistics on Gemma's 262k vocabulary (6 MiB on
-Qwen's 152k) plus its reads. The 4B models' rows follow their fits (the parity handoff's
-`lanes/B6.md`).
+One lens matrix is `d² · 4` bytes (1.6, 5.1, 16 and 25 MiB for d = 640, 1152, 2048, 2560). A
+version 8 lens pack holds two per site and layer, so about twice the bytes, and installs as much
+as before. A units layer is about 11.4 MiB of contrast statistics on Gemma's 262k vocabulary
+(6 MiB on Qwen's 152k) plus its reads.
+
+## Checking a model
+
+These run by hand, on a machine with the model and a GPU, when a model, a pack, the engine or the
+code that reads them changes. Tests cover the same paths on tiny models and fixtures.
+
+```bash
+# the engine, the prompt and the readouts, against Transformers and core on the same weights
+python3 ../browser-runtime/browser_reference.py MODEL_DIR REFERENCE_DIR --inputs INPUTS.json \
+  [--packs PACKS_DIR --lens LENS_DIR] [--sae SAE_PACK_DIR]
+node scripts/melatonin-model-check.mjs --reference MODEL_ID=REFERENCE_DIR
+node scripts/melatonin-model-check.mjs --perf MODEL_ID=MODEL_DIR --reuse MODEL_ID=MODEL_DIR
+# the app's backend, end to end: load, steer, fork, probe, read units, fit
+node scripts/melatonin-app-check.mjs --spec RELEASE_SPEC.json --model MODEL_ID
+# a chat family's prompts against its own template
+python3 ../browser-runtime/prompt_goldens.py TOKENIZER_DIR GRAMMAR GOLDENS.json
+node scripts/prompt-goldens-check.mjs TOKENIZER_DIR GOLDENS.json
+```
+
+`--reference` replays a greedy reply that Transformers wrote: the prompt's ids, every token and
+logit, forced and teacher-forced scores, captured residuals, and with the packs the live R lens,
+`slens/` probe and SAE readouts and the S atoms, each within a stated tolerance of core's own
+reads of the same states. Steered programs are not in it: melatonin's own tests check every engine
+operation against Transformers, and `tests/fixtures` holds what native composed for drowse-core.
 
 ## The catalog
 
@@ -407,12 +452,12 @@ empty catalog fails too.
 3. Commit, merge to `main`, run `./deploy.sh`.
 
 Packs bind the model identity, so a model's packs are rebuilt whenever its identity changes
-(new weights, tokenizer or shape). Packs fitted from native torch captures reproduce on
+(new weights, tokenizer or shape). Packs fitted from PyTorch captures reproduce on
 melatonin: gemma3-1b's whitener rebuilt from melatonin captures matches the torch-fitted one to
 1.9e-6. Packs fitted from MLC browser captures did not: gpt2's differed by 5–24% in its means
 while melatonin's captures match torch to 1.1e-6, so qwen35-2b-base refits with
-`build:hosted:whitener` on melatonin, and gpt2-base and pythia-70m-base fit from their native
-neutral rows.
+`build:hosted:whitener` on melatonin, and gpt2-base and pythia-70m-base fit from
+`neutral_pass.py`'s rows.
 
 ## Cloudflare Pages deployment
 

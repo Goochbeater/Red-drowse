@@ -323,7 +323,7 @@
   .primary-action:active { scale: 0.97; }
   .requirement { max-width: 36ch; color: var(--ink3); font: var(--type-meta); }
   .trust-line, .audience { max-width: 52ch; color: var(--ink3); font: var(--type-small); }
-  .trust-line a, .text-link, .faq a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .trust-line a, .faq a { color: var(--ink2); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
   /* The reading: the model's own prediction, so the last layer's place on the depth ramp. */
   .reading { --tint: var(--late); display: grid; gap: var(--s4); min-width: 0; margin: 0; }
   figcaption { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); color: var(--ink3); font: var(--type-meta); }
@@ -389,7 +389,7 @@
 
   @media (hover: hover) {
     .primary-action:hover { opacity: 0.86; }
-    .trust-line a:hover, .text-link:hover, .faq a:hover { color: var(--ink); text-decoration-color: var(--ink3); }
+    .trust-line a:hover, .faq a:hover { color: var(--ink); text-decoration-color: var(--ink3); }
     .model-row:hover { background: var(--wash2); }
     .row:not([aria-pressed="true"]):hover { background: color-mix(in oklch, var(--wash) 60%, transparent); }
     .row:hover > :global(.tok) { background: var(--wash2); }

@@ -83,7 +83,7 @@ try {
   console.log("SAE metadata lifecycle: missing-label backfill, frame preservation, pack-switch isolation, and offline retry passed");
 
   // The SAE source picker discovers releases through the one sources refresh. A model with no
-  // SAELens release answers an empty list, and that must stay one request (regression: the picker
+  // published SAE answers an empty list, and that must stay one request (regression: the picker
   // re-fetched whenever its release list came back empty, about 1,200 requests a second).
   const { saeSourceState, refreshSaeSources } = await server.ssrLoadModule("/src/lib/stores/instruments.svelte.ts");
   await Promise.all([refreshSaeSources(), refreshSaeSources()]);

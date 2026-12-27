@@ -6,9 +6,8 @@
 // its dot).
 
 /** The four fixed bundled categories, in display order.  Matches the
- * category-valued tags in drowse/data/manifolds/<concept>/manifold.json
- * and the grouping in AGENTS.md §"Bundled concepts" (affect folded into the
- * `emotions` manifold; social_stance / identity were cut in the 4.0 regen). */
+ * category-valued tags in browser-runtime/release-inputs/core-manifolds/<concept>/manifold.json
+ * and the grouping in README.md §"Bundled concepts". */
 export const CATEGORY_ORDER = [
   "epistemic",
   "alignment",

@@ -1,0 +1,50 @@
+name: Bug report
+description: Something broke, crashed, or behaved wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get? Leave out private prompts.
+    validations:
+      required: true
+
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The model you had open, or "none" if it happened before one loaded
+      placeholder: Gemma 3 1B
+    validations:
+      required: true
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Chrome 152 on Windows 11
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+      description: The device check in the model picker names it
+      placeholder: NVIDIA RTX 4090
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The shortest set of steps that shows it, with the steering recipe if there was one
+    validations:
+      required: true
+
+  - type: textarea
+    id: console
+    attributes:
+      label: Errors
+      description: The message Drowse showed, and anything from the browser's console
+      render: shell

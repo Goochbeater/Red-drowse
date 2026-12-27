@@ -53,7 +53,6 @@
     { name: "Neuron Lens", by: "Standard Logits", href: "https://neuron-lens.com", note: "Neuron and head reads follow its definitions." },
   ];
   const interpretability: Credit[] = [
-    { name: "SAELens", by: "SAELens contributors", href: "https://github.com/jbloomAus/SAELens", note: "Loads published sparse autoencoders in the Python edition." },
     { name: "Gemma Scope 2", by: "Google DeepMind", note: "Sparse autoencoders for Gemma 3, used for SAE readings." },
     { name: "Neuronpedia", href: "https://www.neuronpedia.org", note: "Feature descriptions for Gemma Scope 2 features." },
     // The corpus the hosted R and S lenses are fitted on: browser-runtime/release-corpus/native-lens-corpus.json.

@@ -1,9 +1,9 @@
 # Security Policy
 
 This policy covers the drowse.ai site: the hosted shell, the browser runtime,
-artifact verification, and the `/api/contact` Worker. For the Python package,
-`drowse serve`, and model or checkpoint loading, see the drowse
-[security policy](https://github.com/stdlogits/drowse/security/policy).
+artifact verification, and the `/api/contact` Worker, and the tools here that
+convert models and build their packs. The Python edition (`pip install
+drowse.ai`) is retired and gets no fixes.
 
 ## Reporting a vulnerability
 

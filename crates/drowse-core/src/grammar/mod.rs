@@ -1,5 +1,5 @@
-//! The steering expression grammar, shared by every surface (Python, YAML,
-//! HTTP, CLI, loom recipes and drowse.ai).
+//! The steering expression grammar, shared by every surface (the recipe's
+//! chips, loom recipes, saved chats and browser agents).
 //!
 //! ```text
 //! expr       := [sign] term (sign term)*
@@ -23,8 +23,8 @@
 //! op         := ">" | ">=" | "<" | "<="
 //! ```
 //!
-//! `drowse/steering/AGENTS.md` documents the semantics; this module is the
-//! implementation every host runs.
+//! ARCHITECTURE.md, "The steering language", documents the semantics; this
+//! module is the implementation every host runs.
 
 mod fold;
 mod format;

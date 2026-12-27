@@ -1,4 +1,4 @@
-// Choice scoring's token spans, as native drowse cuts them (`drowse.generation.scoring`).
+// Choice scoring's token spans, as native drowse cuts them (`choice_sequences`).
 
 /** The longest common prefix of two id lists (native `shared_prefix_len`): where a candidate's
  *  tokens part from its context's, the last prefix token included when the candidate
