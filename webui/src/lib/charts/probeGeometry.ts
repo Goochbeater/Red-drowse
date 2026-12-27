@@ -1,0 +1,760 @@
+// Hand-rolled canvas renderer for the probe-inspector geometry plot.  Zero
+// 3D-library dependency, matching the dashboard's custom-chart aesthetic
+// (Bar.svelte / ManifoldMiniMap.svelte).  Branches on the probe's SUBSPACE
+// DIMENSION (rank), all coords in the whitened (Mahalanobis) frame:
+//
+//   rank 1   -> a horizontal line: poles + neutral(0) + sliding live dot
+//   rank 2   -> a 2D scatter of node centroids (+ optional curve overlay)
+//   rank 3+  -> a drag-orbit 3D scatter on the top-3 PCs (+ curve/surface)
+//
+// Every case overlays the fading trajectory trail (oldest faint -> newest
+// bright) and the current hidden-state point.
+//
+// **Camera (rank >= 3).**  The orbit is a rigid rotation about the centre of
+// everything drawn (the 3-D bounding box of the nodes, neutral, the overlay,
+// the current reading and its trail), and the scale is the radius of the
+// sphere about that centre, so it is rotation-invariant: the cloud's radius
+// never changes as you drag.  This is what fixes the old "zooms while I
+// rotate" bug: the previous code rescaled every frame from the 2D silhouette
+// of the rotated cloud (smaller edge-on, larger broadside).  A reading inside
+// the box moves nothing; one outside it widens the frame rather than leaving
+// the plot.  Zoom is an explicit user control (``orbit.zoom``, driven by the
+// scroll wheel), never an artifact of rotation.
+
+import type { ProbeLayerGeometry } from "../types";
+
+/** Unit quaternion ``[w, x, y, z]``. */
+export type Quat = [number, number, number, number];
+
+export interface OrbitState {
+  /** Accumulated orientation as a unit quaternion mapping world (PCA) coords
+   *  into view coords.  A drag composes an incremental screen-axis rotation
+   *  onto it (trackball), so there are no Euler angles — hence no pole
+   *  singularity / gimbal lock, and the whole orientation sphere is reachable
+   *  without a clamp.  Every increment is a rigid rotation, so the
+   *  rotation-invariant base scale (below) is preserved. */
+  q: Quat;
+  /** Zoom multiplier on the fixed base scale (scroll wheel); 1 = fit. */
+  zoom: number;
+}
+
+export interface GeometryRenderInput {
+  /** The selected layer's geometry. */
+  geom: ProbeLayerGeometry;
+  /** Node labels, aligned with ``geom.node_white`` rows. */
+  nodeLabels: string[];
+  /** Current hidden-state point in this layer's whitened coords (R,), or null. */
+  live: number[] | null;
+  /** Trail of past whitened points (R,), oldest -> newest. */
+  trail: number[][];
+  /** Orbit angles + zoom (used for rank >= 3 only). */
+  orbit: OrbitState;
+}
+
+export interface GeometryHitPoint {
+  screen: [number, number];
+  label: string;
+  point: number[];
+}
+
+interface Palette {
+  fg: string;
+  fgDim: string;
+  muted: string;
+  border: string;
+  accent: string;
+  purple: string;
+  bg: string;
+  /** Node centroids: the probe's depth colour, supplied by the host via
+   *  ``--geom-node`` so the plot draws on the ramp instead of a fixed colour. */
+  node: string;
+  /** Neutral anchor — hollow grey ring (achromatic: neutral is the
+   *  absence of concept, so it carries no hue). */
+  neutral: string;
+  /** Live hidden-state point halo + trail head. */
+  live: string;
+  /** Live point core. */
+  light: string;
+}
+
+function readPalette(el: HTMLElement): Palette {
+  const cs = getComputedStyle(el);
+  const v = (name: string, fallback = "transparent"): string => {
+    const got = cs.getPropertyValue(name).trim();
+    return got || fallback;
+  };
+  return {
+    fg: v("--ink"),
+    fgDim: v("--ink2"),
+    muted: v("--ink3"),
+    border: v("--wash2"),
+    accent: v("--ink"),
+    purple: v("--tint"),
+    bg: v("--wash"),
+    node: v("--geom-node", v("--tint")),
+    neutral: v("--geom-neutral", v("--ink3")),
+    live: v("--tint"),
+    light: v("--paper"),
+  };
+}
+
+/** Canvas font strings: Logprob's one family, at the meta weight. */
+const FONT_LABEL = '500 11px "Wix Madefor Text", system-ui, sans-serif';
+const FONT_AXIS = '500 10px "Wix Madefor Text", system-ui, sans-serif';
+
+const PAD = 28;
+/** The rank-3 reference triad's reach past the farthest framed point; the base scale fits it in
+ *  the PAD box, so a node label (11px above its dot) and a triad name stay on the canvas. */
+const AXIS_REACH = 1.1;
+/** The gap between a triad axis's end and its name, and the name's line height (``FONT_AXIS``). */
+const AXIS_LABEL_GAP = 6;
+const AXIS_LABEL_HEIGHT = 11;
+/** How far a drawn point keeps from a triad name (a dot's radius and a little air). */
+const AXIS_LABEL_CLEAR = 6;
+/** The rank-3 view's opening zoom: fit, with everything drawn centred and inside. */
+export const DEFAULT_ORBIT_ZOOM = 1;
+
+/** Reset transform, size for devicePixelRatio, clear. */
+function prep(
+  canvas: HTMLCanvasElement,
+): { ctx: CanvasRenderingContext2D; w: number; h: number } | null {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.floor(rect.width));
+  const h = Math.max(1, Math.floor(rect.height));
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+interface Bounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+function boundsOf(pts: Array<[number, number]>): Bounds {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of pts) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  if (!Number.isFinite(minX)) {
+    return { minX: -1, maxX: 1, minY: -1, maxY: 1 };
+  }
+  // Pad a touch and guard against a degenerate (zero-span) axis.
+  const sx = maxX - minX || 1;
+  const sy = maxY - minY || 1;
+  return {
+    minX: minX - sx * 0.08,
+    maxX: maxX + sx * 0.08,
+    minY: minY - sy * 0.08,
+    maxY: maxY + sy * 0.08,
+  };
+}
+
+/** Map a data point into the canvas box, preserving aspect (square units). */
+function projector(b: Bounds, w: number, h: number): (x: number, y: number) => [number, number] {
+  const iw = w - 2 * PAD;
+  const ih = h - 2 * PAD;
+  const span = Math.max(b.maxX - b.minX, b.maxY - b.minY) || 1;
+  const scale = Math.min(iw, ih) / span;
+  const cx = (b.minX + b.maxX) / 2;
+  const cy = (b.minY + b.maxY) / 2;
+  return (x, y) => [
+    w / 2 + (x - cx) * scale,
+    h / 2 - (y - cy) * scale, // y up
+  ];
+}
+
+function dot(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  fill: string,
+  alpha = 1,
+): void {
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+/** The live hidden-state point: white core inside a colored ring, so it reads
+ *  clearly over both the node accent and the dark background. */
+function liveDot(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  pal: Palette,
+): void {
+  ctx.globalAlpha = 0.95;
+  ctx.beginPath();
+  ctx.arc(x, y, 6.5, 0, Math.PI * 2);
+  ctx.strokeStyle = pal.live;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+  ctx.fillStyle = pal.light;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
+function label(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  text: string,
+  color: string,
+  width: number,
+): void {
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = color;
+  ctx.font = FONT_LABEL;
+  ctx.fillText(text, labelBox(ctx, x, y, text, width)[0], y - 4);
+  ctx.globalAlpha = 1;
+}
+
+/** Where ``label`` draws ``text`` for a dot at ``(x, y)``: ``[left, top, right, bottom]`` (the
+ *  11px label's line box, beside the dot and moved inward before it would clip). */
+function labelBox(ctx: CanvasRenderingContext2D, x: number, y: number, text: string, width: number): [number, number, number, number] {
+  ctx.font = FONT_LABEL;
+  const textWidth = ctx.measureText(text).width;
+  const labelX = x + 5 + textWidth <= width - 8 ? x + 5 : Math.max(8, x - 5 - textWidth);
+  return [labelX, y - 15, labelX + textWidth, y - 1];
+}
+
+/** The labels a scatter can draw without two overlapping: nearest first (``order`` runs far to
+ *  near), each one whose box meets an already placed label's left out (its dot stays, and its name
+ *  shows on hover). */
+function placedLabels(
+  ctx: CanvasRenderingContext2D,
+  order: readonly number[],
+  at: (i: number) => [number, number],
+  text: (i: number) => string,
+  width: number,
+): Set<number> {
+  const boxes: Array<[number, number, number, number]> = [];
+  const kept = new Set<number>();
+  for (const i of [...order].reverse()) {
+    const [x, y] = at(i);
+    const box = labelBox(ctx, x, y, text(i), width);
+    if (boxes.some(b => box[0] < b[2] + 2 && b[0] < box[2] + 2 && box[1] < b[3] && b[1] < box[3])) continue;
+    boxes.push(box);
+    kept.add(i);
+  }
+  return kept;
+}
+
+/** Polyline with a per-vertex opacity ramp (oldest faint -> newest bright). */
+function fadingTrail(
+  ctx: CanvasRenderingContext2D,
+  screen: Array<[number, number]>,
+  color: string,
+): void {
+  if (screen.length < 2) return;
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = color;
+  for (let i = 1; i < screen.length; i++) {
+    const a = 0.12 + 0.78 * (i / (screen.length - 1));
+    ctx.globalAlpha = a;
+    ctx.beginPath();
+    ctx.moveTo(screen[i - 1][0], screen[i - 1][1]);
+    ctx.lineTo(screen[i][0], screen[i][1]);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ----------------------------------------------------------- rank 1 --
+
+function drawRank1(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  input: GeometryRenderInput,
+  pal: Palette,
+  hits: GeometryHitPoint[],
+): void {
+  const { geom, live, trail } = input;
+  const xs: Array<[number, number]> = [];
+  for (const nc of geom.node_white) xs.push([nc[0] ?? 0, 0]);
+  xs.push([geom.neutral_white[0] ?? 0, 0]);
+  if (live) xs.push([live[0] ?? 0, 0]);
+  for (const t of trail) xs.push([t[0] ?? 0, 0]);
+  const b = boundsOf(xs);
+  const y0 = h / 2;
+  const px = (x: number): number => {
+    const iw = w - 2 * PAD;
+    const span = b.maxX - b.minX || 1;
+    return PAD + ((x - b.minX) / span) * iw;
+  };
+
+  // axis line
+  ctx.strokeStyle = pal.border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(PAD, y0);
+  ctx.lineTo(w - PAD, y0);
+  ctx.stroke();
+
+  // neutral tick
+  const nx = px(geom.neutral_white[0] ?? 0);
+  hits.push({ screen: [nx, y0], label: "neutral", point: geom.neutral_white });
+  ctx.strokeStyle = pal.neutral;
+  ctx.beginPath();
+  ctx.moveTo(nx, y0 - 8);
+  ctx.lineTo(nx, y0 + 8);
+  ctx.stroke();
+  label(ctx, nx, y0 - 6, "neutral", pal.neutral, w);
+
+  // poles / nodes
+  geom.node_white.forEach((nc, i) => {
+    const x = px(nc[0] ?? 0);
+    hits.push({ screen: [x, y0], label: input.nodeLabels[i] ?? `node ${i + 1}`, point: nc });
+    dot(ctx, x, y0, 4, pal.node);
+    label(ctx, x, y0 + 18, input.nodeLabels[i] ?? "", pal.fgDim, w);
+  });
+
+  // trail (ticks along the line) + live dot
+  trail.forEach((t, i) => {
+    const a = 0.1 + 0.7 * (i / Math.max(1, trail.length - 1));
+    dot(ctx, px(t[0] ?? 0), y0, 2.5, pal.live, a);
+  });
+  if (live) liveDot(ctx, px(live[0] ?? 0), y0, pal);
+  if (live) hits.push({ screen: [px(live[0] ?? 0), y0], label: "live", point: live });
+}
+
+// ----------------------------------------------------------- rank 2 --
+
+function drawRank2(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  input: GeometryRenderInput,
+  pal: Palette,
+  nodeLabel: (i: number) => string,
+  hits: GeometryHitPoint[],
+): void {
+  const { geom, live, trail } = input;
+  // Frame the view from the STATIC geometry (nodes + neutral + overlay) only,
+  // so a moving live point / growing trail can't rescale the scatter.
+  const framing: Array<[number, number]> = [];
+  for (const nc of geom.node_white) framing.push([nc[0] ?? 0, nc[1] ?? 0]);
+  framing.push([geom.neutral_white[0] ?? 0, geom.neutral_white[1] ?? 0]);
+  if (geom.overlay?.kind === "curve") {
+    for (const p of geom.overlay.points) framing.push([p[0] ?? 0, p[1] ?? 0]);
+  }
+  const b = boundsOf(framing);
+  const proj = projector(b, w, h);
+
+  // PC1 (horizontal) / PC2 (vertical) reference axes through the whitened
+  // origin, spanning the inner plot box.
+  {
+    const [ox, oy] = proj(0, 0);
+    ctx.strokeStyle = pal.border;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath();
+    ctx.moveTo(PAD, oy);
+    ctx.lineTo(w - PAD, oy);
+    ctx.moveTo(ox, PAD);
+    ctx.lineTo(ox, h - PAD);
+    ctx.stroke();
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = pal.muted;
+    ctx.font = FONT_AXIS;
+    ctx.fillText("PC1", w - PAD - 22, oy - 4);
+    ctx.fillText("PC2", ox + 4, PAD + 10);
+    ctx.globalAlpha = 1;
+  }
+
+  // overlay curve
+  if (geom.overlay?.kind === "curve" && geom.overlay.points.length > 1) {
+    ctx.strokeStyle = pal.purple;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    geom.overlay.points.forEach((p, i) => {
+      const [sx, sy] = proj(p[0] ?? 0, p[1] ?? 0);
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // neutral
+  {
+    const [sx, sy] = proj(geom.neutral_white[0] ?? 0, geom.neutral_white[1] ?? 0);
+    hits.push({ screen: [sx, sy], label: "neutral", point: geom.neutral_white });
+    ctx.strokeStyle = pal.neutral;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // nodes
+  geom.node_white.forEach((nc, i) => {
+    const [sx, sy] = proj(nc[0] ?? 0, nc[1] ?? 0);
+    hits.push({ screen: [sx, sy], label: nodeLabel(i), point: nc });
+    dot(ctx, sx, sy, 3.5, pal.node);
+    label(ctx, sx, sy, nodeLabel(i), pal.fgDim, w);
+  });
+
+  // trail + live
+  const trailScreen = trail.map((t) => proj(t[0] ?? 0, t[1] ?? 0));
+  fadingTrail(ctx, trailScreen, pal.live);
+  if (live) {
+    const [sx, sy] = proj(live[0] ?? 0, live[1] ?? 0);
+    hits.push({ screen: [sx, sy], label: "live", point: live });
+    liveDot(ctx, sx, sy, pal);
+  }
+}
+
+// ----------------------------------------------------------- rank 3+ --
+
+type Vec3 = [number, number, number];
+
+/** Project an (R,) whitened point onto the top-3 PCs (static, orbit-free). */
+function projectPca3(p: number[], rot: number[][]): Vec3 {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  const R = Math.min(p.length, rot.length);
+  for (let i = 0; i < R; i++) {
+    const r = rot[i];
+    const pi = p[i] ?? 0;
+    x += pi * (r[0] ?? 0);
+    y += pi * (r[1] ?? 0);
+    z += pi * (r[2] ?? 0);
+  }
+  return [x, y, z];
+}
+
+// --- Orientation quaternion (gimbal-lock-free orbit) ---------------------
+// The orbit accumulates a unit quaternion instead of (az, el) Euler angles, so
+// dragging never approaches a pole singularity and every orientation is
+// reachable without clamping.  Each step is a rigid rotation, so the
+// rotation-invariant base scale stays valid.
+
+/** Unit quaternion from a unit axis + angle (radians). */
+function quatFromAxisAngle(axis: Vec3, angle: number): Quat {
+  const half = angle / 2;
+  const s = Math.sin(half);
+  return [Math.cos(half), axis[0] * s, axis[1] * s, axis[2] * s];
+}
+
+/** Hamilton product ``a ∘ b`` (b applied first, then a). */
+function quatMul(a: Quat, b: Quat): Quat {
+  const [aw, ax, ay, az] = a;
+  const [bw, bx, by, bz] = b;
+  return [
+    aw * bw - ax * bx - ay * by - az * bz,
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+  ];
+}
+
+/** Renormalize, killing drift accumulated across repeated composition. */
+function quatNormalize(q: Quat): Quat {
+  const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  return [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
+}
+
+/** Rotate a vector by a unit quaternion (``v' = q v q⁻¹``, branchless). */
+function quatRotate(q: Quat, v: Vec3): Vec3 {
+  const [w, x, y, z] = q;
+  const [vx, vy, vz] = v;
+  const tx = 2 * (y * vz - z * vy);
+  const ty = 2 * (z * vx - x * vz);
+  const tz = 2 * (x * vy - y * vx);
+  return [
+    vx + w * tx + (y * tz - z * ty),
+    vy + w * ty + (z * tx - x * tz),
+    vz + w * tz + (x * ty - y * tx),
+  ];
+}
+
+/** Compose an incremental drag rotation onto an orientation.  ``dx`` spins
+ *  about the view-up axis, ``dy`` tilts about the view-right axis — both
+ *  screen-relative (trackball), pre-multiplied so they act in view space.
+ *  ``sensitivity`` is radians per pixel. */
+export function orbitDrag(
+  q: Quat,
+  dx: number,
+  dy: number,
+  sensitivity = 0.01,
+): Quat {
+  const yaw = quatFromAxisAngle([0, 1, 0], dx * sensitivity);
+  const pitch = quatFromAxisAngle([1, 0, 0], dy * sensitivity);
+  return quatNormalize(quatMul(quatMul(pitch, yaw), q));
+}
+
+/** Default orbit orientation — the old three-quarter view (``az=0.6, el=0.5``)
+ *  expressed as the equivalent quaternion (elevation-about-x ∘ azimuth-about-y),
+ *  so the initial framing is unchanged. */
+export const DEFAULT_ORBIT_QUAT: Quat = quatNormalize(
+  quatMul(
+    quatFromAxisAngle([1, 0, 0], 0.5),
+    quatFromAxisAngle([0, 1, 0], 0.6),
+  ),
+);
+
+interface Projected {
+  s: [number, number];
+  z: number;
+}
+
+/** The centre of the axis-aligned box around ``points`` (the origin when there are none). */
+function boxCentre(points: Vec3[]): Vec3 {
+  if (points.length === 0) return [0, 0, 0];
+  const lo: Vec3 = [Infinity, Infinity, Infinity];
+  const hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const p of points) {
+    for (let k = 0; k < 3; k++) {
+      if (p[k] < lo[k]) lo[k] = p[k];
+      if (p[k] > hi[k]) hi[k] = p[k];
+    }
+  }
+  return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+}
+
+function drawRank3(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  input: GeometryRenderInput,
+  pal: Palette,
+  nodeLabel: (i: number) => string,
+  hits: GeometryHitPoint[],
+): void {
+  const { geom, live, trail, orbit } = input;
+  const rot = geom.pca_rotation;
+  if (!rot) return;
+  const q = orbit.q;
+  const zoom = orbit.zoom || 1;
+
+  // PCA-3D coords (independent of the orbit) of everything drawn.
+  const nodePca = geom.node_white.map((p) => projectPca3(p, rot));
+  const neutralPca = projectPca3(geom.neutral_white, rot);
+  const overlayPca = (geom.overlay?.points ?? []).map((p) => projectPca3(p, rot));
+  const trailPca = trail.map((p) => projectPca3(p, rot));
+  const livePca = live ? projectPca3(live, rot) : null;
+  const drawn = [...nodePca, neutralPca, ...overlayPca, ...trailPca, ...(livePca ? [livePca] : [])];
+
+  // Pivot = the centre of the box around everything drawn (a ring off to one side of neutral, the
+  // months, sat in one corner when the pivot was neutral).  The box's centre rather than the
+  // centroid: a reading inside the box moves nothing, so the cloud holds still while a reply
+  // streams.
+  const C = boxCentre(drawn);
+
+  // Rotation-invariant radius about the pivot → fixed base scale.  At zoom 1
+  // (``DEFAULT_ORBIT_ZOOM``) the reference triad's ends (``AXIS_REACH`` past the
+  // farthest point) land on the PAD box, so every point — the farthest one too, in
+  // any orientation — sits inside it with PAD left for its label.
+  let rho = 0;
+  for (const p of drawn) {
+    const d = Math.hypot(p[0] - C[0], p[1] - C[1], p[2] - C[2]);
+    if (d > rho) rho = d;
+  }
+  rho = rho || 1;
+  const iw = w - 2 * PAD;
+  const ih = h - 2 * PAD;
+  const scale = (Math.min(iw, ih) / 2 / (rho * AXIS_REACH)) * zoom;
+  const ox = w / 2;
+  const oy = h / 2;
+
+  const project = (pca: Vec3): Projected => {
+    const r = quatRotate(q, [pca[0] - C[0], pca[1] - C[1], pca[2] - C[2]]);
+    return { s: [ox + r[0] * scale, oy - r[1] * scale], z: r[2] };
+  };
+
+  const node3 = nodePca.map(project);
+  const neutral3 = project(neutralPca);
+  hits.push({ screen: neutral3.s, label: "neutral", point: geom.neutral_white });
+  const overlay3 = overlayPca.map(project);
+  const trail3 = trailPca.map(project);
+  const live3 = livePca ? project(livePca) : null;
+
+  // depth normalization for size/alpha cueing (from the node cloud)
+  let zmin = Infinity;
+  let zmax = -Infinity;
+  for (const p of node3) {
+    if (p.z < zmin) zmin = p.z;
+    if (p.z > zmax) zmax = p.z;
+  }
+  const zspan = zmax - zmin || 1;
+  const depth01 = (z: number): number => (z - zmin) / zspan;
+
+  // PC1/PC2/PC3 reference triad through the pivot (behind everything),
+  // rotating rigidly with the cloud so orientation is always readable.
+  {
+    const drawnScreen = [neutral3, ...node3, ...trail3, ...(live3 ? [live3] : [])].map((p) => p.s);
+    const axLen = rho * AXIS_REACH;
+    const triad: Array<{ dir: Vec3; name: string }> = [
+      { dir: [1, 0, 0], name: "PC1" },
+      { dir: [0, 1, 0], name: "PC2" },
+      { dir: [0, 0, 1], name: "PC3" },
+    ];
+    ctx.strokeStyle = pal.border;
+    ctx.lineWidth = 1;
+    for (const { dir, name } of triad) {
+      const pos = project([
+        C[0] + dir[0] * axLen,
+        C[1] + dir[1] * axLen,
+        C[2] + dir[2] * axLen,
+      ]);
+      const neg = project([
+        C[0] - dir[0] * axLen,
+        C[1] - dir[1] * axLen,
+        C[2] - dir[2] * axLen,
+      ]);
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.moveTo(neg.s[0], neg.s[1]);
+      ctx.lineTo(pos.s[0], pos.s[1]);
+      ctx.stroke();
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = pal.muted;
+      ctx.font = FONT_AXIS;
+      // The name sits just past the axis's end, its box running away from the pivot, unless a
+      // drawn point (the neutral ring on PC2 in the months view) would sit under it: then it moves
+      // out along the axis's direction on screen to the reach of the whole cloud (every point lies
+      // within ``rho`` of the pivot), where nothing is drawn. Clamped to the canvas.
+      const run = Math.hypot(pos.s[0] - ox, pos.s[1] - oy);
+      const ux = run > 1e-6 ? (pos.s[0] - ox) / run : Math.SQRT1_2;
+      const uy = run > 1e-6 ? (pos.s[1] - oy) / run : -Math.SQRT1_2;
+      const tw = ctx.measureText(name).width;
+      const boxAt = (reach: number): [number, number] => {
+        const ax = ox + ux * (reach + AXIS_LABEL_GAP);
+        const ay = oy + uy * (reach + AXIS_LABEL_GAP);
+        return [
+          Math.max(2, Math.min(w - 2 - tw, ux >= 0 ? ax : ax - tw)),
+          Math.max(AXIS_LABEL_HEIGHT + 1, Math.min(h - 2, uy <= 0 ? ay : ay + AXIS_LABEL_HEIGHT)),
+        ];
+      };
+      const covers = ([tx, ty]: [number, number]): boolean => drawnScreen.some(([x, y]) =>
+        x >= tx - AXIS_LABEL_CLEAR && x <= tx + tw + AXIS_LABEL_CLEAR
+        && y >= ty - AXIS_LABEL_HEIGHT - AXIS_LABEL_CLEAR && y <= ty + AXIS_LABEL_CLEAR);
+      const atEnd = boxAt(run);
+      const [tx, ty] = covers(atEnd) ? boxAt(Math.max(run, rho * AXIS_REACH * scale)) : atEnd;
+      ctx.fillText(name, tx, ty);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // overlay first (behind), depth-agnostic faint wireframe
+  if (geom.overlay && overlay3.length > 1) {
+    ctx.strokeStyle = pal.purple;
+    ctx.lineWidth = 1;
+    if (geom.overlay.kind === "curve") {
+      ctx.globalAlpha = 0.4;
+      ctx.beginPath();
+      overlay3.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.s[0], p.s[1]);
+        else ctx.lineTo(p.s[0], p.s[1]);
+      });
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else if (geom.overlay.kind === "surface" && geom.overlay.grid_shape) {
+      const [nu, nv] = geom.overlay.grid_shape;
+      ctx.globalAlpha = 0.28;
+      // row lines (constant u)
+      for (let u = 0; u < nu; u++) {
+        ctx.beginPath();
+        for (let vv = 0; vv < nv; vv++) {
+          const p = overlay3[u * nv + vv];
+          if (!p) continue;
+          if (vv === 0) ctx.moveTo(p.s[0], p.s[1]);
+          else ctx.lineTo(p.s[0], p.s[1]);
+        }
+        ctx.stroke();
+      }
+      // column lines (constant v)
+      for (let vv = 0; vv < nv; vv++) {
+        ctx.beginPath();
+        for (let u = 0; u < nu; u++) {
+          const p = overlay3[u * nv + vv];
+          if (!p) continue;
+          if (u === 0) ctx.moveTo(p.s[0], p.s[1]);
+          else ctx.lineTo(p.s[0], p.s[1]);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // neutral
+  {
+    ctx.strokeStyle = pal.neutral;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(neutral3.s[0], neutral3.s[1], 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // nodes — painter's algorithm (far first), depth-cued size + alpha; the front half's labels,
+  // nearest first, without two overlapping
+  const order = node3
+    .map((p, i) => ({ i, z: p.z }))
+    .sort((a, c) => a.z - c.z);
+  const labelled = placedLabels(
+    ctx, order.map(({ i }) => i).filter((i) => depth01(node3[i].z) > 0.55),
+    (i) => node3[i].s, nodeLabel, w,
+  );
+  for (const { i } of order) {
+    const p = node3[i];
+    hits.push({ screen: p.s, label: nodeLabel(i), point: geom.node_white[i] });
+    const d = depth01(p.z);
+    dot(ctx, p.s[0], p.s[1], 2.5 + 2.5 * d, pal.node, 0.4 + 0.6 * d);
+    if (labelled.has(i)) label(ctx, p.s[0], p.s[1], nodeLabel(i), pal.fgDim, w);
+  }
+
+  // trail + live (always on top)
+  const trailScreen = trail3.map((p) => p.s);
+  fadingTrail(ctx, trailScreen, pal.live);
+  if (live3) liveDot(ctx, live3.s[0], live3.s[1], pal);
+  if (live3 && live) hits.push({ screen: live3.s, label: "live", point: live });
+}
+
+/** Render one frame. */
+export function renderProbeGeometry(
+  canvas: HTMLCanvasElement,
+  input: GeometryRenderInput,
+): GeometryHitPoint[] {
+  const prepared = prep(canvas);
+  if (!prepared) return [];
+  const hits: GeometryHitPoint[] = [];
+  const { ctx, w, h } = prepared;
+  const pal = readPalette(canvas);
+  const nodeLabel = (i: number): string => input.nodeLabels[i] ?? "";
+  const rank = input.geom.rank;
+  if (rank <= 1) {
+    drawRank1(ctx, w, h, input, pal, hits);
+  } else if (rank === 2) {
+    drawRank2(ctx, w, h, input, pal, nodeLabel, hits);
+  } else {
+    drawRank3(ctx, w, h, input, pal, nodeLabel, hits);
+  }
+  return hits;
+}

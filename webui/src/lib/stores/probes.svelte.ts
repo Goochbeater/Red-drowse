@@ -1,0 +1,718 @@
+// One unified read-side rack — every probe shape.
+//
+// A 2-node concept axis is the rank-1 case, a discover / curved fit the
+// rank-R case, and the two single-channel families (J-lens token probes,
+// SAE features) ship their native ``ScalarReading``.  Each entry carries
+// the server ``ProbeInfo`` (with the ``is_affine`` flat-vs-curved flag the
+// cards classify on), a sparkline of the primary scalar, the latest
+// per-token ``reading`` + end-of-gen ``aggregate``, the most-recent
+// ``nearest`` list, and — for 2-D box probes — an inferred per-token
+// ``trajectory`` for the mini-map.
+
+import { SvelteMap } from "svelte/reactivity";
+import { apiProbes } from "../runtime/services";
+import { invalidateTokenReadoutCache } from "../runtime/tokenReadoutCache";
+import { userFacingError } from "../runtime/userFacingError";
+import type {
+  AnyReadingJSON,
+  GeometryProbeInfo,
+  InstrumentFamily,
+  ProbeInfo,
+  ProbeRequest,
+  ProbeRackEntry,
+  ProbeSortMode,
+  SaeProbeInfo,
+} from "../types";
+import { isScalarReading } from "../types";
+import {
+  ENTROPY_TARGET,
+  PROBABILITY_TARGET,
+  SURPRISE_TARGET,
+  HIGHLIGHT_SAT,
+  nodeCoordExtent,
+  parseProbeTarget,
+} from "../tokens";
+import { genStatus } from "./chat.svelte";
+import {
+  saeReadoutForDisplay,
+  saeState,
+  tokenHoverState,
+} from "./instruments.svelte";
+import { loomTree } from "./loom.svelte";
+import { invalidateCorrelation } from "./steering.svelte";
+import { savedProbeReading, savedProbeSummary } from "../probeHistory";
+import { readingLayers } from "../tokenRows";
+
+/** Sparkline depth (tokens).  Exported because the lens aggregate history
+ *  and the SAE activation history are capped to the same window — the
+ *  workspace/discovery cards render the same strip shape as a probe. */
+export const MAX_SPARKLINE = 60;
+const MAX_PROBE_TRAJECTORY = 240;
+// Probe-inspector live trajectory trail depth (tokens).  Bounded so the
+// fading polyline + the stored per-layer coords stay cheap; the oldest
+// samples fade out as newer tokens push them off the ring.
+const MAX_SUBSPACE_TRAIL = 64;
+
+export interface ProbeRackState {
+  /** Per-probe live state, keyed by registered probe name. */
+  entries: Map<string, ProbeRackEntry>;
+  sortMode: ProbeSortMode;
+  /** Attached probe names (every listed probe is attached/active). */
+  active: string[];
+  loading: boolean;
+  error: string | null;
+}
+
+export const probeRack: ProbeRackState = $state({
+  entries: new SvelteMap(),
+  // Alphabetical by default; value/change sorting is a dropdown opt-in.
+  sortMode: "name",
+  active: [],
+  loading: false,
+  error: null,
+});
+
+/** Primary scalar a probe's sparkline / sort tracks: the signed axis-0
+ *  coordinate for a flat (subspace) probe, the [0,1] readout strength
+ *  (axis 0 — mean fitted-layer probability) for a J-lens token probe, the [0,1]
+ *  subspace fraction for a curved (manifold) probe. */
+function _primaryScalar(info: ProbeInfo, reading: AnyReadingJSON): number {
+  // The single-axis families ship their native one-channel reading, so the
+  // shape answers this — no family sniffing, no eight constant geometry
+  // fields to look past.
+  if (isScalarReading(reading)) return reading.value;
+  if (info.family === "geometry" && !info.is_affine) return reading.fraction;
+  return reading.coords.length > 0 ? reading.coords[0] : 0;
+}
+
+/** Per-layer column for the expanded layer strip: axis-0 ``coords_per_layer``
+ *  for a flat or J-lens probe (band-layer probability ``p_l`` for the
+ *  latter — the strip's cell values), ``fraction_per_layer`` for a curved
+ *  one. */
+function _primaryPerLayer(
+  info: ProbeInfo,
+  reading: AnyReadingJSON,
+): Record<string, number> {
+  if (isScalarReading(reading)) return reading.per_layer ?? {};
+  if (info.family === "geometry" && !info.is_affine) {
+    return reading.fraction_per_layer ?? {};
+  }
+  const out: Record<string, number> = {};
+  for (const [layer, c] of Object.entries(reading.coords_per_layer ?? {})) {
+    out[layer] = Array.isArray(c) && c.length > 0 ? c[0] : 0;
+  }
+  return out;
+}
+
+/** The hovered generated row's own value of a probe (its primary scalar), or null: a curved
+ *  probe's share and a flat one's axis 0 from its geometry reading, else its score. */
+function _rowValue(info: ProbeInfo, name: string): number | null {
+  const finite = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const row = tokenHoverState.rowGeometry?.[name];
+  if (info.family === "geometry" && row) return finite(info.is_affine ? row.coords[0] : row.fraction);
+  return finite(tokenHoverState.probes?.[name]);
+}
+
+/** Read one probe card through the token-hover overlay. A live token carries every reading; a
+ * generated row keeps each probe's value (its score) and a geometry probe's coordinates, so the
+ * card shows those at once and the token's replayed reading (``tokenHoverState.replayedReadings``:
+ * geometry, and the lens and SAE probes') once it lands, which also brings every layer strip;
+ * lens/SAE cards can additionally fill from retained live/on-demand hover snapshots. */
+export function probeEntryForDisplay(name: string): ProbeRackEntry | undefined {
+  const base = probeRack.entries.get(name);
+  if (!base || !tokenHoverState.active) return base;
+  const replayed = tokenHoverState.replayedReadings?.[name] ?? null;
+  const captured = tokenHoverState.probeReadings?.[name] ?? null;
+
+  let reading: AnyReadingJSON | null = captured ?? replayed;
+  if (!reading) {
+    let scalar = tokenHoverState.probes?.[name];
+    let scalarUnit: string | null = null;
+    const tokenCoords = tokenHoverState.coordsByProbe?.[name];
+    if (scalar === undefined && tokenCoords?.[0] !== undefined) {
+      scalar = tokenCoords[0];
+    }
+    const perLayer: Record<string, number> = replayed ? _primaryPerLayer(base.info, replayed) : {};
+
+    // A ``jlens/`` probe's word can fill from the R lens's hovered read; an ``slens/`` probe's
+    // footprint z is its own channel, never the R lens's probability.
+    if (scalar === undefined && base.info.family === "lens" && base.info.namespace === "jlens") {
+      const word = base.info.word;
+      const aggregate = tokenHoverState.lensAggregate?.find(
+        ([token]) => token === word,
+      );
+      if (aggregate) {
+        scalar = aggregate[1];
+        for (const [layer, tokens] of Object.entries(tokenHoverState.lensReadout ?? {})) {
+          const hit = tokens.find(([token]) => token === word);
+          if (hit) perLayer[layer] = hit[1];
+        }
+      }
+    }
+    if (scalar === undefined && base.info.family === "sae") {
+      const feature = tokenHoverState.saeReadout?.find(
+        (row) => row.id === (base.info as SaeProbeInfo).feature_id,
+      );
+      if (feature) {
+        const maxAct = feature.max_act;
+        scalar = maxAct != null && maxAct > 0
+          ? feature.activation / maxAct
+          : feature.activation;
+        scalarUnit = maxAct != null && maxAct > 0 ? "activation_over_max" : "raw_activation";
+        const layer = base.info.layers[0];
+        if (layer !== undefined) perLayer[String(layer)] = scalar;
+      }
+    }
+
+    if (scalar !== undefined) {
+      const value = scalar;
+      if (base.info.family !== "geometry") {
+        // The single-axis families synthesize their NATIVE reading, so the
+        // hover overlay and the live stream carry the same shape.
+        return {
+          ...base,
+          current: value,
+          sparkline: [value],
+          perLayer,
+          reading: {
+            value,
+            unit: scalarUnit ?? (base.info.family === "lens"
+              ? (base.info.namespace === "slens" ? "mean_footprint_z" : "mean_token_probability")
+              : base.info.family === "units"
+                ? "activation_over_scale"
+                : ((base.info as SaeProbeInfo).max_act != null
+                  ? "activation_over_max"
+                  : "raw_activation")),
+            per_layer: perLayer,
+            depth: null,
+          },
+          aggregate: null,
+          savedAggregate: null,
+          savedCoordinates: [],
+          savedFraction: null,
+          savedReading: null,
+        };
+      }
+      const usesCoords = base.info.is_affine;
+      const coords = usesCoords
+        ? (tokenCoords ?? [value])
+        : [];
+      const coordsPerLayer = Object.fromEntries(
+        Object.entries(perLayer).map(([layer, v]) => [layer, [v]]),
+      );
+      reading = {
+        fraction: usesCoords ? 0 : value,
+        nearest: [],
+        coords,
+        residual: 0,
+        fraction_per_layer: usesCoords ? {} : perLayer,
+        coords_per_layer: usesCoords ? coordsPerLayer : {},
+        residual_per_layer: {},
+        assignment: [],
+        membership: 1,
+        depth_com: [],
+        depth_spread: [],
+      };
+    }
+  }
+
+  if (!reading) {
+    return {
+      ...base,
+      current: 0,
+      previous: 0,
+      sparkline: [],
+      perLayer: {},
+      reading: null,
+      aggregate: null,
+      savedAggregate: null,
+      savedCoordinates: [],
+      savedFraction: null,
+      savedReading: null,
+      nearest: [],
+      trajectory: [],
+    };
+  }
+  // A replay stands in for the reading a generated row did not keep; the value stays the row's.
+  const current = (captured ? null : _rowValue(base.info, name)) ?? _primaryScalar(base.info, reading);
+  const ownLayers = _primaryPerLayer(base.info, reading);
+  return {
+    ...base,
+    current,
+    previous: current,
+    sparkline: [current],
+    perLayer: Object.keys(ownLayers).length === 0 && replayed
+      ? _primaryPerLayer(base.info, replayed)
+      : ownLayers,
+    reading,
+    // ProbeCard's settled-only fields (residual and mini-map dot) should also
+    // describe the hovered token, so the ephemeral view fills both slots.
+    aggregate: reading,
+    savedAggregate: null,
+    savedCoordinates: [],
+    savedFraction: null,
+    savedReading: null,
+    nearest: _readingNearest(reading),
+    trajectory: [],
+  };
+}
+
+/** The nearest-node list — a GEOMETRY channel.  A one-channel reading has
+ *  no nodes to be near, so it reports none rather than a constant empty
+ *  field on the wire. */
+function _readingNearest(reading: AnyReadingJSON): [string, number][] {
+  return isScalarReading(reading) ? [] : reading.nearest;
+}
+
+/** A probe targets a 2-D-authored ``BoxDomain`` — the regime the mini-map
+ *  renders.  Higher-dim and sphere/custom probes attach but skip it. */
+function _probeIsMiniMapCandidate(info: ProbeInfo): info is GeometryProbeInfo {
+  if (info.family !== "geometry" || info.intrinsic_dim !== 2) return false;
+  const d = info.domain as { type?: string };
+  return d?.type === "box" && !!info.node_coords && info.node_coords.length > 0;
+}
+
+/** Look up ``node_coords`` for a label.  Null when absent or the row carries
+ *  no coords (unfitted discover).  Returns a copy so callers can push. */
+function _lookupNodeCoords(
+  info: GeometryProbeInfo, label: string,
+): number[] | null {
+  const coords = info.node_coords;
+  if (!coords) return null;
+  const idx = info.node_labels.indexOf(label);
+  if (idx < 0 || idx >= coords.length) return null;
+  const row = coords[idx];
+  if (!Array.isArray(row)) return null;
+  return [...row];
+}
+
+export function probeRequestFromInfo(info: ProbeInfo): ProbeRequest {
+  if (info.family === "geometry") {
+    return { selector: info.manifold, name: info.name, top_n: info.top_n };
+  }
+  if (info.family === "lens") {
+    return { selector: `${info.namespace}/${info.word}`, name: info.name };
+  }
+  if (info.family === "units") return { selector: info.unit, name: info.name };
+  return { selector: `sae/${info.feature_id}`, name: info.name };
+}
+
+function _emptyProbeEntry(
+  info: ProbeInfo,
+  request: ProbeRequest = probeRequestFromInfo(info),
+): ProbeRackEntry {
+  return {
+    request,
+    info,
+    sparkline: [],
+    current: 0,
+    previous: 0,
+    perLayer: {},
+    reading: null,
+    aggregate: null,
+    savedAggregate: null,
+    savedCoordinates: [],
+    savedFraction: null,
+    savedReading: null,
+    nearest: [],
+    trajectory: [],
+    subspaceTrail: [],
+  };
+}
+
+/** Per-probe saturation scale for the bar / layer cells / token tint — the
+ *  axis-0 node-coordinate extent of the attached probe (``nodeCoordExtent``),
+ *  or 1 when the probe isn't attached / carries no coords.  Token highlighting
+ *  reads ``coords[0]`` (domain-frame) for every probe, flat or curved, so the
+ *  node extent is the right normalizer in both cases. */
+export function probeAxisScale(name: string, axis = 0): number {
+  const info = probeRack.entries.get(name)?.info;
+  if (!info || info.family !== "geometry") return 1;
+  return nodeCoordExtent(info.node_coords, axis);
+}
+
+/** Shared raw-activation unit for SAE features without Neuronpedia
+ *  ``maxActApprox`` metadata.  The SAE panel and transcript tint must use
+ *  the same denominator: metadata-backed probes already arrive normalized
+ *  from the server, while unhosted/local features remain raw and use the
+ *  largest currently visible raw activation as their absolute 0..1 unit. */
+export function saeRawFallbackScale(): number {
+  let max = 0;
+  for (const name of probeRack.active) {
+    const entry = probeEntryForDisplay(name);
+    if (!entry || entry.info.family !== "sae") continue;
+    const reading = entry.aggregate ?? entry.reading;
+    if (reading && isScalarReading(reading) && reading.unit === "activation_over_max") continue;
+    max = Math.max(max, entry.current ?? 0);
+  }
+  for (const feature of saeReadoutForDisplay()) {
+    const meta = tokenHoverState.active ? undefined : saeState.meta.get(feature.id);
+    if ((feature.max_act ?? meta?.max_act) != null) continue;
+    max = Math.max(max, feature.activation);
+  }
+  return Math.max(max, 1);
+}
+
+/** Saturation scale for a highlight target.  The surprise sentinel keeps the
+ *  fixed ``HIGHLIGHT_SAT`` cutoff (``surpriseScore`` is pre-scaled to it); a
+ *  real probe normalizes by its per-axis node extent — an axis target
+ *  (``personas[3]``) scales by that PC's own coordinate extent, so a tight
+ *  axis isn't pinned saturated by a wider sibling axis. */
+export function highlightScale(target: string | null): number {
+  if (
+    !target ||
+    target === SURPRISE_TARGET ||
+    target === PROBABILITY_TARGET ||
+    target === ENTROPY_TARGET
+  ) return HIGHLIGHT_SAT;
+  const { base, axis } = parseProbeTarget(target);
+  const entry = probeEntryForDisplay(base);
+  if (entry?.info.family === "lens" || target.startsWith("jlens/")) return 1;
+  if (entry?.info.family === "sae") {
+    const reading = entry.aggregate ?? entry.reading;
+    return reading && isScalarReading(reading) && reading.unit === "activation_over_max"
+      ? 1
+      : saeRawFallbackScale();
+  }
+  return probeAxisScale(base, axis);
+}
+
+/** How the name sort reads a probe: as its row is titled, without the namespace
+ *  (``default/months`` sorts as ``months``), the full key breaking a tie. */
+export function probeSortName(name: string): string {
+  return name.split("/").pop() || name;
+}
+
+/** Computed: probe names sorted per the chosen sort mode.  Fresh array each
+ *  access; consumers use it as a ``$derived`` read-only view. */
+export function activeProbeNames(): string[] {
+  const arr = [...probeRack.active];
+  if (probeRack.sortMode === "name") {
+    arr.sort((a, b) => probeSortName(a).localeCompare(probeSortName(b)) || (a < b ? -1 : a > b ? 1 : 0));
+  } else if (probeRack.sortMode === "value") {
+    arr.sort((a, b) => {
+      const av = probeRack.entries.get(a)?.current ?? 0;
+      const bv = probeRack.entries.get(b)?.current ?? 0;
+      return bv - av;
+    });
+  } else if (probeRack.sortMode === "change") {
+    arr.sort((a, b) => {
+      const ae = probeRack.entries.get(a);
+      const be = probeRack.entries.get(b);
+      const ad = Math.abs((ae?.current ?? 0) - (ae?.previous ?? 0));
+      const bd = Math.abs((be?.current ?? 0) - (be?.previous ?? 0));
+      return bd - ad;
+    });
+  }
+  return arr;
+}
+
+let probeListRequest = 0;
+let probeRevision = 0;
+
+/** Fetch the attached-probe catalog. */
+export async function refreshProbeList(): Promise<void> {
+  const request = ++probeListRequest;
+  const revision = probeRevision;
+  probeRack.loading = true;
+  try {
+    const r = await apiProbes.list();
+    if (request !== probeListRequest || revision !== probeRevision) return;
+    const seen = new Set<string>();
+    const changed = new Set<InstrumentFamily>();
+    for (const info of r.probes) {
+      seen.add(info.name);
+      const prev = probeRack.entries.get(info.name);
+      if (JSON.stringify(prev?.info) !== JSON.stringify(info)) {
+        changed.add(info.family);
+        if (prev) changed.add(prev.info.family);
+      }
+      if (prev) {
+        // Refresh metadata in place; preserve live sparkline / aggregate.
+        probeRack.entries.set(info.name, { ...prev, info });
+      } else {
+        probeRack.entries.set(info.name, _emptyProbeEntry(info));
+      }
+    }
+    // Drop entries the server no longer reports (detached out-of-band).
+    for (const name of [...probeRack.entries.keys()]) {
+      if (!seen.has(name)) {
+        changed.add(probeRack.entries.get(name)!.info.family);
+        probeRack.entries.delete(name);
+      }
+    }
+    probeRack.active = r.probes.map((p) => p.name);
+    for (const family of changed) invalidateTokenReadoutCache(family);
+    if (changed.size > 0) {
+      invalidateCorrelation();
+      hydrateProbeRackFromActiveNode();
+    }
+    probeRack.error = null;
+  } catch (e) {
+    if (request !== probeListRequest || revision !== probeRevision) return;
+    probeRack.error = userFacingError(e, "Live readings could not be refreshed.");
+  } finally {
+    if (request === probeListRequest) probeRack.loading = false;
+  }
+}
+
+/** Attach any probe shape by selector — the same ``[ns/]name[:variant]`` the
+ *  steering ``%`` term consumes; ``name`` defaults to the selector. */
+export async function attachProbe(
+  selector: string,
+  opts: { name?: string; top_n?: number } = {},
+): Promise<ProbeInfo> {
+  const requested: ProbeRequest = {
+    selector,
+    name: opts.name,
+    top_n: opts.top_n,
+  };
+  const info = await apiProbes.attach(requested);
+  probeRevision += 1;
+  probeRack.error = null;
+  const request: ProbeRequest = {
+    selector,
+    name: info.name,
+    ...(info.family === "geometry"
+      ? { top_n: opts.top_n ?? info.top_n }
+      : {}),
+  };
+  const prev = probeRack.entries.get(info.name);
+  if (prev) {
+    probeRack.entries.set(info.name, { ...prev, request, info });
+  } else {
+    probeRack.entries.set(info.name, _emptyProbeEntry(info, request));
+  }
+  if (!probeRack.active.includes(info.name)) {
+    probeRack.active = [...probeRack.active, info.name];
+  }
+  invalidateTokenReadoutCache(info.family);
+  if (prev && prev.info.family !== info.family) invalidateTokenReadoutCache(prev.info.family);
+  invalidateCorrelation();
+  // Seed the highlight target when a probe is attached through the rack.
+  if (highlightState.target === null) {
+    highlightState.target = info.name;
+  }
+  return info;
+}
+
+/** Detach a probe by registered name. */
+export async function detachProbe(name: string): Promise<void> {
+  const family = probeRack.entries.get(name)?.info.family;
+  await apiProbes.detach(name);
+  probeRevision += 1;
+  probeRack.error = null;
+  probeRack.entries.delete(name);
+  probeRack.active = probeRack.active.filter((n) => n !== name);
+  invalidateCorrelation();
+  if (highlightState.target === name) highlightState.target = null;
+  if (highlightState.compareTarget === name) highlightState.compareTarget = null;
+  if (family) invalidateTokenReadoutCache(family);
+}
+
+export function setProbeSortMode(mode: ProbeSortMode): void {
+  probeRack.sortMode = mode;
+}
+
+/** Reset per-gen streaming state at the start of a fresh generation.
+ *  Trajectory + aggregate + nearest live one gen each; the sparkline
+ *  carries across.  Called from the WS ``started`` handler. */
+export function resetProbeStreams(): void {
+  for (const [name, e] of probeRack.entries) {
+    probeRack.entries.set(name, {
+      ...e,
+      nearest: [],
+      aggregate: null,
+      savedAggregate: null,
+      savedCoordinates: [],
+      savedFraction: null,
+      savedReading: null,
+      trajectory: [],
+      subspaceTrail: [],
+    });
+  }
+}
+
+/** Append one per-token reading per attached probe (the three families'
+ *  ``instruments.*.readings`` merged by ``mergedReadings``).  Drives the
+ *  sparkline + per-layer strip + nearest readout + 2-D trajectory.  No-ops
+ *  on undefined.
+ *
+ *  Reassigns each entry (rather than mutating in place) so the SvelteMap
+ *  fires reactivity — a bare ``entry.current = v`` would freeze probe strips
+ *  at zero through a whole generation. */
+export function updateProbesFromReadings(
+  readings: Record<string, AnyReadingJSON> | undefined,
+): void {
+  if (!readings) return;
+  for (const [name, reading] of Object.entries(readings)) {
+    const prev = probeRack.entries.get(name);
+    if (!prev) continue;
+    const scalar = _primaryScalar(prev.info, reading);
+    const sparkline = prev.sparkline.slice();
+    sparkline.push(scalar);
+    if (sparkline.length > MAX_SPARKLINE) {
+      sparkline.splice(0, sparkline.length - MAX_SPARKLINE);
+    }
+    let trajectory = prev.trajectory;
+    const nearest = _readingNearest(reading);
+    if (_probeIsMiniMapCandidate(prev.info) && nearest.length > 0) {
+      const xy = _lookupNodeCoords(prev.info, nearest[0][0]);
+      if (xy) {
+        trajectory = prev.trajectory.slice();
+        trajectory.push(xy);
+        if (trajectory.length > MAX_PROBE_TRAJECTORY) {
+          trajectory.splice(0, trajectory.length - MAX_PROBE_TRAJECTORY);
+        }
+      }
+    }
+    // Probe-inspector trail: append this token's per-layer whitened subspace
+    // coords (present only while the inspector requested them).  Stored across
+    // all probed layers so the inspector reprojects for any scrubbed layer.
+    let subspaceTrail = prev.subspaceTrail;
+    const sc = isScalarReading(reading)
+      ? undefined
+      : reading.subspace_coords_per_layer;
+    if (sc && Object.keys(sc).length > 0) {
+      subspaceTrail = prev.subspaceTrail.slice();
+      subspaceTrail.push({ perLayer: sc });
+      if (subspaceTrail.length > MAX_SUBSPACE_TRAIL) {
+        subspaceTrail.splice(0, subspaceTrail.length - MAX_SUBSPACE_TRAIL);
+      }
+    }
+    probeRack.entries.set(name, {
+      ...prev,
+      sparkline,
+      current: scalar,
+      previous: prev.current,
+      perLayer: _primaryPerLayer(prev.info, reading),
+      reading,
+      savedAggregate: null,
+      savedCoordinates: [],
+      savedFraction: null,
+      savedReading: null,
+      nearest,
+      trajectory,
+      subspaceTrail,
+    });
+  }
+}
+
+/** Land the end-of-gen aggregate readings (the ``done`` event) — the settled
+ *  ``ProbeReading`` per probe. */
+export function setProbeAggregates(
+  aggregates: Record<string, AnyReadingJSON> | undefined,
+): void {
+  if (!aggregates) return;
+  for (const [name, agg] of Object.entries(aggregates)) {
+    const prev = probeRack.entries.get(name);
+    if (!prev) continue;
+    probeRack.entries.set(name, {
+      ...prev,
+      aggregate: agg,
+      savedAggregate: null,
+      savedCoordinates: [],
+      savedFraction: null,
+      savedReading: null,
+      current: _primaryScalar(prev.info, agg),
+      perLayer: _primaryPerLayer(prev.info, agg),
+      nearest: _readingNearest(agg),
+    });
+  }
+}
+
+/** Snapshot current per-probe scalars as the new "previous" baseline — call
+ *  after a gen lands so the next gen's deltas compute against post-gen state. */
+export function snapshotProbeBaseline(): void {
+  for (const [name, e] of probeRack.entries) {
+    probeRack.entries.set(name, { ...e, previous: e.current });
+  }
+}
+
+// ------------------------------------------ loom-node rehydration ---
+
+/** Rehydrate the scalar probe summary persisted on the selected Loom node.
+ *
+ * Rich per-layer ``ProbeReading`` payloads intentionally do not live in the
+ * portable tree, but the aggregate scalar does.  Without this bridge a page
+ * reload or branch navigation reset every attached card to a fake zero and
+ * told the user to generate a token even while a generated node with saved
+ * readings was selected.  Keep the scalar honest and mark it as historical;
+ * ``ProbeCard`` explains why the layer strip is unavailable. */
+export function hydrateProbeRackFromActiveNode(): void {
+  if (!loomTree.loaded || genStatus.active) return;
+  const node = loomTree.active_node_id
+    ? loomTree.nodes.get(loomTree.active_node_id)
+    : undefined;
+  const readings = node?.aggregate_readings ?? {};
+  for (const [name, prev] of probeRack.entries) {
+    // The node keeps each probe's axis-0 aggregate and the aggregate reading itself (a curved
+    // probe's share, nearest, residual, depth, a lens probe's band), so a reload shows what the
+    // live view showed but the trail.
+    const saved = savedProbeReading(prev.info, name, node) ?? savedProbeReading(prev.info, prev.info.name, node);
+    const { value, coordinates, fraction } = savedProbeSummary(prev.info, readings, saved);
+    const geometry = saved && !isScalarReading(saved) ? saved : null;
+    const share = prev.info.family === "geometry" && !prev.info.is_affine;
+    probeRack.entries.set(name, {
+      ...prev,
+      current: value ?? 0,
+      previous: prev.current,
+      perLayer: readingLayers(saved, share) ?? {},
+      reading: null,
+      aggregate: null,
+      savedAggregate: value,
+      savedCoordinates: coordinates,
+      savedFraction: fraction,
+      savedReading: saved,
+      nearest: geometry ? geometry.nearest.map(([label, distance]) => [label, distance] as [string, number]) : [],
+      trajectory: [],
+      subspaceTrail: [],
+    });
+  }
+}
+
+// --------------------------------------- transcript highlight -------
+//
+// Which probe (or the surprise sentinel) tints the transcript.  It
+// lives with the rack because every scale helper above resolves a
+// highlight target, and attach/detach seed and clear it.
+
+export interface HighlightState {
+  /** Probe name selected for primary tinting.  ``null`` disables
+   * highlighting entirely (token backgrounds render transparent). */
+  target: string | null;
+  /** Probe name for the second stripe in compare-two mode.  Ignored
+   * when ``compareTwo`` is false. */
+  compareTarget: string | null;
+  compareTwo: boolean;
+  /** Smooth-blend the two stripes instead of a hard 50% boundary.
+   * Pure aesthetic; off by default. */
+  smoothBlend: boolean;
+}
+
+export const highlightState: HighlightState = $state({
+  // Surprise mode by default — the logit-pass tint works without any probes
+  // loaded, so it is meaningful out of the box. ``localStorage`` overrides per
+  // model on hydrate, so a user who flipped to a probe + reloaded
+  // still sees their last choice.
+  target: SURPRISE_TARGET,
+  compareTarget: null,
+  compareTwo: false,
+  smoothBlend: false,
+});
+
+export function setHighlightTarget(name: string | null): void {
+  highlightState.target = name;
+}
+
+export function setCompareTarget(name: string | null): void {
+  highlightState.compareTarget = name;
+}
+
+export function toggleCompareTwo(): void {
+  highlightState.compareTwo = !highlightState.compareTwo;
+}
+
+export function setCompareTwo(enabled: boolean): void {
+  highlightState.compareTwo = enabled;
+}

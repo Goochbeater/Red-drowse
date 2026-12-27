@@ -1,0 +1,144 @@
+/* The dashboard's globals beyond Logprob's base (the package's base.css): cursors, the shell's
+ * parts (drowse.css), and the few element rules every component leans on. No monospace anywhere:
+ * code and keys read in the text face, with tabular numbers. */
+@import "./cursors.css";
+@import "./drowse.css";
+
+body {
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--display);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+b,
+strong {
+  font-weight: 600;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+/* A bare field is a wash with no line (zero specificity: a component's own field styles win). */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), select, textarea) {
+  min-height: 36px;
+  padding: 0 var(--s3);
+  border: 0;
+  border-radius: var(--r-col);
+  background: var(--wash);
+  color: var(--ink);
+  font: var(--type-small);
+}
+
+:where(textarea) {
+  padding: var(--s2) var(--s3);
+}
+
+:where(input, select, textarea)::placeholder {
+  color: var(--ink3);
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+:where(output, time, data, [role="status"], [role="progressbar"], [aria-valuenow]) {
+  font-variant-numeric: tabular-nums;
+}
+
+:where([class~="title"], [class*="-title"], [class~="heading"], [class*="-heading"]) {
+  font-family: var(--display);
+}
+
+/* Focus rings for the keyboard; a pointer user gets them on text fields only. */
+:root[data-input-modality="pointer"] :focus-visible:not(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"]) {
+  outline: none;
+}
+
+button,
+input[type="range"],
+[role="tab"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@media (max-width: 760px) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    /* No focus zoom on phones; pinch zoom still works. */
+    font-size: 16px;
+  }
+}
+
+/* Loading is a wash block, never a spinner or a pulse. */
+.loading-placeholder {
+  padding: var(--s4);
+  border-radius: var(--r-box);
+  background: var(--wash);
+  color: var(--ink3);
+  overflow-wrap: anywhere;
+}
+
+.generation-label {
+  color: var(--ink3);
+  font: var(--type-meta);
+}
+
+* {
+  scrollbar-color: var(--wash2) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: var(--r-pill);
+  background: var(--wash2);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink3);
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
