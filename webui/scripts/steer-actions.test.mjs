@@ -96,8 +96,9 @@ try {
   closeTermEditor();
   const { default: RecipeBar } = await server.ssrLoadModule("/src/panels/RecipeBar.svelte");
   const strip = render(RecipeBar, {}).body;
-  const names = [...strip.matchAll(/<span class="dw-term-name[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["L2Q1", "L3n7", "stars", "of", "casual", "angry", "feature 17"]);
+  const names = [...strip.matchAll(/<span class="dw-term-name[^"]*">(.*?)<\/span>/gs)].map((m) => m[1]);
+  assert.deepEqual(names.map((name) => name.replace(/<i class="mark .*?<\/i>|<!--.*?-->/gs, "")), ["L2Q1", "L3n7", "stars", "of", "casual", "angry", "feature 17"]);
+  assert.deepEqual(names.map((name) => name.includes('<i class="mark ')), [true, true, false, false, false, false, false], "a unit wears its mark, and nothing else does");
   assert.match(strip, /class="dw-term[^"]*\bis-unit\b/, "a unit's chip names it as every unit row does");
 
   // ---- "+ Steer": every kind this runtime reads, in the priority order
