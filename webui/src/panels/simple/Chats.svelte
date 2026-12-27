@@ -121,7 +121,7 @@
 
 <style>
   .behind { position: fixed; inset: 0; z-index: 48; background: color-mix(in oklab, var(--paper) 52%, transparent); }
-  .chats { position: fixed; top: calc(var(--top) - 4px); bottom: 16px; left: 16px; z-index: 49; display: flex; flex-direction: column; width: 372px; border-radius: 28px; background: color-mix(in oklab, var(--wash) 98%, transparent); box-shadow: 0 0 0 1px var(--pane-edge), 0 30px 90px -30px rgb(0 0 0 / 0.4); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); outline: 0; }
+  .chats { position: fixed; top: calc(var(--top) - 4px); bottom: 16px; left: max(16px, var(--shore)); z-index: 49; display: flex; flex-direction: column; width: 372px; border-radius: 28px; background: color-mix(in oklab, var(--wash) 98%, transparent); box-shadow: 0 0 0 1px var(--pane-edge), 0 30px 90px -30px rgb(0 0 0 / 0.4); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); outline: 0; }
   .narrow { top: 14%; right: 0; bottom: 0; left: 0; width: auto; max-width: 660px; margin: 0 auto; border-radius: 28px 28px 0 0; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 6px 22px; }
   h2 { margin: 0; color: var(--ink); font: 600 28px/1.2 var(--display); letter-spacing: -0.015em; }

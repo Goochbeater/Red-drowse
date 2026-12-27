@@ -12,7 +12,7 @@
   import { refreshManifoldList, steerRack } from "../../lib/stores/steering.svelte";
   import { closeWordReading, setSimpleSurface, simpleUi, viewMode } from "../../lib/stores/mode.svelte";
   import { replayIndex } from "../../lib/tokenRows";
-  import { place as placed } from "../../lib/simple/place";
+  import { place as placed, stripped } from "../../lib/simple/place";
   import { modelShape } from "../../lib/simple/modelName";
   import type { Look, Option } from "../../lib/simple/word";
   import { pictures } from "../../lib/river/stage.svelte";
@@ -30,12 +30,12 @@
 
   let { onhome, onmodels, top = 68 }: { onhome?: () => Promise<void>; onmodels?: () => Promise<void>; /** The header's height. */ top?: number } = $props();
 
-  let host: HTMLElement;
+  let host: HTMLElement, probe: HTMLElement;
   let chat: SimpleChat | null = $state(null);
   let loom: Loom | null = $state(null);
   let composer: SimpleComposer | null = $state(null);
   let draft = $state("");
-  let w = $state(globalThis.innerWidth ?? 1280), h = $state(globalThis.innerHeight ?? 800), foot = $state(120), dock: HTMLElement | null = $state(null), slot = $state<number | null>(null);
+  let w = $state(globalThis.innerWidth ?? 1280), h = $state(globalThis.innerHeight ?? 800), shore = $state(0), foot = $state(120), dock: HTMLElement | null = $state(null), slot = $state<number | null>(null);
   /** How high the dock will stand once the Loom's strip has unfolded in it. */
   let strip: HTMLElement | null = $state(null);
   const unfolded = $derived.by(() => { const now = foot; return dock && strip ? dock.clientHeight + Math.max(0, strip.scrollHeight - strip.clientHeight) : now; });
@@ -43,7 +43,7 @@
   // What was being written when the app opened is gone on with here.
   $effect(() => { if (!handover.given) return; const begun = handover.take(); untrack(() => { draft ||= begun; void tick().then(() => composer?.focus()); }); });
 
-  const place = $derived(placed(w, h, top));
+  const place = $derived(placed(w, h, top, shore));
   const empty = $derived(chatLog.turns.length === 0 && !genStatus.active);
   const readTurn = $derived(simpleUi.reading ? chatLog.turns[simpleUi.reading.turnIdx] ?? null : null);
   /** The loom, as a map or round. */
@@ -56,7 +56,7 @@
   const shared = $derived(simpleUi.shareTurnIdx !== null ? chatLog.turns[simpleUi.shareTurnIdx] ?? null : null);
 
   onMount(() => {
-    const sized = () => { w = innerWidth; h = host.getBoundingClientRect().bottom; };
+    const sized = () => { w = innerWidth; h = host.getBoundingClientRect().bottom; shore = probe.offsetWidth; };
     const watch = new ResizeObserver(sized);
     watch.observe(host);
     addEventListener("resize", sized);
@@ -164,7 +164,7 @@
   // On an empty page the field stands under the model's name. With the first question it goes down to its place at the foot.
   const middle = $derived(empty && viewMode.surface === "chat" ? slot : null);
   /** Alone on that page it is as wide as on the page that let someone in; in a chat, as the chat's column. */
-  const alone = $derived(middle !== null && !beside && !place.narrow), wide = $derived(alone ? Math.min(672, w - 64) : place.own), stands = $derived(alone ? Math.round((w - wide) / 2) : x);
+  const alone = $derived(middle !== null && !beside && !place.narrow), wide = $derived(alone ? Math.min(672, w - 2 * Math.max(32, shore)) : place.own), stands = $derived(alone ? Math.round((w - wide) / 2) : x);
   let stood = 0;
   $effect.pre(() => { void middle; if (dock) stood = dock.getBoundingClientRect().top; });
   let was: number | null = null;
@@ -195,9 +195,10 @@
   $effect(() => { const spot = simpleUi.reading; if (spot && reading && place.narrow) void tick().then(() => chat?.bring(spot.turnIdx, spot.channel, spot.tokenIdx, top + 8, place.read.top - 26)); });
 </script>
 
-{#snippet ways()}<div bind:this={strip} transition:expand={{ duration: 220 }}><Ways narrow={place.own < 690 && place.h > place.w} tight={place.own < 690 && (place.h <= place.w || place.own >= 560)} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
+{#snippet ways()}<div bind:this={strip} transition:expand={{ duration: 220 }}><Ways narrow={stripped(place)} tight={place.own < 690 && (place.h <= place.w || place.own >= 560)} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
 
 <div bind:this={host} class="simple">
+  <i bind:this={probe} class="shore" aria-hidden="true"></i>
   {#if viewMode.surface === "chat"}
     {#if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot />{:else}
       <!-- (Under a word's sheet the chat still answers, to press another.) -->
@@ -232,6 +233,7 @@
 <style>
   .simple { position: relative; height: calc(100dvh - var(--top-h, 64px)); min-height: 180px; }
   .layer { position: absolute; inset: 0; }
+  .shore { position: absolute; visibility: hidden; width: var(--shore); }
   .dock { position: absolute; left: 0; bottom: 0; z-index: 24; display: grid; gap: 8px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .settled { transition: translate var(--shift) var(--ease), width var(--shift) var(--ease); }
   @media (max-width: 859px) { .dock { padding-bottom: max(10px, env(safe-area-inset-bottom)); } }

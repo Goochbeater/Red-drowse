@@ -684,6 +684,7 @@
   .notices { max-height: 25dvh; overflow-y: auto; overscroll-behavior: contain; }
   .rooms-host { position: relative; z-index: 1; min-width: 0; }
   .is-simple .rooms-host { z-index: auto; }
+  .shell:not(.is-simple) { box-sizing: border-box; padding-inline: var(--shore); }
   /* Inert and hidden while booting (it still lays out, so a gliding thumb measures, and Logprob places
      a thumb under an inert page): the boot skeleton is fixed over the room, and a room drawn under it
      showed its controls through the blocks (the Units room's tools at 375). Laid out all along, the
@@ -716,7 +717,7 @@
   @media (prefers-reduced-transparency: reduce) { .scrim { background: var(--paper); opacity: 0.9; } }
   @media (max-width: 720px), (max-height: 520px) {
     .dw-top { flex-wrap: nowrap; gap: var(--s2); }
-    .dw-top.simple { grid-template-columns: 1fr auto 1fr; padding: 10px clamp(8px, 3vw, 16px); }
+    .dw-top.simple { grid-template-columns: 1fr auto 1fr; padding: 10px max(clamp(8px, 3vw, 16px), var(--shore)); }
     .start .mark { display: none; }
     .quiet { justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 22px; background: var(--wash); }
     .quiet span { display: none; }
@@ -724,7 +725,7 @@
     .mark { margin-right: auto; }
     .dw-top-end { margin-left: 0; min-width: 0; }
     .dw-model { min-width: 0; }
-    .dialog, .dialog.narrow { inset: auto 0 0; width: 100%; max-height: calc(100dvh - var(--s4)); border-radius: var(--r-row) var(--r-row) 0 0; }
+    .dialog, .dialog.narrow { inset: auto 0 0; box-sizing: border-box; width: 100%; max-height: calc(100dvh - var(--s4)); padding-inline: var(--shore); border-radius: var(--r-row) var(--r-row) 0 0; }
     .booting { inset: 80px var(--s4) auto; }
   }
 </style>

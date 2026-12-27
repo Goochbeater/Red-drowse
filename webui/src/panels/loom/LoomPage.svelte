@@ -123,7 +123,7 @@
   const bared = new Set<string>();
   let w = $state(0), h = $state(0), foot = $state(0);
   const narrow = $derived(w < 620);
-  const place = $derived<Place>({ narrow, w, h, top: 0, own: w, alone: 0, beside: 0, read: { left: w, top: 0, right: w, bottom: h } });
+  const place = $derived<Place>({ narrow, w, h, top: 0, shore: 0, own: w, alone: 0, beside: 0, read: { left: w, top: 0, right: w, bottom: h } });
   const bench: Bench = {
     kids: kidsOf,
     folded,

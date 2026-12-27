@@ -58,6 +58,8 @@
     stir(field, box.left + box.width / 2, box.bottom, 1.5);
     value = "";
     onsend(text);
+    // (The keyboard goes down, so that the answer has the page.)
+    if (window.matchMedia("(pointer: coarse)").matches) field.blur();
   }
   function key(event: KeyboardEvent): void {
     if (event.isComposing) return;

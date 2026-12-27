@@ -138,11 +138,11 @@
   // ---- where everything stands ------------------------------------------------------------------------------------------
 
   const h = $derived(place.h - place.top), narrow = $derived(place.narrow), lying = $derived(narrow && h < 420);
-  const panel = $derived(narrow ? (lying ? Math.round(place.w * 0.5) : place.w) : Math.round(clamp(place.w * 0.36, 360, 500))), margin = $derived(narrow ? 16 : 32);
+  const panel = $derived(narrow ? (lying ? Math.round(place.w * 0.5) : place.w) : Math.round(clamp(place.w * 0.36, 360, 500)) + Math.max(0, place.shore - 32)), margin = $derived(narrow ? 16 : 32), outer = $derived(Math.max(margin, place.shore));
   const mw = $derived(lying ? place.w - panel : narrow ? place.w : place.w - panel - margin - 28), mh = $derived(narrow && !lying ? Math.round(clamp(h * 0.32, 150, 300)) : h);
   /** What the scale of layers takes at the foot of the picture. */
   const foot = $derived(narrow ? 34 : 64);
-  const half = $derived(clamp(mh * (narrow ? 0.12 : 0.11), 16, 96) * (look.plain ? 1.5 : 1)), rim = $derived(narrow ? 16 : 40), middle = $derived((mh - foot) * 0.52), bow = $derived(mh * (narrow ? 0.11 : 0.13));
+  const half = $derived(clamp(mh * (narrow ? 0.12 : 0.11), 16, 96) * (look.plain ? 1.5 : 1)), rim = $derived(Math.max(narrow ? 16 : 40, place.shore)), middle = $derived((mh - foot) * 0.52), bow = $derived(mh * (narrow ? 0.11 : 0.13));
   const at = $derived(bed({ left: rim, right: mw - rim, top: middle - bow, bottom: middle + bow }, half, 0.13));
   const r = $derived(clamp(half * 0.86, 34, 84));
 
@@ -201,7 +201,7 @@
     <Held {hold} w={mw} top={0} bottom={mh} open={false} />
   </div>
 
-  <div class="panel" style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{margin}px {narrow ? margin : 32}px">
+  <div class="panel" style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{margin}px {outer}px">
     {#if canFind}
       <label class="find"><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder="A word, or a neuron like L14n392" autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
     {/if}

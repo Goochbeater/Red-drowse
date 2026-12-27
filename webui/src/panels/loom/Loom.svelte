@@ -30,7 +30,7 @@
   import type { LoomNodeJSON, LoomTreeJSON } from "../../lib/types";
   import { formatSteeringSummary } from "../../lib/simple/wordReplace";
   import { percent } from "../../lib/simple/word";
-  import type { Place } from "../../lib/simple/place";
+  import { stripped, type Place } from "../../lib/simple/place";
   import { Ball } from "../../lib/loom/ball";
   import { Camera, LEAST } from "../../lib/loom/camera";
   import { FULL, LINE, headed, labels, lineOf, passages, place as placed, streamOf, undecided, wordAt, type Bounds, type Knot, type Label, type Line, type Passage, type Run, type Word } from "../../lib/loom/delta";
@@ -228,7 +228,7 @@
   // ---- looking at it -----------------------------------------------------------------------------------
 
   /** The room there is for it: what the header, the field and a reading leave. */
-  const room = $derived({ left: place.narrow ? 0 : 26, top: place.top + 6, right: beside && !place.narrow ? place.read.left - 30 : place.w, bottom: beside && place.narrow ? place.read.top - 16 : place.h - foot - 10 });
+  const room = $derived({ left: Math.max(place.narrow ? 0 : 26, place.shore), top: place.top + 6, right: beside && !place.narrow ? place.read.left - 30 : place.w - place.shore, bottom: beside && place.narrow ? place.read.top - 16 : place.h - foot - 10 });
   const middle = $derived<Point>([(room.left + room.right) / 2, (room.top + room.bottom) / 2]);
   /** What stands at the foot leaves no room beside it for what the loom is looked at with. */
   const crowded = $derived((place.w - (bench ? 680 : place.own + 24)) / 2 < 74);
@@ -304,7 +304,9 @@
     if (run === "down") { frame(laid.box, { most: 1, least: 1 }); return; }
     const fits = Math.min((room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left), (room.bottom - room.top - 80) / Math.max(1, laid.box.bottom - laid.box.top));
     if (fits > READS) { frame(laid.box, { most: 1 }); return; }
-    frame(boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), { most: 1, least: place.w >= 900 ? 0.84 : 0.74 });
+    const about = boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), least = place.w >= 900 ? 0.84 : 0.74;
+    // (In a low window what a long passage answers is far under its beginning: then it is seen by itself.)
+    frame(one.up && one.up.y > about.top + (room.bottom - room.top) / least ? boxOf([one]) : about, { most: 1, least });
   }
   // From the map to the ball and back every light goes from its place on one to its place on the other.
   const ball = new Ball();
@@ -831,7 +833,7 @@
     </div>
   {/if}
 
-  {#if run !== "down"}
+  {#if run !== "down" && (bench || !stripped(place))}
     <div class="eye keep" style:right="{place.w - room.right + (place.w < 860 ? 12 : 24)}px" style:bottom="{beside || crowded ? foot + 14 : 28}px">
       {#if !round}
         <IconButton icon="search" label="Find a passage (/)" pressed={finding} onclick={find} />
