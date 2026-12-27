@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Switch } from "@stdlogits/logprob";
   import { chatViewSchema } from "../lib/interfaceSchemas";
+  import { handover } from "../lib/handover.svelte";
   import { registerInterfaceController } from "../lib/workspaceController";
   import { ToolError } from "../lib/webmcp/types";
   import { onMount as onInterfaceMount } from "svelte";
@@ -123,6 +124,8 @@
   /** A window that is wide but not high (a phone unfolded): the field takes one line of it. */
   const short = new MediaQuery("max-height: 620px");
   let textareaRef: HTMLTextAreaElement | null = $state(null);
+  // What was being written when the app opened is gone on with here.
+  $effect(() => { if (!handover.given) return; const begun = handover.take(); untrack(() => { input ||= begun; void tick().then(() => textareaRef?.focus()); }); });
   let clearConversationArmed = $state(false);
   let rolePlanOpen = $state(false);
   let rolePlanShell: HTMLDivElement | null = $state(null);

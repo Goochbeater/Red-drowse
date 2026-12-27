@@ -3,6 +3,7 @@
   // same conversation seen whole. Where everything stands is worked out in one place (`place`).
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { expand, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
+  import { handover } from "../../lib/handover.svelte";
   import { joined } from "../../lib/simple/joined";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { loomTree } from "../../lib/stores/loom.svelte";
@@ -38,6 +39,9 @@
   let strip: HTMLElement | null = $state(null);
   const unfolded = $derived.by(() => { const now = foot; return dock && strip ? dock.clientHeight + Math.max(0, strip.scrollHeight - strip.clientHeight) : now; });
 
+  // What was being written when the app opened is gone on with here.
+  $effect(() => { if (!handover.given) return; const begun = handover.take(); untrack(() => { draft ||= begun; void tick().then(() => composer?.focus()); }); });
+
   const place = $derived(placed(w, h, top));
   const empty = $derived(chatLog.turns.length === 0 && !genStatus.active);
   const readTurn = $derived(simpleUi.reading ? chatLog.turns[simpleUi.reading.turnIdx] ?? null : null);
@@ -60,8 +64,8 @@
     return () => { watch.disconnect(); removeEventListener("resize", sized); };
   });
 
-  // The lights are the model's own neurons; while it writes, its graphics card comes first.
-  $effect(() => { const { layers, units } = modelShape(sessionState.info?.architecture); pictures.take({ layers, units }); });
+  // The lights are the model's own neurons (until it is known which model it is they stay as they are); while it writes, its graphics card comes first.
+  $effect(() => { if (!sessionState.info) return; const { layers, units } = modelShape(sessionState.info.architecture); pictures.take({ layers, units }); });
   $effect(() => { pictures.busy = genStatus.active; });
   // One of them at a time: whichever was asked for last.
   $effect(() => { if (simpleUi.steerOpen) untrack(closeWordReading); });
@@ -158,16 +162,19 @@
 
   // On an empty page the field stands under the model's name. With the first question it goes down to its place at the foot.
   const middle = $derived(empty && viewMode.surface === "chat" ? slot : null);
+  /** Alone on that page it is as wide as on the page that let someone in; in a chat, as the chat's column. */
+  const alone = $derived(middle !== null && !beside && !place.narrow), wide = $derived(alone ? Math.min(672, w - 64) : place.own), stands = $derived(alone ? Math.round((w - wide) / 2) : x);
   let stood = 0;
   $effect.pre(() => { void middle; if (dock) stood = dock.getBoundingClientRect().top; });
   let was: number | null = null;
   $effect(() => {
     if (!dock) { was = middle; return; }
     const by = stood - dock.getBoundingClientRect().top;
-    if ((was === null) !== (middle === null) && Math.abs(by) > 2 && performance.now() > settled) dock.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 460, easing: "cubic-bezier(.3,0,.1,1)" });
+    if ((was === null) !== (middle === null) && Math.abs(by) > 2 && settled) dock.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 460, easing: "cubic-bezier(.3,0,.1,1)" });
     was = middle;
   });
-  const settled = performance.now() + 400;
+  let settled = $state(false);
+  onMount(() => { const soon = setTimeout(() => { settled = true; }, 400); return () => clearTimeout(soon); });
 
   /** What stands over the field. (It goes with the field to a page that has none, and isn't folded away first.) */
   let stoodOver: Snippet | undefined;
@@ -210,7 +217,7 @@
   {#if simpleUi.steerOpen}<Steer {place} replies={!empty} ontry={() => void tryIt()} />{/if}
 
   {#if viewMode.surface === "chat" || loomed}
-    <div bind:this={dock} class="dock" in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{place.own + (place.narrow ? 0 : 24)}px" style:translate="{x - (place.narrow ? 0 : 12)}px">
+    <div bind:this={dock} class="dock" class:settled in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{wide + (place.narrow ? 0 : 24)}px" style:translate="{stands - (place.narrow ? 0 : 12)}px">
       <SimpleComposer bind:this={composer} bind:value={draft} over={overField} ask={loomed && !empty ? "Ask from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => chat?.editLast()} />
     </div>
   {/if}
@@ -224,6 +231,7 @@
 <style>
   .simple { position: relative; height: calc(100dvh - var(--top-h, 64px)); min-height: 180px; }
   .layer { position: absolute; inset: 0; }
-  .dock { position: absolute; left: 0; bottom: 0; z-index: 24; display: grid; gap: 8px; padding-bottom: max(18px, env(safe-area-inset-bottom)); transition: translate var(--shift) var(--ease); }
+  .dock { position: absolute; left: 0; bottom: 0; z-index: 24; display: grid; gap: 8px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .settled { transition: translate var(--shift) var(--ease), width var(--shift) var(--ease); }
   @media (max-width: 859px) { .dock { padding-bottom: max(10px, env(safe-area-inset-bottom)); } }
 </style>

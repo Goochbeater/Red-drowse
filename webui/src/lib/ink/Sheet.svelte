@@ -6,7 +6,7 @@
   onMount(() => sheet.hold(canvas));
 </script>
 
-<div aria-hidden="true"><canvas bind:this={canvas}></canvas></div>
+<div class="ink-sheet" aria-hidden="true"><canvas bind:this={canvas}></canvas></div>
 
 <style>
   /* (It lies in the page and is moved along as the page is scrolled. Were it `fixed`, an iPhone would cut the page off above its address bar.) */

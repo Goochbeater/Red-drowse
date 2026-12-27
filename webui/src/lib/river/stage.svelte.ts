@@ -121,9 +121,25 @@ export class Stage {
     this.stale = true;
   }
 
+  /** What a page that is being made ready behind the one that is shown has opened. */
+  private waiting: Scene[] | null = null;
+  /** From now on a scene that is opened waits behind the one that is shown … */
+  prepare(): void { this.waiting ??= []; }
+  /** … and now the last of them is shown. The lights go over into it from where they are. */
+  present(): void {
+    const own = this.waiting ?? [], next = own.at(-1), before = this.top;
+    this.waiting = null;
+    if (!next) return;
+    if (before) this.leave(before);
+    this.scenes.push(...own);
+    this.enter(next, before !== null);
+    if (before) this.turn = { seconds: 0.7, swerve: 0, fresh: false };
+  }
+
   /** Open a scene in an element: it fills it, and its light goes out over `edge` px at each side, which are not counted in the courses' px. */
   open(host: HTMLElement, edge: Edge = { left: 0, top: 0, right: 0, bottom: 0 }): Scene {
     const scene = new Scene(this, host, edge), before = this.top;
+    if (this.waiting) { this.waiting.push(scene); return scene; }
     if (before) this.leave(before);
     this.scenes.push(scene);
     this.enter(scene, before !== null);
@@ -131,6 +147,7 @@ export class Stage {
   }
   close(scene: Scene): void {
     const was = this.top === scene;
+    if (this.waiting) this.waiting = this.waiting.filter((one) => one !== scene);
     this.scenes = this.scenes.filter((one) => one !== scene);
     scene.still?.remove();
     if (!was) return;

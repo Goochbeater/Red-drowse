@@ -48,11 +48,24 @@ class Sheet {
   /** Words of the page that are see-through now, and how many times over. */
   private hidden = new Map<HTMLElement, number>();
 
-  /** Put the sheet on a canvas. */
+  /** The canvases there are: one page's gives way to the next one's, and for a while both are there. */
+  private held: HTMLCanvasElement[] = [];
+  private lift: (() => void) | null = null;
+  /** Put the sheet on a canvas; when that goes, it lies on the one that is left. */
   hold(canvas: HTMLCanvasElement): () => void {
-    if (this.ink) return () => {};
+    this.held.push(canvas);
+    if (!this.ink) this.lie(canvas);
+    return () => {
+      this.held = this.held.filter((one) => one !== canvas);
+      if (this.canvas !== canvas) return;
+      this.lift?.();
+      const next = this.held.at(-1);
+      if (next) this.lie(next);
+    };
+  }
+  private lie(canvas: HTMLCanvasElement): void {
     const ink = new Ink(canvas);
-    if (!ink.able) return () => {};
+    if (!ink.able) return;
     this.ink = ink;
     this.canvas = canvas;
     this.down = 0;
@@ -64,7 +77,7 @@ class Sheet {
     addEventListener("resize", size);
     document.addEventListener("visibilitychange", leave);
     size(); theme();
-    return () => { themed(); sized.disconnect(); removeEventListener("resize", size); document.removeEventListener("visibilitychange", leave); cancelAnimationFrame(this.frame); this.frame = 0; ink.dispose(); this.ink = null; };
+    this.lift = () => { themed(); sized.disconnect(); removeEventListener("resize", size); document.removeEventListener("visibilitychange", leave); cancelAnimationFrame(this.frame); this.frame = 0; ink.dispose(); this.ink = null; this.canvas = null; this.lift = null; };
   }
 
   /** Whether text will be seen to change at all. */

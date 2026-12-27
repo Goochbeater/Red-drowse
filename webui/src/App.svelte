@@ -46,6 +46,7 @@
     bootstrap,
     drawerState,
     closeDrawer,
+    chatLog,
     effectiveRawMode,
     genStatus,
     sendStop,
@@ -75,7 +76,7 @@
   import HeaderMenu, { type MenuGroup } from "./lib/ui/HeaderMenu.svelte";
   import Sheet from "./lib/ink/Sheet.svelte";
 
-  let { onhome, onmodels }: { onhome?: () => Promise<void>; onmodels?: () => Promise<void> } = $props();
+  let { onhome, onmodels, onready }: { onhome?: () => Promise<void>; onmodels?: () => Promise<void>; /** It can be shown: its chat stands there, or why it doesn't. */ onready?: () => void } = $props();
 
   type BootStatus = "loading" | "ready" | "failed";
   let bootStatus: BootStatus = $state("loading");
@@ -252,14 +253,19 @@
         const queued = sessionStorage.getItem("drowse.pendingPrompt.v1")?.trim() ?? "";
         if (queued) {
           sessionStorage.removeItem("drowse.pendingPrompt.v1");
+          const before = chatLog.turns.length;
           void sendSubmit(queued, "user", "assistant", { raw: effectiveRawMode() });
+          for (const begins = performance.now(); onready && chatLog.turns.length === before && performance.now() - begins < 900;) await new Promise((next) => setTimeout(next, 30));
         }
       } catch {
         // Ignore unavailable sessionStorage.
       }
+      await tick();
+      onready?.();
     } catch (e) {
       bootError = userFacingError(e, "Unable to open the workbench. Reopen the model and try again.");
       bootStatus = "failed";
+      onready?.();
     }
   }
 
@@ -599,7 +605,7 @@
       {/if}
     </main>
 
-    {#if bootStatus === "loading"}
+    {#if bootStatus === "loading" && !onready}
       <!-- No outro: the skeleton leaves on the frame the room arrives, never over it. -->
       <div class="booting" role="status" aria-live="polite" in:fadeIn>
         <span class="sr-only">Opening the workbench</span>
