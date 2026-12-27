@@ -14,7 +14,7 @@
   import HostedHome from "./HostedHome.svelte";
   import DoorHeader from "./DoorHeader.svelte";
   import { begun, view } from "./door.svelte";
-  import { carry, passes, settled } from "./passover";
+  import { carry, gather, passes, settled } from "./passover";
   import { handover } from "@stdlogits/drowse/webui/lib/handover.svelte";
   import Sheet from "@stdlogits/drowse/webui/lib/ink/Sheet.svelte";
   import { pictures } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
@@ -121,6 +121,7 @@
     // (Scrolled down or not, it stays where it is while it goes. The app begins at the top.)
     if (scrollY > 0) { page.style.top = `${-scrollY}px`; page.classList.add("scrolled"); }
     pictures.present();
+    gather(page, app, page.parentElement!);
     shown = true;
     routeMounted = true;
     await tick();
@@ -678,7 +679,7 @@
             <h1 id="runtime-dialog-title">Reload Drowse to recover</h1>
             <div id="runtime-dialog-description">
               <p>{runtimeRecovery}</p>
-              <p>Your installed model and saved conversation remain on this device.</p>
+              <p>Your model and your saved chat stay on this device.</p>
             </div>
             <div class="runtime-dialog-actions">
               <button
@@ -694,7 +695,7 @@
               <p>{takeoverReason}</p>
               <p>{takeoverForDownload
                 ? "Pause the download here and let the other tab continue. Files already downloaded are kept."
-                : "Stop the current task, unload the model, and move it to the other tab."}</p>
+                : "This stops the current task and moves the model to the other tab."}</p>
             </div>
             <div class="runtime-dialog-actions">
               <button
@@ -707,13 +708,13 @@
                 type="button"
                 class="dw-button"
                 onclick={() => void allowTakeover()}
-              >{takeoverForDownload ? "Pause and release" : "Release runtime"}</button>
+              >{takeoverForDownload ? "Let it go on there" : "Let it have the model"}</button>
             </div>
           {:else}
-            <h1 id="runtime-dialog-title">Releasing the local runtime</h1>
+            <h1 id="runtime-dialog-title">Moving the model to the other tab</h1>
             <div id="runtime-dialog-description" role="status" aria-live="polite">
               <p>{takeoverReason}</p>
-              <p>Drowse is stopping the current task and unloading the model before returning to setup.</p>
+              <p>Drowse stops the current task and unloads the model here. Then it goes back to setup.</p>
             </div>
           {/if}
         </div>

@@ -4,6 +4,9 @@
 // first page goes out over the app. The river's own lights go over by themselves (lib/river/stage).
 import type { TransitionConfig } from "svelte/transition";
 import { SHIFT, reducedMotion } from "@stdlogits/logprob";
+import { along } from "@stdlogits/drowse/webui/lib/river/courses";
+import { pictures } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
+import { goesOn } from "./become";
 
 /** What stands on both pages: how to find it on the first and in the app, and which of its edges it is held by. */
 const SAME: readonly [first: string, app: string, by: 0 | 0.5 | 1][] = [
@@ -59,8 +62,30 @@ export function carry(first: HTMLElement, app: HTMLElement): void {
       to.querySelector("textarea")?.animate([{ transform: by(0, -text) }, { transform: "none" }], { ...how, fill: "backwards" });
       to.querySelector(".send")?.animate([{ transform: by(0, -send) }, { transform: "none" }], { ...how, fill: "backwards" });
     } else if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) {
+      // (It may still be on its way to where it goes away from.)
+      goesOn(from, to);
       from.animate([{ transform: "none" }, { transform: by(dx, dy) }], how);
       to.animate([{ transform: by(-dx, -dy) }, { transform: "none" }], { ...how, fill: "backwards" });
     }
   }
+}
+
+/** How long the lights take to draw together, and to go out in what they have drawn together to, in ms. */
+const GATHERS = 950, SINKS = 320;
+/** Where a message goes along and is being read, the app has no river: the lights draw together into the thread of light that the answer is waited for on. */
+export function gather(first: HTMLElement, app: HTMLElement, stage: HTMLElement): void {
+  const line = app.querySelector(".answer .light-bar")?.getBoundingClientRect(), before = first.querySelector(".arrival canvas");
+  if (reducedMotion() || !pictures.able || !before || !there(line)) return;
+  const host = document.createElement("div"), y = line.top + line.height / 2;
+  Object.assign(host.style, { position: "fixed", inset: "0", zIndex: "42", pointerEvents: "none" });
+  stage.append(host);
+  const scene = pictures.open(host);
+  // (They are here now, and not on the page that goes as well.)
+  for (const still of first.querySelectorAll(".arrival canvas")) still.remove();
+  // (On its own page it stood under what is written there. What was kept from sight comes to light as that goes.)
+  const room = first.querySelector(".arrival .room")?.getBoundingClientRect(), began = performance.now();
+  if (room) { const over = room.top + 16, opens = (now: number) => { const u = Math.min(1, (now - began) / 520); scene.ceiling = u < 1 ? over * (1 - u * u * (3 - 2 * u)) : null; if (u < 1 && host.isConnected) requestAnimationFrame(opens); }; opens(began); requestAnimationFrame(opens); }
+  app.querySelector(".answer .waits")?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SINKS, delay: GATHERS - 120, fill: "backwards" });
+  scene.lay([{ key: "river", units: true, lights: 0, speed: 0.15, light: 0.5, gather: 0, at: along([[line.left + 3, y], [line.right - 3, y]], () => 1.5, () => 0.03) }], { seconds: GATHERS / 1000, swerve: 0 });
+  host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SINKS, delay: GATHERS - 120, easing: "ease-in-out", fill: "forwards" }).finished.finally(() => { scene.close(); host.remove(); });
 }

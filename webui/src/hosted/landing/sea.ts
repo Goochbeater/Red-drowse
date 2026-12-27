@@ -34,13 +34,14 @@ const MIRROR = `
 uniform sampler2D mask; uniform vec4 stands;  // where the mask's picture lies on the page: its corner, its size
 uniform vec4 eye;    // the page's width, the horizon's height on it, how long the lens is, how high the eye is
 uniform float away;  // how far off the name stands
+uniform vec2 there;  // how much of the name and of the button there is to be seen in it
 vec3 mirrored(vec3 p, vec2 lean, float far, float soft){
   vec3 see = normalize(vec3(p.x, p.y - eye.w, p.z)), n = normalize(vec3(-lean.x, 1., -lean.y)), r = reflect(see, n);
   if(r.z <= .02) return vec3(0.);
   vec3 hit = p + r*((away - p.z)/r.z);
   vec2 page = vec2(eye.x*.5 + hit.x*eye.z/away, eye.y - (hit.y - eye.w)*eye.z/away), uv = (page - stands.xy)/stands.zw;
   if(uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return vec3(0.);
-  return textureLod(mask, uv, soft).rgb*step(0., hit.y);
+  return textureLod(mask, uv, soft).rgb*vec3(there.x, 1., there.y)*step(0., hit.y);
 }`;
 
 const LIGHTS_VS = `${HEAD}
@@ -49,7 +50,7 @@ uniform vec4 frame;   // the canvas's size on the page, its px to one of the pag
 uniform vec4 grain;   // how large a light is, how bright by itself, how bright what it mirrors is, how much it flickers
 uniform vec3 deep, late, star;
 ${WATER}${MIRROR}
-out vec4 tone; out float size;
+out vec4 tone; out vec2 told; out float size;   // (told: its place in the ramp of colors, and whether it is there)
 uvec3 stir(uvec3 v){ v = v*1664525u + 1013904223u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; v ^= v >> 16u; v.x += v.y*v.z; v.y += v.z*v.x; v.z += v.x*v.y; return v; }
 vec3 rnd(uvec3 v){ return vec3(stir(v))/4294967295.; }
 void main(){
@@ -59,6 +60,7 @@ void main(){
   vec3 b = rnd(uvec3(id, uint(floor(gone)), 2u)), c = rnd(uvec3(id, uint(floor(gone)), 3u));
   float z = from - span*life, x = (b.x - .5)*from*reach.w*1.12;
   vec2 lean, sea = vec2(x, z + reach.z); vec3 up = water(sea, z, lean), p = vec3(x + up.x, up.y, z + up.z);
+  tone = vec4(0.); told = vec2(0.); size = 0.;
   if(p.z < .4){ gl_Position = vec4(2., 2., 2., 1.); return; }
   vec2 page = vec2(eye.x*.5 + p.x*eye.z/p.z, eye.y + (eye.w - p.y)*eye.z/p.z);
   gl_Position = vec4(page.x/frame.x*2. - 1., 1. - page.y/frame.y*2., 0., 1.);
@@ -68,7 +70,7 @@ void main(){
   float seen = smoothstep(-.015, .05, face)*smoothstep(0., .03, life);
   vec3 has = mirrored(p, all, z, clamp(1.2 + 14./z, 0., 6.));
   float deepness = clamp(log(z/reach.x)/log(reach.y/reach.x)*2.1, 0., 1.);                       // the first layer far off, the last one near
-  vec3 own = mix(late, deep, deepness);
+  vec3 own = mix(late, deep, deepness); told = vec2(1. - deepness, 1.);
   float rare = pow(b.y, 14.), alight = .34 + .66*c.z*c.z + 3.2*rare*(.45 + .55*sin(t*.7));
   float crest = mix(.42, 2.1, smoothstep(-.32, .52, up.y)), haze = smoothstep(reach.y*.9, 160., z);
   bool light_ = frame.w < .5; float mine = grain.y*alight*crest*haze, given = grain.z*fresnel*(has.r*2.5 + has.b*1.1)*haze;
@@ -134,10 +136,13 @@ export function weather(): Float32Array {
   return out;
 }
 
+interface Program { id: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }
+const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+
 export class Sea {
   readonly able: boolean;
   private readonly gl!: WebGL2RenderingContext;
-  private programs!: Record<"lights" | "soften" | "seen", { id: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }>;
+  private programs!: Record<"lights" | "soften" | "seen", Program>;
   private targets: { id: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number }[] = [];
   private mask!: WebGLTexture; private letters!: WebGLTexture;
   private readonly weather = weather(); private readonly drops = new Float32Array(4 * DROPS).fill(0); private nextDrop = 0;
@@ -148,6 +153,8 @@ export class Sea {
   colours: Colours = { night: true, paper: [0.043, 0.051, 0.071], ink: [0.93, 0.945, 0.97], deep: [0.47, 0.33, 0.95], late: [0.2, 0.78, 0.92], star: [0.9, 0.97, 1] };
   /** From 0, nothing, to 1, all of it; and how much of the name's letters it draws. */
   shown = 1; glow = 1; letter = 1;
+  /** How much of the name, and of the button, the water has to mirror. */
+  mirrors: [name: number, button: number] = [1, 1];
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
@@ -157,8 +164,8 @@ export class Sea {
     this.mask = gl.createTexture()!; this.letters = gl.createTexture()!;
   }
 
-  private program(vs: string, fs: string) {
-    const { gl } = this, id = gl.createProgram()!;
+  private program(vs: string, fs: string, kept?: string[]): Program {
+    const { gl } = this, id = gl.createProgram()!; if (kept) gl.transformFeedbackVaryings(id, kept, gl.INTERLEAVED_ATTRIBS);
     for (const [kind, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) { const one = gl.createShader(kind)!; gl.shaderSource(one, text); gl.compileShader(one); if (!gl.getShaderParameter(one, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(one) ?? "shader"); gl.attachShader(id, one); }
     gl.linkProgram(id); if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(id) ?? "program");
     const known = new Map<string, WebGLUniformLocation | null>();
@@ -201,23 +208,54 @@ export class Sea {
   /** Whether rings are still going out. */
   stirred(now: number): boolean { for (let i = 0; i < DROPS; i += 1) if (this.drops[4 * i + 3] > 0 && now - this.drops[4 * i + 2] < 7) return true; return false; }
 
-  /** One picture, \`now\` in seconds. */
+  /** What every program is told. */
+  private tell({ id, at }: Program, now: number, eye: Eye): void {
+    const { gl, w, h, dpr, colours: c } = this, drops = this.drops.slice(); for (let i = 0; i < DROPS; i += 1) { const age = now - drops[4 * i + 2]; if (age > 7 || age < 0) drops[4 * i + 3] = 0; drops[4 * i + 2] = age; }
+    gl.useProgram(id); gl.uniform4f(at("frame"), w, h, dpr, c.night ? 1 : 0); gl.uniform1f(at("clock"), now % 3600); gl.uniform4fv(at("waves"), this.weather); gl.uniform4fv(at("drops"), drops); gl.uniform4fv(at("stands"), this.stands); gl.uniform4f(at("eye"), w, eye.horizon, eye.lens, eye.high); gl.uniform1f(at("away"), 420);
+    gl.uniform3fv(at("deep"), c.deep); gl.uniform3fv(at("late"), c.late); gl.uniform3fv(at("star"), c.star); gl.uniform2f(at("there"), ...this.mirrors);
+  }
+  /** Every light where it is. */
+  private lay(lights: Program, now: number, eye: Eye, kept = false): void {
+    const { gl, w, h } = this, sea = Math.max(40, h - eye.horizon), near = (eye.lens * eye.high) / (sea * 1.1), far = (eye.lens * eye.high) / 1.1;
+    this.tell(lights, now, eye); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.uniform1i(lights.at("mask"), 0); gl.uniform4f(lights.at("reach"), near, far, eye.along, w / eye.lens); gl.uniform4f(lights.at("grain"), 0.034, 0.5, 2.6, 1);
+    if (kept) gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, this.count); if (kept) gl.endTransformFeedback();
+  }
+  private telling: Program | null = null;
+  /** The lights, written down by the graphics card: eleven numbers for each. (`read`: or only tried, so that it is quick when it matters.) */
+  private told(now: number, eye: Eye, read = true): Float32Array | null {
+    const { gl, count } = this; if (!this.able || gl.isContextLost()) return null;
+    const program = (this.telling ??= this.program(LIGHTS_VS, LIGHTS_FS, ["gl_Position", "tone", "told", "size"])), back = gl.createBuffer(), feed = gl.createTransformFeedback(), got = new Float32Array(11 * count);
+    gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, back); gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, got.byteLength, gl.STREAM_READ);
+    gl.useProgram(program.id); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, feed); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, back); gl.enable(gl.RASTERIZER_DISCARD);
+    this.lay(program, now, eye, true); gl.disable(gl.RASTERIZER_DISCARD); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
+    if (read) { gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, back); gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, got); gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, null); }
+    gl.deleteBuffer(back); gl.deleteTransformFeedback(feed);
+    return got;
+  }
+  /** It is going to be asked for its lights soon. */
+  ready(now: number, eye: Eye): void { if (!this.telling) { this.told(now, eye, false); this.gl.flush(); } }
+  /** Where every light is, how large and how bright, for something else to go on from: x, y, size, light, its place in the ramp of colors, how gray, 0, 0. */
+  lights(now: number, eye: Eye): Float32Array {
+    const { count, w, h, dpr } = this, out = new Float32Array(8 * count), got = this.told(now, eye); if (!got) return out;
+    for (let i = 0; i < count; i += 1) {
+      const x = got[11 * i], y = got[11 * i + 1], most = Math.max(got[11 * i + 4], got[11 * i + 5], got[11 * i + 6]); if (got[11 * i + 9] < 0.5 || Math.abs(x) > 1.6) continue;
+      out[8 * i] = ((x + 1) / 2) * w; out[8 * i + 1] = ((1 - y) / 2) * h; out[8 * i + 2] = (0.4 * got[11 * i + 10]) / dpr;
+      // (Both pictures are light on light, and each makes of it in its own way what a screen can show: so much there that it looks the same.)
+      out[8 * i + 3] = this.colours.night ? -Math.log(1 - linear(1 - Math.exp(-1.6 * most))) * (0.95 - 0.35 * got[11 * i + 8]) : got[11 * i + 7]; out[8 * i + 4] = got[11 * i + 8]; out[8 * i + 5] = this.colours.night ? 0.4 : 0;
+    }
+    return out;
+  }
+
+  /** One picture, `now` in seconds. */
   draw(now: number, eye: Eye, ends = 90): void {
-    const { gl, w, h, dpr, colours: c } = this; if (!this.able || gl.isContextLost() || !this.targets.length) return;
-    const drops = this.drops.slice(); for (let i = 0; i < DROPS; i += 1) { const age = now - drops[4 * i + 2]; if (age > 7 || age < 0) drops[4 * i + 3] = 0; drops[4 * i + 2] = age; }
-    const sea = Math.max(40, h - eye.horizon), near = (eye.lens * eye.high) / (sea * 1.1), far = (eye.lens * eye.high) / 1.1, clock = now % 3600;
-    const common = ({ id, at }: { id: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }) => {
-      gl.useProgram(id); gl.uniform4f(at("frame"), w, h, dpr, c.night ? 1 : 0); gl.uniform1f(at("clock"), clock); gl.uniform4fv(at("waves"), this.weather); gl.uniform4fv(at("drops"), drops); gl.uniform4fv(at("stands"), this.stands); gl.uniform4f(at("eye"), w, eye.horizon, eye.lens, eye.high); gl.uniform1f(at("away"), 420);
-      gl.uniform3fv(at("deep"), c.deep); gl.uniform3fv(at("late"), c.late); gl.uniform3fv(at("star"), c.star);
-    };
+    const { gl, colours: c } = this; if (!this.able || gl.isContextLost() || !this.targets.length) return;
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); const [whole, ...soft] = this.targets;
     gl.bindFramebuffer(gl.FRAMEBUFFER, whole.id); gl.viewport(0, 0, whole.w, whole.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const { lights, soften, seen } = this.programs;
-    common(lights); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.uniform1i(lights.at("mask"), 0); gl.uniform4f(lights.at("reach"), near, far, eye.along, w / eye.lens); gl.uniform4f(lights.at("grain"), 0.034, 0.5, 2.6, 1);
-    gl.drawArrays(gl.POINTS, 0, this.count);
+    this.lay(lights, now, eye);
     gl.disable(gl.BLEND); gl.useProgram(soften.id); gl.uniform1i(soften.at("from"), 0); let from = whole;
     for (let i = 0; i < soft.length; i += 2) for (const to of [soft[i], soft[i + 1]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.id); gl.viewport(0, 0, to.w, to.h); gl.bindTexture(gl.TEXTURE_2D, from.tex); gl.uniform2f(soften.at("step1"), 1.4 / from.w, 1.4 / from.h); gl.drawArrays(gl.TRIANGLES, 0, 3); from = to; }
-    common(seen); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    this.tell(seen, now, eye); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     [whole.tex, soft[1].tex, soft[3].tex, soft[5].tex, this.letters].forEach((tex, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); }); ["sharp", "soft1", "soft2", "soft3", "letters"].forEach((name, i) => gl.uniform1i(seen.at(name), i));
     gl.uniform3fv(seen.at("paper"), c.paper); gl.uniform3fv(seen.at("ink"), c.ink); gl.uniform1f(seen.at("glow"), this.glow); gl.uniform1f(seen.at("shown"), this.shown); gl.uniform1f(seen.at("said"), this.letter); gl.uniform4f(seen.at("ends"), 0, ends, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);

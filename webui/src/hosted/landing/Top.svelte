@@ -7,12 +7,15 @@
   import { look } from "@stdlogits/drowse/webui/lib/look.svelte";
   import { night, onNight } from "@stdlogits/drowse/webui/lib/night";
   import { ramp, type Rgb } from "@stdlogits/drowse/webui/lib/river/colour";
+  import type { Hand } from "./crossing";
   import { Sea, type Eye } from "./sea";
 
-  let { host, name, base, button, onready }: { /** What it fills. */ host: HTMLElement; /** The name, the foot of its letters, and the button. */ name: HTMLElement; base: HTMLElement; button: HTMLElement; /** It draws the name's letters itself from now on. */ onready: (own: boolean) => void } = $props();
+  let { host, name, base, button, onready, onhand }: { /** What it fills. */ host: HTMLElement; /** The name, the foot of its letters, and the button. */ name: HTMLElement; base: HTMLElement; button: HTMLElement; /** It draws the name's letters itself from now on. */ onready: (own: boolean) => void; /** For whoever goes on from this picture. */ onhand: (hand: Hand | null) => void } = $props();
   let canvas: HTMLCanvasElement | null = $state(null);
   /** What a device is given, best first: how many lights, and px of the canvas to one of the page's. */
   const GRADES = [{ lights: 1, dpr: 2 }, { lights: 0.6, dpr: 1.5 }, { lights: 0.4, dpr: 1.25 }, { lights: 0.25, dpr: 1 }];
+  /** How fast the water comes on. */
+  const SPEED = 1.15;
   /** Every neuron of Gemma 3 1B; on a phone every one of GPT-2's. */
   const LARGE = 26 * 6912, SMALL = 12 * 3072;
 
@@ -45,13 +48,14 @@
     };
     // (Behind Daughter's page it rests; and while the presses that lead there redden the name, the page draws the letters.)
     const app = host.closest("#app"), away = () => app?.hasAttribute("data-under") === true;
-    const reddens = new MutationObserver(() => { const red = name.style.backgroundImage !== ""; if (sea) sea.letter = red ? 0 : 1; });
+    const reddens = new MutationObserver(() => { const red = name.style.backgroundImage !== ""; if (sea && !goes) sea.letter = red ? 0 : 1; });
     reddens.observe(name, { attributes: true, attributeFilter: ["style"] });
     const back = new MutationObserver(() => wake()); if (app) back.observe(app, { attributes: true, attributeFilter: ["data-under"] });
     const step = (now: number) => {
       frame = 0; if (stop || !sea || !seen || document.hidden || away()) return;
-      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; if (last) weigh(now - last); last = now; clock += dt; along += dt * 1.15;
-      sea.draw(clock, { ...eye, along }, fade()); frame = requestAnimationFrame(step);
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; if (last) weigh(now - last); last = now; clock += dt; along += dt * SPEED;
+      if (goes) { const gone = Math.min(1, (now - left) / goes); sea.shown = 1 - gone; sea.mirrors = [1 - gone, 1 - gone]; }
+      sea.draw(clock, { ...eye, along }, fade()); if (sea.shown > 0) frame = requestAnimationFrame(step);
     };
     const fade = () => Math.min(140, box.h * 0.115);
     const wake = () => { if (!sea || stop) return; if (still) { sea.draw(clock, eye, fade()); return; } if (!frame && seen && !document.hidden && !away()) { last = 0; frame = requestAnimationFrame(step); } };
@@ -61,7 +65,14 @@
       colours(); lay(); onready(sea !== null);
     };
     // Rings where it is touched, and along the way of a pointer over it.
-    let from: { x: number; y: number; at: number } | null = null;
+    let from: { x: number; y: number; at: number } | null = null, left = 0, goes = 0;
+    onhand({
+      ready() { sea?.ready(clock, { ...eye, along }); },
+      lights() { if (!sea) return null; const at = canvas_.getBoundingClientRect(), lights = sea.lights(clock, { ...eye, along }); for (let i = 0; i < lights.length; i += 8) { lights[i] += at.left; lights[i + 1] += at.top; } return { lights, flow: { x: at.left + box.w / 2, y: at.top + eye.horizon, much: SPEED / (eye.lens * eye.high) } }; },
+      // (The page's letters come over these, and then these go: at no moment is there less than all of a letter.)
+      letters(much) { if (!sea) return; sea.letter = Math.min(1, 2 * much); name.style.color = much > 0.5 ? `color-mix(in srgb, var(--ink) ${200 * (1 - much)}%, transparent)` : "var(--ink)"; },
+      out(ms) { if (sea) { left = performance.now(); goes = ms; wake(); } else canvas_.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }); },
+    });
     const over = (event: PointerEvent) => { if (!sea || still) return; const own = host.getBoundingClientRect(), x = event.clientX - own.left, y = event.clientY - own.top, now = performance.now(); if (from && Math.hypot(x - from.x, y - from.y) < 46) return; if (from && now - from.at < 60) return; const fast = from ? Math.min(1, Math.hypot(x - from.x, y - from.y) / 160) : 0.3; from = { x, y, at: now }; if (event.pointerType === "mouse") sea.drop(x, y, 0.1 + 0.1 * fast, { ...eye, along }, clock); };
     const down = (event: PointerEvent) => { if (!sea || still) return; const own = host.getBoundingClientRect(); sea.drop(event.clientX - own.left, event.clientY - own.top, 0.42, { ...eye, along }, clock); };
     let ended = false; void document.fonts.ready.then(() => document.fonts.load(style().font, "drowse")).catch(() => undefined).then(() => { if (!ended) start(); });
@@ -72,7 +83,7 @@
     addEventListener("pageswap", leave); addEventListener("pageshow", come);
     // (A phone takes away what a page draws with while it sleeps, and gives it back.)
     const lost = (event: Event) => { event.preventDefault(); if (stop) return; sea = null; onready(false); }, found = () => { if (!stop) start(); }; canvas_.addEventListener("webglcontextlost", lost); canvas_.addEventListener("webglcontextrestored", found);
-    return () => { ended = true; stop = true; onready(false); removeEventListener("pageswap", leave); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); reddens.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
+    return () => { onhand(null); ended = true; stop = true; onready(false); removeEventListener("pageswap", leave); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); reddens.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
   }
 </script>
 
