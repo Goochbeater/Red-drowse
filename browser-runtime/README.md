@@ -139,7 +139,7 @@ python3 -I browser-runtime/convert_f16_artifacts.py MODEL_ID --source SOURCE_SNA
   --tokenizer CONVERTED_SNAPSHOT --output PUBLISH_DIR --logit-check
 ```
 
-The q4 models (Gemma 3 1B and 4B, Qwen3 1.7B and 4B, Gemma 3 1B PT, Qwen3.5 2B base) keep the
+The q4 models (Gemma 3 1B and 4B, Qwen3 1.7B and 4B, Gemma 3 1B Base, Qwen3.5 2B base) keep the
 MLC conversions already published at their locked revisions; melatonin reads `params_shard_*`
 through `tensor-cache.json`, so they need no new upload.
 

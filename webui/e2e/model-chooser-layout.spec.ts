@@ -19,8 +19,8 @@ test("the Models page separates all model types without clipping and downloads i
       ["gemma-large", "Gemma 3 4B", "chat", false],
       ["qwen-chat", "Qwen3 1.7B", "chat", false],
       ["qwen-large", "Qwen3 4B", "chat", false],
-      ["gemma-base", "Gemma 3 1B PT", "base", true],
-      ["pythia-base", "Pythia 70M Deduped Base", "base", true],
+      ["gemma-base", "Gemma 3 1B Base", "base", true],
+      ["pythia-base", "Pythia 70M Base", "base", true],
       ["gpt-base", "GPT-2 Base (124M)", "base", true],
       ["qwen-base", "Qwen3.5 2B Base", "base", true],
     ].map(([id, name, modelType, setupComplete]) => ({
@@ -71,7 +71,7 @@ test("the Models page separates all model types without clipping and downloads i
   await chat.getByRole("listitem").filter({ hasText: "Gemma 3 1B" }).getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-downloaded", "gemma-chat");
   await everyModel(page);
-  await base.getByRole("button", { name: "Gemma 3 1B PT: more about it", exact: true }).click();
+  await base.getByRole("button", { name: "Gemma 3 1B Base: more about it", exact: true }).click();
   await base.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-opened", JSON.stringify({ id: "gemma-base", options: { resetSession: true } }));
 });
