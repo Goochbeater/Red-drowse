@@ -8,9 +8,18 @@ export const THEME_STORAGE_KEY = "drowse.theme";
 
 export const theme = createTheme({ key: THEME_STORAGE_KEY, home: "dark" });
 
+/** Where the window gets another size, everything on it is at its new place at once: what glides from place to place otherwise doesn't then (global.css). */
+function keepStill(): void {
+  const root = document.documentElement;
+  let over: ReturnType<typeof setTimeout> | undefined, wide = innerWidth;
+  // (Only its width counts: a phone's address bar comes and goes while someone scrolls.)
+  addEventListener("resize", () => { if (innerWidth === wide) return; wide = innerWidth; root.dataset.resized = ""; clearTimeout(over); over = setTimeout(() => { delete root.dataset.resized; }, 180); });
+}
+
 /** Carries a choice stored under the earlier brand names over; and starts how the pictures are drawn. */
 export function startTheme(): () => void {
   look.start();
+  keepStill();
   try {
     migrateLegacyStorageItem(window.localStorage, THEME_STORAGE_KEY);
   } catch {

@@ -8,7 +8,7 @@
 // are drawn as light, with no upper end, and only then made into what a screen can show (`SEEN`).
 import { palette, STOPS } from "./colour";
 import { hardware } from "./context";
-import { BEATS, BED, BEDS, DEPTHS, DOWN, FIBER, FIBERS, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, SAMPLES, SEEN, UP, WHOLE } from "./shaders";
+import { BEATS, BED, BEDS, DEPTHS, DOWN, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, SAMPLES, SEEN, THREAD, THREADS, UP, WHOLE } from "./shaders";
 
 export { LANES, SAMPLES };
 
@@ -96,7 +96,7 @@ export function lengthOf(at: Float32Array): number {
   return sum;
 }
 
-type Name = "places" | "lights" | "fibers" | "beds" | "marks" | "down" | "up" | "seen";
+type Name = "places" | "lights" | "threads" | "beds" | "marks" | "down" | "up" | "seen";
 
 export class River {
   readonly canvas: HTMLCanvasElement;
@@ -157,6 +157,8 @@ export class River {
   private lasts = 1.1;
   private swerve = 1;
   private time = 0;
+  /** Whether what runs here now is all of a model's lights (1) or streams (0). */
+  private airy = -1;
   private lively = 0;
   private livelier = 0;
   private beats: number[] = [];
@@ -182,7 +184,7 @@ export class River {
     this.spots.clear();
     this.sharp = null; this.glows = [];
     try {
-      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), fibers: compile(gl, [FIBERS, FIBER]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]) };
+      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), threads: compile(gl, [THREADS, THREAD]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]) };
     } catch (error) { console.warn("[river] could not start", error); this.programs = null; return false; }
     const float = gl.getExtension("EXT_color_buffer_float"), half = gl.getExtension("EXT_color_buffer_half_float");
     this.format = float || half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
@@ -224,9 +226,9 @@ export class River {
     return true;
   }
 
-  /** The colors as light on a dark page, and on a light one as how much of the paper's white a layer of each takes out. */
+  /** The colors as light on a dark page, and as they are on paper. */
   private paint(): void {
-    const { stops, grey } = palette(this.dark), as = (v: number) => (this.dark ? linear(v) * 2.1 : -Math.log(Math.max(0.012, linear(v))));
+    const { stops, grey } = palette(this.dark), as = (v: number) => (this.dark ? linear(v) * 2.1 : v);
     this.pal = { stops: stops.map(as) as Float32Array, gray: [...grey].map(as) as [number, number, number] };
   }
 
@@ -483,6 +485,8 @@ export class River {
     for (const one of this.kept.values()) if (!one.course.units) one.run = (one.run + (dt * this.pace * (one.course.speed ?? 26)) / Math.max(1, one.len)) % 1000;
     if (this.u < 1) this.u = Math.min(1, this.u + dt / this.lasts);
     this.beats = this.beats.map((at) => at + dt * 1.9).filter((at) => at < 1.35);
+    const airy = [...this.kept.values()].some(({ course, going }) => (course.units || course.braid) && !going) ? 1 : 0;
+    this.airy = this.airy < 0 ? airy : this.airy + (airy - this.airy) * (1 - Math.exp(-dt / 0.35));
     this.lively += (this.livelier - this.lively) * (1 - Math.exp(-dt / 0.22));
     if (Math.abs(this.lively - this.livelier) < 0.004) this.lively = this.livelier;
     if (!gl || !this.programs || gl.isContextLost()) return;
@@ -506,18 +510,19 @@ export class River {
       gl.uniform2f(this.at(beds, "res"), w, h);
       gl.uniform1f(this.at(beds, "alpha"), this.alpha);
       gl.uniform1f(this.at(beds, "dpr"), dpr);
+      gl.uniform1f(this.at(beds, "paper"), this.dark ? 0 : 1);
       this.toned(beds);
       gl.bindVertexArray(this.bare);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (3 * (SAMPLES - 1) + 1), this.rows);
       const beats = new Float32Array(BEATS).fill(-9);
       beats.set(this.beats);
       if (!this.dark) {
-        const fibers = this.use("fibers");
-        gl.uniform2f(this.at(fibers, "res"), w, h);
-        gl.uniform2f(this.at(fibers, "lean"), ...this.lean);
-        for (const [name, value] of [["dpr", dpr], ["alpha", this.alpha], ["beatBy", 1.3], ["dim", this.dim], ["reach", 9]] as const) gl.uniform1f(this.at(fibers, name), value);
-        gl.uniform1fv(this.at(fibers, "beats"), beats);
-        this.toned(fibers); this.lens(fibers);
+        const threads = this.use("threads");
+        gl.uniform2f(this.at(threads, "res"), w, h);
+        gl.uniform2f(this.at(threads, "lean"), ...this.lean);
+        for (const [name, value] of [["dpr", dpr], ["alpha", this.alpha], ["beatBy", 1.3], ["dim", this.dim]] as const) gl.uniform1f(this.at(threads, name), value);
+        gl.uniform1fv(this.at(threads, "beats"), beats);
+        this.toned(threads); this.lens(threads);
         gl.bindVertexArray(this.threads[this.now]);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
       }
@@ -527,7 +532,7 @@ export class River {
       gl.uniform1f(this.at(lights, "dpr"), dpr);
       gl.uniform1f(this.at(lights, "alpha"), this.alpha);
       gl.uniform1f(this.at(lights, "beatBy"), this.dark ? 1.7 : 1.3);
-      gl.uniform1f(this.at(lights, "blur"), this.dark ? this.blur : 0);
+      gl.uniform1f(this.at(lights, "blur"), this.blur);
       gl.uniform1f(this.at(lights, "dim"), this.dim);
       gl.uniform1f(this.at(lights, "paper"), this.dark ? 0 : 1);
       gl.uniform1fv(this.at(lights, "beats"), beats);
@@ -545,6 +550,8 @@ export class River {
       gl.uniform1f(this.at(marks, "dpr"), dpr);
       gl.uniform1f(this.at(marks, "alpha"), this.alpha);
       this.toned(marks); this.lens(marks);
+      // (On paper its glow is that of a small light, and it stands over it.)
+      gl.uniform1f(this.at(marks, "solid"), this.dark ? 1 : 0.55);
       for (const part of [0, 1]) { gl.uniform1i(this.at(marks, "part"), part); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.marks.length); }
     }
     gl.bindVertexArray(this.bare);
@@ -572,6 +579,17 @@ export class River {
       gl.uniform1f(this.at(up, "by"), 0.9);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    if (!this.dark && this.marks.length) {
+      const marks = this.use("marks");
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sharp!.frame);
+      gl.viewport(0, 0, sharp!.w, sharp!.h);
+      gl.bindVertexArray(this.singles);
+      gl.uniform1f(this.at(marks, "solid"), 12);
+      gl.uniform1i(this.at(marks, "part"), 1);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.marks.length);
+      gl.bindVertexArray(this.bare);
+    }
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -587,8 +605,8 @@ export class River {
     gl.uniform1i(this.at(seen, "far"), 2);
     gl.uniform2f(this.at(seen, "res"), w, h);
     gl.uniform1f(this.at(seen, "dark"), this.dark ? 1 : 0);
-    gl.uniform1f(this.at(seen, "haze"), this.dark ? 0.125 : 0.085);
-    gl.uniform1f(this.at(seen, "fall"), 0.075);
+    gl.uniform1f(this.at(seen, "haze"), 0.125);
+    gl.uniform1f(this.at(seen, "airy"), this.airy);
     gl.uniform1f(this.at(seen, "dpr"), dpr);
     gl.uniform1f(this.at(seen, "noise"), (this.time * 61) % 97);
     gl.uniform1f(this.at(seen, "clear"), this.glass.clear ? 1 : 0);

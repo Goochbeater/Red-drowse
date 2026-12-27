@@ -142,3 +142,6 @@ input[type="range"],
     outline-offset: -2px;
   }
 }
+
+/* While the window changes its size (theme.ts). */
+html[data-resized] :is(*, *::before, *::after) { transition-duration: 0s !important; transition-delay: 0s !important; }

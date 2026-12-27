@@ -97,12 +97,20 @@ export class Stage {
   private clear = false;
   private corner: readonly [number, number] | null = null;
   private box = { w: 1, h: 1 };
+  private dpr = 1;
+  /** When the window's size last changed. */
+  private sized = -1e4;
+  /** Where the light is whole now, in px of the canvas. */
+  private room: [number, number, number, number] | null = null;
+  /** It is out of sight, on a page that scrolls: nothing is drawn, and what is to happen there waits. */
+  private hidden = false;
   private stop: (() => void) | null = null;
+  private readonly unheard: (() => void) | null = null;
   /** The model is writing: the graphics card has other work. */
   busy = false;
 
-  /** `always`: it is drawn in light, or in plain lines, whatever was chosen. */
-  constructor(most: { large: number; small: number }, model?: Model, private readonly always: "light" | "lines" | null = null) { this.most = most; if (model) this.model = model; if (!always) look.heard(() => this.renew()); }
+  /** `always`: it is drawn in light, or in plain lines, whatever was chosen. `own`: it belongs to one picture on a page, and nothing is kept of it when that goes. */
+  constructor(most: { large: number; small: number }, model?: Model, private readonly always: "light" | "lines" | null = null, private readonly own = false) { this.most = most; if (model) this.model = model; if (!always) this.unheard = look.heard(() => this.renew()); }
 
   private get top(): Scene | null { return this.scenes.at(-1) ?? null; }
 
@@ -156,7 +164,7 @@ export class Stage {
     this.stop = null;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
-    if (this.top) this.enter(this.top, true); else { this.corner = null; this.leaps.clear(); }
+    if (this.top) this.enter(this.top, true); else { this.corner = null; this.leaps.clear(); if (this.own) { this.unheard?.(); this.river?.dispose(); this.river = this.canvas = null; } }
   }
 
   /** What the canvas shows is left standing where it was. */
@@ -176,31 +184,51 @@ export class Stage {
   }
 
   private enter(scene: Scene, going: boolean): void {
+    const away = () => { const { top, bottom } = scene.host.getBoundingClientRect(); return bottom < -40 || top > innerHeight + 40; };
+    this.hidden = away();
+    // (One that is still to come into sight is made ready when there is a moment for it.)
+    if (this.own && this.hidden && !this.canvas) {
+      const idle = "requestIdleCallback" in window, ready = () => { this.stop?.(); this.stop = null; if (this.top === scene && !this.canvas) { this.start(); this.enter(scene, going); } };
+      const soon = idle ? requestIdleCallback(ready, { timeout: 900 }) : setTimeout(ready, 60);
+      this.stop = () => { if (idle) cancelIdleCallback(soon as number); else clearTimeout(soon as ReturnType<typeof setTimeout>); };
+      return;
+    }
     if (!this.canvas) this.start();
     const canvas = this.canvas!;
     scene.still?.remove();
     scene.still = null;
     scene.host.append(canvas);
     const size = () => {
-      const w = scene.host.clientWidth || 1, h = scene.host.clientHeight || 1;
+      const w = scene.host.clientWidth || 1, h = scene.host.clientHeight || 1, dpr = devicePixelRatio || 1, same = w === this.box.w && h === this.box.h && dpr === this.dpr;
       this.box = { w, h };
-      this.river?.resize(w, h, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1));
+      this.dpr = dpr;
+      this.river?.resize(w, h, Math.min(GRADES[this.grade].dpr, dpr));
       if (this.river) this.river.blur = Math.min(3, Math.max(1.3, Math.min(w, h) / 240));
       this.wake(scene);
+      // (A canvas is empty once its size has changed, and this comes just before the page is shown: it is drawn again at once.)
+      if (!same && this.frame && !this.turn) { cancelAnimationFrame(this.frame); this.seen = 0; this.step(performance.now()); }
     };
+    const window_ = () => { this.sized = performance.now(); };
     const theme = () => { this.river?.night(night()); this.wake(scene); };
     const touch = () => { this.touched = performance.now(); this.wake(scene); };
-    const sized = new ResizeObserver(size), themed = onNight(theme);
+    const sized = new ResizeObserver(size), themed = onNight(theme), sight = new IntersectionObserver(([one]) => { this.hidden = !one.isIntersecting; if (!this.hidden) this.wake(scene); }, { rootMargin: "40px 0px" });
     sized.observe(scene.host);
+    sight.observe(scene.host);
+    // (Zooming a page changes how fine it is, and not always how large anything on it.)
+    let fine: MediaQueryList | null = null;
+    const finer = () => { fine?.removeEventListener("change", finer); fine = matchMedia(`(resolution: ${devicePixelRatio}dppx)`); fine.addEventListener("change", finer); if (devicePixelRatio !== this.dpr) size(); };
+    finer();
     const events = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
     for (const event of events) addEventListener(event, touch, { passive: true, capture: true });
     document.addEventListener("visibilitychange", touch);
+    addEventListener("resize", window_);
     this.stop = () => {
-      sized.disconnect(); themed();
+      removeEventListener("resize", window_);
+      sized.disconnect(); sight.disconnect(); themed(); fine?.removeEventListener("change", finer);
       for (const event of events) removeEventListener(event, touch, { capture: true });
       document.removeEventListener("visibilitychange", touch);
     };
-    if (!going) { this.corner = null; this.leaps.clear(); }
+    if (!going) { this.corner = null; this.leaps.clear(); this.room = null; }
     this.river?.fire(scene.act);
     size(); theme(); touch();
     this.turn = { seconds: 1.1, swerve: 1, fresh: !going };
@@ -248,6 +276,8 @@ export class Stage {
 
   turned(scene: Scene, { seconds = 1.1, swerve = 1 }: Lay): void {
     if (scene !== this.top) return;
+    // (Where a window gets another size, everything on it is at its new place at once.)
+    if (performance.now() - this.sized < 260 && !this.turn?.fresh && this.river && !this.river.empty) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); return; }
     this.turn = { seconds: Math.max(seconds, this.turn?.fresh ? 1.1 : 0), swerve, fresh: this.turn?.fresh ?? false };
     this.wake(scene);
   }
@@ -289,7 +319,7 @@ export class Stage {
   wake(scene: Scene): void {
     if (scene !== this.top) return;
     this.stale = true;
-    if (!this.frame && this.canvas && !document.hidden) { this.last = performance.now(); this.frame = requestAnimationFrame(this.step); }
+    if (!this.frame && this.canvas && !document.hidden && !this.hidden) { this.last = performance.now(); this.frame = requestAnimationFrame(this.step); }
   }
 
   /** A device that can't keep up is given less to do. */
@@ -309,7 +339,7 @@ export class Stage {
   private step = (now: number): void => {
     this.frame = 0;
     const { river, top: scene, canvas } = this;
-    if (!scene || !canvas || document.hidden) return;
+    if (!scene || !canvas || document.hidden || this.hidden) return;
     const still = reducedMotion(), { left, top, right, bottom } = scene.edge;
     const placed = (course: Course): Course => {
       if (course.world || (!left && !top)) return course;
@@ -343,7 +373,11 @@ export class Stage {
     if (lens) { if (this.held.at[1] < 0.02) this.pointed.snap([lens.x, lens.y]); this.pointed.aim([lens.x, lens.y]); this.held.aim([lens.r, lens.clear ? 0.05 : lens.strength ?? 5.5]); this.clear = lens.clear ?? false; } else this.held.aim([Math.max(1, this.held.to[0]), 0]);
     if (still) { this.pointed.snap([...this.pointed.to]); this.held.snap([...this.held.to]); }
     const sliding = [this.pointed.step(dt), this.held.step(dt)].some(Boolean);
-    const hurried = river.busy || this.slid || this.turn !== null || leaping || sliding || this.stale;
+    // Where there is more room for the light than there was it has it at once. Where there is less, what still stands there goes out first.
+    const wanted = [left, top + (scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null ? this.box.h - bottom : top + scene.floor] as [number, number, number, number], was = this.room ?? wanted, narrowing = 1 - Math.exp(-Math.min(200, now - this.last) / 170);
+    this.room = wanted.map((to, i) => ((i < 2 ? to <= was[i] : to >= was[i]) || still || Math.abs(to - was[i]) < 0.7 ? to : was[i] + (to - was[i]) * narrowing)) as [number, number, number, number];
+    const closing = this.room.some((at, i) => at !== wanted[i]);
+    const hurried = river.busy || this.slid || this.turn !== null || leaping || sliding || closing || this.stale;
     const every = this.busy ? 32 : hurried ? 1000 / GRADES[this.grade].rate - 4 : 28;
     if (now - this.seen >= every) {
       const at = scene.host.getBoundingClientRect(), from = this.corner;
@@ -358,7 +392,7 @@ export class Stage {
       river.marks = marks();
       river.dim = scene.dim;
       const all = left || top || right || bottom || scene.floor !== null || scene.ceiling !== null || scene.wall !== null;
-      river.room = all ? [left, top + (scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null ? this.box.h - bottom : top + scene.floor] : null;
+      river.room = all || closing ? this.room : null;
       river.edge = [left, scene.ceiling === null ? top : 44, scene.wall === null ? right : 56, Math.max(22, bottom)];
       if (scene.view) { river.view.set(scene.view); river.zoom = scene.zoom; }
       river.pace = this.pace;
@@ -369,7 +403,7 @@ export class Stage {
       this.seen = now;
     }
     this.last = now;
-    if (river.busy || this.pace > 0.01 || this.stale || this.turn || this.slid || leaping || sliding || typeof scene.lens === "function") this.frame = requestAnimationFrame(this.step);
+    if (river.busy || this.pace > 0.01 || this.stale || this.turn || this.slid || leaping || sliding || closing || typeof scene.lens === "function") this.frame = requestAnimationFrame(this.step);
   };
 }
 
@@ -379,5 +413,7 @@ export const pictures = new Stage({ large: 240_000, small: 64_000 });
 export const threads = new Stage({ large: 90_000, small: 34_000 }, { layers: 1, units: [90_000, 0, 0] });
 /** The same threads where they are read off like a chart (Technical). */
 export const lines = new Stage({ large: 0, small: 0 }, undefined, "lines");
+/** A picture on a page that scrolls has one of its own, for as long as it is there: nothing has to be carried from one to the next, and each is drawn only while it is in sight. */
+export const onPage = (model?: Model): Stage => new Stage({ large: 240_000, small: 64_000 }, model, null, true);
 /** What immersive graphics look like, for someone who is choosing. */
 export const sample = new Stage({ large: 26_000, small: 14_000 }, { layers: 1, units: [26_000, 0, 0] }, "light");

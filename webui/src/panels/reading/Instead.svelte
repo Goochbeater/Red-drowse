@@ -8,7 +8,7 @@
   import { clamp, fan, lerp } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
 
-  let { w, h, narrow, scene, before = "", list, rest, whole, still = false, written = true, onpick, onwrite, onover }: {
+  let { w, h, narrow, scene, before = "", list, rest, whole, still = false, written = true, wait = () => 0, onpick, onwrite, onover }: {
     w: number;
     h: number;
     narrow: boolean;
@@ -24,6 +24,8 @@
     still?: boolean;
     /** Someone can put in a word of their own. */
     written?: boolean;
+    /** How long the words wait for the lights of another view to be on their way here, in ms. */
+    wait?: () => number;
     onpick: (option: Option) => void;
     onwrite: (text: string) => void;
     /** Someone is looking at another word, or no longer. */
@@ -92,18 +94,18 @@
 </script>
 
 <div class="instead" role="list" aria-label="Words that could have stood here">
-  {#if lead.text}<p class="lead" aria-hidden="true" style:width="{lead.room - 4}px" style:top="{enters}px" in:rise>{lead.text}</p>{/if}
+  {#if lead.text}<p class="lead" aria-hidden="true" style:width="{lead.room - 4}px" style:top="{enters}px" in:rise={{ delay: wait() }}>{lead.text}</p>{/if}
   {#each rows.all as { option, p, top, height, size }, i (option ? `${option.id ?? option.text}` : "rest")}
     {#if option}
       <div role="listitem" class="row" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px">
         <button type="button" class:chosen={option.chosen} disabled={still || option.chosen} style:padding-left="{rows.end - lead.room + 10}px" aria-label="{formatTokenDisplay(option.text)}, {percent(p)}{option.chosen ? ', what it wrote' : ''}"
           onpointerenter={(event) => { if (!still && event.pointerType !== "touch") look(option.chosen ? null : i); }} onpointerleave={() => look(null)} onfocus={(event) => { if (event.currentTarget.matches(":focus-visible")) look(option.chosen ? null : i); }} onblur={() => look(null)}
           onclick={() => pick(option, i)}>
-          <span class="in" in:rise={{ delay: 80 + stagger(i) * 1.4, duration: 260 }}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size}px">{formatTokenDisplay(option.text).trim() || formatTokenDisplay(option.text)}</span></span>
+          <span class="in" in:rise={{ delay: 80 + wait() + stagger(i) * 1.4, duration: 260 }}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size}px">{formatTokenDisplay(option.text).trim() || formatTokenDisplay(option.text)}</span></span>
         </button>
       </div>
     {:else}
-      <div role="listitem" class="row other" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px" style:padding-left="{rows.end - lead.room + 10}px"><span class="in" in:rise={{ delay: 200 }}><span class="p">{percent(p)}</span>any other word</span></div>
+      <div role="listitem" class="row other" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px" style:padding-left="{rows.end - lead.room + 10}px"><span class="in" in:rise={{ delay: 200 + wait() }}><span class="p">{percent(p)}</span>any other word</span></div>
     {/if}
   {/each}
   {#if !still && written}

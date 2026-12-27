@@ -76,6 +76,10 @@
 
   /** What was written up to this word. */
   const before = $derived(tokens.slice(Math.max(0, at - 24), at).map(({ text }) => text).join(""));
+  // (What is written in a view stands where the lights of the one before still are: it waits until they have left.)
+  let was: ReadingTab = simpleUi.readingTab, turned = -1e4;
+  $effect.pre(() => { if (tab !== was) { was = tab; turned = performance.now(); } });
+  const wait = (): number => performance.now() - turned < 200 ? 340 : 0;
   let scene = $state<Scene | null>(null), guess = $state<string | null>(null);
   const edge = $derived(place.narrow ? { left: 18, top: 14, right: 18, bottom: 14 } : { left: 30, top: 24, right: 26, bottom: 20 });
 
@@ -126,7 +130,7 @@
     <River bind:scene {edge} />
     {#if tab === "instead" && odds}
       <!-- (Another place in the text is another picture; taking one of these words isn't.) -->
-      {#key choice}<div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {onpick} {onwrite} {onover} /></div>{/key}
+      {#key choice}<div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {wait} {onpick} {onwrite} {onover} /></div>{/key}
     {:else if tab !== "instead" && needs}
       <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
     {:else if (tab !== "instead" && unfitted) || (tab === "attention" && shallow)}

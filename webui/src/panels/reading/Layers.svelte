@@ -91,7 +91,9 @@
 <style>
   .layers { position: absolute; inset: 0; }
   .way { position: relative; border-radius: var(--r-row); outline-offset: 4px; cursor: ew-resize; touch-action: pan-y; }
-  .name { position: absolute; translate: -50% -50%; color: var(--ink); font: 500 14px/18px var(--text); white-space: pre; text-shadow: 0 0 2px var(--under), 0 0 3px var(--under), 0 0 4px var(--under), 0 0 6px var(--under), 0 0 8px var(--under), 0 0 12px var(--under); pointer-events: none; transition: opacity var(--fast) var(--ease); }
+  .name { position: absolute; isolation: isolate; translate: -50% -50%; color: var(--ink); font: 500 14px/18px var(--text); white-space: pre; text-shadow: 0 0 2px var(--under), 0 0 3px var(--under), 0 0 5px var(--under); pointer-events: none; transition: opacity var(--fast) var(--ease); }
+  /* (The light steps back behind it, however bright it is there.) */
+  .name::before { content: ""; position: absolute; z-index: -1; inset: -12px -22px; background: radial-gradient(closest-side, color-mix(in oklab, var(--under) 76%, transparent), color-mix(in oklab, var(--under) 52%, transparent) 45%, transparent); }
   .under { opacity: 0; }
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
   .said { position: absolute; left: 0; right: 0; }

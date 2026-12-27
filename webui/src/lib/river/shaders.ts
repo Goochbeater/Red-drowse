@@ -69,10 +69,7 @@ vec3 lane(int depth, float rank, float wide, float stray) {
   }
   return vec3(stray*wide, stray*wide, 400.);
 }
-// On paper the lights lie as silk does: in a few veils one over the other, each in long folds that run with the stream. How far a fold carries a light across it.
-float fold(float run, float off, float veil, float deep) {
-  return -(9.4*slope(vec3((run - time*15.)/460. + veil*17., off/76. + 9., time/27. + veil*5. + deep*.02)).y + 2.7*slope(vec3((run - time*24.)/210. + 31. + veil*11., off/29., time/16. + deep*.04)).y);
-}
+// How far the slopes of a stream carry a light across it: they are long and run along it.
 float bank(float run, float e, float deep) {
   return .135*slope(vec3((run - time*24.)/360., e/.62 + 9., time/19. + deep*.03)).y + .05*slope(vec3((run - time*32.)/170. + 31., e/.25, time/11. + deep*.05)).y;
 }
@@ -85,32 +82,36 @@ void main() {
   float r0 = rnd(), r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), r5 = rnd(), r6 = rnd(), r7 = rnd(), r8 = rnd(), r9 = rnd();
   float depth = k.x/max(layers - 1., 1.);
   vec2 pos = a.xy + shift;
-  float size = .55, place_ = 0., light = 0., hue = tone0.x, pale = tone0.y, deep = tone0.z, along = tone0.w;
+  float size = .55, place_ = 0., light = 0., hue = tone0.x, pale = tone0.y, deep = tone0.z, long_ = 0., along = 0.;
   if (course != ${NOWHERE}u) {
     int y = int(course);
     vec4 h0 = T(0, y), h1 = T(1, y), h2 = T(2, y), h3 = T(3, y);
     float len = max(h0.x, 1.), at, seen, far = step(r7, .06)*step(.01, h0.w);
-    bool own = h0.z > .5;
+    bool own = h0.z > .5, braided = h0.z > 1.5;
+    // Nothing that runs ends in a line across it: every thread of it goes out somewhere else.
+    vec2 thread = .5 + .27*sin(r4*vec2(19., 23.) + float(y)*vec2(1.7, 2.9)) + .23*sin(r4*vec2(47., 41.) + float(y)*vec2(4.1, .8)), ends = h2.w*vec2(1., 1. + h3.w), from = ends*(1.25*thread*thread + .3*vec2(r5, r6));
     if (own) {
       at = (k.x + .5 + .75*bell(r0, r1))/layers;
       at = at < 0. ? -at*.5 : at > 1. ? 1. - (at - 1.)*.5 : at;
       float phase = fract(time/(${SLOW}. + ${VARY}.*r2) + r3);
       at += ${REACH}.*h0.y*(phase - .5)/len;
       seen = smoothstep(0., .16, phase)*smoothstep(0., .16, 1. - phase);
+      if (braided) seen *= smoothstep(from.x, from.x + ends.x*1.1, at)*smoothstep(from.y, from.y + ends.y*1.1, 1. - at);
     } else { // (The middle of a stream runs faster than its sides.)
       float side = r4*2. - 1.;
       at = fract(r3 + h0.y*(1. + .35*(1. - side*side)*step(.5, 1.)));
-      seen = smoothstep(0., h2.w, at)*smoothstep(0., h2.w*(1. + h3.w), 1. - at);
+      seen = smoothstep(from.x, from.x + ends.x*1.1, at)*smoothstep(from.y, from.y + ends.y*1.1, 1. - at);
     }
     vec4 w; vec2 t;
     way(y, at, w, t);
     vec2 n = own ? vec2(0., t.x < 0. ? -1. : 1.) : vec2(-t.y, t.x); // (A unit stands straight over or under the middle of the river, however it bends there: spread at a right angle to it, so wide a stream would fold over itself.)
-    float rise = 0., across = mix(r4*2. - 1., bell(r4, r5)*(1. + 1.3*far), h0.w), off = across*w.z, mid = 0., side = h0.w > .5 ? 1e4 : max(w.z, .5);
-    if (h0.z > 1.5) { // a braid: the lights are shared out among the words of each layer, and go over from one to the next between layers (those that are often loose take their time)
+    float across = mix(r4*2. - 1., bell(r4, r5)*(1. + 1.3*far), h0.w), off = across*w.z, mid = 0., side = h0.w > .5 ? 1e4 : max(w.z, .5);
+    float rise = 0.;
+    if (braided) { // a braid: the lights are shared out among the words of each layer, and go over from one to the next between layers (those that are often loose take their time)
       float f = clamp(clamp(at, 0., 1.)*max(depths - 1., 1.) + (r8 - .5)*mix(4., .9, smoothstep(.06, .42, min(r4, 1. - r4))), 0., max(depths - 1., 1.)), i = min(floor(f), max(depths - 2., 0.)), m = smoothstep(0., 1., f - i), stray = clamp(bell(r5, r1)*.5, -1.1, 1.1);
-      vec3 l = mix(lane(int(i), r4, w.z, stray), lane(int(i) + 1, r4, w.z, stray), m);
+      vec3 l0 = lane(int(i), r4, w.z, stray), l1 = lane(int(i) + 1, r4, w.z, stray), l = mix(l0, l1, m);
+      rise = (l1.x - l0.x)*6.*(f - i)*(1. - f + i)*(depths - 1.)/len;
       off = l.x; mid = l.y; side = max(l.z, .6);
-      rise = (lane(int(i) + 1, r4, w.z, stray).x - lane(int(i), r4, w.z, stray).x)*6.*(f - i)*(1. - f + i)*(depths - 1.)/len;
     }
     deep = bell(r8, r9);
     // The light gathers as it does on the floor of a pool: every light slides a little down a slope that itself drifts, and where slopes meet the lights lie in bright lines. A stream has banks, and its lines are long and fine and run along them, so however the light gathers in it, it is as wide as it was told all the way.
@@ -120,9 +121,9 @@ void main() {
       float run = at*len, e = (off - mid)/side;
       vec2 push;
       if (banks) push = vec2(0., -side*max(0., 1. - e*e)*bank(run, e, deep));
-      else if (paper > .5) push = vec2(0., fold(run, off, floor(r8*3.), deep));
       else push = -(slope(vec3((run - time*7.)/210., off/92. + 9., time/21. + deep*.045))*vec2(14., 10.8) + slope(vec3((run - time*10.)/92. + 31., off/41., time/12. + deep*.07))*vec2(4.6, 3.8));
-      if (paper > .5) rise += swirl*((banks ? -side*max(0., 1. - e*e)*bank(run + 8., e, deep) : fold(run + 8., off, floor(r8*3.), deep)) - push.y)/8.;
+      // (Which way it goes on from here, for what is drawn along it.)
+      if (banks && paper > .5) rise += swirl*(-side*max(0., 1. - e*e)*bank(run + 10., e, deep) - push.y)/10.;
       at += swirl*push.x/len; off += swirl*push.y;
       way(y, at, w, t);
       if (!own) n = vec2(-t.y, t.x);
@@ -130,9 +131,6 @@ void main() {
     if (side < 390.) off += bell(r6, r7)*min(.8, .03*side + .2);
     off += h2.y*(sin(TAU*(at*len/1060. - time/17.)) + .46*sin(TAU*(at*len/590. - time/11.5)));
     pos = w.xy + n*off + t*(at - clamp(at, 0., 1.))*len;
-    // (A light that goes over to another word goes steeply. Its fiber leans that way and no more: laid along its own path it would lie across all the others, as straw does.)
-    t = normalize(t + n*rise/(1. + abs(rise)/.55));
-    along = atan(t.y, t.x);
     place_ = clamp(at, 0., 1.);
     float q = k.y/255., star = step(.78, q)*step(r6, .15), lit = star > .5 ? .9 + 2.6*pow(r6/.15, 6.) : (.05 + .3*q*q)*(1. + .1*far);
     size = star > .5 ? 1. + 1.35*pow(r6/.15, 3.) : .55;
@@ -143,20 +141,27 @@ void main() {
     }
     // Of the lights that run here, as many are lit as the course says: a share is a number of lights, not how bright they are.
     float share = clamp((w.w*1.06 - r2)/.06, 0., 1.);
-    // (On paper the fine ones of a river of units are all there and only paler: a few fibers on white are litter, and all of them are a cloth that waits for its color.)
-    if (paper > .5 && own) share = star < .5 ? pow(clamp(w.w, 0., 1.), .62) : share*(.3 + .7*clamp(w.w, 0., 1.));
     // So many lights in so little room run together: where there are more than there is room for, each is dimmer.
-    float room = own ? 1. : min(1., .9*len*2.*max(w.z, .8)/max(h3.y, 1.));
-    light = lit*mix(room, 1., star*.7)*h1.z*share*seen*(paper > .5 && !own ? 1./(1. + 1.8*rise*rise) : 1.)*(1. + .2*sin(time*(1. + 2.*r1) + TAU*r0));
+    float crowd = len*2.*max(w.z, .8)/max(h3.y, 1.), room = own ? clamp((paper > .5 ? 2. : 3.1)*crowd, .14, 1.) : min(1., .9*crowd);
+    light = lit*mix(room, 1., star*(own ? .12 : .7))*h1.z*share*seen*(1. + .2*sin(time*(1. + 2.*r1) + TAU*r0));
     size = .5 + (size - .5)*h1.w;
+    // (A light that goes over to another word goes steeply. Its thread leans that way and no more: laid along its own path it would lie across all the others.)
+    // (It is as long as its way is straight.)
+    if (paper > .5 && (!own || (braided && side < 390.)) && (star < .5 || r6 < .09)) {
+      vec2 d = t + n*rise/(1. + abs(rise)/.55), t2; vec4 w2;
+      way(y, at + 9./len, w2, t2);
+      along = atan(d.y, d.x);
+      long_ = clamp(sqrt(1.9/max(length(t2 - t)/9., 1e-4)), 5., max(6., 30. + 8.*deep));
+      light *= (braided ? .32 : 1.)*(star > .5 ? .3 : 1.)/(1. + 1.8*rise*rise)*30./long_;
+      size = .5 + .05*h1.w;
+    }
     hue = own ? depth : mix(h1.x, h1.y, clamp(at, 0., 1.));
     pale = h2.x;
     if (h2.z > .5) {
-      vec3 g = view*vec3(pos, 1.), g2 = view*vec3(pos + t, 1.);
+      vec3 g = view*vec3(pos, 1.), g2 = view*vec3(pos + vec2(cos(along), sin(along)), 1.);
       if (g.z < .02) light = 0.;
       pos = g.xy/max(g.z, .02);
-      vec2 to = g2.xy/max(g2.z, .02) - pos;
-      along = atan(to.y, to.x);
+      if (long_ > 0.) { vec2 d = g2.xy/max(g2.z, .02) - pos; along = atan(d.y, d.x); long_ *= zoom/max(g.z, .02); }
       size *= zoom/max(g.z, .02);
       light *= clamp((g.z - .02)*4., 0., 1.);
     }
@@ -173,9 +178,13 @@ void main() {
     hue = (hue > 1.5) == (tone0.x > 1.5) ? mix(tone0.x, hue, v) : v < .5 ? tone0.x : hue;
     pale = mix(tone0.y, pale, v);
     deep = mix(tone0.z, deep, v);
+    // (On its way it is a light, and draws out again when it is there.)
+    float was = floor(tone0.w/8.)*.5;
+    if (v < .5) { along = mod(tone0.w, 8.) - PI; long_ = was*(1. - smoothstep(0., .2, v)); } else long_ *= smoothstep(.8, 1., v);
   }
   place = vec4(pos, size, light);
-  tone1 = vec4(hue, pale, deep, along);
+  // (How long its thread is, in half px, and which way it lies.)
+  tone1 = vec4(hue, pale, deep, floor(min(long_, 100.)*2.)*8. + along + PI);
   gl_Position = vec4(0.);
 }`;
 export const NONE = `#version 300 es
@@ -223,19 +232,20 @@ ${TONE}
 ${LENS}
 void main() {
   vec2 pos = place.xy + lean*tone1.z, seen;
-  // (On paper the colors part less: there they would leave brown edges.)
-  float apart = paper > .5 ? .018 : .07, size = place.z*(1. + .16*clamp(tone1.z, -2., 2.)), light = place.w, grow, bend = part == 1 ? 1. - apart : part == 3 ? 1. + apart : 1.;
+  // (On paper the colors don't part: there they would leave brown edges.)
+  float apart = paper > .5 ? 0. : .07, size = place.z*(1. + .16*clamp(tone1.z, -2., 2.)), light = place.w, grow, bend = part == 1 ? 1. - apart : part == 3 ? 1. + apart : 1.;
   float near = through(pos, bend, seen, grow);
   bool under = lens.w > 0. && length(pos - lens.xy) < lens.z;
-  if (under) { pos = seen; size = mix(size, clamp(size*grow*.92, size, 10.5), near); light *= mix(1., .5 + .5*min(grow, 2.), near); if (paper > .5) light = min(light, .8)*mix(1., .8, near); }
+  if (under) { pos = seen; size = mix(size, clamp(size*grow*.92, size, 10.5), near); light *= mix(1., .5 + .5*min(grow, 2.), near); }
   float beat = 0., h = tone1.x - (tone1.x > 1.5 ? 2. : 0.);
   for (int i = 0; i < ${BEATS}; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
   light *= (1. + beatBy*min(beat, 1.6))*alpha;
   if (dim > 0.) light *= 1. - dim*(under ? 0. : 1.);
-  if (paper > .5 && !under) { light *= smoothstep(1.86, 2.2, place.z)*.8; size = min(size, .5 + (size - .5)*.62); }
+  // (By day the lights of a stream are threads in it, and only its stars are lights.)
+  if (paper > .5 && !under) { light *= 1. - smoothstep(2., 9., floor(tone1.w/8.)*.5); size = .6 + (size - .55)*.42; }
   kind = k.w;
   // Near or far from what the eye is on, a bright light opens into a disc.
-  float out_ = under ? 0. : blur*smoothstep(.95, 2.6, abs(tone1.z))*smoothstep(.9, 1.6, place.z);
+  float out_ = under || paper > .5 ? 0. : blur*smoothstep(.95, 2.6, abs(tone1.z))*smoothstep(.9, 1.6, place.z);
   float px = size*dpr, open = px + out_*dpr;
   s = max(open, .5);
   light *= min(1., (px*px)/(s*s)*(1. + 1.6*step(.01, out_)));
@@ -268,54 +278,49 @@ void main() {
     cov = clamp(.5 - (length(max(e, 0.)) + min(max(e.x, e.y), 0.) - rad), 0., 1.);
   }
   if (ring > 0.) cov *= mix(1., .62 + .75*smoothstep(.55, .95, length(p)/s), ring);
-  // On paper a light is a bead of colored glass: deeper toward its rim, with the sky in it on one side and the light it has gathered on the other.
-  if (paper > .5 && s > 2.) {
-    vec2 q = p/s; float r2 = dot(q, q), as = smoothstep(2., 4.2, s)*(1. - ring);
+  // On paper a large light, under the glass, is a bead of colored glass: deeper toward its rim, with the sky in it on one side and the light it has gathered on the other.
+  if (paper > .5 && s > 4.) {
+    vec2 q = p/s; float r2 = dot(q, q), as = smoothstep(4., 6.4, s)*(1. - ring);
     float sky = exp(-dot(q - vec2(-.34, -.4), q - vec2(-.34, -.4))*13.), hot = exp(-dot(q - vec2(.3, .36), q - vec2(.3, .36))*5.);
     cov *= mix(1., clamp(.92 + .75*r2*r2 - .95*sky - .5*hot, 0., 2.), as);
   }
   o = vec4(c.rgb, share)*c.a*cov;
 }`;
 
-// On paper the fine lights are fibers: each lies along the way it runs, thin and pale, and where many lie together they are
-// silk. (Points on white are specks. A light large enough to be looked at by itself stays a point, and so does everything under the glass.)
-export const FIBERS = `#version 300 es
+// By day a stream is made of threads: every fine light in it is drawn out along its way, and is nothing at either end.
+export const THREADS = `#version 300 es
 precision highp float;
 precision highp int;
 layout(location=0) in vec4 place;
 layout(location=1) in vec4 tone1;
-layout(location=2) in vec4 k;
 uniform vec2 res, lean;
-uniform float dpr, alpha, beatBy, dim, reach;
+uniform float dpr, alpha, beatBy, dim;
 uniform float beats[${BEATS}];
 flat out vec4 c;
 out vec2 p;
-out float half_;
 ${TONE}
 ${LENS}
 void main() {
-  vec2 pos = place.xy + lean*tone1.z;
-  float beat = 0., h = tone1.x - (tone1.x > 1.5 ? 2. : 0.), light = min(place.w, .85)*(1. - smoothstep(1.86, 2.2, place.z));
+  gl_Position = vec4(2., 2., 0., 1.);
+  float half_ = floor(tone1.w/8.)*.5, way = mod(tone1.w, 8.) - 3.14159265, light = place.w*smoothstep(2., 9., half_);
+  if (light < .002) return;
+  vec2 pos = place.xy + lean*tone1.z, t = vec2(cos(way), sin(way)), at = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2. - 1.;
+  if (lens.w > 0. && length(pos - lens.xy) < lens.z) return;
+  float beat = 0., h = tone1.x - (tone1.x > 1.5 ? 2. : 0.);
   for (int i = 0; i < ${BEATS}; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
-  light *= (1. + beatBy*min(beat, 1.6))*alpha*(1. - dim);
-  bool under = lens.w > 0. && length(pos - lens.xy) < lens.z;
-  float far = float(k.y)/255., long_ = reach*(.55 + .9*far)*clamp(place.z/.55, .3, 1.6);
-  // (The longer a fiber the thinner its light: it holds as much color as the point it stands for.)
-  half_ = .5*max(1., .42*2.*dpr)/dpr;
-  c = vec4(tone(tone1.x, tone1.y), light*1.32/(long_*2.*half_));
-  vec2 t = vec2(cos(tone1.w), sin(tone1.w)), at = vec2(float(gl_VertexID & 1)*2. - 1., float(gl_VertexID >> 1)*2. - 1.);
-  p = vec2(at.x, at.y*(half_ + .5/dpr));
-  pos += t*at.x*long_*.5 + vec2(-t.y, t.x)*p.y;
-  gl_Position = under || light < .003 ? vec4(2., 2., 0., 1.) : vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
+  float wide = .5;
+  p = at*vec2(1., 2.4);
+  c = vec4(tone(tone1.x, tone1.y), light*(1. + beatBy*min(beat, 1.6))*alpha*(1. - dim)*.14);
+  pos += t*at.x*half_ + vec2(-t.y, t.x)*at.y*wide*2.4;
+  gl_Position = vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
 }`;
-export const FIBER = `#version 300 es
+export const THREAD = `#version 300 es
 precision highp float;
+precision highp int;
 flat in vec4 c;
 in vec2 p;
-in float half_;
-uniform float dpr;
 out vec4 o;
-void main() { float e = 1. - p.x*p.x; o = vec4(c.rgb, 1.)*c.a*1.5*e*clamp((half_ - abs(p.y))*dpr + .5, 0., 1.); }`;
+void main() { float e = 1. - p.x*p.x; o = vec4(c.rgb, 1.)*c.a*e*e*exp(-p.y*p.y); }`;
 
 // The bed of a course: a fine line down its middle, so that one with hardly a light in it can still be followed.
 export const BEDS = `#version 300 es
@@ -324,8 +329,7 @@ precision highp int;
 uniform highp sampler2D ways;
 uniform mat3 view;
 uniform vec2 res;
-uniform float alpha, dpr;
-flat out float soft;
+uniform float alpha, dpr, paper;
 out vec4 c;
 out float v;
 out float half_;
@@ -349,7 +353,7 @@ void main() {
   // (It is as wide on the screen however far off the map is.)
   if (h2.z > .5) { vec3 q = view*vec3(pos, 1.), n = view*vec3(pos + t, 1.); g = max(q.z, .02); pos = q.xy/g; t = n.xy/max(n.z, .02) - pos; t /= max(length(t), 1e-6); }
   pos += vec2(-t.y, t.x)*v;
-  c = vec4(tone(mix(h1.x, h1.y, at), h2.x), h3.x*ends*alpha*clamp((g - .02)*4., 0., 1.)*smoothstep(0., .02, w.y));
+  c = vec4(tone(mix(h1.x, h1.y, at), h2.x), h3.x*(paper > .5 ? 2.6 : 1.)*ends*alpha*clamp((g - .02)*4., 0., 1.)*smoothstep(0., .02, w.y));
   gl_Position = h3.x < .002 ? vec4(2., 2., 0., 1.) : vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
 }`;
 export const BED = `#version 300 es
@@ -400,7 +404,7 @@ precision highp int;
 flat in vec4 c, B;
 flat in float s;
 in vec2 p;
-uniform float dpr;
+uniform float dpr, solid;
 uniform int part;
 out vec4 o;
 void main() {
@@ -414,7 +418,8 @@ void main() {
   else if (kind > 2.5) { vec2 e = abs(p) - vec2(s*1.5, s*.56) + s*.5; d = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - s*.5; }
   else { float side = s*.92, rad = side*.42; vec2 z = kind > 1.5 ? vec2(p.x + p.y, p.y - p.x)*.70710678 : p, e = abs(z) - side + rad; d = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - rad; }
   float cov = clamp(.5 - d*dpr, 0., 1.);
-  o = vec4(c.rgb, 1.)*c.a*cov*(1. + .55*smoothstep(0., -s, d));
+  // (Solid, as on paper, it covers what is under it: so much color that nothing shows through.)
+  o = vec4(c.rgb, 1.)*c.a*(solid > 1. ? solid*cov*cov*cov : solid*cov*(1. + .55*smoothstep(0., -s, d)));
 }`;
 
 export const WHOLE = `#version 300 es
@@ -441,20 +446,24 @@ void main() {
   o = m/12.*by;
 }`;
 
-// All of it together, as it is seen. On a dark page light is added to light. A light page is paper, and the lights are
-// color in it, each taking out of the white what isn't its own: thin it is a tint, and the more of it lies over itself the
-// deeper it gets, as ink does in water. What runs over the paper lets its color fall through onto it, a little below.
+// All of it together, as it is seen. On a dark page light is added to light. By day the same light is color on the paper:
+// a thin veil where much of it is, a glow about it, and the lights themselves in it. However much of it there is, it gets
+// no deeper than its own color, so that it stays as light on white as it is on black.
 export const SEEN = `#version 300 es
 precision highp float;
 in vec2 uv;
 uniform sampler2D sharp, glow, far;
 uniform vec2 res;
-uniform float dark, haze, fall, dpr, noise, clear;
+uniform float dark, haze, dpr, noise, clear, airy;
 uniform vec4 lens, edge, room;
 uniform vec3 ink;
 out vec4 o;
-// How much color can lie over itself before it gets no deeper.
-const float DEEPEST = 1.9;
+// (The river of a model is dust, and it is the glow about it that makes one thing of it. A stream's threads do that themselves.)
+vec3 day(vec4 point, vec4 near, vec4 veil) {
+  vec3 seen = mix(vec3(1.), veil.rgb/max(veil.a, 1e-4), (1. - exp(-veil.a*mix(.06, .18, airy)))*mix(.35, .5, airy));
+  seen = mix(seen, near.rgb/max(near.a, 1e-4), (1. - exp(-near.a*mix(.1, .45, airy)))*mix(.35, .5, airy));
+  return mix(seen, point.rgb/max(point.a, 1e-4), mix((1. - exp(-point.a*1.1))*.6, 1., smoothstep(5., 9., point.a)));
+}
 vec3 encode(vec3 v) { return mix(12.92*v, 1.055*pow(max(v, vec3(1e-6)), vec3(1./2.4)) - .055, step(.0031308, v)); }
 float hash(vec2 q) { vec3 v = fract(vec3(q.xyx)*.1031); v += dot(v, v.yzx + 33.33); return fract((v.x + v.y)*v.z); }
 // A bright stretch of a ball's edge: between two angles about 'at', soft at both ends, 'wide' across.
@@ -463,13 +472,12 @@ float glint(vec2 q, float r, vec2 at, float reach, float where_, float wide) {
   return smoothstep(reach, 1., side)*exp(-e*e);
 }
 void main() {
-  vec4 soft = texture(glow, uv), light = texture(sharp, uv) + soft*haze;
-  if (dark < .5) light += texture(far, uv + vec2(-4., 13.)/res)*fall;
+  vec4 point = texture(sharp, uv), near = texture(glow, uv);
   vec2 p = vec2(uv.x, 1. - uv.y)*res;
   vec4 out_ = clamp(vec4(room.xy - p, p - room.zw)/max(edge, vec4(.5)), 0., 1.);
   out_ = 1. - out_*out_*(3. - 2.*out_);
-  light *= out_.x*out_.y*out_.z*out_.w;
-  vec3 seen = dark > .5 ? 1. - exp(-light.rgb) : exp(-light.rgb*(DEEPEST*(1. - exp(-light.a/DEEPEST))/max(light.a, 1e-4)));
+  float there = out_.x*out_.y*out_.z*out_.w;
+  vec3 seen = dark > .5 ? 1. - exp(-(point.rgb + near.rgb*haze)*there) : pow(day(point*there, near*there, texture(far, uv)*there), vec3(2.2));
   if (lens.w > 0.) {
     vec2 q = (p - lens.xy)/lens.z;
     float r = length(q), px = 1./(lens.z*dpr);
