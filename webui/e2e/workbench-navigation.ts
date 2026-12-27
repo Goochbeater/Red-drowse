@@ -174,10 +174,11 @@ export async function setAppearance(page: Page, name: string): Promise<void> {
   const button = page.getByRole("button", { name: /^Use the (light|dark) theme$/ }).first();
   const trigger = page.getByRole("button", { name: "Menu", exact: true }).first();
   if (await html.getAttribute("data-theme") !== choice) {
-    // (A page set before its script has run doesn't answer yet.)
+    // (A page set before its script has run doesn't answer yet. And right after a change of the window's size the menu
+    // may have been opened for a button that stands in the header a moment later, under the open menu.)
     await expect(async () => {
       if (!await button.isVisible()) await trigger.click();
-      await button.click({ timeout: 1_500 });
+      await button.click({ timeout: 1_500 }).catch(async (error) => { await page.keyboard.press("Escape"); throw error; });
     }).toPass();
   }
   await expect(html).toHaveAttribute("data-theme", choice);
