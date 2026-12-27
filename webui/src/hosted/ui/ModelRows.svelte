@@ -7,16 +7,18 @@
   import { shapeOf } from "./modelShapes";
   import { formatBytes } from "../../lib/format/bytes";
   import type { HostedModelOption } from "@stdlogits/drowse/webui/lib/shell";
+  import LightBar from "@stdlogits/drowse/webui/lib/ui/LightBar.svelte";
 
-  let { door, under = 3, onget, onopen }: { door: Door; /** Which heading the base models have, under the one of the list. */ under?: 2 | 3; /** Someone wants this one fetched. */ onget: (id: string) => void; onopen: (id: string, fresh: boolean) => void } = $props();
+  let { door, under = 3, seen = $bindable(null), onget, onopen }: { door: Door; /** The row of what is on its way is on the screen; null while there is none, or nobody has looked. */ seen?: boolean | null; /** Which heading the base models have, under the one of the list. */ under?: 2 | 3; /** Someone wants this one fetched. */ onget: (id: string) => void; onopen: (id: string, fresh: boolean) => void } = $props();
   let opened = $state<string | null>(null);
   /** What is here comes first. */
   const sorted = (models: HostedModelOption[]) => modelsForChooser(models).toSorted((a, b) => Number(b.setupComplete) - Number(a.setupComplete));
   const chat = $derived(sorted(door.models.filter(({ modelType }) => modelType !== "base"))), base = $derived(sorted(door.models.filter(({ modelType }) => modelType === "base")));
   const technical = $derived(view.mode === "technical");
   const down = $derived(door.snapshot.download), coming = (id: string) => down.modelVariantId === id && ["requesting_persistence", "downloading", "cancelling"].includes(down.phase);
-  const percent = $derived(down.progress && down.progress.bytesTotal > 0 ? Math.floor((100 * down.progress.bytesReceived) / down.progress.bytesTotal) : 0);
+  const share = $derived(down.progress && down.progress.bytesTotal > 0 ? down.progress.bytesReceived / down.progress.bytesTotal : 0), percent = $derived(Math.floor(100 * share));
   const most = Math.sqrt(10240);
+  const watch = (row: Element) => { const eyes = new IntersectionObserver(([one]) => { seen = one.isIntersecting; }, { rootMargin: "-72px 0px -24px 0px", threshold: 0.7 }); eyes.observe(row); return () => { eyes.disconnect(); seen = null; }; };
 
   /** What to expect of it, in a line. */
   function about(model: HostedModelOption): string {
@@ -35,17 +37,18 @@
   const facts = (model: HostedModelOption): [string, string][] => { const { layers, each } = shapeOf(model.modelId); return [["Layers", `${layers}`], ["Neurons", (layers * each).toLocaleString("en-US")], ["Reads at most", `${model.contextTokens.toLocaleString("en-US")} tokens`], ["Languages", model.language], ["Speed here", model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond)} tokens a second` : "Measured at its first reply"], ["Precision", /f16/.test(model.id) ? "16-bit" : "4-bit"]]; };
 </script>
 
-{#snippet glyph(model: HostedModelOption)}
+<!-- (While its files come, its layers light up one after the other, as far as they are.) -->
+{#snippet glyph(model: HostedModelOption, lit: number | null, going: boolean)}
   {@const { layers, each } = shapeOf(model.modelId)}{@const high = 30 * (Math.sqrt(each) / most)}
-  <svg class="glyph" viewBox="0 0 112 32" width="112" height="32" aria-hidden="true" class:here={model.setupComplete}>{#each { length: layers } as _, i (i)}<rect x={1 + i * 3} y={16 - high / 2} width="2" height={high} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>
+  <svg class="glyph" viewBox="0 0 112 32" width="112" height="32" aria-hidden="true" class:here={model.setupComplete}>{#each { length: layers } as _, i (i)}<rect class:lit={lit !== null && i < Math.floor(lit * layers)} class:next={going && i === Math.floor((lit ?? 0) * layers)} x={1 + i * 3} y={16 - high / 2} width="2" height={high} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>
 {/snippet}
 
 {#snippet row(model: HostedModelOption)}
   {@const own = coming(model.id)}{@const short = door.short(model)}{@const wide = opened === model.id}{@const asked = door.asking?.id === model.id ? door.asking.what : null}
-  <li class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete}>
+  <li class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
     <div class="line">
       <button type="button" class="what" aria-expanded={wide} aria-label="{model.name}: {wide ? 'less' : 'more'} about it" onclick={() => { opened = wide ? null : model.id; }}>
-        {@render glyph(model)}
+        {@render glyph(model, own ? share : model.partialBytes ? model.partialBytes / Math.max(1, model.remainingDownloadBytes) : null, own)}
         <span class="name">{model.name}</span>
         <span class="about">{about(model)}</span>
       </button>
@@ -58,6 +61,7 @@
       </span>
       <button type="button" class="turn" tabindex="-1" aria-hidden="true" onclick={() => { opened = wide ? null : model.id; }}><Icon name="down" size={18} /></button>
     </div>
+    {#if own}<div class="bar" transition:expand={{ duration: 260 }}><LightBar {share} label="{model.name}, as much as has come" high={20} /></div>{/if}
     {#if wide}
       <div class="more" transition:expand={{ duration: 260 }}><div class="in">
         {#if model.fit === "uncertain" || model.fit === "blocked"}<p class="warn">{model.reason}</p>{/if}
@@ -108,7 +112,11 @@
   .what { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 20px; align-self: stretch; align-content: center; min-width: 0; padding: 10px 0 10px 14px; border: 0; border-radius: 22px; background: none; text-align: start; cursor: pointer; }
   .glyph { grid-row: 1 / 3; }
   .glyph rect { fill: color-mix(in oklab, var(--ink3) 55%, var(--paper)); transition: fill var(--shift) var(--ease); }
-  .here rect { fill: color-mix(in oklch, var(--deep), var(--late) calc(var(--i) * 100%)); }
+  .here rect, .glyph .lit { fill: color-mix(in oklch, var(--deep), var(--late) calc(var(--i) * 100%)); }
+  .next { animation: next 1.6s var(--ease) infinite alternate; }
+  @keyframes next { to { fill: color-mix(in oklch, var(--deep), var(--late) calc(var(--i) * 100%)); } }
+  @media (prefers-reduced-motion: reduce) { .next { animation: none; } }
+  .bar { padding: 0 20px 10px 14px; }
   .name { color: var(--ink); font: 600 18px/24px var(--display); letter-spacing: -0.005em; }
   .about { color: var(--ink2); font: 500 14.5px/20px var(--text); }
   .size { color: var(--ink2); font: 500 14.5px/20px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }

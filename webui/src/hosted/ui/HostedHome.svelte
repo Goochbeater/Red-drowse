@@ -19,6 +19,7 @@
   import { formatBytes } from "../../lib/format/bytes";
   import DoorHeader from "./DoorHeader.svelte";
   import { keepMessage } from "./door.svelte";
+  import OnItsWay from "./OnItsWay.svelte";
   import { readEntryMemory } from "./entryMemory";
   import { NO_LEGACY_CHATS, deleteLegacyChats, dismissLegacyChats, downloadLegacyChats, findLegacyChats, legacyChatsTitle, legacyNoticeShown, readDismissedLegacyChats, type LegacyChats } from "./legacyChats";
 
@@ -103,6 +104,13 @@
     catch (cause) { error = userFacingError(cause, "Your chats could not be read. Nothing was changed."); }
     finally { loaded = true; }
   }
+  /** A model that is being fetched meanwhile. */
+  const way = $derived.by(() => {
+    const { phase, modelVariantId, progress } = snapshot.download;
+    if (!modelVariantId || !["requesting_persistence", "downloading"].includes(phase)) return null;
+    const own = snapshot.models.find(({ id }) => id === modelVariantId);
+    return own ? { id: own.id, name: own.name, share: progress && progress.bytesTotal > 0 ? progress.bytesReceived / progress.bytesTotal : 0 } : null;
+  });
   onMount(() => { void refresh(); return onConversationLibraryChanged(refresh); });
   onMount(() => { const timer = setInterval(() => { if (!document.hidden) now = Date.now(); }, 30_000); return () => clearInterval(timer); });
   $effect(() => { document.title = opening !== null && !workbenchError ? "Opening · Drowse" : "Chats · Drowse"; });
@@ -319,6 +327,10 @@
 <div class="undos" role="status" aria-live="polite">
   {#each undos as one (one.id)}<div in:rise={{ y: 12 }} out:fadeOut><Pane radius="26px" pad="0"><span class="undo"><span>Deleted “{one.name}”</span><button type="button" class="dw-text" onclick={() => back(one.id)}>Undo</button></span></Pane></div>{/each}
 </div>
+
+{#if way}
+  <OnItsWay what="Downloading {way.name}" much="{Math.floor(way.share * 100)}%" share={way.share} onpress={() => onChooseModels(way.id)} />
+{/if}
 
 <style>
   .skip-link { position: fixed; left: 16px; top: 12px; z-index: 60; padding: 10px 18px; border-radius: 20px; background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 -80px; }

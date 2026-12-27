@@ -186,7 +186,9 @@
   .room { flex: 1; align-self: stretch; min-height: clamp(150px, 26vh, 300px); }
   .front { position: absolute; z-index: 1; translate: -50% -100%; padding: 3px 12px; border-radius: 17px; background: color-mix(in oklab, var(--paper) 78%, transparent); color: var(--ink); font: 600 20px/28px var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
   .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
-  .down button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--paper) 72%, transparent); color: var(--ink2); font: 500 15px/22px var(--text); cursor: pointer; }
+  /* (The light steps back behind the words, without an edge of its own.) */
+  .down button { position: relative; isolation: isolate; height: 44px; padding: 0 20px; border: 0; background: none; color: var(--ink2); font: 500 15px/22px var(--text); cursor: pointer; }
+  .down button::before { content: ""; position: absolute; z-index: -1; inset: -10px -18px; background: radial-gradient(closest-side, color-mix(in oklab, var(--paper) 86%, transparent), color-mix(in oklab, var(--paper) 58%, transparent) 50%, transparent); }
   @media (hover: hover) { .down button:hover { color: var(--ink); } }
   @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(100svh - 64px); } .line { font-size: 16px; line-height: 24px; } }
   /* (Where the app has its field at the foot of the page, so has this one: lib/simple/place and panels/simple/Home.) */

@@ -3,7 +3,7 @@
   // suits the device, by itself on one screen; while it comes in they can write to it, and ask for a recorded reply to read
   // or for how the app is to look. All the models there are stand on a page of their own, where whoever has some begins.
   import { onMount, tick } from "svelte";
-  import { Expander, Icon, Pane, expand, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
+  import { Expander, Icon, expand, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { registerModelPicker } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
   import { clearConversationOpen, peekConversationOpen } from "@stdlogits/drowse/webui/lib/conversationOpen";
   import { conversationLibrary } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
@@ -14,6 +14,7 @@
   import Arrival from "./Arrival.svelte";
   import DoorHeader from "./DoorHeader.svelte";
   import ModelRows from "./ModelRows.svelte";
+  import OnItsWay from "./OnItsWay.svelte";
   import Over from "./Over.svelte";
   import { Door, view } from "./door.svelte";
   import { recoveryGuidance } from "./guidance";
@@ -63,6 +64,9 @@
   const alone = $derived(one && !(listed && door.models.length > 0));
   function all(): void { if (!listed) { history.pushState(history.state, "", ALL); listed = true; scrollTo({ top: 0 }); } }
   function back(): void { if (location.hash === ALL) history.replaceState(history.state, "", location.pathname + location.search); listed = false; scrollTo({ top: 0 }); }
+  /** The row of the model that is on its way is on the screen, and says it all. */
+  let listing = $state<boolean | null>(null);
+  const percent = $derived(`${Math.floor(door.share * 100)}%`);
   /** The recorded reply is read, over the page. */
   let over = $state(false);
   $effect(() => { if (step === "opening") over = false; });
@@ -115,7 +119,7 @@
           <p class="lead">Smaller ones come sooner and need less memory. Larger ones usually answer better.</p>
           {#if door.told}<p class="told" role="status" transition:expand>{door.told}</p>{/if}
           {#if door.error}<p class="told" role="alert" transition:expand>{door.error}</p>{/if}
-          <ModelRows {door} under={2} onget={(id) => void get(id)} onopen={open} />
+          <ModelRows {door} bind:seen={listing} under={2} onget={(id) => void get(id)} onopen={open} />
         </section>
         <section class="device" aria-label="This device">
           <Expander label={door.snapshot.storage?.availableBytes == null ? "This device" : `This device has ${formatBytes(door.snapshot.storage.availableBytes)} free`} openLabel="This device">
@@ -138,12 +142,8 @@
   <Over title="A recorded reply" lead="Qwen3 1.7B wrote it. Press any word to see what else it could have said there, and how it came to that word." onclose={() => { over = false; }}><Sample technical={view.mode === "technical"} /></Over>
 {/if}
 
-{#if !alone && (door.moving || step === "paused" || step === "failed")}
-  <div class="dock" in:rise={{ y: 16 }} out:fadeOut>
-    <Pane radius="26px" pad="0" class="dock-pane">
-      <button type="button" class="back" onclick={back}><b>{model?.name}</b><span>{step === "opening" ? "Opening" : step === "paused" ? "Paused" : step === "failed" ? "Stopped" : `${Math.floor(door.share * 100)}%`}{#if step === "coming"}<span class="when">{" · "}{door.left}</span>{/if}</span><i style:width="{door.share * 100}%"></i></button>
-    </Pane>
-  </div>
+{#if !alone && listing === false && (door.moving || step === "paused" || step === "failed")}
+  <OnItsWay what="{step === "opening" ? "Opening " : step === "coming" || step === "asking" ? "Downloading " : ""}{model?.name}" much={step === "opening" ? "" : step === "paused" ? `Paused at ${percent}` : step === "failed" ? "The download stopped" : door.wait ? `${percent} · ${door.wait} left` : door.left === "Downloading" ? percent : door.left} share={step === "opening" ? null : door.share} onpress={back} />
 {/if}
 
 <style>
@@ -172,11 +172,5 @@
   .checks li { display: flex; justify-content: space-between; gap: 20px; }
   .checks em { flex: none; color: var(--ink3); font: 500 14.5px/23px var(--text); }
   .checks .bad em { color: var(--ink); font-weight: 600; }
-  .dock { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 40; translate: -50% 0; }
-  .dock :global(.dock-pane) { overflow: hidden; }
-  .back { position: relative; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 24px; border: 0; background: none; color: var(--ink2); font: 500 15px/22px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
-  .back b { font-size: 15px; }
-  .back i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--tint); transition: width var(--shift) var(--ease); }
   @media (max-width: 720px), (max-height: 520px) { .to { margin-bottom: 12px; } .lead { font-size: 16px; line-height: 26px; margin-bottom: 24px; } .device { margin-top: 44px; } }
-  @media (max-width: 360px) { .when { display: none; } }
 </style>
