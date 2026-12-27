@@ -4,7 +4,7 @@ import type {
   CatalogDocument,
   CatalogInstrumentPack,
   RuntimeCapabilities,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import { DeterministicBrowserModelBackend } from "./fakeModelBackend";
 import { BrowserContentStore } from "./contentStore";
 import { VerifiedArtifactDownloader } from "./downloader";

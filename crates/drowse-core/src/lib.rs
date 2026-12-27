@@ -2,11 +2,10 @@
 //!
 //! It owns the steering grammar and IR, lowering to a backend-neutral program,
 //! per-forward control evaluation, the read-side host algebra and the fit
-//! math. It depends on no binding layer and no GPU runtime: `drowse-core-py`
-//! exposes it to Python as `drowse._core`, and `drowse-core-wasm` to drowse.ai.
-//! Python executes a program with torch hooks; the browser executes it on
-//! melatonin. The migration is staged; `crates/drowse-core/DESIGN.md` is the
-//! plan and records which stage has landed.
+//! math. It depends on no binding layer and no GPU runtime: `drowse-core-wasm`
+//! exposes it to the app, which executes a program on melatonin. It was made to
+//! be shared with drowse's Python edition, now retired, one stage at a time;
+//! `crates/drowse-core/DESIGN.md` is that plan.
 //!
 //! Stage 1 holds the language: [`grammar`] (lexer, parser, fold, formatter),
 //! its IR ([`ir`]), layer selectors ([`layers`]), naming and unit references
@@ -40,8 +39,7 @@
 //!
 //! The prompt renderer is [`prompt`]: a chat family's turn grammar as data
 //! (built in for the families drowse.ai runs, derived from a live chat
-//! template in Python), stitched into segments each runtime tokenizes, so
-//! Python and the browser feed a model the same prompt ids. [`capture`] names
+//! template), stitched into segments the runtime tokenizes. [`capture`] names
 //! what a fit fed it: the capture identity a fitted sidecar records, so a
 //! fit one runtime made is current in the other.
 

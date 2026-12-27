@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 // The theme is Logprob's: auto (the system's look, stored nowhere), or light or dark, stepped by the
 // one theme button. theme-init.js applies a stored choice before first paint; createTheme owns it

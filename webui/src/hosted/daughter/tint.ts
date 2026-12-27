@@ -1,5 +1,5 @@
 // The colour a tip takes: that of the kind of neuron it is about, or the page's own.
-import { theme } from "@stdlogits/drowse/webui/lib/theme";
+import { theme } from "../../lib/theme";
 import { dyed } from "./kinds";
 
 export function tint(kind: number | null) {

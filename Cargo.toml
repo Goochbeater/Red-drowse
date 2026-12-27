@@ -1,13 +1,12 @@
 [workspace]
 members = [
     "crates/drowse-core",
-    "crates/drowse-core-py",
     "crates/drowse-core-wasm",
 ]
 resolver = "3"
 
-# The crates are never published. drowse's one version is `[project] version`
-# in pyproject.toml (package.json mirrors it); the crate version means nothing.
+# The crates are never published. Drowse's one version is package.json's (the
+# wasm package mirrors it); the crate version means nothing.
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
@@ -15,10 +14,6 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
-pyo3 = "0.30"
-pyo3-build-config = "0.30"
-# The fit surface crosses as numpy arrays (abi3-compatible).
-numpy = "0.30"
 serde = { version = "1", features = ["derive"] }
 proptest = "1"
 # float_roundtrip: a program's JSON scalars parse back to the exact f64

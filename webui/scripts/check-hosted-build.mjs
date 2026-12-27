@@ -7,7 +7,7 @@ import { siteDescription, siteAccent, themeColors, socialImagePath, socialImageT
 import { guidePages, htmlGuidePaths, sitePages } from "./site-content.mjs";
 import { themeInitScript } from "./site-publication.mjs";
 import { agentCatalogPaths, agentResources, releaseRobots } from "./agent-discovery.mjs";
-import { drowseVersion } from "./drowse-package.mjs";
+import { drowseVersion } from "./repository.mjs";
 import { hostedConnectOrigins } from "./hugging-face-origins.mjs";
 
 const root = resolve("dist-hosted");
@@ -228,7 +228,7 @@ for (const name of ["@stdlogits/melatonin", "svelte", "workbox-core"]) {
 }
 assert.match(thirdPartyLicenses, /@stdlogits\/melatonin [^\n]+\nLicense: MIT/);
 assert.match(thirdPartyLicenses, /--- dist\/NOTICE ---\nTHIRD-PARTY SOFTWARE NOTICES[\s\S]*Rust Crates Bundled in dist\/wasm\/melatonin_wasm_bg\.wasm/, "third-party notices must carry melatonin's bundled crates");
-assert.match(thirdPartyLicenses, /drowse-core wasm \(in @stdlogits\/drowse[\s\S]*Third-party notices for drowse-core's wasm build/, "third-party notices must carry drowse-core's wasm crates");
+assert.match(thirdPartyLicenses, /drowse-core wasm \(crates\/drowse-core-wasm\)[\s\S]*Third-party notices for drowse-core's wasm build/, "third-party notices must carry drowse-core's wasm crates");
 assert.doesNotMatch(thirdPartyLicenses, /web-llm|mlc-ai|Apache TVM/i, "third-party notices still name the retired WebLLM engine");
 for (const path of ["/sw.js", "/manifest.webmanifest"]) {
   assert.ok(

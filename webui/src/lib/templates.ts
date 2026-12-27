@@ -1,16 +1,14 @@
 // Client-side mirror of the standalone template artifact's invariants.
 //
 // THE one validator for every template-authoring surface (TemplateLabDrawer's
-// build tab, ManifoldBuilderDrawer's templated tab).  It reproduces
-// ``drowse/store/templates.py::_validate_body`` / ``_validate_context``
-// one-for-one so a draft that passes here is a draft the server accepts —
+// build tab, ManifoldBuilderDrawer's templated tab).  It applies
+// the runtime's own rules one-for-one so a draft that passes here is a draft it accepts —
 // the point is that the form goes red where it is wrong instead of filling
-// out cleanly and 400-ing on submit.
+// out cleanly and failing on submit.
 //
-// Keep this in lockstep with the engine when the invariants move.  The
-// server stays the authority; this only saves the round trip.
+// Keep this in lockstep with the runtime when the invariants move.
 
-/** Template value → node label.  Mirrors ``store/templates.py::_slug_value``:
+/** Template value → node label:
  *  ``[^a-z0-9]+ -> _`` over the lowercased value, edge underscores
  *  trimmed.  Note this is stricter than the manifold *name* slug — a
  *  template value's slug becomes a node label, which admits no ``.``. */
@@ -21,7 +19,7 @@ export function slugTemplateValue(value: string): string {
     .replace(/^_+|_+$/g, "");
 }
 
-/** Mirrors ``store/templates.py::_LABEL_REGEX``. */
+/** What a node label must match. */
 const LABEL_REGEX = /^[a-z][a-z0-9_-]{0,63}$/;
 
 export type TemplateDraftRole = "system" | "user" | "assistant";

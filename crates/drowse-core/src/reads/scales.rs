@@ -9,9 +9,12 @@
 //! kind ([`typical_scale`]); over the neutral statistics, which are too few
 //! to be robust, it is the larger of the layer's and the model's, so a layer
 //! whose neutral statistics collapsed still reads against a floor.
-//! `drowse/units/stats.py` explains the measurements behind the constants.
 
-/// The soft floor's share of its base.
+/// The soft floor's share of its base. Measured on SmolLM2-360M over 96
+/// neutral documents, where the 0.1%, 1% and 5% quantiles of a neuron pole's
+/// `act_top` over its layer's median are 0.20, 0.33 and 0.47 (heads 0.13, 0.24
+/// and 0.45): a quarter leaves a typical unit within 3% of its own scale and
+/// holds the far tail to about four times the floor's reading.
 pub const SCALE_FLOOR_SHARE: f64 = 0.25;
 
 /// The median (lower, `torch.median`'s) of the positive entries; 0 when

@@ -1,15 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dashboardSource } from "./drowse-package.mjs";
 
 const webuiRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// The hosted shell's own sources: src/ and the Vite root's hosted/ (main.ts, site.css).
+// The app's sources: src/ and the Vite root's hosted/ (main.ts, site.css).
 const sourceRoots = [resolve(webuiRoot, "src"), resolve(webuiRoot, "hosted")];
 // Logprob declares its tokens (and its pieces their own) in the package, installed at the workspace
-// root; the shared dashboard declares its own (drowse.css). Both count as declared.
+// root; they count as declared.
 const logprobRoot = resolve(webuiRoot, "..", "node_modules", "@stdlogits", "logprob", "src");
-const dashboardRoot = dashboardSource;
 const sourceExtensions = new Set([".css", ".svelte", ".ts"]);
 
 async function sourceFiles(directory) {
@@ -29,11 +27,9 @@ async function sourceFiles(directory) {
 const declarations = new Map();
 const references = new Map();
 
-for (const [root, prefix] of [[logprobRoot, "@stdlogits/logprob/"], [dashboardRoot, "drowse:"]]) {
-  for (const path of await sourceFiles(root)) {
-    for (const match of (await readFile(path, "utf8")).matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
-      declarations.set(match[1], `${prefix}${path.slice(root.length + 1)}`);
-    }
+for (const path of await sourceFiles(logprobRoot)) {
+  for (const match of (await readFile(path, "utf8")).matchAll(/(--[a-zA-Z0-9_-]+)\s*:/g)) {
+    declarations.set(match[1], `@stdlogits/logprob/${path.slice(logprobRoot.length + 1)}`);
   }
 }
 

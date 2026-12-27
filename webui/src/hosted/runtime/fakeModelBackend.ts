@@ -1,13 +1,13 @@
 import type {
   RuntimeProgressEvent,
   RuntimeServiceRequest,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import type {
   SessionInfo,
   WSGenerateRequest,
   WSServerMessage,
   WSSubmitRequest,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import { DeterministicFakeRuntime } from "./fakeRuntime";
 import {
   rejectingBlockSitesBackend,

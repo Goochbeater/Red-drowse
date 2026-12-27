@@ -22,7 +22,6 @@ export const CONTACT_TOPICS = [
   { value: "controls", label: "Steering and readings", reasons: productReasons },
   { value: "models", label: "Models and downloads", reasons: productReasons },
   { value: "interface", label: "Interface and accessibility", reasons: productReasons },
-  { value: "python", label: "Python library and API", reasons: productReasons },
   { value: "docs", label: "Documentation", reasons: productReasons },
   { value: "interview", label: "Interview request", reasons: ["media"] },
   { value: "coverage", label: "Coverage and fact checking", reasons: ["media"] },

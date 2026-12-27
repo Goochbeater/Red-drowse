@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { resolve } from "node:path";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 const homeModule = `/@fs${resolve("src/hosted/ui/HostedHome.svelte")}`;
 const libraryModule = `/@fs${dashboardSource}/lib/stores/savedConversations.svelte.ts`;

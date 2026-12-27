@@ -1,12 +1,10 @@
 // The browser binding writes and reads programs as tests/fixtures/program_json.json pins.
 //
-// The fixture's texts come from the Python binding (tests/support/program_json.py;
-// tests/steering/test_program_json.py keeps them current), composed from
-// tests/fixtures/melatonin_wire.json's inputs. This side composes the same
+// The fixture's texts were written through the core's Python binding, which the
+// retired Python edition used, from tests/fixtures/melatonin_wire.json's inputs. This side composes the same
 // programs through the wasm surface and asserts the same JSON bytes, reads
 // each text back to a program that writes it again and emits the wire
-// melatonin_wire.json pins, and refuses the broken texts as Python does, so a
-// program recorded through one binding replays through the other.
+// melatonin_wire.json pins, and refuses the broken texts.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

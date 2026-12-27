@@ -12,21 +12,20 @@
 //!
 //! - [`capture_render_sha256`], the rows: the node partition and every row's
 //!   ids and pool index. A tokenizer reproduces it with no weights loaded,
-//!   which is how Python's weight-free preflight proves a refit is a no-op.
+//!   so a weight-free check can prove a refit is a no-op.
 //! - [`capture_sha256`], the whole identity: the render digest bound to the
 //!   model fingerprint the sidecar records as `model_fingerprint`. A runtime
-//!   names its loaded model however it does (Python's
-//!   `loaded_model_fingerprint`, the browser's model identity), and the
+//!   names its loaded model however it does (the browser by its model
+//!   identity), and the
 //!   capture identity takes that string as given, so two runtimes agree on a
-//!   capture exactly when they agree on the model and the rows. It keys
-//!   Python's capture cache and is what a load checks a fit against.
+//!   capture exactly when they agree on the model and the rows. It is
+//!   what a load checks a fit against.
 //! - [`baseline_prompts_sha256`], the prompts the node responses answer,
 //!   named directly (the render already holds them as ids).
 //!
 //! The bytes hashed are fixed here, so any runtime can recompute a digest
-//! from its definition (`tests/fixtures/capture_identity.json` pins them for
-//! both bindings, and `tests/fit/test_capture_identity.py` recomputes them
-//! with `hashlib` and `struct`). Integers are little-endian `u32`:
+//! from its definition (`tests/fixtures/capture_identity.json` pins
+//! them). Integers are little-endian `u32`:
 //!
 //! - render: `b"drowse.capture.render\0"`, [`CAPTURE_VERSION`], the node
 //!   count, each node's row count, then per row its id count, its ids and
@@ -37,11 +36,10 @@
 //!   sort_keys=True, separators=(",", ":"))`, ASCII-escaped as Python
 //!   writes it. Version 3 hashed the same text, so this digest is unchanged.
 //!
-//! Version 3, before the identity moved here, was Python's own: a JSON
+//! Version 3, before the identity moved here, was the Python edition's own: a JSON
 //! header naming the loaded model (its id, torch class, config path, commit
 //! and fingerprint) and each row as Python's `repr`. The class and path are
-//! torch's and machine's, so no other runtime could reproduce it. Python
-//! still verifies the fits it wrote that way (`drowse/fit/pipeline.py`).
+//! torch's and machine's, so no other runtime could reproduce it.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -247,8 +245,8 @@ mod tests {
 
     #[test]
     fn digests_are_pinned() {
-        // tests/fit/test_capture_identity.py recomputes these from the byte
-        // layout in the module docs with hashlib and struct.
+        // Recomputed from the byte layout in the module docs with Python's
+        // hashlib and struct.
         let rows = vec![
             (vec![1, 2, 3], 2),
             (vec![7], 0),

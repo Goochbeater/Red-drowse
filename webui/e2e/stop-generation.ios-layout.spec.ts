@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 const sourceRoot = `/@fs${dashboardSource}`;
 

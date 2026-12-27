@@ -28,7 +28,7 @@ export const INTERFACE_CATALOGUE = {
   advanced_sampling: exposed("drowse_set_sampling", "drowse_explain_control"),
   health: exposed("drowse_health", "drowse_get_state"),
   session_admin: interaction("Session inventory is read-only; bearer-key entry stays in the existing memory-only credential UI. The dashboard targets the default session.", "drowse_list_sessions", "drowse_get_state", "drowse_navigate"),
-  local_runtime: interaction("Python companion installation or credential entry uses the existing setup UI; hosted model lifecycle has structured tools.", "drowse_get_state", "drowse_navigate"),
+  local_runtime: interaction("Device setup uses the existing setup UI; the model lifecycle has structured tools.", "drowse_get_state", "drowse_navigate"),
   help: exposed("drowse_explain_control", "drowse_list_actions", "drowse_navigate"),
   feedback: exposed("drowse_contact_draft", "drowse_read_contact", "drowse_send_contact"),
   node_compare: exposed("drowse_compare_nodes", "drowse_joint_logprobs"),

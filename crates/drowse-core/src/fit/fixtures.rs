@@ -6,8 +6,8 @@
 //! inversions, and hashes everything they return. The native test
 //! `tests/fit_hash.rs` and the wasm node test
 //! `crates/drowse-core-wasm/tests/fit_hash.mjs` both compare it with
-//! `tests/fit_hash.txt`, so equal hashes mean the wheel and the browser build
-//! agree to the bit.
+//! `tests/fit_hash.txt`, so equal hashes mean the native and browser
+//! builds agree to the bit.
 //!
 //! Values are hashed through their `Debug` text: Rust prints an `f64` as the
 //! shortest decimal that round-trips, so the text pins every bit (NaN payloads

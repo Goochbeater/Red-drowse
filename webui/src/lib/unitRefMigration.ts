@@ -1,8 +1,7 @@
 // drowse 6.0–6.2.0 named a unit `neuron/L8n344`, `attn/L3a165`, `query/L7q440`, `head/L20h17` or
 // `expert/L24e17`; drowse 6.2.1 names it as neuron-lens.com addresses it (`L8/mlp344`, `L3/ov165`,
-// `L7/qk440`, `L20/Q17`, `L24/MLP17`) and reads no other form. `scripts/migrate_unit_refs.py`
-// rewrites files once; this rewrites what the browser keeps (saved conversations, loom sessions)
-// once, as each store's database upgrades. Only qualified references are rewritten: a bare one
+// `L7/qk440`, `L20/Q17`, `L24/MLP17`) and reads no other form.
+// This rewrites what the browser keeps (saved conversations, loom sessions) once, as each store's database upgrades. Only qualified references are rewritten: a bare one
 // (`L8n344`) could be anyone's text. A head becomes a Q head, since a store doesn't know which
 // of its model's layers are Gated DeltaNet layers; drowse refuses a Q head on one and names the
 // V head to write, so a wrong guess fails loudly.

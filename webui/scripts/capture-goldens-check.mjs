@@ -17,7 +17,7 @@ import { resolve } from "node:path";
 import { createServer } from "vite";
 
 const root = resolve(import.meta.dirname, "..");
-const goldensPath = resolve(process.argv[2] ?? resolve(root, "../node_modules/@stdlogits/drowse/tests/fixtures/prompt_goldens.json"));
+const goldensPath = resolve(process.argv[2] ?? resolve(root, "../tests/fixtures/prompt_goldens.json"));
 const hub = resolve(process.argv[3] ?? resolve(homedir(), ".cache/huggingface/hub"));
 
 const server = await createServer({

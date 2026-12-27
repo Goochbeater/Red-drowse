@@ -1,8 +1,6 @@
 // The browser binding builds what tests/fixtures/replay_reducers.json pins.
 //
-// Shared with tests/steering/test_replay_reducers_identity.py so Python
-// (drowse._core) and WASM (@stdlogits/drowse/core) agree byte for byte on
-// head-gram kernels, unsteered and steered activity wires, masks, decoding
+// Byte for byte: head-gram kernels, unsteered and steered activity wires, masks, decoding
 // and refusals.
 
 import { test } from "node:test";

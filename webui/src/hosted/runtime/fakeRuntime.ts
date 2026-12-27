@@ -1,4 +1,4 @@
-import { RuntimeRequestJournal, replayRequest } from "@stdlogits/drowse/webui/lib/runtime/requestJournal";
+import { RuntimeRequestJournal, replayRequest } from "../../lib/runtime/requestJournal";
 import type {
   CatalogInstrumentPack,
   InstalledInstrumentPackActivationRequest,
@@ -13,7 +13,7 @@ import type {
   RuntimeSessionsService,
   RuntimeTemplatesService,
   RuntimeTreeService,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import type {
   InstrumentFamily,
   InstrumentFamilyBlock,
@@ -31,7 +31,7 @@ import type {
   WSGenerateRequest,
   WSServerMessage,
   WSSubmitRequest,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import {
   BrowserLoomRuntime,
   type BrowserGenerationPort,
@@ -121,7 +121,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       validateSteering: (
         expression: string,
         _id?: string,
-        options?: import("@stdlogits/drowse/webui/lib/runtime/contracts").SteeringValidationOptions,
+        options?: import("../../lib/runtime/contracts").SteeringValidationOptions,
       ) => this.loomRequest(
           "sessions",
           "validateSteering",
@@ -518,13 +518,13 @@ export class DeterministicFakeRuntime implements RuntimeClient {
     if (family === "lens" && body.operation === "fit") {
       throw fakeError(
         "HOSTED_JLENS_FITTING_EXCLUDED",
-        "Lens fitting is available in the Python runtime; install a compatible browser pack instead",
+        "Lens fitting is not available in the browser; install a compatible pack instead",
       );
     }
     if (family === "sae" && body.operation === "train") {
       throw fakeError(
         "HOSTED_SAE_TRAINING_EXCLUDED",
-        "SAE training is available in the Python runtime; install a compatible browser pack instead",
+        "SAE training is not available in the browser; install a compatible pack instead",
       );
     }
     if (body.operation === "fetch") {

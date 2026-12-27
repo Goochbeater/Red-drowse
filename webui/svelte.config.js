@@ -1,2 +1,5 @@
-// The hosted build compiles the dashboard with the same Svelte options as drowse.
-export { default } from "@stdlogits/drowse/webui/svelte.config";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+
+export default {
+  preprocess: vitePreprocess(),
+};

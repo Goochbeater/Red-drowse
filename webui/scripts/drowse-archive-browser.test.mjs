@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { deflateSync } from "fflate";
 import { createServer } from "vite";
-import { drowsePath } from "./drowse-package.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const server = await createServer({
@@ -306,87 +302,68 @@ try {
     );
   });
 
-  test("round-trips the shared manifold closure across Python and browser codecs", async () => {
-    const fixtureUrl = new URL(
-      "../../browser-runtime/fixtures/drowse-interchange-v1.json",
-      import.meta.url,
-    );
-    const fixture = JSON.parse(await readFile(fixtureUrl, "utf8"));
-    const temporary = await mkdtemp(join(tmpdir(), "drowse-archive-interchange-"));
-    try {
-      const pythonArchive = join(temporary, "python.drowse");
-      const pythonSummary = runPythonPackBridge(
-        "export",
-        fileURLToPath(fixtureUrl),
-        join(temporary, "python-export-home"),
-        pythonArchive,
-      );
-      assert.deepEqual(pythonSummary, fixture.expected);
-
-      const pythonPack = await validateDrowseArchive(
-        new Uint8Array(await readFile(pythonArchive)),
-      );
-      const pythonNodeGroups = {};
-      const pythonNodeFiles = Object.keys(pythonPack.files)
-        .filter((path) => path.startsWith(`${pythonPack.manifest.primary}/nodes/`))
+  test("opens an archive the Python edition wrote, and writes the same closure", async () => {
+    const read = (name) => readFile(new URL(`../../browser-runtime/fixtures/${name}`, import.meta.url));
+    const fixture = JSON.parse(await read("drowse-interchange-v1.json"));
+    const closure = async (pack) => {
+      const nodeGroups = {};
+      const nodeFiles = Object.keys(pack.files)
+        .filter((path) => path.startsWith(`${pack.manifest.primary}/nodes/`))
         .sort();
-      for (const [index, path] of pythonNodeFiles.entries()) {
-        pythonNodeGroups[fixture.nodes[index].label] = JSON.parse(
-          new TextDecoder().decode(await readVerifiedDrowseArchiveFile(pythonPack, path)),
+      for (const [index, path] of nodeFiles.entries()) {
+        nodeGroups[fixture.nodes[index].label] = JSON.parse(
+          new TextDecoder().decode(await readVerifiedDrowseArchiveFile(pack, path)),
         );
       }
-      assert.deepEqual({
-        primary: pythonPack.manifest.primary,
-        template: pythonPack.manifest.template,
-        name: pythonPack.manifold.name,
-        fit_mode: pythonPack.manifold.fit_mode,
-        node_labels: pythonPack.manifold.nodes.map((node) => node.label),
-        node_groups: pythonNodeGroups,
-        hyperparams: { ...pythonPack.manifold.hyperparams },
-        source: pythonPack.manifold.source,
-        tags: pythonPack.manifold.tags,
-        template_ref: pythonPack.manifold.template_ref,
-      }, fixture.expected);
-
-      const primary = fixture.expected.primary;
-      const browserPayloads = {
-        [`${primary}/manifold.json`]: json({
-          format_version: 10,
-          name: fixture.name,
-          description: fixture.description,
-          fit_mode: fixture.fitMode,
-          hyperparams: fixture.hyperparams,
-          nodes: fixture.nodes.map(({ label, role, kind }) => ({ label, role, kind })),
-          source: fixture.source.uri,
-          tags: fixture.expected.tags,
-          template_ref: fixture.expected.template_ref,
-        }),
+      return {
+        primary: pack.manifest.primary,
+        template: pack.manifest.template,
+        name: pack.manifold.name,
+        fit_mode: pack.manifold.fit_mode,
+        node_labels: pack.manifold.nodes.map((node) => node.label),
+        node_groups: nodeGroups,
+        hyperparams: { ...pack.manifold.hyperparams },
+        source: pack.manifold.source,
+        tags: pack.manifold.tags,
+        template_ref: pack.manifold.template_ref,
       };
-      fixture.nodes.forEach((node, index) => {
-        browserPayloads[
-          `${primary}/nodes/${String(index).padStart(2, "0")}_${node.label}.json`
-        ] = json(node.corpus);
-      });
-      const browserPack = await buildDrowseArchive({
-        primary,
-        template: null,
-        producerVersion: fixture.producerVersion,
-        source: fixture.source,
-        files: browserPayloads,
-      });
-      const browserArchive = join(temporary, "browser.drowse");
-      const browserBytes = new Uint8Array(await browserPack.arrayBuffer());
-      await writeFile(browserArchive, browserBytes);
-      const installedSummary = runPythonPackBridge(
-        "install",
-        fileURLToPath(fixtureUrl),
-        join(temporary, "python-install-home"),
-        browserArchive,
-      );
-      assert.deepEqual(installedSummary, fixture.expected);
-    } finally {
-      await rm(temporary, { recursive: true, force: true });
-    }
+    };
+
+    // The Python edition's last release (6.2.1) exported this one from the same fixture.
+    const pythonPack = await validateDrowseArchive(new Uint8Array(await read("python-6.2.1.drowse")));
+    assert.equal(pythonPack.manifest.producer.version, "6.2.1");
+    assert.deepEqual(await closure(pythonPack), fixture.expected);
+
+    const primary = fixture.expected.primary;
+    const browserPayloads = {
+      [`${primary}/manifold.json`]: json({
+        format_version: 10,
+        name: fixture.name,
+        description: fixture.description,
+        fit_mode: fixture.fitMode,
+        hyperparams: fixture.hyperparams,
+        nodes: fixture.nodes.map(({ label, role, kind }) => ({ label, role, kind })),
+        source: fixture.source.uri,
+        tags: fixture.expected.tags,
+        template_ref: fixture.expected.template_ref,
+      }),
+    };
+    fixture.nodes.forEach((node, index) => {
+      browserPayloads[
+        `${primary}/nodes/${String(index).padStart(2, "0")}_${node.label}.json`
+      ] = json(node.corpus);
+    });
+    const browserPack = await buildDrowseArchive({
+      primary,
+      template: null,
+      producerVersion: fixture.producerVersion,
+      source: fixture.source,
+      files: browserPayloads,
+    });
+    assert.deepEqual(
+      await closure(await validateDrowseArchive(new Uint8Array(await browserPack.arrayBuffer()))),
+      fixture.expected,
+    );
   });
 
   test("decodes canonical fitted tensor identities for browser inventories", () => {
@@ -974,30 +951,6 @@ function manifoldFixture(options = {}) {
     ...Object.entries(payloads).map(([name, data]) => ({ name, data, method: options.method ?? 0 })),
   ];
   return { archive: makeZip(entries), entries, payloads, manifest };
-}
-
-function runPythonPackBridge(action, fixturePath, homePath, archivePath) {
-  const repository = fileURLToPath(new URL("../..", import.meta.url));
-  const bridge = drowsePath("tests/browser_drowse_archive_bridge.py");
-  // The bridge puts the package's source tree first on sys.path, but drowse imports its compiled
-  // core (`drowse._core`), which only a built drowse has: CI installs the pinned package, a dev
-  // machine its drowse checkout. Importing drowse before the bridge keeps `drowse.*` on that build.
-  const launcher = "import runpy, sys, drowse; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')";
-  const result = spawnSync(
-    process.env.PYTHON ?? "python3",
-    ["-c", launcher, bridge, action, fixturePath, homePath, archivePath],
-    {
-      cwd: repository,
-      encoding: "utf8",
-      env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
-    },
-  );
-  assert.equal(
-    result.status,
-    0,
-    `Python drowseArchive bridge failed:\n${result.stderr || result.stdout}`,
-  );
-  return JSON.parse(result.stdout);
 }
 
 function fittedFixture(options = {}) {

@@ -1,4 +1,4 @@
-import { migrateLegacyStorageItem, removeLegacyStorageItem } from "@stdlogits/drowse/webui/lib/brandMigration";
+import { migrateLegacyStorageItem, removeLegacyStorageItem } from "../../lib/brandMigration";
 
 const OFFLINE_SESSION_KEY = "drowse.hosted.offline";
 let offlineSeen = false;

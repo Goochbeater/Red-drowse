@@ -1,6 +1,5 @@
 //! Replay reducers for the browser: `packHeadGram`, `buildActivityWire`,
-//! `Program.toActivityWire`, `HeadGramKernel` and `ActivityWire`, mirroring
-//! `drowse._core` (`crates/drowse-core-py/src/replay.rs`) in camelCase.
+//! `Program.toActivityWire`, `HeadGramKernel` and `ActivityWire`.
 
 use drowse_core::melatonin::{MelatoninSites, SparseDownRows};
 use drowse_core::program::Program;

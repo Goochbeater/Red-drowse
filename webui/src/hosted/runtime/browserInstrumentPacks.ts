@@ -1,8 +1,8 @@
 import { decodeFp32Safetensors, type Fp32SafetensorsReader } from "../artifacts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import type { ProbeInfo } from "@stdlogits/drowse/webui/lib/types";
-import { LEGACY_PRODUCT_SLUGS } from "@stdlogits/drowse/webui/lib/brandMigration";
+import type { ProbeInfo } from "../../lib/types";
+import { LEGACY_PRODUCT_SLUGS } from "../../lib/brandMigration";
 import type {
   BrowserInstrumentPackArtifacts,
   BrowserModelArtifact,
@@ -13,8 +13,8 @@ import type {
   BrowserCentroidTransform,
   BrowserFittingLayerCentroids,
 } from "../fitting/coordinator";
-import { verifiedSaeDescriptionSource, type SaeDescriptionSource } from "@stdlogits/drowse/webui/lib/saeDescriptions";
-import type { CatalogFile, CatalogInstrumentPack } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import { verifiedSaeDescriptionSource, type SaeDescriptionSource } from "../../lib/saeDescriptions";
+import type { CatalogFile, CatalogInstrumentPack } from "../../lib/runtime/contracts";
 import { packFileResidency, packInstallFiles } from "./optionalPackCompatibility";
 
 const LOCAL_SAE_V1_KEYS = [
@@ -23,7 +23,7 @@ const LOCAL_SAE_V1_KEYS = [
   "learning_rate", "model_fingerprint", "model_id", "model_source_fingerprint", "name",
   "release", "seq_len", "tensor_file", "tensor_sha256", "tokens_trained",
 ].sort();
-// drowse's lens format v7 (drowse/lens/store.py `_MANIFEST_FIELDS`): one lens
+// drowse's lens format v7: one lens
 // kind per manifest, its matrices grouped by residual site.
 const LOCAL_LENS_V7_KEYS = [
   "checkpoint", "consumed_prefix_sha256", "corpus_hash_kind", "corpus_sha256",
@@ -1226,7 +1226,7 @@ export interface LensManifestSite {
 
 /**
  * The sites of a durable lens v7 manifest under the reader rule drowse 6.0
- * froze (`store.py::_validate_manifest`): each site holds exactly the
+ * froze: each site holds exactly the
  * required keys plus, optionally, `split_half` (every layer, finite and
  * non-negative); `odd` is a checkpoint's and never valid here. `null` when
  * any site is malformed.
@@ -1281,7 +1281,7 @@ export function lensManifestSites(
 }
 
 /**
- * drowse's `lens_identity` (`lens/store.py`) of a manifest file's text: the
+ * drowse's `lens_identity` of a manifest file's text: the
  * sha256 of `json.dumps(json.loads(text), sort_keys=True, separators=(",", ":"))`.
  * `JSON.parse` loses Python's int/float split, so this reads the text itself
  * and takes each number's type from its spelling, as `json.loads` does: a

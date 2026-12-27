@@ -1526,8 +1526,8 @@
         options={[{ value: "text", label: "Text" }, { value: "advanced", label: "Advanced" }]} />
       {#if filterState.mode === "advanced"}
         <button type="button" class="dw-quiet" onclick={() => void applyTreeFilter(filterState.expr)}>Apply</button>
-        <!-- The filter grammar, opened in place without taking focus from the field; it mirrors
-             tree_filter.py's forms plus the client-side sort directive. -->
+        <!-- The filter grammar, opened in place without taking focus from the field; it lists
+             the filter's forms plus the client-side sort directive. -->
         <button type="button" class="dw-text" aria-pressed={loomUiState.filterHelpOpen}
           onclick={() => (loomUiState.filterHelpOpen = !loomUiState.filterHelpOpen)}
           aria-label="How advanced filters work" aria-expanded={loomUiState.filterHelpOpen}>How</button>

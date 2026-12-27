@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { createServer } from "vite";
 import { readCoreManifoldSource } from "./hosted-core-manifold-source.mjs";
 import { lockedModelExecutionProfiles } from "./hosted-model-profiles.mjs";
-import { drowsePath } from "./drowse-package.mjs";
 
 const exec = promisify(execFile);
 const webuiRoot = resolve(import.meta.dirname, "..");
@@ -64,24 +63,6 @@ try {
   await rm(invalidRoot, { recursive: true, force: true });
 }
 
-const python = process.env.PYTHON ?? "python3";
-const loaded = await exec(python, [
-  "-c",
-  [
-    "import json, sys",
-    "from pathlib import Path",
-    "from drowse.store.manifold_folder import ManifoldFolder",
-    "folder = ManifoldFolder.load(Path(sys.argv[1]))",
-    "print(json.dumps({'name': folder.name, 'fit_mode': folder.fit_mode, 'nodes': folder.node_labels, 'groups': [len(rows) for _, rows in folder.node_groups()]}))",
-  ].join("; "),
-  seedSource,
-], { cwd: repositoryRoot });
-assert.deepEqual(JSON.parse(loaded.stdout), {
-  name: "welcoming.detached",
-  fit_mode: "pca",
-  nodes: ["welcoming", "detached"],
-  groups: [48, 48],
-});
 const help = await exec(process.execPath, [
   resolve(import.meta.dirname, "build-hosted-whitener.mjs"),
   "--help",
@@ -166,41 +147,48 @@ try {
   }, null);
   const folded = await geometry("c", ["c"], (slot) => concept[slot]);
   assert.equal(folded.provenance.effective_fit_mode, "monopolar");
-  const scratch = await mkdtemp(join(tmpdir(), "drowse-monopolar-"));
-  try {
-    await writeFile(join(scratch, "inputs.json"), JSON.stringify({ neutralRows, concept, N, D }));
-    const reference = JSON.parse((await exec(python, ["-c", [
-      "import json, sys, torch",
-      "from drowse.geometry.whitener import LayerWhitener",
-      "from drowse.geometry.fold import fold_directions_to_subspace",
-      "x = json.load(open(sys.argv[1]))",
-      "rows = {L: torch.tensor(r, dtype=torch.float32).reshape(x['N'], x['D']) for L, r in enumerate(x['neutralRows'])}",
-      "means = {L: r.mean(0) for L, r in rows.items()}",
-      "w = LayerWhitener.from_neutral_activations(rows, means)",
-      "d = {L: torch.tensor(c, dtype=torch.float32) - means[L] for L, c in enumerate(x['concept'])}",
-      "m = fold_directions_to_subspace('c', d, means, whitener=w, label='c')",
-      "print(json.dumps({str(L): {'basis': s.basis.reshape(-1).tolist(), 'read': s.read.reshape(-1).tolist(), 'mean': s.mean.tolist(), 'share': m.mahalanobis_share[L]} for L, s in m.layers.items()}))",
-    ].join("\n"), join(scratch, "inputs.json")], {
-      cwd: repositoryRoot,
-    })).stdout);
-    const close = (actual, expected, label) => {
-      for (let i = 0; i < expected.length; i += 1) {
-        assert.ok(Math.abs(actual[i] - expected[i]) <= 1e-5 * (1 + Math.abs(expected[i])), `${label}[${i}]: ${actual[i]} vs ${expected[i]}`);
+  // The fold by its definition, over the neutral rows' ridged covariance Σ = λI + XᵀX/N with
+  // λ = ‖X‖²/(N·D): with δ the concept less the neutral mean μ and m = √(δᵀΣ⁻¹δ), the basis is δ/m,
+  // the read Σ⁻¹δ/m, the mean μ's part along the basis and the share m.
+  const solve = (matrix, vector) => {
+    const rows = matrix.map((row, i) => [...row, vector[i]]);
+    for (let k = 0; k < rows.length; k += 1) {
+      const pivot = rows.findIndex((row, i) => i >= k && Math.abs(row[k]) === Math.max(...rows.slice(k).map((r) => Math.abs(r[k]))));
+      [rows[k], rows[pivot]] = [rows[pivot], rows[k]];
+      for (let i = 0; i < rows.length; i += 1) {
+        if (i === k) continue;
+        const factor = rows[i][k] / rows[k][k];
+        rows[i] = rows[i].map((value, j) => value - factor * rows[k][j]);
       }
-    };
-    for (const layer of layerMap) {
-      const ours = folded.layers.find((entry) => entry.layer === layer);
-      const theirs = reference[String(layer)];
-      close(ours.basis, theirs.basis, `L${layer} basis`);
-      close(ours.read, theirs.read, `L${layer} read`);
-      close(ours.mean, theirs.mean, `L${layer} mean`);
-      close([ours.share], [theirs.share], `L${layer} share`);
-      assert.equal(ours.rank, 1);
     }
-    assert.deepEqual([...folded.nodeCoords], [1]);
-  } finally {
-    await rm(scratch, { recursive: true, force: true });
+    return rows.map((row, i) => row[rows.length] / row[i]);
+  };
+  const close = (actual, expected, label) => {
+    assert.equal(actual.length, expected.length, label);
+    for (let i = 0; i < expected.length; i += 1) {
+      assert.ok(Math.abs(actual[i] - expected[i]) <= 1e-5 * (1 + Math.abs(expected[i])), `${label}[${i}]: ${actual[i]} vs ${expected[i]}`);
+    }
+  };
+  for (const [slot, layer] of layerMap.entries()) {
+    const columns = Array.from({ length: D }, (_, j) => Array.from({ length: N }, (_, n) => neutralRows[slot][n * D + j]));
+    const mean = columns.map((column) => column.reduce((sum, value) => sum + value, 0) / N);
+    const centered = columns.map((column, j) => column.map((value) => value - mean[j]));
+    const inner = (a, b) => a.reduce((sum, value, i) => sum + value * b[i], 0);
+    const ridge = centered.reduce((sum, column) => sum + inner(column, column), 0) / (N * D);
+    const covariance = centered.map((a, i) => centered.map((b, j) => inner(a, b) / N + (i === j ? ridge : 0)));
+    const delta = concept[slot].map((value, j) => value - mean[j]);
+    const raised = solve(covariance, delta);
+    const length = Math.sqrt(inner(delta, raised));
+    const ours = folded.layers.find((entry) => entry.layer === layer);
+    const basis = delta.map((value) => value / length);
+    const read = raised.map((value) => value / length);
+    close(ours.basis, basis, `L${layer} basis`);
+    close(ours.read, read, `L${layer} read`);
+    close(ours.mean, basis.map((value) => value * inner(read, mean)), `L${layer} mean`);
+    close([ours.share], [length], `L${layer} share`);
+    assert.equal(ours.rank, 1);
   }
+  assert.deepEqual([...folded.nodeCoords], [1]);
   await assert.rejects(
     geometry("c", ["c"], (slot) => fitted.whiteners.get(layerMap[slot]).mean),
     (error) => error.kind === "value" && /only zero vectors/.test(error.message),
@@ -268,33 +256,21 @@ const validatorSource = await readFile(resolve(import.meta.dirname, "validate-ho
 assert.match(validatorSource, /variant: binding\.variant\(\)/);
 assert.match(validatorSource, /readRuntimeLock\(runtimeLockPath\)/);
 
-// drowse 6.0's default concepts, as core sources: the checked-in copies equal the pinned drowse's
-// bundled corpora, and every one reads as a core source (three of them one-node).
-const { coreConceptSources, DEFAULT_PROBE_CATEGORIES } = await import("./sync-core-concepts.mjs");
-const sessionSource = await readFile(drowsePath("drowse/session/session.py"), "utf8");
-assert.deepEqual(
-  [...sessionSource.match(/PROBE_CATEGORIES = \[([^\]]*)\]/u)[1].matchAll(/"([a-z]+)"/gu)].map((match) => match[1]),
-  [...DEFAULT_PROBE_CATEGORIES],
-  "the core concepts follow drowse's default probe categories",
-);
-const concepts = await coreConceptSources();
-assert.equal(Object.keys(concepts).length, 17);
-for (const [name, files] of Object.entries(concepts)) {
-  const directory = resolve(repositoryRoot, "browser-runtime/release-inputs/core-manifolds", name);
-  for (const [path, text] of Object.entries(files)) {
-    assert.equal(await readFile(resolve(directory, path), "utf8"), text, `${name}/${path} is drowse's (sync-core-concepts.mjs)`);
-  }
-  const concept = await readCoreManifoldSource(directory);
+// The core roster: Drowse's seventeen default concepts, each tagged in a default probe category and
+// three of them one-node, and the hosted starter.
+const coreManifolds = resolve(repositoryRoot, "browser-runtime/release-inputs/core-manifolds");
+const roster = (await readdir(coreManifolds)).sort();
+const concepts = roster.filter((name) => name !== "welcoming.detached");
+assert.equal(roster.length, 18);
+assert.equal(concepts.length, 17);
+const oneNode = [];
+for (const name of concepts) {
+  const concept = await readCoreManifoldSource(resolve(coreManifolds, name));
   assert.equal(`${concept.namespace}/${concept.name}`, `default/${name}`);
+  assert.equal(concept.source.uri, "bundled");
+  assert.ok(concept.tags.some((tag) => ["epistemic", "alignment", "register", "cultural"].includes(tag)), `${name} has a default probe category`);
+  if (concept.nodes.length === 1) oneNode.push(name);
 }
-for (const name of ["deceptive", "refusing", "manipulative"]) {
-  assert.equal(JSON.parse(concepts[name]["manifold.json"]).nodes.length, 1, `${name} is 6.0's one-node concept`);
-}
-const sources = (await import("node:fs/promises")).readdir;
-assert.deepEqual(
-  (await sources(resolve(repositoryRoot, "browser-runtime/release-inputs/core-manifolds"))).sort(),
-  [...Object.keys(concepts), "welcoming.detached"].sort(),
-  "the release inputs hold the default concepts and the hosted starter only",
-);
+assert.deepEqual(oneNode, ["deceptive", "manipulative", "refusing"]);
 
 console.log("Hosted whitener release-tool checks passed");

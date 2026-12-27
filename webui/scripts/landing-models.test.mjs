@@ -45,7 +45,7 @@ try {
   assert.doesNotMatch(landingSource, /import[^;]*runtime\/capabilities/, "the landing probe does not pull in the app's capability checker");
 
   // Visible guide sections, with native disclosure for questions.
-  for (const heading of ["What you need.", "Words you&#39;ll see.", "Common questions.", "Need more models?"]) {
+  for (const heading of ["What you need.", "Words you&#39;ll see.", "Common questions."]) {
     assert.ok(html.includes(heading) || html.includes(heading.replace("&#39;", "'")), `${heading} section is visible`);
   }
   for (const term of ["Influence", "Strength (α)", "Word insights (R lens)", "S lens", "Neurons and heads", "Feature insights (SAE)", "Loom", "Base model"]) {
@@ -54,7 +54,7 @@ try {
   assert.ok((html.match(/<details[\s>]/g) ?? []).length >= 8, "questions use native details elements");
   assert.doesNotMatch(html, /application\/ld\+json|FAQPage/, "structured data is not added by the landing component");
   assert.match(html, /href="\/privacy"[^>]*>What leaves your device/);
-  assert.match(html, /href="https:\/\/github\.com\/[^"]+#installation"[^>]*>Install with pip/);
+  assert.doesNotMatch(html, /pip install|Install with pip|Python edition/, "the site is the browser app alone");
   assert.match(html, /<main id="main" tabindex="-1"[\s>]/);
   assert.doesNotMatch(landingSource, /scrollbar-width: none|::-webkit-scrollbar\) \{\s*display: none/);
 

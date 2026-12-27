@@ -2,8 +2,7 @@
 //! and a hand-built flat frame, a state on node `k` reads node `k` back
 //! (nearest at zero distance, its coordinates, full membership), the gate
 //! channels are the reading's own fields, and a read sees only the probe
-//! layers it is handed. The Python suite checks the torch engines against
-//! this read (`tests/readout/test_core_conformance.py`).
+//! layers it is handed.
 //! Fixtures use std math; only the native build runs them.
 #![allow(clippy::disallowed_methods)]
 

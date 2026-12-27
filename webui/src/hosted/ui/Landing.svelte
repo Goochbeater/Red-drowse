@@ -4,7 +4,7 @@
   import CapabilityDemo from "./CapabilityDemo.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
-  import { siteTitle, sourceRepository } from "../../../scripts/site-metadata.mjs";
+  import { siteTitle } from "../../../scripts/site-metadata.mjs";
 
   // The hero's reading: one real prediction from the recorded example below (src/hosted/data/
   // neighbor-example.json: Gemma 3 4B in the browser runtime, steered toward welcoming at 0.10,
@@ -166,8 +166,6 @@
     { term: "Base model", definition: "A model trained only to continue text, without chat tuning. It predicts what comes next instead of following requests." },
   ];
 
-  const pythonInstall = `${sourceRepository}#installation`;
-
   // Answers that hold a link are split around it.
   const faq: { question: string; answer: string[]; link?: { href: string; label: string } }[] = [
     { question: "Does anything leave my device?", answer: ["Models and optional packs download from Hugging Face. Some feature descriptions are fetched from Neuronpedia when you look them up; that request names the feature, not your text. Your prompts, chats, and saved work stay in this browser. The contact form sends only what you enter in it. ", "."], link: { href: "/privacy", label: "Read the privacy details" } },
@@ -295,12 +293,7 @@
       </div>
     </section>
 
-    <section class="guide closing" id="python" aria-labelledby="python-title">
-      <div class="python-band">
-        <h2 id="python-title">Need more models?</h2>
-        <p>The Python edition runs supported Hugging Face models, fits your own lenses, trains SAEs, and serves OpenAI- and Ollama-compatible APIs.</p>
-        <a class="text-link" href={pythonInstall}>Install with pip <span aria-hidden="true">↗</span></a>
-      </div>
+    <section class="guide closing" aria-label="Open Drowse">
       <div class="closing-action">
         <a class="primary-action" href="/app">Open Drowse</a>
         <p>Choose your model and tools inside the app.</p>
@@ -391,8 +384,6 @@
   details p { padding: 0 var(--s4) var(--s4); color: var(--ink2); font: var(--type-small); }
 
   .closing { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s5) var(--s7); }
-  .python-band { display: grid; justify-items: start; gap: var(--s3); max-width: 60ch; }
-  .python-band p { color: var(--ink2); }
   .closing-action { display: grid; justify-items: start; gap: var(--s2); }
   .closing-action p { color: var(--ink3); font: var(--type-small); }
 

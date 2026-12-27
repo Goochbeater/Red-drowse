@@ -18,17 +18,17 @@ import type {
   WorkerEventEnvelope,
   WorkerRequest,
   WorkerSuccessResponse,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import { isUnitsServiceMethod } from "./units/unitsService";
 import {
   isRuntimeServiceMethod,
   RUNTIME_PROTOCOL_VERSION,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import { MEBIBYTE } from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import { selectorReferencesManifold } from "@stdlogits/drowse/webui/lib/manifolds/selectors";
+} from "../../lib/runtime/contracts";
+import { MEBIBYTE } from "../../lib/runtime/contracts";
+import { selectorReferencesManifold } from "../../lib/manifolds/selectors";
 import { initialRuntimeSnapshot, runtimeFailure } from "../../lib/runtime/state";
 import { assessModelVariant } from "../../lib/runtime/recommendation";
-import { outputTokenLimitForSignals } from "@stdlogits/drowse/webui/lib/runtime/outputTokenPolicy";
+import { outputTokenLimitForSignals } from "../../lib/runtime/outputTokenPolicy";
 import {
   CatalogValidationError,
   lockedPrefillChunkSize,
@@ -72,7 +72,7 @@ import {
   type BrowserSessionCoordinatorOptions,
   type SessionCoordinatorPersistencePort,
 } from "./sessionCoordinator";
-import { BrowserSessionPersistence } from "@stdlogits/drowse/webui/lib/sessionPersistence";
+import { BrowserSessionPersistence } from "../../lib/sessionPersistence";
 import { LegacyStashingSessionStateStore } from "../../lib/runtime/legacyAutosaves";
 import {
   isFittingLifecycleRequest,
@@ -96,7 +96,7 @@ import type {
   WSGenerateRequest,
   WSSubmitRequest,
   WSTreeMutatedEvent,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 
 export interface WorkerScopeLike {
   postMessage(message: unknown): void;
@@ -3021,12 +3021,12 @@ function operationUnavailableFallback(
     case "jlens_fitting":
       return {
         code: "HOSTED_JLENS_FITTING_EXCLUDED",
-        message: "Lens fitting is available only in the Python runtime",
+        message: "Lens fitting is not available in the browser",
       };
     case "sae_training":
       return {
         code: "HOSTED_SAE_TRAINING_EXCLUDED",
-        message: "SAE training is available only in the Python runtime",
+        message: "SAE training is not available in the browser",
       };
     default:
       return {

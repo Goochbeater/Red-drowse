@@ -1,5 +1,4 @@
-// The S readout (native `lens/footprint.py`, the lens instrument's `slens/` path; B1 §3.3,
-// §5.1): footprint z of residuals, `slens/` probe rows and the `slens/` atom directions
+// The S readout (B1 §3.3, §5.1): footprint z of residuals, `slens/` probe rows and the `slens/` atom directions
 // `K^{out}_L ẽ_v`, with native's refusals.
 import { f32Tensor, type BlockSitesLensLayer } from "../modelBackend";
 import { layerDepth, readS, requireLensMatrix, sWeights, type UnitsReadContext } from "./lensReads";

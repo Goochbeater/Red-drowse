@@ -15,8 +15,8 @@
 //!   - All replay reducer actions are emitted **ahead** of any steering
 //!     program's writes on `mlp.act` and `attn.z` (and leave `site_data`
 //!     unmodified), so they read pre-write activations while steering writes
-//!     apply immediately after (DESIGN.md §8 decision 12; matches torch
-//!     `node_replay.py`'s `prepend=True` hooks).
+//!     apply immediately after (DESIGN.md §8 decision 12; as the
+//!     Python edition's prepended torch hooks did).
 //!   - On sandwich-norm layers (`attn_out_norm_eps.is_some()`), head reduction
 //!     splits across `blocks.{L}.attn.z` (`head_norms`, raw `sqrt(max(0, zᵀGz))`
 //!     into the shared scratch tail of `"drowse.activity"`) and
@@ -329,7 +329,7 @@ pub struct ActivityPlan {
     pub population_layers: Vec<u32>,
 }
 
-/// One decoded unit peak (`drowse/loom/node_replay.py::ActivityPeak`).
+/// One decoded unit peak.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActivityPeak {
     pub kind: ActivityKind,
@@ -1023,7 +1023,7 @@ impl Program {
 // --------------------------------------------------------------- decoding ---
 
 /// Deterministic peak ordering: higher `rank` first, then lower `layer`, then
-/// lower `index` (matching native `node_replay.py` flat order within a kind).
+/// lower `index` (the flat order within a kind).
 fn cmp_peak_best_first(a: &ActivityPeak, b: &ActivityPeak) -> Ordering {
     b.rank
         .total_cmp(&a.rank)

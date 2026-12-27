@@ -1,7 +1,7 @@
 // A steering term's layers: the ``{…}`` clause it writes and the depth strip's arithmetic. Pure
 // functions over plain arrays, kept free of stores and components so the node suites load them.
 //
-// The clause text mirrors the grammar's formatter (drowse/model/layers.py::format_layer_indices):
+// The clause text mirrors the grammar's formatter:
 // indices sorted, each maximal run of consecutive layers as ``a-b`` and a lone layer as ``a``,
 // joined by ``,`` with no spaces; ``workspace`` lower-case; every fitted layer writes no clause.
 // The server's parser is the only parser, so nothing here reads a clause back.

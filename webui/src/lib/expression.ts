@@ -1,6 +1,6 @@
 // Serialization of the unified steering-expression rack.
 //
-// Mirrors drowse/steering/grammar.py (serialize direction only):
+// Mirrors drowse-core's steering grammar (serialize direction only):
 //
 //   expr     := term (("+" | "-") term)*
 //   term     := [coeff "*"?] ["!"] selector ["{" layers "}"] ["@" trigger]

@@ -1,11 +1,10 @@
 //! drowse-core's browser binding. `scripts/build_core_wasm.sh` builds it with
-//! wasm-bindgen into the committed `dist/` that drowse.ai imports as
-//! `@stdlogits/drowse/core`.
+//! wasm-bindgen into the committed `dist/` that the app imports as
+//! `@stdlogits/drowse-core`.
 //!
-//! The surface is the one `drowse._core` gives Python, in camelCase, over
-//! plain JSON-compatible values (objects and arrays, never `Map`) and typed
-//! arrays. Field names inside those values are Python's, so a term part here
-//! is exactly what `POST .../steering/validate` answers. A steering is
+//! The surface is camelCase over plain JSON-compatible values (objects and
+//! arrays, never `Map`) and typed arrays. Field names inside those values are
+//! snake_case, as saved recipes, packs and trees write them. A steering is
 //! `{terms: [{key, term: {kind, …}}], control}`; `parseExpr` returns one and
 //! `formatExpr` / `termParts` take one back, signed zeros included. Installed
 //! manifolds arrive as a resolution, `{namespace?, profileNames?,
@@ -26,17 +25,17 @@
 //! `UnitGate` that score gates from a readback, gate keys, reading scales
 //! and the lens weights. `values.rs` says how vectors, matrices and
 //! per-layer maps cross. `crates/drowse-core-wasm/tests/melatonin_wire.mjs`
-//! pins the wire, frames and masks to the Python binding's.
+//! pins the wire, frames and masks.
 //!
 //! The prompt renderer is `prompt.rs`: `renderPrompt(grammar, scene)` and
 //! `renderMarkers(scene)` return the segments a tokenizer encodes, over the
 //! grammars `builtinGrammar(name)` returns (or any `TurnGrammar.to_json()`
-//! Python's template autopsy writes), with `seatStopStrings`,
+//! `TurnGrammar::to_json` writes), with `seatStopStrings`,
 //! `validateRole` and `renderRoleLabel`.
 //!
 //! A fit's capture identity is `capture.rs`: `captureRenderSha256`,
 //! `captureSha256`, `baselinePromptsSha256` and `captureVersion()`, the
-//! digests a fitted sidecar records, computed as Python computes them.
+//! digests a fitted sidecar records.
 //!
 //! A failure throws an `Error` whose `name` is the Python class
 //! (`SteeringExprError`, `LayerSelectorError`, `UnitRefError`,

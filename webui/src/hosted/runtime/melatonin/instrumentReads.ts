@@ -1,11 +1,10 @@
 // What a generation on melatonin measures: the attached probes' readings and the live readouts,
-// per token and for the reply's aggregate, as drowse's measurement envelope
-// (`readout/measurements.py`, `build_measurements`).
+// per token and for the reply's aggregate, as drowse's measurement envelope.
 //
 // Every instrument reads the residual stream after each forward's writes (`blocks.L.resid_post`,
 // the steered residual native measures) at the forward's last position: the forward whose logits
-// sampled a token is the one that measures it ("generated token k was produced by forward k",
-// drowse's `read_plane.py`), the prompt's last forward measuring the first token. The reads are
+// sampled a token is the one that measures it ("generated token k was produced by forward k"),
+// the prompt's last forward measuring the first token. The reads are
 // host `read` actions appended to the steering program's wire (or a program of reads alone when
 // nothing steers), so they change neither the program's action ids nor its prefill identity.
 //
@@ -24,7 +23,7 @@ import type {
   ProbeReadingJSON,
   SaeFeatureJSON,
   ScalarReadingJSON,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../../lib/types";
 import type { AggregateSource } from "../generationPlan";
 import { MEASUREMENTS_VERSION, roundReading } from "../measurementRows";
 import { lastContentIndex } from "./promptIds";

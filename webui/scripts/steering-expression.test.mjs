@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const fixture = async (name) => JSON.parse(await readFile(drowsePath("tests/fixtures", name), "utf8"));
+const fixture = async (name) => JSON.parse(await readFile(repositoryPath("tests/fixtures", name), "utf8"));
 const server = await createServer({
   root,
   configFile: false,

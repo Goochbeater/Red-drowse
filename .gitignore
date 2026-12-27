@@ -8,6 +8,12 @@ dist/
 build/
 *.whl
 
+# Rust build output and the tools the wasm build fetches. The crate's committed dist/ is source.
+target/
+.tools/
+!crates/drowse-core-wasm/dist/
+!crates/drowse-core-wasm/dist/**
+
 # Node modules (installed at the repository root) and hosted build output.
 node_modules/
 webui/dist-hosted/

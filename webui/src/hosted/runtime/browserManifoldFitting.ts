@@ -1,6 +1,6 @@
-import baselinePrompts from "@stdlogits/drowse/data/baseline_prompts.json";
-import type { RuntimeProgressEvent, RuntimeServiceRequest } from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import type { ExtractRequest, FitManifoldRequest, GenerateManifoldRequest } from "@stdlogits/drowse/webui/lib/types";
+import baselinePrompts from "../../lib/data/baseline_prompts.json";
+import type { RuntimeProgressEvent, RuntimeServiceRequest } from "../../lib/runtime/contracts";
+import type { ExtractRequest, FitManifoldRequest, GenerateManifoldRequest } from "../../lib/types";
 import type {
   ChoiceScore,
   ChoiceScores,
@@ -8,7 +8,7 @@ import type {
   ScoreTemplateResponse,
   TemplateDetail,
   VectorInfo,
-} from "@stdlogits/drowse/webui/lib/types.gen";
+} from "../../lib/types.gen";
 import {
   readVerifiedDrowseArchiveFile,
   validateDrowseArchive,
@@ -35,15 +35,15 @@ import {
 } from "../fitting/coordinator";
 import { BrowserFittingWorkerPool } from "../fitting/fittingWorkerPool";
 import type { GeometryRequest, SerializedMahalanobisWhitener } from "../fitting/workerContracts";
-import { requireBrowserDomain } from "@stdlogits/drowse/webui/lib/manifolds/surfaceGeometry";
-import type { ManifoldDomain } from "@stdlogits/drowse/webui/lib/types";
+import { requireBrowserDomain } from "../../lib/manifolds/surfaceGeometry";
+import type { ManifoldDomain } from "../../lib/types";
 import type { BrowserModelLoadRequest } from "./modelBackend";
 import { BrowserFeasibilityCorePackCompiler } from "./browserCorePack";
 import {
   browserArtifactProducer,
   type BrowserArtifactProducer,
 } from "./buildProvenance";
-import type { ElicitationPrompt } from "@stdlogits/drowse/core";
+import type { ElicitationPrompt } from "@stdlogits/drowse-core";
 import {
   prepareActivationCaptureRows,
   recordedCaptureMatches,

@@ -3,7 +3,7 @@ import type {
   CapabilityIssue,
   RuntimeCapabilities,
   RuntimeCapabilityOperation,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import {
   BROWSER_RUNTIME_LOCK,
   BROWSER_RUNTIME_RELEASE_VERIFIED,
@@ -11,14 +11,14 @@ import {
 import {
   requestPersistentStorage as requestBrowserPersistentStorage,
   type PersistentStorageManager,
-} from "@stdlogits/drowse/webui/lib/runtime/storagePersistence";
+} from "../../lib/runtime/storagePersistence";
 import {
   BROWSER_ARTIFACT_AUTHORING_INTEGRATED,
   BROWSER_AUTHORING_RUNTIME_INTEGRATED,
   BROWSER_MODEL_BACKEND_INTEGRATED,
 } from "./integrationFlags";
 import { CATALOG_WEBGPU_LIMIT_NAMES } from "../../lib/runtime/catalog";
-import { windowsIntelGpuHint, windowsIntelGen9Blocked, WINDOWS_INTEL_GEN9_BLOCK } from "@stdlogits/drowse/webui/lib/runtime/gpuRecovery";
+import { windowsIntelGpuHint, windowsIntelGen9Blocked, WINDOWS_INTEL_GEN9_BLOCK } from "../../lib/runtime/gpuRecovery";
 
 interface GpuAdapterInfoLike {
   vendor?: string;
@@ -680,11 +680,11 @@ function operationAvailability(
     probe_subspace_trails: probeSubspaceTrails,
     jlens_fitting: {
       available: false,
-      reasons: [hard("HOSTED_JLENS_FITTING_EXCLUDED", "Lens fitting is available only in the Python runtime")],
+      reasons: [hard("HOSTED_JLENS_FITTING_EXCLUDED", "Lens fitting is not available in the browser")],
     },
     sae_training: {
       available: false,
-      reasons: [hard("HOSTED_SAE_TRAINING_EXCLUDED", "SAE training is available only in the Python runtime")],
+      reasons: [hard("HOSTED_SAE_TRAINING_EXCLUDED", "SAE training is not available in the browser")],
     },
     session_admin: {
       available: false,

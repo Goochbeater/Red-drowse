@@ -1,13 +1,10 @@
 //! A fit's capture identity for the browser: the digests a fitted sidecar
 //! records (`capture_render_sha256`, `capture_sha256`,
-//! `baseline_prompts_sha256`) and `captureVersion()`, its `capture_version`,
-//! as `drowse._core` computes them for Python
-//! (`crates/drowse-core-py/src/capture.rs`). A fit the browser makes with
-//! these is current for native drowse on the same model, and the reverse.
+//! `baseline_prompts_sha256`) and `captureVersion()`, its `capture_version`.
 //!
 //! A row is the browser's prepared capture row, `{inputIds, position}`: its
 //! token ids and the index its state pools at. `crates/drowse-core-wasm/
-//! tests/capture_identity.mjs` pins the digests to the Python binding's.
+//! tests/capture_identity.mjs` pins the digests.
 
 use drowse_core::capture::{self, ElicitationPrompt};
 use js_sys::Array;

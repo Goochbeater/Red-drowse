@@ -1,4 +1,4 @@
-import type { HostedModelOption, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
+import type { HostedModelOption, HostedShellSnapshot } from "../../lib/shell";
 import { formatBytes } from "../../lib/format/bytes";
 
 export function modelsBySize(models: HostedModelOption[]): HostedModelOption[] {

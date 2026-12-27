@@ -4,8 +4,8 @@
 
 export type BlockActivation = "silu" | "gelu_tanh" | "gelu";
 
-/** One model's blocks as the unit reads, anatomy and activity read them (native
- *  `model/anatomy.py`'s `LayerAnatomy`: softmax attention and a dense MLP, under RMSNorms or
+/** One model's blocks as the unit reads, anatomy and activity read them
+ *  (softmax attention and a dense MLP, under RMSNorms or
  *  LayerNorms, sequential or parallel). `null` means "none". The RoPE fields describe rotary
  *  models; GPT-2's learned positions are the engine's own and leave them at their defaults. */
 export interface BlockSpec {

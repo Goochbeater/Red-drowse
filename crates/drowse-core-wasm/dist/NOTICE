@@ -2,7 +2,7 @@ Third-party notices for drowse-core's wasm build
 ================================================
 
 crates/drowse-core-wasm/dist (drowse_core_wasm_bg.wasm and its JavaScript
-glue, exported as @stdlogits/drowse/core) is compiled from drowse-core and
+glue, exported as @stdlogits/drowse-core) is compiled from drowse-core and
 drowse-core-wasm, drowse's own code under AGPL-3.0-or-later (LICENSE at the
 repository root), and from the third-party Rust crates below, each used under
 the license it is listed with. The list is every crate the build compiles

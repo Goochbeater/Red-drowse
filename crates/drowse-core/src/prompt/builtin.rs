@@ -1,14 +1,13 @@
 //! The built-in grammars: the chat families drowse.ai runs, as data, for a
 //! host that has no template engine to autopsy a chat template with.
 //!
-//! Each is what drowse's template autopsy derives from the family's chat
-//! template, `specials` included (`model_type` is the entry's name, which
-//! error text quotes); `tests/generation/test_prompt_goldens.py` re-derives
-//! every entry from a cached tokenizer of the family and asserts they agree.
+//! Each says what the family's chat template says, `specials` included
+//! (`model_type` is the entry's name, which error text quotes);
+//! `browser-runtime/prompt_goldens.py` renders scenes through a family's own
+//! template, and `webui/scripts/prompt-goldens-check.mjs` compares the ids.
 //! They are Rust rather than JSON so the wasm build carries no JSON parser. A
-//! family absent here can still render in the browser from a grammar Python
-//! exports (`TurnGrammar.to_json()` after autopsy and validation); without
-//! one the host has no chat renderer for it.
+//! family absent here can still render from a grammar handed in as JSON;
+//! without one the host has no chat renderer for it.
 
 use super::{SeatWrapper, SystemShape, TurnGrammar};
 

@@ -1,9 +1,11 @@
 {
   "name": "drowse-ai",
+  "version": "6.2.1",
   "private": true,
-  "description": "drowse.ai: the hosted browser edition of drowse. Dependencies install here, the drowse package among them, so its shared dashboard source resolves them too.",
+  "description": "drowse.ai: an interpretability workbench for language models that runs in the browser.",
   "workspaces": [
-    "webui"
+    "webui",
+    "crates/drowse-core-wasm"
   ],
   "engines": {
     "node": "24.x"

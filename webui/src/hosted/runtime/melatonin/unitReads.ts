@@ -13,8 +13,8 @@
 // With units live, every token carries the readings; off, the reply's aggregate is offered them
 // from every forward (the read is a few values, and the readback is the forward's own).
 
-import type { MelatoninSites } from "@stdlogits/drowse/core";
-import type { ScalarReadingJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { MelatoninSites } from "@stdlogits/drowse-core";
+import type { ScalarReadingJSON } from "../../../lib/types";
 import { roundReading } from "../measurementRows";
 import type { UnitTapScale } from "../units/unitProgram";
 import { unitName, type UnitRef } from "../units/unitReader";

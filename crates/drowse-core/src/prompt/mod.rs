@@ -7,11 +7,8 @@
 //! system turn mid-conversation, what the generation prompt adds after the
 //! assistant header (`gen_extra`, and its thinking-mode variant), what a
 //! render whose turns end on an assistant turn adds to the assistant turns
-//! after its last user turn (Qwen's empty think block), the trims, the think pair and its history policy. Python derives
-//! one from a live Hugging Face chat template by template autopsy
-//! (`drowse/model/scene.py`) and checks it round-trips the template;
-//! [`builtin`] holds the grammars of the families drowse.ai runs, which have
-//! no template engine to autopsy with. [`render`] stitches a [`Scene`] through
+//! after its last user turn (Qwen's empty think block), the trims, the think pair and its history policy.
+//! [`builtin`] holds the grammars of the families drowse.ai runs. [`render`] stitches a [`Scene`] through
 //! a grammar: `open(seat, label) + content + close` per turn, any seat order,
 //! plus the header of the seat about to be generated. [`render_markers`] is
 //! the template-less base model's `Label: text` form.

@@ -3,7 +3,7 @@
   // ManifoldPacksDrawer — local manifold catalog and HF search/install.
   //
   // Hosted search accepts only repositories with one immutable, provenance-
-  // bound .drowse; the Python runtime also supports legacy folder repos.
+  // bound .drowse.
   //
   // The rack browser is the active-session surface (steer, probe, fit,
   // delete); this drawer is the catalog surface (list local, browse HF,

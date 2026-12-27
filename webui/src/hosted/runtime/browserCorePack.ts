@@ -9,7 +9,7 @@ import { domainLabel } from "../artifacts/authoring";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { BrowserModelArtifact, BrowserModelLoadRequest } from "./modelBackend";
-import { LEGACY_PRODUCT_SLUGS } from "@stdlogits/drowse/webui/lib/brandMigration";
+import { LEGACY_PRODUCT_SLUGS } from "../../lib/brandMigration";
 import {
   BrowserInstrumentRegistry,
   isNeutralStatisticsPath,
@@ -31,7 +31,7 @@ import type {
   ProfileListResponse,
   SteeringPartJSON,
   VectorInfo,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import {
   canonicalConceptName,
   formatLayerClause,
@@ -65,7 +65,7 @@ import type {
   Program as CoreProgram,
   UnitSpec as CoreUnitSpec,
   Whitener as CoreWhitener,
-} from "@stdlogits/drowse/core";
+} from "@stdlogits/drowse-core";
 import { loadDrowseCore } from "./drowseCore";
 import { MELATONIN_MAX_INTRINSIC_DIM } from "./capabilities";
 import { boundTo, modelPackBinding } from "./packBindings";
@@ -1188,7 +1188,7 @@ export class BrowserFeasibilityCorePackCompiler {
       program = composer.finish();
     } catch (error) {
       composer.free();
-      // drowse's `OverlappingManifoldError` (steering/hooks.py) keeps the browser's code and status.
+      // drowse-core's `OverlappingManifoldError` keeps the browser's code and status.
       if (error instanceof Error && error.name === "OverlappingManifoldError") {
         throw Object.assign(coreError("CORE_PACK_CURVED_OVERLAP", error.message), {
           status: 422, recoverable: false,

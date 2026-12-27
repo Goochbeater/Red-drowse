@@ -374,7 +374,7 @@
     <span class="dw-mark">drowse</span>
     <h1 class="dw-title">{runtimeClient.mode === "http" ? "The server isn't answering" : "The runtime isn't available"}</h1>
     <p>{bootError}</p>
-    <p class="meta">{runtimeClient.mode === "http" ? "Start it with drowse serve, then try again." : "Retry the local model, or return to device setup."}</p>
+    <p class="meta">Retry the local model, or return to device setup.</p>
     <div class="dw-row">
       <button type="button" class="dw-button" onclick={runBootstrap}>Try again</button>
       {#if runtimeClient.mode !== "http"}

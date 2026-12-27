@@ -1,5 +1,4 @@
-//! The read side for the browser, as `drowse._core` gives it to Python
-//! (`crates/drowse-core-py/src/reads.rs`): what a host loop needs to turn a
+//! The read side for the browser: what a host loop needs to turn a
 //! forward's readbacks into the next forward's gate scores.
 //!
 //! A residual probe's gate reads a [`JsGeometryProbe`] on the host from the

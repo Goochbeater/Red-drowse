@@ -17,7 +17,7 @@ export const BUILDER_MODEL_ROUTE = "/model/";
 // which vite's dependency prebundle would move away from.
 // A function: vite writes into the options it is given.
 export function builderOptimizeDeps() {
-  return { exclude: ["@stdlogits/drowse", "@stdlogits/melatonin"] };
+  return { exclude: ["@stdlogits/drowse-core", "@stdlogits/melatonin"] };
 }
 
 /**

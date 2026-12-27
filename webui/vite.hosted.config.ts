@@ -11,7 +11,8 @@ import { sitePublication, discoveryTags, themeInitScript } from "./scripts/site-
 import { guidePages, htmlGuidePaths, sitePages } from "./scripts/site-content.mjs";
 import { prerenderPages } from "./scripts/prerender-hosted.mjs";
 import { thirdPartyLicenseText } from "./scripts/third-party-licenses.mjs";
-import { dashboardSourcePlugin, drowseVersion } from "./scripts/drowse-package.mjs";
+import { drowseVersion } from "./scripts/repository.mjs";
+import { runtimeSeams } from "./runtime-seams";
 import { firstPaper, firstPetals } from "./src/hosted/daughter/first";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -314,7 +315,6 @@ export default defineConfig({
     sitePagesPlugin,
     notFoundPage,
     offlineRuntimeAssets,
-    dashboardSourcePlugin(),
     svelte({ configFile: fromRoot("./svelte.config.js") }),
     VitePWA({
       strategies: "generateSW",
@@ -465,20 +465,13 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: {
-      "@runtime-jlens-source": fromRoot("./src/hosted/ui/JLensSourceSection.svelte"),
-      "@runtime-jlens-missing": fromRoot("./src/hosted/ui/JLensMissingState.svelte"),
-      "@runtime-local-drawer": fromRoot("./src/drawers/LocalRuntimeDrawer.svelte"),
-      "@runtime-sae-source": fromRoot("./src/hosted/ui/SaeSourceSection.svelte"),
-      "@runtime-session-drawer": "@stdlogits/drowse/webui/drawers/UnavailableRuntimeDrawer.svelte",
-    },
+    alias: runtimeSeams,
   },
   optimizeDeps: {
-    // melatonin locates its wasm from its own module URL, which prebundling would move. Logprob
-    // ships TypeScript and .svelte sources the optimizer can't strip, so it goes through the plugins,
-    // and so does drowse's dashboard source, which the build compiles like this repository's own;
-    // the seam aliased into it would otherwise be taken for a dependency of its own.
-    exclude: ["@stdlogits/melatonin", "@stdlogits/logprob", "@stdlogits/drowse", "@runtime-session-drawer"],
+    // melatonin and drowse-core locate their wasm from their own module URLs, which prebundling
+    // would move. Logprob ships TypeScript and .svelte sources the optimizer can't strip, so it goes
+    // through the plugins.
+    exclude: ["@stdlogits/melatonin", "@stdlogits/drowse-core", "@stdlogits/logprob"],
     include: [
       "@noble/hashes/blake2.js",
       "@noble/hashes/sha2.js",
@@ -519,8 +512,7 @@ export default defineConfig({
       },
     },
   },
-  // The shared dashboard source is served from the drowse package in the repository's node_modules,
-  // outside this root.
+  // The app's source and drowse-core's wasm are served from outside this root.
   server: { headers: isolationHeaders, https, fs: { allow: [fromRoot("..")] } },
   preview: { headers: isolationHeaders, https },
   build: {

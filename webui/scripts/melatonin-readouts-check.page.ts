@@ -14,7 +14,7 @@
 // beyond a 1e-3 relative tolerance.
 
 import { HttpRangeWeightSource } from "@stdlogits/melatonin";
-import type { MeasurementsEnvelopeJSON, ProbeInfo, ScalarReadingJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { MeasurementsEnvelopeJSON, ProbeInfo, ScalarReadingJSON } from "../src/lib/types";
 import type { BrowserSaeFeature, BrowserSaeWeights } from "../src/hosted/runtime/browserInstrumentPacks";
 import { roundReading } from "../src/hosted/runtime/measurementRows";
 import { generationMeasurements, type InstrumentFamilyContext } from "../src/hosted/runtime/melatonin/instrumentFamilies";

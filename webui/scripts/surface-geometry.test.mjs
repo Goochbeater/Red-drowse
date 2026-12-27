@@ -14,7 +14,7 @@ try {
   assert.equal(surfaceLabel("klein-bottle"), "Klein bottle");
   assert.match(quotientDescription({ type: "klein" }), /reverses v/);
   assert.match(quotientDescription({ type: "projective", dim: 2 }), /same position/);
-  for (const domain of [{ type: "klein" }, { type: "projective", dim: 2 }]) assert.throws(() => requireBrowserDomain(domain), /native Python/);
+  for (const domain of [{ type: "klein" }, { type: "projective", dim: 2 }]) assert.throws(() => requireBrowserDomain(domain), /not available in the browser/);
   requireBrowserDomain({ type: "sphere", dim: 2 });
   console.log("Surface input, labels, seam descriptions, and hosted guards passed");
 } finally { await server.close(); }

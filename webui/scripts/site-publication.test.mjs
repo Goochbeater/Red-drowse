@@ -12,7 +12,7 @@ import { discoveryLinks, discoveryTags, guideMarkdown, hiddenPaths, markdownPath
 import { prefersMarkdown } from "./discovery-worker.mjs";
 import { agentCatalogPaths, agentResources, contentSignals } from "./agent-discovery.mjs";
 import { prerenderLanding } from "./prerender-hosted.mjs";
-import { drowseRoot } from "./drowse-package.mjs";
+import { repositoryRoot } from "./repository.mjs";
 
 const origin = "https://drowse.example";
 const lastmod = "2026-10-29";
@@ -374,7 +374,7 @@ test("every source link in the guides names a file at the pin or in this reposit
   // drowse's files resolve in the pinned package, this site's in its own tree; a #fragment must be
   // a Markdown heading of that file as GitHub slugs it.
   const roots = {
-    "https://github.com/stdlogits/drowse/blob/main/": pathToFileURL(`${drowseRoot}/`),
+    "https://github.com/stdlogits/drowse/blob/main/": pathToFileURL(`${repositoryRoot}/`),
     "https://github.com/stdlogits/drowse.ai/blob/main/": new URL("../../", import.meta.url),
   };
   const slug = heading => heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s/g, "-");

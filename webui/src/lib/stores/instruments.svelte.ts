@@ -3,7 +3,7 @@
 // One slice per the server's own split: the live J-lens readout, the live
 // SAE feature readout, and the geometry (CAA) live toggle — plus the two
 // things every family shares, the source registry (list / switch / fetch)
-// and the browser-safe fetch jobs. Python-only SAE training and J-lens
+// and the fetch jobs. SAE training and lens
 // fitting live in instrumentAuthoring.svelte.ts so the hosted bundle never
 // imports their stores.
 //

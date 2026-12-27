@@ -1,6 +1,5 @@
-// Python-dashboard-only SAE training and lens fitting jobs. The hosted
-// build aliases its source panels to pack-only components and never imports
-// this module.
+// SAE training and lens fitting jobs, for a runtime that offers them. The
+// browser runtime does not, so only the WebMCP tools' busy checks read them.
 
 import { createPreparationSlice } from "./preparations.svelte";
 import { refreshLensSources, refreshSaeSources } from "./instruments.svelte";

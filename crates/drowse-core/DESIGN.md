@@ -1,5 +1,10 @@
 # drowse-core: design
 
+**A historical record.** This is the design as it was settled while drowse-core lived in the Python edition's
+repository, beside a torch engine and a PyO3 binding (`crates/drowse-core-py`). That edition is retired, and the
+crates live here now. Paths under `drowse/` and line numbers below are that repository's at the time, and stages
+that concern the Python binding describe what was built there. What the crates do today is in their module docs.
+
 **Status: accepted (a9, 2026-12-14).** a9 took every recommendation, so each **[rec]** below is now decided; §8 records the answers to the open questions. Citations are `file:line` against drowse, drowse.ai and melatonin as of 2026-12-14 and drift as the stages land. §9 lists what changed after Gemini's second read.
 
 **Progress.** Update this as stages land.

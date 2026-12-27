@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
-// Provenance names the prompts by their path in the drowse repository, installed here as the npm package.
-const BASELINE_PROMPTS_PATH = "drowse/data/baseline_prompts.json";
+const BASELINE_PROMPTS_PATH = "webui/src/lib/data/baseline_prompts.json";
 const ROOT_ENTRIES = ["LICENSE.txt", "manifold.json", "nodes", "provenance.json"];
 const MANIFEST_KEYS = [
   "description",
@@ -31,8 +30,7 @@ const PROVENANCE_KEYS = [
 const NODE_KEYS = ["kind", "label", "role"];
 const LABEL = /^[a-z][a-z0-9_-]{0,63}$/;
 const KINDS = new Set([null, "abstract", "concrete", "custom"]);
-// `local`: written for the hosted site (the starter); `bundled`: drowse's own default concept,
-// copied from the drowse package by sync-core-concepts.mjs.
+// `local`: written for the hosted site (the starter); `bundled`: one of Drowse's default concepts.
 const SOURCES = new Set(["local", "bundled"]);
 
 export async function readCoreManifoldSource(directory) {
@@ -48,7 +46,7 @@ export async function readCoreManifoldSource(directory) {
     readJson(resolve(root, "manifold.json"), "manifold.json"),
     readJson(resolve(root, "provenance.json"), "provenance.json"),
     readFile(resolve(root, "LICENSE.txt"), "utf8"),
-    readFile(drowsePath(BASELINE_PROMPTS_PATH)),
+    readFile(repositoryPath(BASELINE_PROMPTS_PATH)),
   ]);
   const baselinePrompts = parseJson(baselineBytes, BASELINE_PROMPTS_PATH);
   if (
@@ -134,7 +132,7 @@ export async function readCoreManifoldSource(directory) {
         typeof statement !== "string" || !statement.trim() || statement.includes("\0") ||
         statement.length > 4_096
       ) ||
-      // A bundled concept is drowse's corpus as native fits it, repeats included (a refusal
+      // A bundled concept's corpus keeps its repeats (a refusal
       // answers several prompts alike); a hosted starter's statements are each written once.
       (manifest.source === "local" && new Set(statements).size !== statements.length)
     ) {

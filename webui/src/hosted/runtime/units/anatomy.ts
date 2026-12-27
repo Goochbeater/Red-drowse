@@ -1,5 +1,4 @@
-// Token anatomy (native `drowse/loom/node_replay.py::NodeReplayer.token_anatomy`, `_anatomy`,
-// `_contributions`) on the block-sites backend: one replay with the anatomy taps at the token's
+// Token anatomy on the block-sites backend: one replay with the anatomy taps at the token's
 // producing position, the four lens reads per layer, the direct contributions of every neuron
 // and head through the R lens, and the top heads' attention from a pattern pass (B1 §2.3, §4.1,
 // §6; C0's note: under full-depth packs the chosen heads are known only after contributions).

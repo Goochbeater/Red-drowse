@@ -1,5 +1,4 @@
-// Node replay on the block-sites backend (native `drowse/loom/replay.py::replay_segments` and
-// `drowse/loom/node_replay.py::NodeReplayer._activity`): the forwards that replay a node as
+// Node replay on the block-sites backend: the forwards that replay a node as
 // generation's triggers ran it, and the unit activity assembled from the replay's on-device
 // reduction (B1 §2.3).
 import type { LayerSelector } from "../steeringExpression";

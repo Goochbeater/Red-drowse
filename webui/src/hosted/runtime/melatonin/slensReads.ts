@@ -15,7 +15,7 @@
 // them once from its selected forward's rows. A gate on an `slens/` probe reads its value from the
 // layers the S weights cover (the others add nothing to it).
 
-import type { ProbeInfo, ScalarReadingJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { ProbeInfo, ScalarReadingJSON } from "../../../lib/types";
 import { roundReading } from "../measurementRows";
 import { DEFAULT_LENS_BAND, LensNotFittedError, layerDepth, sWeights, type LensBand } from "../units/lensReads";
 import { compilerUnitsPackSource, type UnitsPackCompiler } from "../units/packSource";

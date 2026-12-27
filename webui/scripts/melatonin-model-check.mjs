@@ -57,7 +57,7 @@ const vite = await createViteServer({
   server: { middlewareMode: true, hmr: false, watch: null },
   // Both packages find their wasm beside their module (`new URL(…, import.meta.url)`), which a
   // prebundle would move away from.
-  optimizeDeps: { exclude: ["@stdlogits/drowse", "@stdlogits/melatonin"] },
+  optimizeDeps: { exclude: ["@stdlogits/drowse-core", "@stdlogits/melatonin"] },
 });
 const directories = [...options.parity, ...options.perf, ...options.units, ...options.reuse, ...options.readouts, ...options.unitReadings].map((entry) => entry.directory);
 const server = createHttpServer(async (request, response) => {

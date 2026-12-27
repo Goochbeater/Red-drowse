@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
 const baselinePromptsJson = JSON.parse(
-  await readFile(drowsePath("drowse/data/baseline_prompts.json"), "utf8"),
+  await readFile(repositoryPath("webui/src/lib/data/baseline_prompts.json"), "utf8"),
 );
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -72,9 +72,9 @@ try {
     defaultTuning,
     maxDimensionValidationMessage,
     tuningMessages,
-  } = await server.ssrLoadModule("@stdlogits/drowse/webui/drawers/manifold/shared.ts");
+  } = await server.ssrLoadModule("/src/drawers/manifold/shared.ts");
   const { installRuntimeCapabilities } = await server.ssrLoadModule(
-    "@stdlogits/drowse/webui/lib/runtime/registry.ts",
+    "/src/lib/runtime/registry.ts",
   );
   assert.equal(defaultTuning().maxDim, 8);
   assert.equal(defaultTuning(null).maxDim, 8);

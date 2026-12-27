@@ -2,7 +2,7 @@ import type { ManifoldDomain } from "../types";
 
 export function requireBrowserDomain(domain: ManifoldDomain): asserts domain is Exclude<ManifoldDomain, { type: "klein" | "projective" }> {
   if (domain.type === "klein" || domain.type === "projective") {
-    throw new TypeError("Klein-bottle and RP² steering require the native Python runtime.");
+    throw new TypeError("Klein-bottle and RP² steering are not available in the browser.");
   }
 }
 

@@ -8,11 +8,11 @@ import type {
   MeasurementsEnvelopeJSON,
   TokenAltJSON,
   WSSampling,
-} from "@stdlogits/drowse/webui/lib/types";
-import { BROWSER_RETURN_TOP_K_MAX, BROWSER_SAMPLING_TOP_K_MAX } from "@stdlogits/drowse/webui/lib/runtime/samplingCapabilities";
-import { MAX_OUTPUT_TOKEN_COUNT } from "@stdlogits/drowse/webui/lib/runtime/outputTokenPolicy";
-import { isRoleSlug } from "@stdlogits/drowse/webui/lib/roleSlug";
-import { type SteeringPositionSelection } from "@stdlogits/drowse/webui/lib/runtime/steeringPositions";
+} from "../../lib/types";
+import { BROWSER_RETURN_TOP_K_MAX, BROWSER_SAMPLING_TOP_K_MAX } from "../../lib/runtime/samplingCapabilities";
+import { MAX_OUTPUT_TOKEN_COUNT } from "../../lib/runtime/outputTokenPolicy";
+import { isRoleSlug } from "../../lib/roleSlug";
+import { type SteeringPositionSelection } from "../../lib/runtime/steeringPositions";
 
 /** The widest lens or SAE readout a token readout asks for (native's `top_k` in `[1, 256]`;
  *  melatonin's lens read and SAE top-k are exact up to 256). */

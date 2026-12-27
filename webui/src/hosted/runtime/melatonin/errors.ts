@@ -2,7 +2,7 @@
 // errors every browser runtime throws.
 //
 // drowse-core's wasm throws an `Error` carrying `kind` (its `ErrorKind`), and the status is the one
-// native drowse's error class answers (`drowse/errors.py`): a malformed request or expression 400,
+// that error class answers: a malformed request or expression 400,
 // a well-formed steering that cannot compose or execute 422, an unknown label 404. melatonin throws
 // `MelatoninGpuError` for a lost device or exhausted memory (`code` DEVICE_LOST / OUT_OF_MEMORY);
 // an older or wrapped error is still told apart by its text.

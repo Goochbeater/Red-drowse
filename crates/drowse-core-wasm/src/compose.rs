@@ -1,5 +1,4 @@
-//! Composition and the lowered program for the browser, as `drowse._core`
-//! gives them to Python (`crates/drowse-core-py/src/compose.rs`).
+//! Composition and the lowered program for the browser.
 //!
 //! A [`JsComposer`] takes a resolved steering stack head term by term and
 //! `finish()`es into a [`JsProgram`]. The program drives melatonin: it is

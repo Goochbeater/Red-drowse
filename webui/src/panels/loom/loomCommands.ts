@@ -14,7 +14,7 @@ export function fanoutConcepts(catalog: readonly ManifoldInfo[]): ManifoldInfo[]
 /** One variation's partial recipe: steered by ``info`` toward its node ``toward`` alone, at
  *  ``alpha``, written as the chips write it (``steering=-0.5 default/formal.casual%formal``).
  *  The variation's sampling is the call's own (the composer's), which outranks the anchor it
- *  composes onto (``loom/recipe.py::compose_call``). ``null`` when ``toward`` is not one of its
+ *  composes onto. ``null`` when ``toward`` is not one of its
  *  nodes. Picked, never typed: the dashboard takes no recipe text. */
 export function fanoutRecipe(info: ManifoldInfo, toward: string, alpha: number): string | null {
   const index = info.node_labels.indexOf(toward);

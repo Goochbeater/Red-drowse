@@ -1,6 +1,6 @@
 //! Carried from drowse.ai's fitting-wasm: the kernel against Python goldens.
 //! Fixtures here are built with std math; only the native build runs them,
-//! so they sit outside the wheel/wasm bit-identity the lint protects.
+//! so they sit outside the native/wasm bit-identity the lint protects.
 #![allow(clippy::disallowed_methods)]
 
 use drowse_core::fit::kernel::{

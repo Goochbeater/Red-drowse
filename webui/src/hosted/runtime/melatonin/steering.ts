@@ -1,5 +1,4 @@
-// A drowse-core steering program prepared on one melatonin model: the TypeScript port of drowse's
-// reference host loop (`drowse/generation/melatonin.py`, `MelatoninSteering`).
+// A drowse-core steering program prepared on one melatonin model, and the host side of its loop.
 //
 // The program is emitted once as melatonin hook-program wire v1 (`Program.toMelatoninWire`) and
 // prepared once. Before each forward `begin` evaluates the program's controls (`Program.frame`)
@@ -22,13 +21,13 @@ import type {
   ReadOp,
   SparseDown,
   WireRead,
-} from "@stdlogits/drowse/core";
+} from "@stdlogits/drowse-core";
 
 /** The slice of a drowse-core `Program` a generation drives. */
 export interface SteeringProgramPort {
   readonly isEmpty: boolean;
   /** `controls[0]` is the always-on control (a replay segments on the rest). */
-  readonly controls: readonly import("@stdlogits/drowse/core").Control[];
+  readonly controls: readonly import("@stdlogits/drowse-core").Control[];
   /** Where each control fires on one forward: `0` off, `1` every row, `2` the last row alone. */
   frame(
     prefill: boolean,

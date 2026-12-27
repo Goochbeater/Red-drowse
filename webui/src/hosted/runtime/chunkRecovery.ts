@@ -1,4 +1,4 @@
-import { migrateLegacyStorageItem, removeLegacyStorageItem } from "@stdlogits/drowse/webui/lib/brandMigration";
+import { migrateLegacyStorageItem, removeLegacyStorageItem } from "../../lib/brandMigration";
 
 const RECOVERY_KEY = "drowse:chunk-recovery";
 const RECOVERY_PARAM = "app-recovery";

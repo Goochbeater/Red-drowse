@@ -4,15 +4,15 @@ import type {
   CreateManifoldRequest,
   CreateTemplateRequest,
   ManifoldDomain,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import type {
   ManifoldInfo,
   ManifoldFitInfo,
   ManifoldNodeDetail,
   TemplateDetail,
   TemplateSummary,
-} from "@stdlogits/drowse/webui/lib/types.gen";
-import { formatG } from "@stdlogits/drowse/webui/lib/expression";
+} from "../../lib/types.gen";
+import { formatG } from "../../lib/expression";
 import { buildDrowseArchive, jsonBytes } from "./builder";
 import { parseDrowseTensorFilename } from "./drowseArchive";
 
@@ -362,7 +362,7 @@ function domainDimension(domain: ManifoldDomain): number {
   return Number(domain.embed_dim ?? 0);
 }
 
-/** `store/manifold_schema.py::domain_label`: a short `type(Nd)` label for a domain spec. A box
+/** A short `type(Nd)` label for a domain spec. A box
  *  names its periodic axes, so a ring does not read as an interval: one periodic axis is
  *  `ring(<period>)` (months: `ring(12)`), all periodic `torus(Nd)`, some `box(Nd, K periodic)`. */
 export function domainLabel(spec: unknown): string {
@@ -455,4 +455,4 @@ function affineRank(values: number[][]): number {
   }
   return rank;
 }
-import { requireBrowserDomain } from "@stdlogits/drowse/webui/lib/manifolds/surfaceGeometry";
+import { requireBrowserDomain } from "../../lib/manifolds/surfaceGeometry";

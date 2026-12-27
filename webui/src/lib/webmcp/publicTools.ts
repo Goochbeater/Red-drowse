@@ -15,9 +15,9 @@ export function createPublicTools(hostedSite: boolean): AppTool[] {
       description: "Read what Drowse does, its runtime modes, and where to start. Behavior settings and steering create reusable configurations without changing model weights.",
       execute: () => ({
         description: "Drowse runs language models, shapes responses with activation steering, and inspects their internal representations through geometry, lens, and SAE instruments.",
-        runtime: hostedSite ? "Hosted app: inference and saved data live in this browser." : "Python dashboard: the connected server owns the model.",
+        runtime: "Inference and saved data live in this browser.",
         examples: ["Speak like a pirate: use style instructions for a chat model.", "Compare activation interventions: discover compatible controls and compare matched branches.", "Base models: raw continuations use a text scaffold or compatible steering."],
-        links: { app: hostedSite ? "/app" : "/", documentation: "https://github.com/stdlogits/drowse", contact: "https://drowse.ai/contact", credits: "https://drowse.ai/credits" },
+        links: { app: hostedSite ? "/app" : "/", documentation: "https://github.com/stdlogits/drowse.ai", contact: "https://drowse.ai/contact", credits: "https://drowse.ai/credits" },
       }),
     }),
     tool({
@@ -93,7 +93,7 @@ export function createPublicTools(hostedSite: boolean): AppTool[] {
       name: "drowse_app_update", title: "Inspect or apply app update", annotations: { readOnlyHint: false },
       description: "Inspect a pending app update, remind later, or apply it through the app's save-before-reload flow. Applying reloads this page and invalidates tool handles.",
       inputSchema: objectSchema({ action: { type: "string", enum: ["inspect", "apply", "remind_later"] } }, ["action"]),
-      available: () => hostedSite ? null : "App updates are managed by the Python installation for this dashboard.",
+      available: () => hostedSite ? null : "App updates belong to the hosted site.",
       execute: async input => {
         const update = updateActions();
         if (!update) return { available: false, reason: "Open the app to manage offline updates." };

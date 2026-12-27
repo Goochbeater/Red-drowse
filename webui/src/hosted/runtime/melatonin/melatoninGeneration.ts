@@ -1,5 +1,5 @@
-// One generation on melatonin: the host loop drowse's reference (`drowse/generation/melatonin.py`)
-// runs, plus chunked prefill, the forced prefix, thinking, stop sequences and the stop flag, emitting
+// One generation on melatonin: the host loop a drowse-core program is
+// written for, plus chunked prefill, the forced prefix, thinking, stop sequences and the stop flag, emitting
 // the token stream the loom reads from every runtime (`GeneratedToken`s and a
 // `GenerationResult`).
 //
@@ -14,8 +14,8 @@
 // the free one would. The instruments' reads (`instrumentReads.ts`) ride every forward, and a
 // token's measurement envelope is the one the forward that sampled it read.
 
-import type { MeasurementsEnvelopeJSON, WSSampling } from "@stdlogits/drowse/webui/lib/types";
-import { normalizeSteeringPositions, type SteeringPositionSpan } from "@stdlogits/drowse/webui/lib/runtime/steeringPositions";
+import type { MeasurementsEnvelopeJSON, WSSampling } from "../../../lib/types";
+import { normalizeSteeringPositions, type SteeringPositionSpan } from "../../../lib/runtime/steeringPositions";
 import {
   DrowseSampler,
   samplerLogprobForToken,

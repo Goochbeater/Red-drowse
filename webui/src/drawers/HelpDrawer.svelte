@@ -101,7 +101,7 @@
           <div class="row"><dt>{place.name}</dt><dd>{place.what}</dd></div>
         {/each}
         {#if manifoldFitMaxDim !== null}
-          <div class="row"><dt>Browser fitting</dt><dd>Up to {manifoldFitMaxDim} dimensions; larger fits need the Python server.</dd></div>
+          <div class="row"><dt>Browser fitting</dt><dd>Up to {manifoldFitMaxDim} dimensions.</dd></div>
         {/if}
       </dl>
     </section>

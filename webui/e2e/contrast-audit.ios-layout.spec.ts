@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from "@playwrigh
 import { resolve } from "node:path";
 import { composer, openMenuItem, selectRoom, sendMessage, settle, toolDialog } from "./workbench-navigation";
 import { waitForReply } from "./workbench-navigation";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 const devUrl = "http://127.0.0.1:4176";
 const moduleUrl = (path: string) => `/@fs${resolve(path)}`;

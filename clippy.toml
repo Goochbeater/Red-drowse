@@ -1,4 +1,4 @@
-# drowse-core's fit math must agree to the bit between the Python wheel and
+# drowse-core's fit math must come out the same to the bit natively and in
 # the wasm build (crates/drowse-core/src/fit/math.rs says why). These std
 # methods call the platform math library or fuse a rounding; the fit routes
 # them through `fit::math` instead.

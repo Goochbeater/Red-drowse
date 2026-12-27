@@ -1,11 +1,11 @@
-// Static unit reads (native `drowse/units/reads.py::UnitReader`): what a neuron or a head is
+// Static unit reads: what a neuron or a head is
 // about, from its weights, through the selected R and S lenses (B1 §4.1, §4.2). Weight and
 // vocabulary work runs on the block-sites backend; everything averaged over the vocabulary or
 // the neutral corpus comes from the offline artifacts (`population_artifacts`' keys).
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
 import { f32Tensor, i32Tensor, UNIT_VOCAB_ROWS, type BlockSitesLensLayer } from "../modelBackend";
 import type { BlockSpec } from "./blockSpec";
-import { UNIT_NOUNS, type UnitKind } from "@stdlogits/drowse/webui/lib/unitTerms";
+import { UNIT_NOUNS, type UnitKind } from "../../../lib/unitTerms";
 import { isGrammarError, isUnitNamespace, parseUnitRef, resolveLayerSelector, type LayerSelector } from "../steeringExpression";
 import { copyScore, solve } from "./linalg";
 import {

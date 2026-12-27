@@ -11,8 +11,8 @@ import type {
   RuntimeIdentity,
   ModelVariant,
   WeightFormat,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import { modelFileProblems } from "@stdlogits/drowse/webui/lib/runtime/modelFiles";
+} from "./contracts";
+import { modelFileProblems } from "./modelFiles";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 

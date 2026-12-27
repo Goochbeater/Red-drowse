@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { createExecutionContext, evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker, { allowedOrigin, dailyLimit, emailContent, titleError } from "../src/index";
-import { emptyContact, parseContact, validateContact } from "@stdlogits/drowse/webui/lib/contact";
+import { emptyContact, parseContact, validateContact } from "../../src/lib/contact";
 
 const fields = () => ({ ...emptyContact("feedback"), title: "A useful improvement", body: "Please make this easier to find." });
 const request = (body: unknown, overrides: RequestInit = {}) => new Request("https://drowse.ai/api/contact", {
@@ -38,7 +38,6 @@ describe("contact validation and email", () => {
   it.each([
     ["support", "getting-started", "Getting started"],
     ["bug", "models", "Models and downloads"],
-    ["feature", "python", "Python library and API"],
     ["media", "interview", "Interview request"],
     ["research", "study", "Using Drowse in a study"],
     ["research", "funding", "Grants and research funding"],

@@ -6,7 +6,7 @@ import {
   chooseFixtureModel, composer, devUrl, inspector, openFixtureWorkbench, openMenuItem, returnToChats,
   selectRoom, sendMessage, settle, sourceUrl, storesUrl, toolDialog, waitForReply,
 } from "./workbench-navigation";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 // Saved chats through the hosted shell and the 6.0 workbench: backups, import, Your chats,
 // Download chat, and the model's settings (reset, version).

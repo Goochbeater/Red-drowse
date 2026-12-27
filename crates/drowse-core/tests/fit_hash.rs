@@ -1,6 +1,6 @@
 //! The fixture set hashes to `tests/fit_hash.txt`; the wasm build's node test
 //! (`crates/drowse-core-wasm/tests/fit_hash.mjs`) checks the same file, so a
-//! fit agrees to the bit between the wheel and the browser.
+//! fit agrees to the bit between a native build and the browser.
 //!
 //! After a deliberate numeric change, regenerate with
 //! `DROWSE_BLESS_FIT_HASH=1 cargo test -p drowse-core --test fit_hash` and

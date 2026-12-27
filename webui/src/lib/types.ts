@@ -1,18 +1,14 @@
 // Shared types for the drowse webui.  Every panel/drawer/store imports
 // from here so renames stay one-shot — this module is THE import surface,
-// including for the generated half.
+// including for the response half.
 //
 // Two halves:
 //
-//   * `./types.gen` — the native REST response shapes, GENERATED from the
-//     FastAPI app's OpenAPI schema by `scripts/generate_webui_types.py`.
-//     Re-exported below, so `import type { SessionInfo } from "./types"`
-//     keeps resolving.  Never edit that file; edit the server's
-//     `response_models.py` and regenerate.
-//   * this file — the shapes OpenAPI cannot describe: the WebSocket frame
-//     vocabulary, request bodies, and the dashboard's own client-local
-//     state types.  It also composes a few unions over generated members
-//     (`ProbeInfo`, `InstrumentLiveState`), which is why the generated
+//   * `./types.gen` — the runtime's response shapes.  Re-exported below, so
+//     `import type { SessionInfo } from "./types"` keeps resolving.
+//   * this file — the stream's frame vocabulary, request bodies, and the dashboard's own client-local
+//     state types.  It also composes a few unions over response members
+//     (`ProbeInfo`, `InstrumentLiveState`), which is why those
 //     names are imported as well as re-exported.
 
 export * from "./types.gen";
@@ -50,8 +46,8 @@ export const FINISH_REASONS: readonly FinishReason[] = ["stop", "length", "stop_
 
 /** Per-term trigger window from the steering-expression grammar.
  *
- * The five presets mirror the canonical names of ``_TRIGGER_CANONICAL`` in
- * steering/grammar.py (``both``/``before``/``after``/``thinking``/``response``);
+ * The five presets mirror the grammar's canonical names
+ * (``both``/``before``/``after``/``thinking``/``response``);
  * the grammar's ``prompt``/``generated`` aliases are not UI values. The two
  * counted windows are ``@first:N`` (``FIRST_N``) and ``@after:N`` (``AFTER_N``),
  * their count on the term's ``tokens``. A term's probe gate (``&when:…``) is
@@ -727,7 +723,7 @@ export interface LoomTokenRowJSON {
   measurements?: TokenRowEnvelopeJSON;
 }
 
-/** A generated row's geometry reading (``readout/measurements.py::RowProbeReadingDict``): the
+/** A generated row's geometry reading: the
  *  share on the probe's subspace and its domain coordinates. */
 export interface RowProbeReadingJSON {
   fraction: number;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CONTACT_ADDRESS } from "@stdlogits/drowse/webui/lib/contact";
+  import { CONTACT_ADDRESS } from "../../lib/contact";
   import { Icon } from "@stdlogits/logprob";
 
   type Current = "home" | "credits" | "contact" | "learn" | "privacy" | "about" | "contribute";
@@ -10,7 +10,7 @@
   // AGPL section 13 source offer: release builds link the exact revision they were built from.
   const sourceUrl = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : "https://github.com/stdlogits/drowse.ai";
   const version = typeof __DROWSE_VERSION__ === "string" ? __DROWSE_VERSION__ : "";
-  const repositoryUrl = "https://github.com/stdlogits/drowse";
+  const repositoryUrl = "https://github.com/stdlogits/drowse.ai";
 
   const site = $derived(hosted ? "" : "https://drowse.ai");
   type FooterLink = { label: string; href: string; page?: Current; detail?: string; external?: boolean };
@@ -24,7 +24,7 @@
     { title: "Project", links: [
       { label: "Credits", href: `${site}/credits`, page: "credits" },
       { label: "Contribute", href: `${site}/contribute`, page: "contribute" },
-      { label: "Changelog", href: `${repositoryUrl}/releases`, external: true },
+      { label: "Changelog", href: `${repositoryUrl}/commits/main`, external: true },
     ] },
     { title: "Trust", links: [
       { label: "Privacy", href: `${site}/privacy`, page: "privacy" },

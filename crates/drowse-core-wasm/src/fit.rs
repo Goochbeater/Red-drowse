@@ -1,4 +1,4 @@
-//! The fit surface `drowse._core` gives Python, for the browser: a
+//! The fit surface for the browser: a
 //! [`JsWhitener`] fitted from neutral activations or built from a hosted
 //! pack's low-rank factors (`WhitenerFactors`), the geometry stage as
 //! `fitGeometry`, and the fitted [`JsManifold`] as a handle.
@@ -10,16 +10,15 @@
 //! and stage the rows path runs.
 //!
 //! A stored manifold (a hosted pack's, a store's) comes in through
-//! `Manifold.fromParts`, `drowse._core.Manifold(...)`'s constructor.
+//! `Manifold.fromParts`.
 //!
 //! Arrays cross as typed arrays, one copy in per artifact: activations,
 //! centroids and σ rows go in as `Float32Array`, metric operations take and
 //! return `Float64Array`, and a manifold's stored arrays come back as
-//! `Float32Array` (compute f64, store f32, as in Python). The whitener and
+//! `Float32Array` (compute f64, store f32). The whitener and
 //! manifold stay in wasm memory, shared (`Arc`) with the composers and
 //! probes built from them. Request, parts and provenance objects use
-//! Python's field names, as the request dict and provenance of
-//! `drowse._core.fit_geometry` do.
+//! the snake_case field names a pack's sidecar records.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -47,7 +46,7 @@ use crate::{JsResult, core, from_js, to_js, type_error};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &'static str = r#"
-/** `fitGeometry`'s request: `drowse._core.fit_geometry`'s dict without the arrays. */
+/** `fitGeometry`'s request, without the arrays. */
 export interface GeometryRequest {
   name: string; mode: "authored" | "pca" | "spectral" | "auto";
   node_labels: string[]; node_roles?: (string | null)[]; node_kinds?: (string | null)[];
@@ -73,7 +72,7 @@ export interface SubspaceParts {
   sigma_rbf_weights?: Rows | null; sigma_poly_coeffs?: Rows | null;
   node_coords?: Rows | null; affine_map?: Rows | null;
 }
-/** A stored manifold, as `drowse._core.Manifold(...)` takes it. */
+/** A stored manifold's parts. */
 export interface ManifoldParts {
   name: string; domain: object; node_labels: string[]; node_coords: Rows;
   layers: LayerMap<SubspaceParts>; feature_space?: string;
@@ -776,8 +775,7 @@ fn subspace_of(parts: &JsValue) -> JsResult<Subspace> {
 
 #[wasm_bindgen(js_class = Manifold)]
 impl JsManifold {
-    /// A stored manifold from its parts (`drowse._core.Manifold(...)`'s
-    /// arguments); its `provenance` is `null`.
+    /// A stored manifold from its parts; its `provenance` is `null`.
     #[wasm_bindgen(js_name = fromParts)]
     pub fn from_parts(
         #[wasm_bindgen(unchecked_param_type = "ManifoldParts")] parts: JsValue,

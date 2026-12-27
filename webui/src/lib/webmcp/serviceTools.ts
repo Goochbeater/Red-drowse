@@ -55,8 +55,8 @@ function capability(...operations: RuntimeCapabilityOperation[]): AppTool["avail
   };
 }
 
-const httpOnly: AppTool["available"] = (context) => context.runtime?.mode === "http" ? null : "This operation requires the Python server runtime.";
-const browserArtifacts: AppTool["available"] = (context) => context.runtime?.mode === "browser" ? capability("manifold_artifacts")!(context) : "Portable .drowse archives are supported by the browser runtime; use Python pack commands for server-local files.";
+const httpOnly: AppTool["available"] = (context) => context.runtime?.mode === "http" ? null : "This operation needs a server runtime and is not available in the browser.";
+const browserArtifacts: AppTool["available"] = (context) => context.runtime?.mode === "browser" ? capability("manifold_artifacts")!(context) : "Portable .drowse archives need the browser runtime.";
 
 type InstrumentFeature = "sources" | "token_readout" | "source_switch" | "preparations" | "live" | "resident";
 function supportsInstrument(block: InstrumentFamilyBlock, feature: InstrumentFeature): boolean {
@@ -250,8 +250,8 @@ export function createServiceTools(): AppTool[] {
       description: "Search Hugging Face for shared Drowse manifolds. Search results are external metadata; installation is a separate action.",
       inputSchema: objectSchema({ query: text("Hub search words.", 200), limit: integer(1, 20) }, ["query"]), execute: (input, context) => runtime(context).manifolds.search(input.query as string, input.limit as number | undefined) }),
     tool({ name: "drowse_install_manifold", group: "artifacts", services: ["manifolds.install"], available: capability("manifold_artifacts"),
-      description: "Install a selected manifold from a Hugging Face coordinate or supported local folder. This downloads/writes an artifact; fitting is separate. Returns a job.",
-      inputSchema: objectSchema({ target: text("owner/repo[@revision] or Python-local folder."), as_: text("Optional namespace/name destination.", 128), force: flag }, ["target"]),
+      description: "Install a selected manifold from a Hugging Face coordinate. This downloads/writes an artifact; fitting is separate. Returns a job.",
+      inputSchema: objectSchema({ target: text("owner/repo[@revision]."), as_: text("Optional namespace/name destination.", 128), force: flag }, ["target"]),
       execute: (input, context) => job(context, "install-manifold", input, (progress, operationId) => changed(context, "artifacts", () => runtime(context).manifolds.install(request<InstallManifoldRequest>(input), progress, operationId))) }),
     tool({ name: "drowse_create_manifold", group: "artifacts", services: ["manifolds.create"], surfaces: ["manifold_builder"], available: capability("manifold_artifacts"),
       description: "Author a manifold with explicit geometry and labeled statement nodes. Creates an unfitted artifact; fit it before steering.",
@@ -417,13 +417,13 @@ function instrumentTools(): AppTool[] {
     tool({ name: "drowse_set_instrument_live", group: "instruments", services: ["instruments.setLive"], available: instrumentAvailability("live"), description: "Set live geometry, lens or SAE capture, optionally choosing layers. Capture affects evidence and compute cost; probe gates may still require calculations when display capture is off. Null layers restores the supported default layer selection.",
       inputSchema: objectSchema({ family, enabled: flag, layers: { anyOf: [{ type: "array", items: integer(), maxItems: 256 }, { type: "null" }] } }, ["family", "enabled"]), execute: async (input, context) => { await requireInstrument(context, input.family as InstrumentFamily, "live"); await admitServiceJob(context); return changed(context, "instruments", () => runtime(context).instruments.setLive(input.family as InstrumentFamily, request(input, ["family"]))); } }),
     tool({ name: "drowse_use_lens_source", group: "instruments", services: ["instruments.setLensSource"], available: context => httpOnly!(context) ?? instrumentAvailability("source_switch", "lens")!(context),
-      description: "Activate an installed lens source on the Python runtime. Existing captured readings retain their original source; future readouts and lens steering use this source.", inputSchema: objectSchema({ source: name }, ["source"]), execute: async (input, context) => { await requireInstrument(context, "lens", "source_switch"); await admitServiceJob(context); return changed(context, "instruments", () => runtime(context).instruments.setLensSource(input.source as string)); } }),
+      description: "Activate an installed lens source. Existing captured readings retain their original source; future readouts and lens steering use this source.", inputSchema: objectSchema({ source: name }, ["source"]), execute: async (input, context) => { await requireInstrument(context, "lens", "source_switch"); await admitServiceJob(context); return changed(context, "instruments", () => runtime(context).instruments.setLensSource(input.source as string)); } }),
     tool({ name: "drowse_activate_instrument", group: "instruments", services: ["instruments.activateInstalledPack"],
       description: "Activate an exact lens or SAE source already resident in the loaded browser model. Newly downloaded packs need a model reload before activation.",
-      available: (context) => context.runtime?.mode === "browser" ? instrumentAvailability("resident")!(context) : "Use Python lens source or preparation tools for this runtime.",
+      available: (context) => context.runtime?.mode === "browser" ? instrumentAvailability("resident")!(context) : "This operation needs the browser runtime.",
       inputSchema: objectSchema({ family: sourceFamily, source: name, layer: integer(), contextBindingSha256: text("Exact current context binding from runtime metadata.", 64) }, ["family", "source"]), execute: async (input, context) => { await requireInstrument(context, input.family as InstrumentFamily, "resident"); await admitServiceJob(context); return changed(context, "instruments", () => runtime(context).instruments.activateInstalledPack(input.family as "lens" | "sae", request(input, ["family"]))); } }),
     tool({ name: "drowse_prepare_instrument", group: "instruments", services: ["instruments.startPreparation", "instruments.preparationStatus", "instruments.cancelPreparation"], available: preparationsAvailable,
-      description: "Start a Python lens fetch/fit or SAE fetch/train preparation. Returns an application job; shared source panels show progress and completion refreshes automatically. Cancellation uses the owned backend job's reported support and identity.",
+      description: "Start a lens fetch or fit, or an SAE fetch or train, on a runtime that prepares them. Returns an application job; shared source panels show progress and completion refreshes automatically. Cancellation uses the owned backend job's reported support and identity.",
       inputSchema: { anyOf: preparationSchemas() }, execute: async (input, context) => {
         const selectedFamily = input.family as "lens" | "sae";
         await requireInstrument(context, selectedFamily, "preparations", input.operation as string);
@@ -501,7 +501,7 @@ const recoveredPreparations = new Set<string>();
 const recoveredHttpOperations = new Set<string>();
 
 async function reconcileHttpOperation(id: string, context: ToolContext, recovery: { operation_id: string; model_id: string | null; kind: string }) {
-  if (context.runtime?.mode !== "http") throw new ToolError("RUNTIME_MISMATCH", "Reconnect the Python server that owns this operation receipt.");
+  if (context.runtime?.mode !== "http") throw new ToolError("RUNTIME_MISMATCH", "Reconnect the server that owns this operation receipt.");
   if (recovery.model_id && context.session?.model_id && recovery.model_id !== context.session.model_id) throw new ToolError("MODEL_MISMATCH", "Reconnect the model that owns this operation receipt.");
   if (typeof recovery.operation_id !== "string" || recovery.operation_id !== id) throw new ToolError("INVALID_RECOVERY", "The saved operation identity is invalid.");
   const getOperationReceipt = context.runtime.sessions.operationStatus;

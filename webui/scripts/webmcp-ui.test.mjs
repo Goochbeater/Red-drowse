@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import puppeteer from "puppeteer";
-import { dashboardSource as source } from "./drowse-package.mjs";
+import { dashboardSource as source } from "./repository.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const server = await createServer({ configFile: `${root}/vite.hosted.config.ts`, logLevel: "error", server: { watch: null, host: "127.0.0.1", port: 0 } });

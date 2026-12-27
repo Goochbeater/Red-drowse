@@ -1,14 +1,12 @@
 //! A program's melatonin wire for the browser: what `Program.toMelatoninWire`
-//! returns, as `drowse._core.MelatoninWire` gives it to Python
-//! (`crates/drowse-core-py/src/melatonin.rs`).
+//! returns.
 //!
 //! drowse.ai's host loop prepares the wire once
 //! (`prepareHooksFromWire(json, buffers)`; melatonin allocates the slots its
 //! `state_slots` declares and zeroes them on `Session.reset`), and per
 //! forward sets melatonin's active mask to
 //! `mask(program.frame(...))`, runs the forward and scores the next
-//! forward's gates from the readbacks `reads()` locates. Python's reference
-//! loop is `drowse/generation/melatonin.py`.
+//! forward's gates from the readbacks `reads()` locates.
 
 use std::collections::BTreeMap;
 

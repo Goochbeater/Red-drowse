@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
-// Shared steps for drowse 6.0's workbench under the hosted shell. The dashboard is drowse's
-// (@stdlogits/drowse/webui): a header with the rooms as tabs (in the Menu on a phone), the workbench
+// Shared steps for drowse 6.0's workbench under the hosted shell. The dashboard is
+// webui/src: a header with the rooms as tabs (in the Menu on a phone), the workbench
 // (Thread | Conversation | Inspector), and tools that open as one dialog over the page.
 
 export const devUrl = "http://127.0.0.1:4176";

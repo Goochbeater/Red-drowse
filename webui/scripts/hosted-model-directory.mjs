@@ -1,7 +1,7 @@
 // A converted model's files as melatonin reads them, by the layout drowse defines for each weight
-// format (`MODEL_FILE_LAYOUT` in `@stdlogits/drowse/webui/lib/runtime/modelFiles`): what the
+// format (`MODEL_FILE_LAYOUT` in src/lib/runtime/modelFiles.ts): what the
 // publisher uploads and records in the lock, and what the catalog builder lists. The layout is
-// loaded from drowse itself (through Vite, since it is TypeScript), so the tools and the app read
+// loaded from the app's source (through Vite, since it is TypeScript), so the tools and the app read
 // one definition.
 
 import { createHash } from "node:crypto";
@@ -15,9 +15,8 @@ import { weightsSha256 } from "./hosted-runtime-identity.mjs";
 const webuiRoot = fileURLToPath(new URL("..", import.meta.url));
 const MAX_SAFETENSORS_HEADER_BYTES = 100 * 1024 * 1024;
 
-/** `{MODEL_FILE_LAYOUT, modelFileProblems}` from drowse's modelFiles.ts. */
+/** `{MODEL_FILE_LAYOUT, modelFileProblems}` from the app's modelFiles.ts. */
 export async function loadModelFileLayout() {
-  const path = fileURLToPath(import.meta.resolve("@stdlogits/drowse/webui/lib/runtime/modelFiles.ts"));
   const server = await createServer({
     root: webuiRoot,
     configFile: false,
@@ -26,7 +25,7 @@ export async function loadModelFileLayout() {
     server: { middlewareMode: true, watch: null },
   });
   try {
-    const module = await server.ssrLoadModule(`/@fs${path}`);
+    const module = await server.ssrLoadModule("/src/lib/runtime/modelFiles.ts");
     return { MODEL_FILE_LAYOUT: module.MODEL_FILE_LAYOUT, modelFileProblems: module.modelFileProblems };
   } finally {
     await server.close();

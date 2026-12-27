@@ -8,7 +8,7 @@ export const SAMPLING_HELP = {
   frequencyPenalty: "Frequency penalty reduces the probability of tokens in proportion to how often they have already appeared.",
   presencePenalty: "Presence penalty reduces the probability of any token that has already appeared, regardless of frequency.",
   returnTopK: "Return top K retains alternative tokens from the sampling pool so you can inspect or branch from them later. Zero disables recording alternatives; it does not disable the sampling filter. Large counts increase memory use and saved-chat size. Browser instrument readouts remain limited to eight entries.",
-  seed: "Seed fixes the random-number sequence so repeated runs are easier to compare. Values up to JavaScript's safe-integer limit (9,007,199,254,740,991) are retained; the Python server also accepts negative safe integers. Leave it blank for a new seed. Generating multiple siblings derives 31-bit branch seeds. Token-fork seed overrides also use 0–2,147,483,647. Matching seeds do not guarantee identical output across devices or runtimes.",
+  seed: "Seed fixes the random-number sequence so repeated runs are easier to compare. Values up to JavaScript's safe-integer limit (9,007,199,254,740,991) are retained. Leave it blank for a new seed. Generating multiple siblings derives 31-bit branch seeds. Token-fork seed overrides also use 0–2,147,483,647. Matching seeds do not guarantee identical output across devices or runtimes.",
 } as const;
 
 export const IDENTITY_HELP = {

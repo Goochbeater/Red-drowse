@@ -245,7 +245,7 @@ export interface TermLayers { fitted: number[]; share: number[]; layers: number[
 
 
 
-/** `fitGeometry`'s request: `drowse._core.fit_geometry`'s dict without the arrays. */
+/** `fitGeometry`'s request, without the arrays. */
 export interface GeometryRequest {
     name: string; mode: "authored" | "pca" | "spectral" | "auto";
     node_labels: string[]; node_roles?: (string | null)[]; node_kinds?: (string | null)[];
@@ -271,7 +271,7 @@ export interface SubspaceParts {
     sigma_rbf_weights?: Rows | null; sigma_poly_coeffs?: Rows | null;
     node_coords?: Rows | null; affine_map?: Rows | null;
 }
-/** A stored manifold, as `drowse._core.Manifold(...)` takes it. */
+/** A stored manifold's parts. */
 export interface ManifoldParts {
     name: string; domain: object; node_labels: string[]; node_coords: Rows;
     layers: LayerMap<SubspaceParts>; feature_space?: string;
@@ -503,8 +503,7 @@ export class Manifold {
      */
     fitSigmaField(covariances: Map<number, Float64Array>): void;
     /**
-     * A stored manifold from its parts (`drowse._core.Manifold(...)`'s
-     * arguments); its `provenance` is `null`.
+     * A stored manifold from its parts; its `provenance` is `null`.
      */
     static fromParts(parts: ManifoldParts): Manifold;
     /**

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { inspectToken, openLayoutWorkbench, sendMessage, sourceUrl } from "./workbench-navigation";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 // SAE feature labels in the Token view's Features: published Gemma Scope labels come from the
 // bundled index (no request leaves the device, and they stay once offline); labels for any other

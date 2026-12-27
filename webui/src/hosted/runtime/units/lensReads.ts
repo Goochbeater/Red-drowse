@@ -1,4 +1,4 @@
-// The four-lens read (native `drowse/lens/read.py`, `depth.py`): one R half (probabilities
+// The four-lens read: one R half (probabilities
 // through `J`, the logit lens at the last block's `out`) and one S half (footprint z through
 // `K`, residuals centred on the neutral mean at their site) per row, each with the depth
 // rule's weight and its lens or the reason it is absent. Device work goes through the

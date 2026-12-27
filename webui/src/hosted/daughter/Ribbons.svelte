@@ -1,7 +1,7 @@
 <script lang="ts">
   // Steering. The tree is a wishing tree: a neuron is taken in hand here and a red ribbon tied to it, to hold it open or shut while
   // Daughter writes.
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { director, yields } from "./director.svelte";

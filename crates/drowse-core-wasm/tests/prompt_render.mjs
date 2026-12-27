@@ -1,12 +1,11 @@
 // The browser binding renders what tests/fixtures/prompt_render.json pins.
 //
-// The fixture's outputs come from the Python binding
-// (tests/support/prompt_render.py; tests/model/test_prompt_render.py keeps
-// them current). This side renders every scene through the wasm surface,
+// The fixture's outputs were written through the core's Python binding, which
+// the retired Python edition used. This side renders every scene through the wasm surface,
 // with each built-in grammar as builtinGrammar returns it and the fixture's
 // own grammars as plain objects, and asserts the same segments, thinking
 // flags, addSpecialTokens and refusals, plus the role rules and seat stop
-// strings, so the two bindings render the same prompt.
+// strings.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,6 +1,6 @@
 //! The transcendentals the fit math uses, all through `libm`.
 //!
-//! A fit must come out the same to the bit in the Python wheel and in the
+//! A fit must come out the same to the bit in a native build and in the
 //! browser's wasm build. IEEE 754 fixes `+ - * /` and `sqrt`, but std's
 //! `exp`, `ln`, `sin`, `cos`, `acos`, `atan2`, `powf` and `hypot` call the
 //! platform's math library, which differs between macOS, Linux and wasm32.

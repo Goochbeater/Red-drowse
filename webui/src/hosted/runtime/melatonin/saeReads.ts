@@ -1,14 +1,14 @@
 // The SAE family's reads on melatonin: the live feature readout (native SAE live: the top-k raw
 // activations at the SAE's hook layer, `torch.topk` over every feature) through the resident
 // encoder (`createSae`, `residentReadouts.ts`), and the attached `sae/<id>` probes' readings
-// (`sae/instrument.py` `score_probes_from_activations`: `raw / max_act` when the feature has a
+// (`raw / max_act` when the feature has a
 // positive `max_act`, else `raw`), which need one feature's encoder column each and so run on the
 // host, exact in f64.
 //
 // With the SAE not live the probes' readings ride the aggregate alone, read once from its
 // selected forward's row.
 
-import type { ProbeInfo, SaeFeatureJSON, ScalarReadingJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { ProbeInfo, SaeFeatureJSON, ScalarReadingJSON } from "../../../lib/types";
 import type { BrowserSaeFeature } from "../browserInstrumentPacks";
 import { roundReading } from "../measurementRows";
 import type { FamilyForward, FamilyReads, ForwardRows, MeasurementParts } from "./instrumentReads";

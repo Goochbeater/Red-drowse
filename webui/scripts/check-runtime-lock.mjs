@@ -1,5 +1,5 @@
 // The browser runtime lock and the catalog the app ships: the lock's structure and each model's
-// fields, its engine build against the installed melatonin and drowse-core packages, the committed
+// fields, its engine build against the installed melatonin and this repository's drowse-core, the committed
 // browser-runtime/catalog.json parsed against it by the app's own parser, and the CSP's connect
 // sources. A lock may carry pending models (published neither at a revision nor with a weights
 // digest); the app does not offer them, so a catalog that lists one does not parse. `--release`
@@ -14,15 +14,15 @@ import { pendingRuntimeModel, validateRuntimeLock } from "./runtime-lock-documen
 import { hostedConnectOrigins } from "./hugging-face-origins.mjs";
 
 const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
-/** Where the engine build's packages and wasm binaries are installed. */
+/** Where the engine build's packages and wasm binaries are. */
 export const ENGINE_PACKAGES = Object.freeze({
   melatonin: {
     manifest: "node_modules/@stdlogits/melatonin/package.json",
     wasm: "node_modules/@stdlogits/melatonin/dist/wasm/melatonin_wasm_bg.wasm",
   },
   drowseCore: {
-    manifest: "node_modules/@stdlogits/drowse/package.json",
-    wasm: "node_modules/@stdlogits/drowse/crates/drowse-core-wasm/dist/drowse_core_wasm_bg.wasm",
+    manifest: "crates/drowse-core-wasm/package.json",
+    wasm: "crates/drowse-core-wasm/dist/drowse_core_wasm_bg.wasm",
   },
 });
 
@@ -35,7 +35,7 @@ export function pendingRuntimeModels(runtime) {
 export async function installedEngine(root = repositoryRoot) {
   const read = (path) => readFile(new URL(path, pathToFileURL(root.endsWith("/") ? root : `${root}/`)));
   const digest = async (path) => createHash("sha256").update(await read(path)).digest("hex");
-  const [melatonin, drowse] = await Promise.all([
+  const [melatonin, drowseCore] = await Promise.all([
     read(ENGINE_PACKAGES.melatonin.manifest).then((bytes) => JSON.parse(bytes.toString("utf8"))),
     read(ENGINE_PACKAGES.drowseCore.manifest).then((bytes) => JSON.parse(bytes.toString("utf8"))),
   ]);
@@ -43,7 +43,7 @@ export async function installedEngine(root = repositoryRoot) {
     engine: "melatonin",
     melatoninVersion: melatonin.version,
     melatoninWasmSha256: await digest(ENGINE_PACKAGES.melatonin.wasm),
-    drowseCoreVersion: drowse.version,
+    drowseCoreVersion: drowseCore.version,
     drowseCoreWasmSha256: await digest(ENGINE_PACKAGES.drowseCore.wasm),
   };
 }

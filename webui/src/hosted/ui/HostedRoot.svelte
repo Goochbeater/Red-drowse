@@ -2,22 +2,22 @@
   import { onDestroy, onMount, tick, type Component } from "svelte";
   import { IN, OUT, fadeIn, fadeOut, rise } from "@stdlogits/logprob";
   import { createShellController } from "../../../hosted/shell-controller";
-  import { mountHostedWebMcp } from "@stdlogits/drowse/webui/lib/webmcp";
-  import { registerPageActions } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
+  import { mountHostedWebMcp } from "../../lib/webmcp";
+  import { registerPageActions } from "../../lib/webmcp/lifecycle";
   import {
     installHostedController,
     installRuntimeCapabilities,
     installRuntimeClient,
-  } from "@stdlogits/drowse/webui/lib/runtime/registry";
+  } from "../../lib/runtime/registry";
   import HostedApp from "./HostedApp.svelte";
   import HostedHome from "./HostedHome.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
-  import { conversationLibrary, flushConversationAutosave } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
-  import type { SavedConversationSummary } from "@stdlogits/drowse/webui/lib/conversationLibrary";
-  import type { HostedShellController, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
-  import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
+  import { conversationLibrary, flushConversationAutosave } from "../../lib/stores/savedConversations.svelte";
+  import type { SavedConversationSummary } from "../../lib/conversationLibrary";
+  import type { HostedShellController, HostedShellSnapshot } from "../../lib/shell";
+  import { userFacingError } from "../../lib/runtime/userFacingError";
   import {
     chunkLoadFailureMessage,
     completeChunkRecovery,
@@ -33,7 +33,7 @@
   import {
     clearConversationOpen,
     queueConversationOpen,
-  } from "@stdlogits/drowse/webui/lib/conversationOpen";
+  } from "../../lib/conversationOpen";
 
   type EntryView = "resolving" | "home" | "models";
   type HistoryMode = "push" | "replace";
@@ -402,7 +402,7 @@
         installRuntimeClient(appController.runtimeClient());
         installRuntimeCapabilities(capabilities);
         installHostedController(appController.hostedController());
-        const component = (await import("@stdlogits/drowse/webui/App.svelte")).default;
+        const component = (await import("../../App.svelte")).default;
         if (!disposed) {
           if (appController.current().runtime.phase === "ready") {
             Workbench = component;

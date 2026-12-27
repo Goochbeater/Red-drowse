@@ -87,12 +87,6 @@ try {
   assert.equal((help.match(/class="forms/g) ?? []).length, 7);
   assert.doesNotMatch(help, /<pre/);
 
-  // API access: the key's status line is a live region from the start, but takes no line (it is
-  // visually hidden) until a key is applied or cleared.
-  const { default: Access } = await server.ssrLoadModule("/src/drawers/SessionAdminDrawer.svelte");
-  const access = render(Access, { props: { params: { embedded: true } } }).body;
-  assert.match(access, /<p class="meta[^"]*\bsr-only\b[^"]*"[^>]*role="status"/);
-
   // Sampling settings: the folded fields are labelled like every other field, not as section heads.
   const { default: Sampling } = await server.ssrLoadModule("/src/drawers/AdvancedSamplingDrawer.svelte");
   const sampling = render(Sampling).body;

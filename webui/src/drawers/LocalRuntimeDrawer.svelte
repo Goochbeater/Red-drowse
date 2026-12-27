@@ -1,14 +1,14 @@
 <script lang="ts">
   import { Expander, IconButton, MorphText } from "@stdlogits/logprob";
-  import RollingNumber from "@stdlogits/drowse/webui/lib/ui/RollingNumber.svelte";
-  import ResetSettings from "@stdlogits/drowse/webui/lib/ui/ResetSettings.svelte";
+  import RollingNumber from "../lib/ui/RollingNumber.svelte";
+  import ResetSettings from "../lib/ui/ResetSettings.svelte";
   import { onMount } from "svelte";
   import {
     getHostedController,
     getRuntimeCapabilities,
-  } from "@stdlogits/drowse/webui/lib/runtime/registry";
+  } from "../lib/runtime/registry";
   import { initialRuntimeSnapshot } from "../lib/runtime/state";
-  import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
+  import { userFacingError } from "../lib/runtime/userFacingError";
   import { formatEtaRange } from "../lib/runtime/eta";
   import { optionalPackHardwareBlock } from "../hosted/runtime/optionalPackCompatibility";
   import {
@@ -21,13 +21,13 @@
     DownloadProgress,
     ModelVariant,
     RuntimeSnapshot,
-  } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+  } from "../lib/runtime/contracts";
   import {
     closeDrawer,
     currentSteeringExpression,
     probeRack,
     steerRack,
-  } from "@stdlogits/drowse/webui/lib/stores.svelte";
+  } from "../lib/stores.svelte";
 
   let { params = null }: { params?: unknown } = $props();
   const embedded = $derived(

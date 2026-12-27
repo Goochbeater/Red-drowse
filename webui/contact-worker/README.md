@@ -1,7 +1,7 @@
 # Drowse contact delivery
 
 Separate Cloudflare Worker for `POST https://drowse.ai/api/contact`. The Pages
-site remains static; the Python server does not need Cloudflare credentials.
+site remains static; nothing else needs Cloudflare credentials.
 The shared feedback/contact form calls this endpoint without cookies.
 
 ## Activation checklist

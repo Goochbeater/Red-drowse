@@ -91,7 +91,7 @@ try {
   assert.deepEqual(sourceRequests, ["sae"], "an empty release list is one request, and a concurrent refresh adds none");
   assert.deepEqual([saeSourceState.sources, saeSourceState.releases], [[], []]);
   const { readFile } = await import("node:fs/promises");
-  const picker = await readFile(new URL("../src/panels/SaeSourceSection.svelte", import.meta.url), "utf8");
+  const picker = await readFile(new URL("../src/hosted/ui/SaeSourceSection.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(picker, /apiInstruments|\.sources\(/, "the picker reads saeSourceState and never fetches on its own");
   console.log("SAE source discovery: one request for an empty release list passed");
   console.log("Readout lifecycle: bounded pending work, 500 overflow attempts, deduplication, invalidation, and transport recovery passed");

@@ -1,8 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-// The dashboard bundle `drowse serve` mounts has its own isolation check in the
-// drowse repository; this one requires what the hosted output must carry.
+// What the hosted output must carry, and what must never reach it.
 const [rootArg] = process.argv.slice(2);
 if (!rootArg) {
   throw new Error("usage: node check-build-isolation.mjs OUTPUT_DIR");

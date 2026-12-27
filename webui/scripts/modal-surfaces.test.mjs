@@ -33,7 +33,7 @@ function computed(rules, classes, width) {
 }
 
 // ---- lengths: px, vw/vh, %, var(--token), calc(), min(), max() ------------------------------
-const logprobTokens = Object.fromEntries([...readFileSync(new URL("../node_modules/@stdlogits/logprob/src/styles/tokens.css", import.meta.url), "utf8")
+const logprobTokens = Object.fromEntries([...readFileSync(new URL("../../node_modules/@stdlogits/logprob/src/styles/tokens.css", import.meta.url), "utf8")
   .slice(0, 4000).matchAll(/(--s\d):\s*(\d+)px;/g)].map(([, name, value]) => [name, Number(value)]));
 function length(text, { vw, vh, percent }) {
   const tokens = text.replace(/var\((--[\w-]+)\)/g, (_, name) => {
@@ -161,7 +161,7 @@ try {
     // Svelte makes an element inert when its outro starts and gives it back its own inert if it
     // returns mid-exit; the dialog and its scrim leave through an out: transition, so a click or Tab
     // during the fade reaches the page, not the closing drawer.
-    const transitions = readFileSync(new URL("../node_modules/svelte/src/internal/client/dom/elements/transitions.js", import.meta.url), "utf8");
+    const transitions = readFileSync(new URL("../../node_modules/svelte/src/internal/client/dom/elements/transitions.js", import.meta.url), "utf8");
     assert.match(transitions, /\bout\(fn\)\s*\{[^]*?element\.inert = true;/, "svelte: an outro makes its element inert");
     assert.match(transitions, /\bin\(\)\s*\{\s*element\.inert = inert;/, "svelte: an intro restores it");
     const dialogTag = appSource.slice(appSource.indexOf('<div bind:this={dialogEl} class="dialog"'), appSource.indexOf("<ManifoldJobProgress compact />\n        <DrawerOutlet"));

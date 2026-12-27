@@ -2,7 +2,7 @@
   // How Daughter came to the character that is chosen, in four paintings (plants.ts).
   import { onMount, untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { Brush } from "./brush";
   import { chosen } from "./chosen.svelte";
   import { director, still, yields } from "./director.svelte";

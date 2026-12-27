@@ -1,30 +1,30 @@
 <script lang="ts">
-  import { onConversationLibraryChanged } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
-  import { registerHomeController } from "@stdlogits/drowse/webui/lib/homeController";
+  import { onConversationLibraryChanged } from "../../lib/stores/savedConversations.svelte";
+  import { registerHomeController } from "../../lib/homeController";
   import { Expander, GLIDE, Icon, MorphText, ease, expand, fadeOut, reducedMotion, rise, tips } from "@stdlogits/logprob";
-  import BaseModelTag from "@stdlogits/drowse/webui/lib/ui/BaseModelTag.svelte";
+  import BaseModelTag from "../../lib/ui/BaseModelTag.svelte";
   import { onDestroy, onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { flip } from "svelte/animate";
 
-  import { ConversationLibraryError, displayModelName, summarizeConversation, type SavedConversationIssue, type SavedConversationRecord, type SavedConversationSummary } from "@stdlogits/drowse/webui/lib/conversationLibrary";
-  import { conversationLibrary, flushConversationAutosave, requestPersistentConversationStorage } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
-  import { downloadAllChatBackups, downloadChatBackup, findImportedChat, readChatBackupFiles, saveChatImport } from "@stdlogits/drowse/webui/lib/chatBackup";
-  import Select from "@stdlogits/drowse/webui/lib/Select.svelte";
+  import { ConversationLibraryError, displayModelName, summarizeConversation, type SavedConversationIssue, type SavedConversationRecord, type SavedConversationSummary } from "../../lib/conversationLibrary";
+  import { conversationLibrary, flushConversationAutosave, requestPersistentConversationStorage } from "../../lib/stores/savedConversations.svelte";
+  import { downloadAllChatBackups, downloadChatBackup, findImportedChat, readChatBackupFiles, saveChatImport } from "../../lib/chatBackup";
+  import Select from "../../lib/Select.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
   import SavedChatMenu from "./SavedChatMenu.svelte";
   import ModelDownloadChoices from "./ModelDownloadChoices.svelte";
-  import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
+  import { userFacingError } from "../../lib/runtime/userFacingError";
   import { reloadInstructions, appRefreshSafetyMessage } from "../runtime/chunkRecovery";
   import { formatEtaRange } from "../../lib/runtime/eta";
   import {
     clearConversationOpen,
     queueConversationOpen,
-  } from "@stdlogits/drowse/webui/lib/conversationOpen";
+  } from "../../lib/conversationOpen";
   import { readEntryMemory } from "./entryMemory";
   import { NO_LEGACY_CHATS, deleteLegacyChats, dismissLegacyChats, downloadLegacyChats, findLegacyChats, legacyChatsTitle, legacyNoticeShown, readDismissedLegacyChats, type LegacyChats } from "./legacyChats";
-  import type { HostedModelOption, HostedShellController, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
+  import type { HostedModelOption, HostedShellController, HostedShellSnapshot } from "../../lib/shell";
 
   let {
     controller,

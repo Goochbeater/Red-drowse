@@ -6,7 +6,7 @@
   "engines": {
     "node": "24.x"
   },
-  "description": "The drowse.ai hosted shell and browser runtime; builds the dashboard from the source in the drowse package (@stdlogits/drowse/webui).",
+  "description": "The Drowse dashboard, hosted shell and browser runtime.",
   "scripts": {
     "dev:hosted": "vite --config vite.hosted.config.ts",
     "dev:hosted:ios": "node ./scripts/dev-hosted-ios.mjs",
@@ -27,13 +27,15 @@
     "verify:hosted:deployment": "node ./scripts/verify-hosted-deployment.mjs",
     "test:release-corpus-tools": "PYTHONDONTWRITEBYTECODE=1 python3 ./scripts/hosted_release_corpus_tool_test.py",
     "test:release-tools": "node ./scripts/release-tools.test.mjs && node ./scripts/release-tool-storage-quota.test.mjs && node ./scripts/provision-hosted-repositories.test.mjs && node ./scripts/publish-hosted-model.test.mjs && node ./scripts/assemble-hosted-pack.test.mjs && node ./scripts/publish-hosted-pack.test.mjs && node ./scripts/build-hosted-catalog.test.mjs && node ./scripts/hosted-whitener-tool.test.mjs && node ./scripts/hosted-instrument-pack-tool.test.mjs && node ./scripts/hosted-sae-tool.test.mjs && node ./scripts/hosted-instrument-release-policy.test.mjs && npm run test:release-corpus-tools",
+    "test:interface": "node ./scripts/model-files.test.mjs && node ./scripts/chart-ui.test.mjs && node ./scripts/focus-trap.test.mjs && node ./scripts/surface-geometry.test.mjs && node ./scripts/manifold-routing.test.mjs && node ./scripts/security-boundaries.test.mjs && node ./scripts/sae-description-indexes.test.mjs && node ./scripts/form-primitives.test.mjs && node ./scripts/slider-drag.test.mjs && node ./scripts/modal-surfaces.test.mjs && node ./scripts/profile-analytics.test.mjs && node ./scripts/raw-colors.test.mjs && node ./scripts/workbench-layout.test.mjs && node ./scripts/social-card.test.mjs && node ./scripts/lens-room.test.mjs && node ./scripts/rooms.test.mjs",
+    "test:state": "node ./scripts/unit-ref-migration.test.mjs && node ./scripts/loom-store.test.mjs && node ./scripts/loom-layout.test.mjs && node ./scripts/sampling-store.test.mjs && node ./scripts/steering-rack.test.mjs && node ./scripts/term-editor.test.mjs && node ./scripts/recipe-chips.test.mjs && node ./scripts/conversation-snapshot.test.mjs && node ./scripts/conversation-library.test.mjs && node ./scripts/chat-backup.test.mjs && node ./scripts/faithful-readouts.test.mjs && node ./scripts/units.test.mjs && node ./scripts/steer-actions.test.mjs && node ./scripts/token-cursor.test.mjs && node ./scripts/token-anatomy.test.mjs && node ./scripts/bootstrap-fetch.test.mjs && node ./scripts/stream-resync.test.mjs && node ./scripts/authored-rows.test.mjs",
     "test:interface-policy": "node ./scripts/interface-a11y.test.mjs && node ./scripts/site-chrome.test.mjs && node ./scripts/interface-copy.test.mjs && node ./scripts/contact-errors.test.mjs",
     "test:metadata": "node ./scripts/site-metadata.test.mjs && node ./scripts/sae-descriptions.test.mjs && node --test ./scripts/site-publication.test.mjs",
     "verify:site-discovery": "node ./scripts/verify-site-discovery.mjs",
     "test:chat-backups": "node ./scripts/base-model-ui.test.mjs && node ./scripts/persistence-lifecycle.test.mjs && node ./scripts/hosted-home.test.mjs && node --test ./scripts/legacy-chats.test.mjs",
-    "test:lifecycles": "node ./scripts/rack-fitting.test.mjs",
+    "test:lifecycles": "node ./scripts/rack-fitting.test.mjs && node ./scripts/frame-queue.test.mjs && node ./scripts/probe-lifecycle.test.mjs && node ./scripts/readout-lifecycle.test.mjs && node ./scripts/manifold-progress.test.mjs",
     "test:daughter": "node ./scripts/daughter.test.mjs",
-    "check": "svelte-check --tsconfig ./tsconfig.json && node ./scripts/check-theme.mjs && node ./scripts/check-runtime-boundary.mjs && npm run test:entry && npm run test:theme && npm run test:interface-policy && npm run test:chat-backups && npm run test:lifecycles && npm run test:daughter && npm run test:metadata && npm run test:webmcp",
+    "check": "svelte-check --tsconfig ./tsconfig.json && node ./scripts/check-theme.mjs && npm run test:entry && npm run test:theme && npm run test:interface && npm run test:state && npm run test:interface-policy && npm run test:chat-backups && npm run test:lifecycles && npm run test:daughter && npm run test:metadata && npm run test:webmcp",
     "check:browser-app": "node ./scripts/melatonin-app-check.mjs",
     "check:hosted": "node ./scripts/check-runtime-lock.mjs && node ./scripts/hosted-tools.test.mjs && node ./scripts/capture-hosted-residuals.test.mjs && npm run test:release-tools && node ./scripts/hosted-dependency-cache.test.mjs",
     "check:theme": "node ./scripts/check-theme.mjs",
@@ -41,7 +43,7 @@
     "test:runtime": "node ./scripts/brand-migration.test.mjs && node ./scripts/runtime-foundation.test.mjs && node ./scripts/instrument-availability.test.mjs && node ./scripts/legacy-runtime-storage.test.mjs && node ./scripts/legacy-storage-browser.test.mjs && node ./scripts/content-store-browser.test.mjs && node ./scripts/iphone-storage.test.mjs && node ./scripts/worker-runtime.test.mjs && node ./scripts/network-state.test.mjs && node ./scripts/hosted-policy.test.mjs && node ./scripts/ios-runtime-policy.test.mjs && node ./scripts/shell-controller.test.mjs && node ./scripts/session-persistence.test.mjs && node ./scripts/session-coordinator.test.mjs && node ./scripts/browser-tree-filter.test.mjs && node ./scripts/browser-loom-diff.test.mjs && node ./scripts/browser-loom.test.mjs && node ./scripts/browser-analytics-ui.test.mjs && node ./scripts/artifact-service.test.mjs && node ./scripts/hf-manifolds.test.mjs && node ./scripts/block-sites-backend.test.mjs && node ./scripts/units-reference-backend.test.mjs && node ./scripts/units-probe-digest.test.mjs && node ./scripts/browser-core-pack.test.mjs && node ./scripts/hosted-pack-residency.test.mjs && node ./scripts/steering-expression.test.mjs && node ./scripts/drowse-sampler.test.mjs && node ./scripts/melatonin-generation.test.mjs && node ./scripts/melatonin-instruments.test.mjs && node ./scripts/melatonin-lens-sae.test.mjs && node ./scripts/melatonin-units-slens.test.mjs && node ./scripts/melatonin-backend.test.mjs && node ./scripts/melatonin-block-sites.test.mjs && node ./scripts/browser-manifold-fitting.test.mjs && node ./scripts/capture-identity.test.mjs && node ./scripts/activation-spool.test.mjs && node ./scripts/fitting-worker-client.test.mjs && node ./scripts/fitting-coordinator.test.mjs && node ./scripts/base-capture-parity.test.mjs",
     "test:e2e": "playwright test",
     "test:hosted": "npm run test:runtime && node ./scripts/drowse-archive-browser.test.mjs && npm run build:hosted && node ./scripts/check-hosted-build.mjs",
-    "test:webmcp": "node ./scripts/webmcp-generation.test.mjs && node ./scripts/webmcp-queue.test.mjs && node ./scripts/webmcp-services.test.mjs && node ./scripts/webmcp-workspace.test.mjs && node ./scripts/webmcp-hosted.test.mjs && node ./scripts/webmcp-ui.test.mjs",
+    "test:webmcp": "node ./scripts/webmcp-adapter.test.mjs && node ./scripts/webmcp-files.test.mjs && node ./scripts/webmcp-home.test.mjs && node ./scripts/workspace-revision.test.mjs && node ./scripts/webmcp-generation.test.mjs && node ./scripts/webmcp-queue.test.mjs && node ./scripts/webmcp-services.test.mjs && node ./scripts/webmcp-workspace.test.mjs && node ./scripts/webmcp-hosted.test.mjs && node ./scripts/webmcp-ui.test.mjs",
     "test:webmcp:native": "node ./scripts/webmcp-native.mjs",
     "test:theme": "node ./scripts/theme-init.test.mjs"
   },
@@ -63,7 +65,7 @@
   },
   "dependencies": {
     "@noble/hashes": "2.3.0",
-    "@stdlogits/drowse": "https://codeload.github.com/stdlogits/drowse/tar.gz/7a5352ef35f727fb3faf9503d4b6e6cb7f176b44",
+    "@stdlogits/drowse-core": "6.2.1",
     "@stdlogits/logprob": "https://codeload.github.com/stdlogits/logprob/tar.gz/refs/tags/v0.2.0",
     "@stdlogits/melatonin": "https://codeload.github.com/stdlogits/melatonin/tar.gz/refs/tags/v0.5.5",
     "fflate": "0.8.3",

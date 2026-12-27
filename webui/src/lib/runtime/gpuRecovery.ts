@@ -1,6 +1,6 @@
 export const WINDOWS_GPU_GUIDANCE = "If this laptop has a dedicated GPU, in Chrome copy chrome://flags/#force-high-performance-gpu into the address bar, enable the flag, and restart Chrome. Alternatively, open Windows Settings > System > Display > Graphics, add your browser (chrome.exe for Chrome), and set it to High performance. Restart the browser and run the device check again. Confirm that Selected GPU names the dedicated GPU before opening a model.";
 
-export const WINDOWS_INTEL_GEN9_BLOCK = `Drowse model initialization has been reported to hang Chrome on Windows with Intel Gen9 graphics, so loading is blocked on this configuration. ${WINDOWS_GPU_GUIDANCE} If no dedicated GPU is available, use another device or the Python edition.`;
+export const WINDOWS_INTEL_GEN9_BLOCK = `Drowse model initialization has been reported to hang Chrome on Windows with Intel Gen9 graphics, so loading is blocked on this configuration. ${WINDOWS_GPU_GUIDANCE} If no dedicated GPU is available, use another device.`;
 
 export function linuxChromiumWebGpuHint(userAgent: string): string | null {
   return /Linux/iu.test(userAgent) && !/Android/iu.test(userAgent) && /(?:Chrome|Chromium)\//u.test(userAgent)

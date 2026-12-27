@@ -1,8 +1,7 @@
 // The Lens room's arithmetic, store-free so the node suites load it directly: which family reads
 // a layer (the server's crossover band), each source's coverage and split-half difference per
-// layer, the per-family source list (prepared rows and the providers still to fetch), and the
-// local fit's document ladder around the server's default.
-import type { FamilyReadDict, InstrumentSourceJSON, LensBandJSON, LensProviderJSON, LensTokenReadoutJSON, PreparationStatusJSON } from "./types";
+// layer, and the per-family source list (prepared rows and the providers still to fetch).
+import type { FamilyReadDict, InstrumentSourceJSON, LensBandJSON, LensProviderJSON, LensTokenReadoutJSON } from "./types";
 
 /** One layer through both lenses, as LensLayers draws it (the token anatomy's layers carry it). */
 export interface LensLayerRead {
@@ -36,12 +35,6 @@ export const LENS_SITES: readonly LensSite[] = ["out", "mid"];
 export const SITE_TIPS: Record<LensSite, string> = {
   out: "A layer's output: neuron outputs and attention inputs. A head's input is read one layer down, at L−1.",
   mid: "After attention, where the MLP reads: neuron inputs and attention outputs.",
-};
-
-/** The kind a family fits by default (RelP), and its standard-rules alternative. */
-export const FAMILY_KINDS: Record<LensFamily, readonly ["r" | "s", "j" | "k"]> = {
-  R: ["r", "j"],
-  S: ["s", "k"],
 };
 
 /** Layers in the model: the band's (one weight pair per layer), else one past the deepest layer
@@ -232,54 +225,4 @@ export function layerAt(event: Event): number {
  *  active row (``compatible``); a runtime that does not say counts as loaded. */
 export function unloaded(row: InstrumentSourceJSON | null | undefined): boolean {
   return row?.active === true && row.compatible === false;
-}
-
-/** The body a local fit sent, so a refused one can be sent again with ``force``. */
-export type FitBody = { prompts: number; kind: string; sites: string[] };
-
-/** Where a family's column places a local fit: a running fit among its sources, a failed fit's
- *  error under them, the fit's form after them. */
-export type FitPart = "status" | "error" | "form";
-
-/** The artifact a failed fit may replace (``local:r``): only when the server marked the failure as
- *  the refusal to replace it (``replaceable``) and the fit is the one this view sent. Any other
- *  failure (an unreachable Hub, a cancelled fit) offers nothing. */
-export function replaceTarget(
-  status: Pick<PreparationStatusJSON, "state" | "source" | "replaceable"> | null | undefined,
-  sent: FitBody | null,
-): string | null {
-  if (!status || !sent || status.state !== "error" || status.replaceable !== true) return null;
-  const target = `local:${sent.kind}`;
-  return status.source === target ? target : null;
-}
-
-/** The room's own words for a refused replacement (the server's names the CLI flag and the Python
- *  keyword): what ``target`` holds and what the fit would put in its place. */
-export function replaceMessage(target: string, held: number | undefined, prompts: number): string {
-  const holds = documentsText(held);
-  return `${target} already holds a lens${holds ? ` over ${holds}` : ""}. This fit, over ${documentsText(prompts)}, would replace it.`;
-}
-
-/** A running fit's line: its stage until the first document is fitted ("Streaming 64 documents
- *  from …"), then the documents done. */
-export function fitProgressText(current: number, total: number, message: string | null | undefined): string {
-  const stage = (message ?? "").trim();
-  if (current <= 0 && stage) return stage.charAt(0).toUpperCase() + stage.slice(1);
-  return `${current} of ${total} documents`;
-}
-
-/** The documents a local fit can average over: the server's default doubled and halved, from an
- *  eighth of it to sixteen times it, whole and at least one. */
-export function documentLadder(defaultDocuments: number): number[] {
-  const base = Number.isFinite(defaultDocuments) && defaultDocuments >= 1 ? Math.round(defaultDocuments) : 1;
-  const steps = [1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 16].map(f => Math.max(1, Math.round(base * f)));
-  return [...new Set(steps)];
-}
-
-/** The next rung of ``ladder`` from ``current`` in direction ``dir`` (clamped at the ends). */
-export function stepDocuments(ladder: readonly number[], current: number, dir: -1 | 1): number {
-  if (ladder.length === 0) return current;
-  if (dir > 0) return ladder.find(n => n > current) ?? ladder[ladder.length - 1];
-  for (let i = ladder.length - 1; i >= 0; i -= 1) if (ladder[i] < current) return ladder[i];
-  return ladder[0];
 }

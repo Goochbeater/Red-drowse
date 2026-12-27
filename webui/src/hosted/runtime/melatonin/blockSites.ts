@@ -13,7 +13,7 @@
 //   so they read each site before the program writes it), and the session's state slot is read
 //   back once at the end.
 // - Head write grams run drowse-core's gram kernel (`packHeadGram`) once per layer on the GPU.
-// - Layers read through native's anatomy conventions (`model/units.py`): under LayerNorms
+// - Layers read through native's anatomy conventions: under LayerNorms
 //   (GPT-2, GPT-NeoX) writes, read rows and cotangents are centred over `d`, an ungated MLP's
 //   neuron reads one row (its second is zero), and a parallel block's `mid` is its input plus
 //   the attention write.
@@ -62,7 +62,7 @@ import { isLocalAttentionLayer, type BlockSpec } from "../units/blockSpec";
 import type { ReplayProgram } from "../units/replayProgram";
 import type { CompiledMelatoninSteering } from "./melatoninGeneration";
 import { melatoninFailure } from "./errors";
-import type { ActivityPlan } from "@stdlogits/drowse/core";
+import type { ActivityPlan } from "@stdlogits/drowse-core";
 import { activityPlan, activityResult, type ReplayKernels } from "./replayActivity";
 import {
   PreparedSteering,
@@ -103,7 +103,7 @@ export function melatoninReplayProgram(compiled: CompiledMelatoninSteering | nul
  *  (gemma3_text, qwen3) or LayerNorms (gpt2, gpt_neox, whose blocks run in parallel). */
 const UNIT_FAMILIES: ReadonlySet<string> = new Set(["gemma3_text", "gemma3", "qwen3", "gpt2", "gpt_neox"]);
 
-/** The block spec units read on `model` (native `model/anatomy.py`: softmax attention and a
+/** The block spec units read on `model` (softmax attention and a
  *  dense MLP, RMSNorm or LayerNorm, sequential or parallel), or the refusal native gives a model
  *  without unit sites. */
 export async function melatoninBlockSpec(

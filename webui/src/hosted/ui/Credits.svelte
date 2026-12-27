@@ -15,7 +15,7 @@
   const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" && __DROWSE_HOSTED_RELEASE__;
   const sourceRevision = typeof __DROWSE_SOURCE_REVISION__ === "string" ? __DROWSE_SOURCE_REVISION__ : "preview";
   const version = typeof __DROWSE_VERSION__ === "string" ? __DROWSE_VERSION__ : "5.3.0";
-  const repositoryUrl = "https://github.com/stdlogits/drowse";
+  const repositoryUrl = "https://github.com/stdlogits/drowse.ai";
   // X profile verification snapshot, checked 2026-09-06 (voooooogel: 2026-09-07).
   const team = [
     { name: "a9lim", handle: "@_a9lim", profile: "https://x.com/_a9lim", website: "a9l.im", portrait: a9limPortrait, verification: "blue" },

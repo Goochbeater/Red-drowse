@@ -1,7 +1,7 @@
 <script lang="ts">
   // Which lens reads each depth (the Lens canvas's first section): one column per layer, the S
   // family's weight over the R family's, drawn on the depth ramp, with the crossover band where
-  // both read on a wash behind them. The weights are the server's (lib/lens/depth.py); hovering a
+  // both read on a wash behind them. The weights are the runtime's; hovering a
   // column names its layer and the two weights.
   import { MorphText } from "@stdlogits/logprob";
   import { depthTint } from "../../../lib/charts/depth";

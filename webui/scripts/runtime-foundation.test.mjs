@@ -287,7 +287,7 @@ function capabilities(overrides = {}) {
         available: false,
         reasons: [{
           code: "HOSTED_JLENS_FITTING_EXCLUDED",
-          message: "Lens fitting is available only in the Python runtime",
+          message: "Lens fitting is not available in the browser",
           severity: "hard",
         }],
       },
@@ -295,7 +295,7 @@ function capabilities(overrides = {}) {
         available: false,
         reasons: [{
           code: "HOSTED_SAE_TRAINING_EXCLUDED",
-          message: "SAE training is available only in the Python runtime",
+          message: "SAE training is not available in the browser",
           severity: "hard",
         }],
       },
@@ -675,7 +675,7 @@ try {
   const catalog = await server.ssrLoadModule("/src/lib/runtime/catalog.ts");
   /** The fixture catalog as the app holds it once parsed. */
   const parsedCatalog = () => catalog.parseCatalog(catalogDocument(), runtimeLockFor(catalogDocument()));
-  const contracts = await server.ssrLoadModule("@stdlogits/drowse/webui/lib/runtime/contracts.ts");
+  const contracts = await server.ssrLoadModule("/src/lib/runtime/contracts.ts");
   const browser = await server.ssrLoadModule(
     "/src/hosted/runtime/browserRuntimeClient.ts",
   );
@@ -691,8 +691,8 @@ try {
   const hostedController = await server.ssrLoadModule(
     "/src/hosted/runtime/hostedController.ts",
   );
-  const localData = await server.ssrLoadModule("@stdlogits/drowse/webui/lib/runtime/localData.ts");
-  const userErrors = await server.ssrLoadModule("@stdlogits/drowse/webui/lib/runtime/userFacingError.ts");
+  const localData = await server.ssrLoadModule("/src/lib/runtime/localData.ts");
+  const userErrors = await server.ssrLoadModule("/src/lib/runtime/userFacingError.ts");
   const { cacheOfflineRuntimeAssets } = await server.ssrLoadModule("/src/hosted/runtime/offlineRuntimeAssets.ts");
   test("model setup caches only missing app modules and rejects unsafe or unavailable files", async () => {
     const originalFetch = globalThis.fetch;

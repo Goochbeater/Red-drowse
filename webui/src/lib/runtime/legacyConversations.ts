@@ -13,8 +13,8 @@ import {
   BrowserSavedConversationStore,
   type SavedConversationStore,
   type SavedConversationStoreRow,
-} from "@stdlogits/drowse/webui/lib/conversationLibrary";
-import { CONVERSATION_SNAPSHOT_VERSION } from "@stdlogits/drowse/webui/lib/conversationSnapshot";
+} from "../conversationLibrary";
+import { CONVERSATION_SNAPSHOT_VERSION } from "../conversationSnapshot";
 
 export const LEGACY_CONVERSATIONS_FORMAT = "drowse-legacy-conversations";
 export const LEGACY_CONVERSATIONS_FORMAT_VERSION = 1;

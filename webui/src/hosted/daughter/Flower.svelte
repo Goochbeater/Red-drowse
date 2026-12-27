@@ -1,7 +1,7 @@
 <script lang="ts">
   // A neuron by itself: its blossom, as it stands on the tree; or, for one of its attention's, a leaf, which carries things on.
   import { onMount, untrack } from "svelte";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { director, still } from "./director.svelte";
   import { KINDS } from "./kinds";
   import { BLOSSOMS, neuron } from "./neurons";

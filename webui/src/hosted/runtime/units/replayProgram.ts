@@ -1,5 +1,5 @@
-// The steering a node replay runs under, engine-neutral (native `drowse/loom/replay.py`'s
-// controls): what the host needs to split a replay into segments where any control's firing
+// The steering a node replay runs under, engine-neutral:
+// what the host needs to split a replay into segments where any control's firing
 // changes, and to evaluate each segment's controls as the decode loop did.
 //
 // drowse-core's `Program` is a `ReplayProgram` as it stands:
@@ -15,7 +15,7 @@
 // `MelatoninWire.mask(frame)`, through the wire it emitted for the program it was handed in
 // `openReplay`), and after each forward scores the program's gates as its generation does
 // (melatonin: `PreparedSteering.score`), returning them in `BlockSitesForwardReadback.gateScores`.
-import type { Control } from "@stdlogits/drowse/core";
+import type { Control } from "@stdlogits/drowse-core";
 
 /** One control of a replayed program: when its terms fire. `prompt` / `generated` say which
  *  positions, `thinking` / `response` which decode phase, `first_n` / `after_n` the generated

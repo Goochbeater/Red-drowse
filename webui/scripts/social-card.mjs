@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Draws the link card, public/social/drowse.png (1200 x 630): a painting with the name set over it, as
+// Draws the link card, public-hosted/social/drowse.png (1200 x 630): a painting with the name set over it, as
 // Logprob draws a card. scripts/paint/harbour.py paints it and scripts/social-card.html sets the type, both
-// from scripts/social-card.json (the card's readings). drowse.ai copies the card into its
-// public-hosted/social and derives its jpg there. Run it when the card changes. Painting needs Python
-// with numpy, scipy and Pillow (PYTHON, or python3); Chromium comes from Playwright
+// from scripts/social-card.json (the card's readings). Run it when the card changes. Painting needs
+// Python with numpy, scipy and Pillow (PYTHON, or python3); Chromium comes from Playwright
 // (`npx playwright install chromium`).
 //
 //   node scripts/social-card.mjs
@@ -19,7 +18,7 @@ import { chromium } from "@playwright/test";
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const card = new URL("./social-card.html", import.meta.url);
 const readings = here("./social-card.json");
-const out = here("../public/social/drowse.png");
+const out = here("../public-hosted/social/drowse.png");
 
 const folder = await mkdtemp(join(tmpdir(), "drowse-card-"));
 const browser = await chromium.launch();

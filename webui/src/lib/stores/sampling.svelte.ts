@@ -300,7 +300,7 @@ function roleOverride(
   return { [key]: value };
 }
 
-/** The observation knobs of ``buildSamplingPayload`` (``loom/recipe.py::CALL_ONLY_SAMPLING_FIELDS``):
+/** The observation knobs of ``buildSamplingPayload``:
  *  what a call captures, never how it samples. */
 const OBSERVATION_FIELDS = [
   "logprobs", "return_top_k", "persist_per_layer_scores", "persist_subspace_coords", "return_probe_readings",

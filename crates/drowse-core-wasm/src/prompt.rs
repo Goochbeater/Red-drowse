@@ -1,9 +1,7 @@
 //! The prompt renderer for the browser: `renderPrompt` stitches a scene
-//! through a chat family's turn grammar into segments drowse.ai tokenizes,
-//! as `drowse._core.TurnGrammar.render` does for Python
-//! (`crates/drowse-core-py/src/prompt.rs`).
+//! through a chat family's turn grammar into segments the app tokenizes.
 //!
-//! A grammar is a plain object with Python's field names, the JSON
+//! A grammar is a plain object with snake_case field names, the JSON
 //! `TurnGrammar.to_json()` writes; `builtinGrammar(name)` returns the ones
 //! drowse-core builds in. A prompt's `segments` concatenate to the whole
 //! text; a `special` segment is one special token, resolved by vocabulary
@@ -12,8 +10,8 @@
 //! A segment's `thinking` is the thinking-section state after it, so a
 //! prefill split where the flag changes runs `<think>` under thinking and
 //! `</think>` out of it, and the last segment's flag is where decode starts.
-//! `crates/drowse-core-wasm/tests/prompt_render.mjs` pins these to the
-//! Python binding's.
+//! `crates/drowse-core-wasm/tests/prompt_render.mjs` pins these to
+//! `tests/fixtures/prompt_render.json`.
 
 use drowse_core::prompt::{self, Prompt, Scene, Segment, Turn, TurnGrammar};
 use js_sys::{Array, Reflect};

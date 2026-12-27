@@ -3,7 +3,7 @@
 //! On melatonin a program reads each gated unit back at the last position
 //! (`read_units`, see [`crate::melatonin`]) and the host turns the row into
 //! the scalar the gate compares, as drowse's torch tap
-//! (`drowse/units/capture.py`, `UnitTap`) reads it on the device:
+//! reads it on the device:
 //!
 //! | Unit | Value |
 //! |---|---|
@@ -12,9 +12,8 @@
 //! | head | its write norm `sqrt(zᵀGz)` over its scale, where `G = MᵀM` is the gram of the head's slice `M` of the mixer's output projection; when a norm follows that projection, the norm also divides by `sqrt(‖o‖²/dim + eps)` of the projection's output row `o` |
 //!
 //! Every scale is floored at [`UNIT_SCALE_FLOOR`]. A QK neuron has no
-//! gate reading here (the emitter refuses its tap). Both bindings score
-//! through [`UnitGate::score`], so Python's reference host loop
-//! (`drowse/generation/melatonin.py`) and the browser's agree to the bit.
+//! gate reading here (the emitter refuses its tap). Every host scores
+//! through [`UnitGate::score`], so they agree to the bit.
 
 use crate::error::{CoreError, ErrorKind, Result};
 use crate::naming::UnitKind;

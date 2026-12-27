@@ -3,7 +3,7 @@ import type {
   DiffTextSpanJSON,
   DiffTokenSpanJSON,
   LoomTokenRowJSON,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 
 interface Match {
   a: number;

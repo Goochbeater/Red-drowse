@@ -26,7 +26,7 @@ import {
 } from "./melatonin-builder.mjs";
 import { launchReleaseToolContext, releaseToolGpuArgs } from "./release-tool-storage-quota.mjs";
 import { readRuntimeLock } from "./runtime-lock-document.mjs";
-import { drowsePath, drowseVersion } from "./drowse-package.mjs";
+import { repositoryPath, drowseVersion } from "./repository.mjs";
 
 const options = parseArguments(process.argv.slice(2));
 if (options.help) {
@@ -82,8 +82,8 @@ await requireMissing(outputDirectory, "output directory");
 const builder = await prepareBuilderModel(runtimeLock, options.modelId, options.modelDirectory);
 const { lock } = builder;
 const [baselinePrompts, neutralStatements] = await Promise.all([
-  readJson(drowsePath("drowse/data/baseline_prompts.json")),
-  readJson(drowsePath("drowse/data/neutral_statements.json")),
+  readJson(repositoryPath("webui/src/lib/data/baseline_prompts.json")),
+  readJson(repositoryPath("webui/src/lib/data/neutral_statements.json")),
 ]);
 if (
   !Array.isArray(baselinePrompts) || baselinePrompts.length === 0 ||

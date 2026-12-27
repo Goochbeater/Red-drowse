@@ -847,8 +847,7 @@ export class Manifold {
         }
     }
     /**
-     * A stored manifold from its parts (`drowse._core.Manifold(...)`'s
-     * arguments); its `provenance` is `null`.
+     * A stored manifold from its parts; its `provenance` is `null`.
      * @param {ManifoldParts} parts
      * @returns {Manifold}
      */

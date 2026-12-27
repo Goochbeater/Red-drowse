@@ -1,4 +1,4 @@
-// Unit statistics and reading scales (native `drowse/units/stats.py`): the neutral
+// Unit statistics and reading scales: the neutral
 // statistics B6's core pack carries, and the soft floored scale every unit reading divides by.
 import type { BlockSpec } from "./blockSpec";
 

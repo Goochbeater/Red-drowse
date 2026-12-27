@@ -4,7 +4,7 @@
   // brings its character to the word it is a part of, a brush writes it there at the size of the word, and when the last of them is
   // written they go down to their own places and the ink where they stood runs into the word.
   import { onDestroy, tick, untrack } from "svelte";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { director, still } from "./director.svelte";
   import { GLIDES, type Glide } from "./glide";
   import { pales, palesHere, regroup, release, stands, tops, type Stood } from "./gust";

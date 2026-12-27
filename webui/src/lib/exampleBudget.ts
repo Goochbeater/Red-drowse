@@ -1,4 +1,4 @@
-import baselinePrompts from "../../../drowse/data/baseline_prompts.json";
+import baselinePrompts from "./data/baseline_prompts.json";
 
 export const EXAMPLES_PER_ROUND = baselinePrompts.length;
 export const EXAMPLE_BUDGETS = [

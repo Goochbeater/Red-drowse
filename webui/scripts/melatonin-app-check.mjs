@@ -52,7 +52,7 @@ const fitDetail = options.fit === null ? null : await nativeManifoldDetail(optio
 
 // The provenance the app's backend stamps fitted artifacts with, as a preview build injects it.
 const drowseVersion = JSON.parse(
-  await readFile(resolve(webuiRoot, "../node_modules/@stdlogits/drowse/package.json"), "utf8"),
+  await readFile(resolve(webuiRoot, "../package.json"), "utf8"),
 ).version;
 const vite = await createViteServer({
   root: webuiRoot,
@@ -67,7 +67,7 @@ const vite = await createViteServer({
     __DROWSE_WIRE_FORMAT__: JSON.stringify(lock.wireFormat),
     __DROWSE_HOSTED_CHANNEL__: JSON.stringify("preview"),
   },
-  optimizeDeps: { exclude: ["@stdlogits/drowse", "@stdlogits/melatonin"] },
+  optimizeDeps: { exclude: ["@stdlogits/drowse-core", "@stdlogits/melatonin"] },
 });
 
 // The catalog as the app reads it, against this checkout's runtime lock.

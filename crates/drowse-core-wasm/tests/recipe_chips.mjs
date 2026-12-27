@@ -1,7 +1,6 @@
-// The committed wasm build answers tests/fixtures/recipe_chips.json as Python
-// does (tests/web/test_recipe_chips.py): each case's expression is what
-// formatExpr writes for it, and termParts is what POST .../steering/validate
-// answers, signed zeros included. Run: node --test crates/drowse-core-wasm/tests/
+// The committed wasm build answers tests/fixtures/recipe_chips.json: each case's
+// expression is what formatExpr writes for it, and its parts what termParts
+// gives, signed zeros included. Run: node --test crates/drowse-core-wasm/tests/
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

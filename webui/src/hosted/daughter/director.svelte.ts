@@ -2,7 +2,7 @@
 // a verse to the page, and the change from day to night. One clock drives it all, and everything drawn is read off that
 // clock (film.ts and, for a verse, `Performance`), so a passage turned round half way goes back the way it came.
 import { flushSync, mount, tick, unmount, untrack } from "svelte";
-import { theme } from "@stdlogits/drowse/webui/lib/theme";
+import { theme } from "../../lib/theme";
 import { site } from "../ui/passage";
 import Daughter from "./Daughter.svelte";
 import { FIRED } from "./bloom.svelte";

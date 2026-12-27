@@ -1,4 +1,4 @@
-import { theme } from "@stdlogits/drowse/webui/lib/theme";
+import { theme } from "../../lib/theme";
 
 // The browser's theme colour follows the page's paper. index.html carries one meta per system look
 // and theme-init.js points them at a stored choice before first paint; this keeps them on the paper

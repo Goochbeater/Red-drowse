@@ -1,12 +1,9 @@
 // The browser binding computes the capture identity tests/fixtures/capture_identity.json pins.
 //
-// The fixture's digests come from the Python binding
-// (tests/support/capture_identity.py; tests/fit/test_capture_identity.py keeps
-// them current and recomputes them from the documented bytes). This side
-// computes every render, capture and prompt digest through the wasm surface,
+// The digests are those of the bytes crates/drowse-core/src/capture.rs documents,
+// which other implementations hash as well. This side computes every render, capture and prompt digest through the wasm surface,
 // passing rows as the browser's prepared capture rows ({inputIds, position}),
-// and asserts the same digests and refusals, so a fit either runtime records
-// is current in the other.
+// and asserts the same digests and refusals.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

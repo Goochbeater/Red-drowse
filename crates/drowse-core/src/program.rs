@@ -4,9 +4,8 @@
 //! [`crate::compose`] lowers a steering stack head into one [`Program`]:
 //! arrays and indices, no artifact references and no model weights. Gains,
 //! share normalization, κ compensation and the affine/curved
-//! orthogonalization are folded in. Python runs it with torch hooks
-//! (`drowse/steering/hooks.py`), [`crate::reference`] runs it in f64 to check
-//! them, and the browser will run it on melatonin.
+//! orthogonalization are folded in. The browser runs it on melatonin, and
+//! [`crate::reference`] runs it in f64 to check an executor.
 //!
 //! Each steered layer holds residual writes (curved first, then affine, the
 //! order §2.3 of DESIGN.md pins) and unit writes. Every write names a

@@ -13,7 +13,7 @@ import type {
   CatalogDocument,
   ModelVariant,
   RuntimeFailure,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import type {
   ContentAddressedStore,
   ContentObjectDescriptor,

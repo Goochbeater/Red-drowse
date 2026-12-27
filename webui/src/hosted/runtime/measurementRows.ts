@@ -1,5 +1,5 @@
 // What the browser loom persists of a measurement envelope: drowse's
-// `readout/measurements.py` projections (`token_row_measurements`,
+// projections of it (`token_row_measurements`,
 // `summary_measurements`, `aggregate_measurements`). The loom reader's rules for
 // what they produce are shared code (`lib/tokenRows.ts`: `tokenRowProblem`,
 // `aggregateMeasurementsProblem`).
@@ -9,9 +9,9 @@ import type {
   ScalarReadingJSON,
   TokenRowEnvelopeJSON,
   TokenRowMeasurementsJSON,
-} from "@stdlogits/drowse/webui/lib/types";
-import { formatG } from "@stdlogits/drowse/webui/lib/expression";
-import { ROW_MEASUREMENTS_VERSION } from "@stdlogits/drowse/webui/lib/tokenRows";
+} from "../../lib/types";
+import { formatG } from "../../lib/expression";
+import { ROW_MEASUREMENTS_VERSION } from "../../lib/tokenRows";
 
 /** The measurement envelope version (drowse's `MEASUREMENTS_VERSION`). */
 export const MEASUREMENTS_VERSION = ROW_MEASUREMENTS_VERSION;

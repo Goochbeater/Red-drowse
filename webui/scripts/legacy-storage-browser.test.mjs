@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
-import { dashboardSource } from "./drowse-package.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-// Shared dashboard modules sit in the drowse package, outside this root; the page imports them by file path.
-const dashboard = `/@fs${dashboardSource}`;
 const server = await createServer({
   root, configFile: false, appType: "custom", logLevel: "error",
   optimizeDeps: { noDiscovery: true },
@@ -26,10 +23,10 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(server.resolvedUrls.local[0]);
-  const initial = await page.evaluate(async (dashboard) => {
-    const { BrowserSessionStateStore } = await import(`${dashboard}/lib/sessionPersistence.ts`);
+  const initial = await page.evaluate(async () => {
+    const { BrowserSessionStateStore } = await import("/src/lib/sessionPersistence.ts");
     const { clearOwnedRuntimeStorage } = await import("/src/hosted/runtime/legacyRuntimeStorage.ts");
-    const { drowseStorageRoot } = await import(`${dashboard}/lib/brandMigration.ts`);
+    const { drowseStorageRoot } = await import("/src/lib/brandMigration.ts");
     async function seed(name, value) {
       const database = await new Promise((resolve, reject) => {
         const request = indexedDB.open(name, 2);
@@ -70,11 +67,11 @@ try {
     await active.removeEntry("after-clear.txt");
     store.close();
     return restored;
-  }, dashboard);
+  });
   assert.equal(initial.text, "private legacy conversation");
   await page.reload();
-  const final = await page.evaluate(async (dashboard) => {
-    const { BrowserSessionStateStore } = await import(`${dashboard}/lib/sessionPersistence.ts`);
+  const final = await page.evaluate(async () => {
+    const { BrowserSessionStateStore } = await import("/src/lib/sessionPersistence.ts");
     const store = new BrowserSessionStateStore();
     await store.initialize();
     const restored = await store.read("private-fixture");
@@ -93,7 +90,7 @@ try {
       }
     }
     return { restored, databases, files };
-  }, dashboard);
+  });
   assert.equal(final.restored, undefined);
   assert.ok(!final.databases.includes("polythetic-hosted-sessions"));
   assert.ok(!final.databases.includes("saklas-hosted-sessions"));
@@ -106,7 +103,7 @@ try {
   // way; each store's upgrade renames them once in the snapshot and the tree, and nothing else.
   const units = await (await browser.newContext()).newPage();
   await units.goto(server.resolvedUrls.local[0]);
-  const upgraded = await units.evaluate(async (dashboard) => {
+  const upgraded = await units.evaluate(async () => {
     async function seed(name, version, store, keyPath, record) {
       const database = await new Promise((resolve, reject) => {
         const request = indexedDB.open(name, version);
@@ -130,8 +127,8 @@ try {
       modelVariantId: "unit-model", settings: { system_prompt: "neuron/L1n2" },
       tree: { nodes: [{ steering: "0.3 neuron/L8n344 + !head/L2h1" }] },
     });
-    const { BrowserSavedConversationStore } = await import(`${dashboard}/lib/conversationLibrary.ts`);
-    const { BrowserSessionStateStore } = await import(`${dashboard}/lib/sessionPersistence.ts`);
+    const { BrowserSavedConversationStore } = await import("/src/lib/conversationLibrary.ts");
+    const { BrowserSessionStateStore } = await import("/src/lib/sessionPersistence.ts");
     const chats = new BrowserSavedConversationStore();
     const sessions = new BrowserSessionStateStore();
     await chats.initialize();
@@ -140,7 +137,7 @@ try {
     chats.close?.();
     sessions.close();
     return result;
-  }, dashboard);
+  });
   assert.equal(upgraded.chat.name, "about neuron/L1n2");
   assert.deepEqual(upgraded.chat.snapshot.steerRack, [{ name: "L8/mlp344", mode: "unit", ablate: false, alpha: 0.3 }]);
   assert.equal(upgraded.session.settings.system_prompt, "neuron/L1n2");

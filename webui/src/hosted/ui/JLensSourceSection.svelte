@@ -1,11 +1,9 @@
 <script lang="ts">
   // The browser runtime's lens sources, in #/artifacts/lenses under the Artifacts room's Lenses head:
-  // 6.0's four lenses (drowse's 2x2, S and R at out and mid) over the installed packs, the R pack in
-  // use chosen among those installed, and the way to a pack for a family with none loaded. The
-  // runtime offers no fit or fetch, so it renders drowse's LensQuad with the default column (no fit
-  // form) rather than the native section, and the shared columns show sources and coverage only.
-  import LensQuad from "@stdlogits/drowse/webui/panels/rooms/lens/LensQuad.svelte";
-  import { lensSourceState, sessionState } from "@stdlogits/drowse/webui/lib/stores.svelte";
+  // the four lenses (LensQuad: S and R at out and mid) over the installed packs, the R pack in use
+  // chosen among those installed, and the way to a pack for a family with none loaded.
+  import LensQuad from "../../panels/rooms/lens/LensQuad.svelte";
+  import { lensSourceState, sessionState } from "../../lib/stores.svelte";
   import InstrumentPackRecovery from "./InstrumentPackRecovery.svelte";
 
   const rLoaded = $derived(sessionState.info?.jlens_fitted === true);

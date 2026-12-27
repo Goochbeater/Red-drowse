@@ -2,7 +2,7 @@ import type {
   InstalledInstrumentPackActivationResult,
   RuntimeProgressEvent,
   RuntimeServiceRequest,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import type {
   InstrumentFamily,
   InstrumentFamilyBlock,
@@ -11,13 +11,13 @@ import type {
   PreparationStatusJSON,
   ProbeInfo,
   ProbeRequest,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import type { BrowserFeasibilityCorePackCompiler } from "./browserCorePack";
 import type { BrowserJlensRuntimeResolver } from "./browserInstrumentPacks";
 import {
   BROWSER_EXACT_READOUT_TOP_K_CAPACITY,
 } from "./generationPlan";
-import { loadSaeDescription } from "@stdlogits/drowse/webui/lib/saeDescriptions";
+import { loadSaeDescription } from "../../lib/saeDescriptions";
 import { UnsupportedBlockError } from "./modelBackend";
 import { isUnitsServiceMethod, type BrowserUnitsService, type UnitsPackSource } from "./units/unitsService";
 import { compilerUnitsPackSource } from "./units/packSource";
@@ -601,13 +601,13 @@ export class BrowserInstrumentRuntime {
     if (family === "lens" && operation === "fit") {
       throw instrumentError(
         "HOSTED_JLENS_FITTING_EXCLUDED",
-        "Lens fitting is available in the Python runtime; install a compatible browser pack instead",
+        "Lens fitting is not available in the browser; install a compatible pack instead",
       );
     }
     if (family === "sae" && operation === "train") {
       throw instrumentError(
         "HOSTED_SAE_TRAINING_EXCLUDED",
-        "SAE training is available in the Python runtime; install a compatible browser pack instead",
+        "SAE training is not available in the browser; install a compatible pack instead",
       );
     }
     if (operation === "fetch") {
@@ -928,7 +928,7 @@ function tokenReadoutOptions(value: unknown): TokenReadoutOptions {
   return input as TokenReadoutOptions;
 }
 
-/** A hosted lens pack's row in 6.0's shape (`lens/sources.py::list_lens_sources`): an R pack
+/** A hosted lens pack's row in 6.0's shape: an R pack
  *  (`jlens`) or the S pack (`slens`), with the sites it holds (`out`, and `mid` for a 6.0 pack)
  *  and `layers`/`split_half` keyed by site. A pack whose manifest does not pass the loader's
  *  checks keeps native's coverage-free row (`sites: []`), with its kind when the manifest still

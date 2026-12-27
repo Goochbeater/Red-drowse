@@ -1,6 +1,6 @@
 [package]
 name = "drowse-core-wasm"
-description = "drowse-core for the browser: the wasm module drowse.ai imports as @stdlogits/drowse/core"
+description = "drowse-core for the browser: the wasm module the app imports as @stdlogits/drowse-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

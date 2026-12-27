@@ -1,6 +1,6 @@
 export const siteName = "Drowse";
 export const siteTitle = "Drowse | Local LLM interpretability and activation steering";
-export const sourceRepository = "https://github.com/stdlogits/drowse";
+export const sourceRepository = "https://github.com/stdlogits/drowse.ai";
 export const siteDescription = "Open-source, fully local LLM interpretability workbench in your browser. Inspect token predictions and steer a model's internal activity.";
 // The brand colour is Logprob's depth accent where the mark's ramp starts (--deep, light theme).
 export const siteAccent = "#6a4fe0";

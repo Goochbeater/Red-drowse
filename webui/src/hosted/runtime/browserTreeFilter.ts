@@ -1,4 +1,4 @@
-import type { LoomNodeJSON, LoomTokenRowJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { LoomNodeJSON, LoomTokenRowJSON } from "../../lib/types";
 
 type AggregateOperator = "agg" | "any" | "last";
 type ComparisonOperator = ">" | ">=" | "<" | "<=";
@@ -11,7 +11,7 @@ interface FilterClause {
 }
 
 const AGGREGATE_OPERATORS = new Set<AggregateOperator>(["agg", "any", "last"]);
-// A persisted reading key's probe name (drowse/loom/filter.py): `[ns/]name[.pole]`
+// A persisted reading key's probe name: `[ns/]name[.pole]`
 // for geometry and R-lens probes, `jlens/#<id>` / `slens/#<id>` for lens probes
 // by vocab id, `sae/<feature id>` for SAE features.
 const PROBE_NAME = /^(?:(?:[A-Za-z][A-Za-z0-9_-]*\/)?[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)?|(?:jlens|slens)\/#[0-9]+|sae\/[0-9]+)$/u;
@@ -129,7 +129,7 @@ function probeKey(raw: string, probe: string): string {
   return ref.probe;
 }
 
-/** drowse/readout/types.py `parse_gate_ref`: split a gate scalar key into its
+/** Split a gate scalar key into its
  *  probe and channel. */
 function parseGateRef(key: string): { probe: string; channel: GateChannel } {
   if (key.endsWith("]")) {

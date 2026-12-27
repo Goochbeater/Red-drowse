@@ -2,10 +2,6 @@
   // One lens family as a column of the Lens canvas's 2x2 (S early, R late): its selected source at
   // each site, then its sources (choose one; fetch a provider not yet here). The column's rows sit in
   // the parent's grid (LensQuad) so the two families' out and mid cards line up beside the row labels.
-  // A runtime with a local fit passes it as `fit` (drowse's LensFit), which the column places in
-  // three parts: a running fit among the sources, a failed fit's error under them, the fit's form
-  // after them. This module imports none of the fit, so drowse.ai's hosted build carries none of it.
-  import type { Snippet } from "svelte";
   import { MorphText } from "@stdlogits/logprob";
   import LensCard from "./LensCard.svelte";
   import {
@@ -19,20 +15,11 @@
     sitesText,
     sourceFamily,
     unloaded,
-    type FitPart,
     type LensFamily,
   } from "../../../lib/lensRoom";
   import { instrumentFamily, lensFetch, lensSourceState, useLensSource } from "../../../lib/stores.svelte";
 
-  let { family, n, scale, fitRunning = false, fit }: {
-    family: LensFamily;
-    n: number;
-    scale: number | null;
-    /** A local fit is running, for either family. */
-    fitRunning?: boolean;
-    /** The local fit's parts, where the runtime has one. */
-    fit?: Snippet<[FitPart]>;
-  } = $props();
+  let { family, n, scale }: { family: LensFamily; n: number; scale: number | null } = $props();
 
   const allowFetch = $derived(instrumentFamily("lens")?.capabilities.preparations.includes("fetch") === true);
   const allowSwitch = $derived(instrumentFamily("lens")?.capabilities.source_switch === true);
@@ -45,7 +32,7 @@
   const activeProvider = $derived(lensSourceState.providers.find(row => row.source === active?.source) ?? null);
 
   // One lens preparation runs at a time (the server's lens group), whichever family it is for.
-  const busy = $derived(lensSourceState.busy || lensFetch.state.running || fitRunning);
+  const busy = $derived(lensSourceState.busy || lensFetch.state.running);
   const ofFamily = (source: string | null | undefined) =>
     sourceFamily(source, lensSourceState.sources, lensSourceState.providers) === family;
   const fetching = $derived(lensFetch.state.running ? (lensFetch.state.latest?.source ?? null) : null);
@@ -79,7 +66,7 @@
             </button>
           {:else}
             <!-- A provider still to fetch, or the selected source when it does not load for these
-                 weights (a provider's offers to fetch it again; a local fit's is fitted again below). -->
+                 weights (a provider's offers to fetch it again). -->
             <div class="item rise" class:sel={item.row !== null} style:--i={i} aria-current={item.row ? "true" : undefined}>
               <span class="l1" class:todo={!item.row}>{item.source}</span>
               <span class="meta im">{#if fetching === item.source}<MorphText text={lensFetch.state.message ?? "Fetching"} />{:else}{itemMeta(item)}{/if}</span>
@@ -91,13 +78,9 @@
             </div>
           {/if}
         {/each}
-        {@render fit?.("status")}
       </div>
-      {@render fit?.("error")}
       {#if fetchError}<p class="meta err" role="alert">{fetchError}</p>{/if}
     </div>
-
-    {@render fit?.("form")}
   </div>
 </div>
 

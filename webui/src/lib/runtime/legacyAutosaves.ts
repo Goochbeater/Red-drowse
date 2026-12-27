@@ -11,7 +11,7 @@ import {
   validatePersistedHostedSession,
   type HostedSessionStateStore,
   type PersistedHostedSession,
-} from "@stdlogits/drowse/webui/lib/sessionPersistence";
+} from "../sessionPersistence";
 
 export const LEGACY_AUTOSAVE_DATABASE = "drowse-hosted-legacy-autosaves";
 const DATABASE_VERSION = 1;

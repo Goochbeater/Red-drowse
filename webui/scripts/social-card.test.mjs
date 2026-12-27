@@ -1,23 +1,21 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { textOf } from "./markup.mjs";
 
-// The link card (public/social/drowse.png) is a painting with the name set over it, as Logprob draws a card:
+// The link card (public-hosted/social/drowse.png) is a painting with the name set over it, as Logprob draws a card:
 // scripts/social-card.mjs paints it (scripts/paint/harbour.py) and sets its type (scripts/social-card.html),
-// both from scripts/social-card.json. It keeps the size the cards before it had; the PNG is the only file
-// in social/.
+// both from scripts/social-card.json. It keeps the size the cards before it had.
 const url = (path) => new URL(path, import.meta.url);
-const png = readFileSync(url("../public/social/drowse.png"));
+const png = readFileSync(url("../public-hosted/social/drowse.png"));
 assert.equal(png.subarray(1, 4).toString(), "PNG");
 assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630], "a 1200 x 630 card");
-assert.deepEqual(readdirSync(url("../public/social/")), ["drowse.png"]);
 
 const html = readFileSync(url("./social-card.html"), "utf8");
 const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
 const body = html.slice(html.indexOf("<body>"), html.indexOf("<script>"));
 const script = html.slice(html.indexOf("<script>"), html.indexOf("</script>"));
 assert.match(html, /<html lang="en" data-theme="dark">/, "a painting is a dark surface");
-assert.match(html, /href="\.\.\/node_modules\/@stdlogits\/logprob\/src\/styles\/card\.css"/, "Logprob's card type, which brings its faces and tokens");
+assert.match(html, /href="\.\.\/\.\.\/node_modules\/@stdlogits\/logprob\/src\/styles\/card\.css"/, "Logprob's card type, which brings its faces and tokens");
 // Art, wordmark, accents: the name set in type, and no mark tile (the painting holds the mark's figure).
 assert.match(body, /<div class="name">drowse<\/div>/, "the name");
 assert.doesNotMatch(body, /<svg|drowse-mark|<img(?! class="art")/, "no mark on the card");
@@ -43,6 +41,6 @@ assert.doesNotMatch(painting, /rgb\(|#[0-9a-f]{6}\b/i, "its colours are Logprob'
 
 const shown = `${textOf(body)} ${card.term.alpha} ${card.term.concept} ${words.join(" ")}`;
 assert.doesNotMatch(shown, /[A-Z!?]|\.(?!\d)/, "no capitals and no sentences on the card (a coefficient's point aside)");
-// The alt text drowse.ai publishes with it is recorded beside the drawing.
+// The alt text the site publishes with it is recorded beside the drawing.
 assert.match(html, /Alt text: "The name drowse over a painted harbour at dusk, with the steering term 0\.4 calm and a\s+reply, the harbour goes quiet as the last boats come in, whose words are tinted by how calm the\s+model reads them\. A lamp on the quay for each of the model's layers lays a reflection as long as\s+one word reads calm there, and a last boat comes in\."/);
 console.log("social card: 1200 x 630, a painting with the name set over it, from scripts/social-card.json");

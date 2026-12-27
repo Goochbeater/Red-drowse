@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Expander, Icon, MorphText, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
-  import BaseModelTag from "@stdlogits/drowse/webui/lib/ui/BaseModelTag.svelte";
-  import RollingNumber from "@stdlogits/drowse/webui/lib/ui/RollingNumber.svelte";
+  import BaseModelTag from "../../lib/ui/BaseModelTag.svelte";
+  import RollingNumber from "../../lib/ui/RollingNumber.svelte";
   import { onMount } from "svelte";
-  import { registerModelPicker } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
+  import { registerModelPicker } from "../../lib/webmcp/lifecycle";
   import TipText from "./TipText.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
@@ -13,11 +13,11 @@
     HostedModelOption,
     HostedShellController,
     HostedShellSnapshot,
-  } from "@stdlogits/drowse/webui/lib/shell";
-  import type { BrowserRuntimeClass } from "@stdlogits/drowse/webui/lib/runtime/contracts";
-  import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
+  } from "../../lib/shell";
+  import type { BrowserRuntimeClass } from "../../lib/runtime/contracts";
+  import { userFacingError } from "../../lib/runtime/userFacingError";
   import { reloadInstructions, appRefreshSafetyMessage } from "../runtime/chunkRecovery";
-  import { clearConversationOpen } from "@stdlogits/drowse/webui/lib/conversationOpen";
+  import { clearConversationOpen } from "../../lib/conversationOpen";
   import {
     defaultModelSelection,
     downloadSizeSummary,

@@ -1,13 +1,11 @@
 // The browser binding builds what tests/fixtures/melatonin_wire.json pins.
 //
-// The fixture's outputs come from the Python binding
-// (tests/support/wire_identity.py; tests/steering/test_melatonin_wire_identity.py
-// keeps them current). This side rebuilds every case through the wasm surface
+// The fixture's outputs were written through the core's Python binding, which
+// the retired Python edition used. This side rebuilds every case through the wasm surface
 // from the same inputs and asserts the same wire JSON bytes, buffers, curved
 // kernels, frames and active masks over the trigger grid, geometry-probe and
 // unit-gate scores, geometry-probe host readings, compose-function answers and
-// refusals, so the two bindings
-// are pinned to each other byte for byte.
+// refusals, byte for byte.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

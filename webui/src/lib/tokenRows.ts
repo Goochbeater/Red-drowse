@@ -25,7 +25,7 @@ export const TOKEN_ROW_KEYS: ReadonlySet<string> = new Set([
   "token_id", "text", "logprob", "sampler_entropy", "perplexity", "raw_index", "top_alts", "measurements",
 ]);
 
-/** The envelope version a row's ``measurements`` carries (``readout/measurements.py::MEASUREMENTS_VERSION``). */
+/** The envelope version a row's ``measurements`` carries. */
 export const ROW_MEASUREMENTS_VERSION = 2;
 
 /** A generated row's geometry reading carries exactly these (``ROW_GEOMETRY_KEYS``). */
@@ -71,8 +71,8 @@ function lensReadoutProblem(readout: unknown): string | null {
 }
 
 /** Why ``row`` is not a token row in the 6.0 shape (a fragment that reads after "token row: "), or
- *  null. It refuses exactly what the loom reader refuses (``loom/tree.py::_check_row_measurements``;
- *  both sides run ``tests/fixtures/token_rows.json``): an unknown row field, an envelope of another
+ *  null. It refuses exactly what the loom reader refuses
+ *  (``tests/fixtures/token_rows.json``): an unknown row field, an envelope of another
  *  version, a geometry reading that is neither a generated row's (``fraction``, ``coords``) nor kept
  *  whole (the summary and all three traces), a generated reading beside a whole one or another
  *  family's channel, and a lens readout entry without its vocabulary id. A row saved before 6.0 kept
@@ -112,9 +112,9 @@ export function tokenRowProblem(row: Record<string, unknown>): string | null {
 }
 
 /** Why ``value`` is not a node's ``aggregate_measurements`` (the reply's aggregate envelope as the
- *  node keeps it: ``readout/measurements.py::aggregate_measurements``), or null. Null, or an
+ *  node keeps it), or null. Null, or an
  *  ``aggregate`` envelope of this version without ``scores`` whose geometry readings carry exactly
- *  their summary; the loom reader refuses the same (``loom/tree.py::_check_aggregate_measurements``). */
+ *  their summary; the loom reader refuses the same. */
 export function aggregateMeasurementsProblem(value: unknown): string | null {
   if (value === null) return null;
   if (!isObject(value)) return "it is not an object";
@@ -132,7 +132,7 @@ export function aggregateMeasurementsProblem(value: unknown): string | null {
   return lensReadoutProblem(lens ? lens.readout : undefined);
 }
 
-/** The keys of an authored node's ``prompt_capture`` (``loom/tree.py::PromptCapture``). */
+/** The keys of an authored node's ``prompt_capture``. */
 const PROMPT_CAPTURE_KEYS = ["steering", "system_prompt", "thinking", "raw", "start", "thinking_start", "digest"] as const;
 
 const isPosition = (value: unknown): boolean =>
@@ -147,8 +147,7 @@ export interface CapturedNodeFields {
 }
 
 /** Why ``node``'s rows and ``prompt_capture`` disagree (a fragment that reads after "prompt
- *  capture: "), or null. The loom reader's rule (``loom/tree.py::PromptCapture.from_dict`` and
- *  ``_check_prompt_capture``; both sides run ``tests/fixtures/token_rows.json``'s ``authored``
+ *  capture: "), or null. The loom reader's rule (``tests/fixtures/token_rows.json``'s ``authored``
  *  cases): a generated node has none; an authored node has rows exactly where its capture places a
  *  channel (an empty list is no rows), each with its ``token_id`` and no ``raw_index``, thinking
  *  before visible; the capture has exactly its seven fields, a SHA-256 hex ``digest`` and at
@@ -195,7 +194,7 @@ export function promptCaptureProblem(node: CapturedNodeFields): string | null {
 }
 
 /** A captured authored row's replay address: its place among the node's captured rows, thinking
- *  rows first (``loom/ops.py::resolve_prompt_anchor``), or null for a generated or uncaptured node. */
+ *  rows first, or null for a generated or uncaptured node. */
 export function authoredRowIndex(
   node: CapturedNodeFields & { thinking_tokens?: unknown[] | null },
   thinking: boolean,

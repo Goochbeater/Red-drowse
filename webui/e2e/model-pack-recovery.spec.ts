@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { chooseFixtureModel, devUrl, openMenuItem, waitForReply } from "./workbench-navigation";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 test("a stale lens pack is repaired without downloading the model or losing chats", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
