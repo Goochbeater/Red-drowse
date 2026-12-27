@@ -1,23 +1,9 @@
 // Smooth word replacement, FLIP turn regrouping (with Safari scrollTop clamping),
-// diff detection, and deterministic prompt/title helpers for Simple mode.
+// diff detection, and what a chat and its steering are called in Simple.
 
 import type { LoomTreeJSON, TokenScore } from "../types";
 import { parseUnit, unitTitle } from "../units";
 import { reducedMotion } from "@stdlogits/logprob";
-
-export const OPENING_PROMPTS: readonly string[] = [
-  "Why does ice float on water?",
-  "Write a short poem about a lighthouse.",
-  "Why is the sky red at sunset?",
-  "Start a story on a stopped train.",
-];
-
-export const BASE_OPENING_PROMPTS: readonly string[] = [
-  "The lighthouse keeper climbed the stairs and noticed that",
-  "In 1928, a biologist returned to his laboratory and found",
-  "When water freezes, its molecules arrange themselves into",
-  "The train slowed to a halt halfway across the bridge because",
-];
 
 /** Capture each turn element's top coordinate before a branch/edit mutation. */
 export function captureTurnTops(container: HTMLElement | null): Map<string, number> {
@@ -98,37 +84,6 @@ export function formatTokenDisplay(text: string): string {
     return "·".repeat(Math.min(4, text.length));
   }
   return text.replace(/\n/g, "↵").replace(/\t/g, "⇥");
-}
-
-/** Three calm, deterministic follow-up prompts based on the latest reply. */
-export function suggestedFollowUps(replyText: string, promptText: string): string[] {
-  const combined = `${promptText} ${replyText}`.toLowerCase(), brief = replyText.trim().split(/\s+/).length < 25;
-  if (/\b(poem|verse|stanza|haiku|story|bridge|lighthouse|night|sea|moon)\b/.test(combined)) {
-    return [
-      "Rewrite it in a quieter, sparser voice.",
-      "Continue with four more lines.",
-      "Tell the same scene from another perspective.",
-    ];
-  }
-  if (/\b(why|explain|water|ice|sky|sunset|physics|science|how|molecule|light)\b/.test(combined)) {
-    return [
-      "Give a concrete everyday example.",
-      brief ? "Explain it in more detail." : "Explain it in two short sentences.",
-      "What is a common misconception about this?",
-    ];
-  }
-  if (/\b(code|function|python|algorithm|bug|data|model|neuron)\b/.test(combined)) {
-    return [
-      "Walk through a small example step by step.",
-      "What edge cases should I watch for?",
-      "Summarize the main idea in plain language.",
-    ];
-  }
-  return [
-    brief ? "Tell me more about it." : "Say that more briefly.",
-    "Give a concrete example.",
-    brief ? "How do you know?" : "Explain the part that matters most.",
-  ];
 }
 
 /** Format a steering recipe string into plain, readable phrases for Simple mode headers and Share cards. */

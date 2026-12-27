@@ -159,6 +159,15 @@ export const DRAWERS: Record<DrawerName, DrawerEntry> = {
       keywords: "local device model storage gpu webgpu offline delete unload switch diagnostics",
     },
   },
+  settings: {
+    load: () => import("./SettingsDrawer.svelte"),
+    narrow: true,
+    launcher: {
+      group: "session",
+      label: "Settings…",
+      keywords: "theme dark light graphics minimal immersive look storage neurons remove delete models",
+    },
+  },
   help: {
     load: () => import("./HelpDrawer.svelte"),
     launcher: {

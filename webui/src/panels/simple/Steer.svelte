@@ -199,7 +199,7 @@
     {#if active.length || steerRack.readOnlyRecipe}
       <div class="foot" class:heavy in:rise>
         {#if heavy}<p in:fadeIn>Together these may be too much, and the answer can fall apart.</p>{/if}
-        <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : "Try it on a question"}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>{#if heavy}<button type="button" in:fadeIn onclick={ease}>Ease them</button>{/if}
+        <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : "Ask something"}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>{#if heavy}<button type="button" in:fadeIn onclick={ease}>Ease them</button>{/if}
       </div>
     {/if}
   {/snippet}

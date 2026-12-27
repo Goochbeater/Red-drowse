@@ -1248,6 +1248,7 @@ export type DrawerName =
   | "health"
   | "session_admin"
   | "local_runtime"
+  | "settings"
   | "help"
   | "feedback"
   /** Cross-branch diff drawer — phase 5.  ``params`` carries the

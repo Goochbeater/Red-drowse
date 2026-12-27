@@ -6,6 +6,7 @@
   // section through the @runtime-jlens-source alias, so its hosted build carries none of this.
   import { IconButton, MorphText, Segmented } from "@stdlogits/logprob";
   import LensFamily from "./LensFamily.svelte";
+  import LightBar from "../../../lib/ui/LightBar.svelte";
   import {
     FAMILY_KINDS,
     documentLadder,
@@ -90,10 +91,7 @@
         <div class="item rise" role="status" aria-label="Lens fit progress">
           <span class="l1">{fitSource}</span>
           <span class="prog">
-            <span class="meter" role="progressbar" aria-label="Documents fitted" data-tip="Generation pauses while documents are fitted" aria-valuemin={0}
-              aria-valuemax={Math.max(lensFit.state.total, 1)} aria-valuenow={lensFit.state.current}>
-              <i style:--lens-fill={family === "S" ? "var(--deep)" : "var(--late)"} style:width={`${(fitShare * 100).toFixed(1)}%`}></i>
-            </span>
+            <span class="meter" data-tip="Generation pauses while documents are fitted"><LightBar share={lensFit.state.total > 0 ? fitShare : null} label="Documents fitted" high={18} /></span>
             <span class="meta stage" data-tip={progressText}><MorphText text={progressText} /></span>
             {#if left}<span class="meta"><MorphText text={left} /></span>{/if}
           </span>
@@ -156,8 +154,7 @@
    * shows whole in its tip. */
   .stage { flex: 1 1 160px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .stage :global(.morph-text) { display: block; overflow: hidden; text-overflow: ellipsis; }
-  .meter { position: relative; width: 96px; height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
-  .meter > i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: var(--lens-fill); transition: width var(--glide) var(--ease); }
+  .meter { flex: 1 1 120px; max-width: 220px; }
 
   .fitctl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
   .step { display: inline-flex; align-items: center; gap: var(--s2); }

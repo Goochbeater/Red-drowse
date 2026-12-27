@@ -1,23 +1,28 @@
-// What looking inside a word needs on this device: the lens and unit files an install leaves for later. The runtime says how
-// much of it is missing (`readingFiles`) and fetches it beside the chat (`startPreparation("lens")`). Nothing fetches it
-// unasked: until it is here, what needs it shows the offer (lib/ui/ReadingData.svelte). A runtime whose files are all local
+// What looking inside a word goes through on this device: the lens and unit files, about as large as the model. They come
+// with it by themselves, beside the first chat, a few at a time and never while a reply is being written. Whoever left them
+// out at the download, or removed them in Settings, is asked where one is needed (lib/ui/ReadingData.svelte). The runtime
+// says how much is missing (`readingFiles`) and fetches it (`startPreparation("lens")`). A runtime whose files are all local
 // has no `readingFiles`, and nothing is ever missing.
-import { getRuntimeClient } from "../runtime/registry";
+import { getHostedController, getRuntimeClient } from "../runtime/registry";
 import { userFacingError } from "../runtime/userFacingError";
 import { invalidateTokenReadoutCache } from "../runtime/tokenReadoutCache";
+import { neuronsWanted, wantNeurons } from "../neuronFiles";
 import { sessionState } from "./session.svelte";
 
 type State = "unknown" | "missing" | "running" | "here";
 export const readingData: { state: State; /** Bytes still to come, of `total`. */ missing: number; total: number; /** On the GPU, once the files are here: 0 to 1. */ loaded: number | null; waiting: boolean; error: string | null } =
   $state({ state: "unknown", missing: 0, total: 0, loaded: null, waiting: false, error: null });
 
-let of: string | null = null, timer: ReturnType<typeof setTimeout> | null = null;
+let of: string | null = null, begun: string | null = null, timer: ReturnType<typeof setTimeout> | null = null;
 const instruments = () => getRuntimeClient().instruments;
+const variant = (): string | null => getHostedController()?.snapshot.modelVariantId ?? null;
+/** Someone pays for what they download, and has said so to the browser. */
+const metered = (): boolean => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
 /** Whether what a reading needs has to be fetched first. */
 export const readingDataMissing = (): boolean => readingData.state === "missing" || (readingData.state === "running" && readingData.missing > 0);
 
-/** Asks what is missing, once a model (again after a fetch, or with `again`). */
+/** Asks what is missing, once a model (again after a fetch, or with `again`), and fetches it where it is wanted. */
 export async function checkReadingData(again = false): Promise<void> {
   const model = sessionState.info?.model_id ?? null, read = instruments().readingFiles;
   if (model === null || (of === model && !again && readingData.state !== "unknown")) return;
@@ -30,12 +35,16 @@ export async function checkReadingData(again = false): Promise<void> {
     readingData.missing = missingBytes; readingData.total = totalBytes;
     if (readingData.state !== "running") readingData.state = missingBytes > 0 ? "missing" : "here";
   } catch { if (of === model && readingData.state === "unknown") readingData.state = "here"; /* (What needs it says what went wrong itself.) */ }
+  const own = variant();
+  if (readingData.state === "missing" && begun !== model && own !== null && neuronsWanted(own) && navigator.onLine !== false && !metered()) await fetchReadingData();
 }
 
 /** Fetches what is missing, then puts it to use; the chat goes on meanwhile. */
 export async function fetchReadingData(): Promise<void> {
   if (readingData.state === "running") return;
-  const model = of;
+  const model = of, own = variant();
+  begun = model;
+  if (own !== null) wantNeurons(own, true);
   readingData.state = "running"; readingData.error = null; readingData.loaded = null;
   try { await instruments().startPreparation("lens", { operation: "fetch" }); }
   catch (error) { readingData.state = "missing"; readingData.error = userFacingError(error, "The download could not start. Try again."); return; }
@@ -61,4 +70,11 @@ export async function fetchReadingData(): Promise<void> {
 /** Stops the fetch; what has come stays. */
 export async function pauseReadingData(): Promise<void> {
   try { await instruments().cancelPreparation("lens"); } catch { /* (It had ended.) */ }
+}
+
+/** They have been removed, or left out: nothing fetches them again until someone asks. */
+export async function forgetReadingData(): Promise<void> {
+  if (timer) clearTimeout(timer);
+  timer = null; begun = of; readingData.state = "unknown"; readingData.loaded = null; readingData.waiting = false; readingData.error = null;
+  await checkReadingData(true);
 }

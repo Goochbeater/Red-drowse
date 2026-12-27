@@ -1,18 +1,16 @@
 // How the pictures are drawn: in light, or in plain lines, which are easier to tell apart for someone who doesn't see well
-// or wants less going on. Whoever has asked their system for more contrast starts with plain lines.
+// or wants less going on. Everything opens in light; Settings is where it is changed.
 export type Look = "light" | "plain";
 export const LOOK_STORAGE_KEY = "drowse.look";
 export const LOOKS: { value: Look; label: string }[] = [{ value: "light", label: "Immersive" }, { value: "plain", label: "Minimal" }];
 
 class Looks {
-  chosen = $state<Look | null>(null);
-  asked = $state(false);
-  readonly now = $derived<Look>(this.chosen ?? (this.asked ? "plain" : "light"));
+  now = $state<Look>("light");
   readonly plain = $derived(this.now === "plain");
   #heard = new Set<(plain: boolean) => void>();
 
   set(next: Look): void {
-    this.chosen = next;
+    this.now = next;
     try { localStorage.setItem(LOOK_STORAGE_KEY, next); } catch { /* (It is kept for this visit only.) */ }
     this.#show();
   }
@@ -23,10 +21,7 @@ class Looks {
   start(): void {
     let kept: string | null = null;
     try { kept = localStorage.getItem(LOOK_STORAGE_KEY); } catch { /* (Nothing was kept.) */ }
-    const more = matchMedia("(prefers-contrast: more), (forced-colors: active)");
-    if (kept === "light" || kept === "plain") this.chosen = kept;
-    this.asked = more.matches;
-    more.addEventListener("change", () => { this.asked = more.matches; this.#show(); });
+    if (kept === "light" || kept === "plain") this.now = kept;
     this.#show();
   }
 }

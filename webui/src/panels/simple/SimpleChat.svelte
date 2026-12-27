@@ -11,19 +11,18 @@
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { sendGenerate } from "../../lib/stores/ws.svelte";
   import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
-  import { captureTurnTops, firstDiffWordSplit, formatSteeringSummary, regroupTurns, suggestedFollowUps } from "../../lib/simple/wordReplace";
+  import { captureTurnTops, firstDiffWordSplit, formatSteeringSummary, regroupTurns } from "../../lib/simple/wordReplace";
   import type { Place } from "../../lib/simple/place";
   import { depthTint } from "../../lib/charts/depth";
   import { sheet } from "../../lib/ink/change";
   import Reply from "./Reply.svelte";
 
-  let { place, x, foot, onask }: {
+  let { place, x, foot }: {
     place: Place;
     /** Where the column's left edge is now. */
     x: number;
     /** How much of the bottom the field takes. */
     foot: number;
-    onask: (text: string) => void;
   } = $props();
 
   let scroller: HTMLElement;
@@ -40,11 +39,6 @@
   const under = $derived(place.narrow && simpleUi.reading ? Math.max(foot, place.h - place.read.top) : foot);
   const last = $derived(turns.length - 1);
   const lastReply = $derived(turns.findLastIndex(({ role }) => role === "assistant"));
-  const next = $derived.by(() => {
-    const reply = turns[last];
-    if (base || genStatus.active || reply?.role !== "assistant" || !reply.text.trim() || simpleUi.editingNodeId) return [];
-    return suggestedFollowUps(reply.text, turns.findLast(({ role }) => role === "user")?.text ?? "");
-  });
 
   // ---- following what is written -----------------------------------------------------------------
   // The newest question goes to the top of the page and its answer has the room under it: nothing moves while a line is
@@ -352,11 +346,6 @@
               {#if steered && !pair}<button type="button" class="steered" onclick={() => unsteered(turn)}>{steered}</button>{/if}
               {#if cut}<span class="note">Stopped at {((turn.tokens?.length ?? 0) + (turn.thinkingTokens?.length ?? 0)).toLocaleString("en-US")} tokens{turn.tokens?.length ? "" : ", still thinking"}</span>{/if}
             </div>
-            {#if turnIdx === last && next.length}
-              <div class="next" out:fadeOut>
-                {#each next as text, i (text)}<button type="button" in:rise={{ delay: 120 + stagger(i) * 2 }} onclick={() => onask(text)}>{text}</button>{/each}
-              </div>
-            {/if}
           {/if}
           {#if simpleUi.editingNodeId === turn.nodeId && turn.nodeId}
             <form class="edit whole" transition:expand onsubmit={(event) => { event.preventDefault(); void save(turn); }}>
@@ -435,11 +424,7 @@
 
   .edit { justify-self: stretch; display: grid; gap: var(--s2); }
   .edit textarea { width: 100%; padding: 12px 18px; border: 0; border-radius: 22px; background: var(--wash); color: var(--ink); font: 400 16.5px/25px var(--text); resize: none; outline: 2px solid color-mix(in oklab, var(--tint) 60%, transparent); outline-offset: 0; }
-  .next { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
-  .next button { min-height: 40px; padding: 8px 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink2); font: 500 14.5px/20px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
-  .next button:active { scale: 0.98; }
-  @media (hover: hover) { .next button:hover { background: color-mix(in oklab, var(--tint) 15%, var(--wash)); color: var(--ink); } }
   @media (max-width: 859px) { .column { padding-top: 32px; } .acts button { padding: 0 9px; } }
   /* (A finger needs more to press than a pointer.) */
-  @media (hover: none) { .acts { min-height: 42px; } .acts button { height: 42px; padding: 0 10px; } .pager button { width: 38px; padding: 0; } .next button { min-height: 44px; } }
+  @media (hover: none) { .acts { min-height: 42px; } .acts button { height: 42px; padding: 0 10px; } .pager button { width: 38px; padding: 0; } }
 </style>

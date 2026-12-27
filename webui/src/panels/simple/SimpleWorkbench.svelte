@@ -13,7 +13,6 @@
   import { replayIndex } from "../../lib/tokenRows";
   import { place as placed } from "../../lib/simple/place";
   import { modelShape } from "../../lib/simple/modelName";
-  import { BASE_OPENING_PROMPTS, OPENING_PROMPTS } from "../../lib/simple/wordReplace";
   import type { Look, Option } from "../../lib/simple/word";
   import { pictures } from "../../lib/river/stage.svelte";
   import WordReading from "../reading/WordReading.svelte";
@@ -140,7 +139,7 @@
     if (place.narrow) simpleUi.steerOpen = false;
     if (viewMode.surface !== "chat") setSimpleSurface("chat");
     const at = loomTree.nodes.get(chatLog.turns.findLast(({ role, nodeId }) => role === "assistant" && nodeId)?.nodeId ?? "");
-    if (!at?.parent_id) { await ask((effectiveRawMode() ? BASE_OPENING_PROMPTS : OPENING_PROMPTS)[0]); return; }
+    if (!at?.parent_id) { await tick(); composer?.focus(); return; }
     // It is held against the answer as it was without any steering, where there is one, and written with the same dice.
     const all = (loomTree.children_of.get(at.parent_id) ?? []).flatMap((id) => loomTree.nodes.get(id) ?? []), plain = at.applied_steering?.trim() ? all.findLast(({ applied_steering, text }) => !applied_steering?.trim() && text.trim()) ?? at : at;
     closeWordReading();
@@ -192,10 +191,10 @@
 
 <div bind:this={host} class="simple">
   {#if viewMode.surface === "chat"}
-    {#if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot onask={(text) => void ask(text)} />{:else}
+    {#if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot />{:else}
       <!-- (Under a word's sheet the chat still answers, to press another.) -->
       <div class="layer" inert={away} in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
-        <SimpleChat bind:this={chat} {place} {x} {foot} onask={(text) => void ask(text)} />
+        <SimpleChat bind:this={chat} {place} {x} {foot} />
       </div>
     {/if}
   {:else if loomed}

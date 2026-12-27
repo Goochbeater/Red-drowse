@@ -8,7 +8,7 @@
   import { onMount, tick } from "svelte";
   import { Icon, IconButton, Segmented, Tabs, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
-  import { LOOKS, look } from "./lib/look.svelte";
+  import { checkReadingData } from "./lib/stores/readingData.svelte";
   import { APP_MODES } from "./lib/appMode";
   import { registerWorkspaceController } from "./lib/workspaceController";
   import { loadWebMcp } from "./lib/webmcp/loader";
@@ -128,6 +128,8 @@
   $effect(() => {
     if (bootStatus === "ready") return attachPersistence();
   });
+  // The model's neurons go on coming beside the chat.
+  $effect(() => { if (bootStatus === "ready" && webMcpModelId) void checkReadingData(); });
 
   onMount(() => {
     const stop = startRouting();
@@ -308,6 +310,7 @@
     subspace: "Add a concept",
     system_prompt: "System prompt",
     transcript: "Transcript",
+    settings: "Settings",
   };
 
   let previousDialog: DrawerName | null = null;
@@ -440,6 +443,7 @@
     {
       label: "Settings",
       items: [
+        { label: "Settings", run: () => openDrawer("settings") },
         { label: "System prompt", run: () => openDrawer("system_prompt") },
         { label: "Sampling", run: () => openDrawer("advanced_sampling") },
         ...(hosted && onhome ? [{ label: "Your chats", disabled: returningHome, run: () => void returnHome() }] : []),
@@ -458,17 +462,11 @@
   /** Simple's own menu: what a conversation needs, without the rooms. */
   const simpleGroups = $derived<MenuGroup[]>([
     {
-      label: "This chat",
-      items: [
-        { label: "Download chat", disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
-        { label: "Instructions for the model", run: () => openDrawer("system_prompt") },
-        { label: "How it picks words", run: () => openDrawer("advanced_sampling") },
-      ],
-    },
-    {
       items: [
         ...(hosted && onmodels ? [{ label: "Change model", disabled: returningHome, run: () => void returnHome("models") }] : []),
         ...(hosted && onhome ? [{ label: "Home", disabled: returningHome, run: () => void returnHome() }] : []),
+        { label: "Download chat", disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
+        { label: "Settings", run: () => openDrawer("settings") },
         { label: "Help and shortcuts", run: () => openDrawer("help") },
         { label: "Feedback", run: () => openDrawer("feedback") },
       ],
@@ -513,8 +511,6 @@
     {/if}
     <span>Theme</span>
     <ThemeButton {theme} />
-    <span>Graphics</span>
-    <Segmented label="Graphics" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} />
   {/snippet}
   <div class="shell" class:phone class:is-simple={isSimple} class:loomed={phone && !isSimple && route.room === "workbench" && workbenchUi.page === "loom"} use:tips style:--top-h={`${topHeight}px`}>
     <a class="skip" href="#main">Skip to the workbench</a>
@@ -531,7 +527,8 @@
         <div class="views"><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={setSimpleSurface} /></div>
         <div class="dw-top-end">
           {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
-          <HeaderMenu bind:this={headerMenu} groups={simpleGroups} extra={viewExtra} lead={phone} />
+          {#if !phone}<ThemeButton {theme} />{/if}
+          <HeaderMenu bind:this={headerMenu} groups={simpleGroups} extra={phone ? viewExtra : undefined} lead />
         </div>
       {:else}
         <button type="button" class="dw-mark mark" onclick={clickMark}>drowse</button>
@@ -551,7 +548,8 @@
             <span class="dw-model-name">{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
           </button>
           <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
-          <HeaderMenu bind:this={headerMenu} groups={menuGroups} extra={viewExtra} lead={phone} />
+          {#if !phone}<ThemeButton {theme} />{/if}
+          <HeaderMenu bind:this={headerMenu} groups={menuGroups} extra={phone ? viewExtra : undefined} lead />
         </div>
       {/if}
     </header>

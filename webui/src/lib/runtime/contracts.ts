@@ -940,6 +940,15 @@ export function isRuntimeServiceMethod(
   return Object.hasOwn(RUNTIME_SERVICE_METHODS[service], method);
 }
 
+/** What one installed model keeps on this device. */
+export interface ModelHoldings {
+  modelVariantId: string;
+  /** The model and what installs with it. */
+  bytes: number;
+  /** The files that looking inside a word goes through, a layer at a time: what is here of them, of how much. */
+  reading: { held: number; total: number };
+}
+
 export interface HostedController {
   readonly snapshot: RuntimeSnapshot;
   subscribe(listener: (snapshot: RuntimeSnapshot) => void): () => void;
@@ -966,6 +975,10 @@ export interface HostedController {
   cancelFitting(): Promise<void>;
   deleteModel(modelVariantId: string): Promise<void>;
   deletePack(packId: string): Promise<void>;
+  /** What each installed model keeps here. */
+  holdings(): Promise<ModelHoldings[]>;
+  /** Delete the files looking inside a word goes through; the model stays, open or not. */
+  deleteReading(modelVariantId: string): Promise<void>;
   clearAll(): Promise<void>;
   requestPersistence(onLateGranted?: () => void): Promise<boolean>;
   refreshStorage(): Promise<RuntimeCapabilities["storage"]>;
@@ -989,6 +1002,7 @@ export type WorkerCommandName =
   | "clear"
   | "persist"
   | "storage"
+  | "holdings"
   | "load"
   | "unload"
   | "takeover"
@@ -1017,10 +1031,12 @@ type WorkerCommandPayloads = {
   };
   cancel: undefined;
   cancel_fitting: undefined;
-  delete: { kind: "model" | "pack"; id: string };
+  /** "reading": the files that looking inside a word of this model variant goes through. */
+  delete: { kind: "model" | "pack" | "reading"; id: string };
   clear: undefined;
   persist: undefined;
   storage: undefined;
+  holdings: undefined;
   load: {
     modelVariantId: string;
     contextTokens: number;

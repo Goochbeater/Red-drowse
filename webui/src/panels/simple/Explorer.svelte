@@ -205,7 +205,7 @@
               {/if}
               <div class="does">
                 <button type="button" aria-pressed={entry?.ablate ?? false} onclick={() => setUnitTerm(ref.id, entry?.ablate ? null : { ablate: true, alpha: 1 })}>{entry?.ablate ? "Silenced" : "Silence it"}</button>
-                {#if entry}<button type="button" class="go" disabled={genStatus.active} in:rise onclick={ontry}>{reply ? "Try it" : "Try it on a question"}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
+                {#if entry}<button type="button" class="go" disabled={genStatus.active} in:rise onclick={ontry}>{reply ? "Try it" : "Ask something"}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
               </div>
             </div>
           {/if}

@@ -8,6 +8,7 @@
   import { steeringDrawerFor } from "../manifolds/fitKind";
   import { runtimeClient } from "../runtime/client";
   import { jobNote } from "../manifolds/jobNote";
+  import LightBar from "./LightBar.svelte";
 
   let { compact = false }: { compact?: boolean } = $props();
   let now = $state(Date.now());
@@ -54,11 +55,7 @@
     <div class="row">
       <span class="id"><span class="title">{title}</span><span class="meta name">{job.namespace}/{job.name}</span></span>
       {#if busy || job.status === "complete"}
-        <span class="meter" role="progressbar" aria-label={job.phase === "generating" ? "Examples generated" : job.progress.label}
-          aria-valuemin="0" aria-valuemax="100" aria-valuenow={fraction === null ? undefined : Math.floor(fraction * 100)}
-          aria-valuetext={fraction === null ? title : `${job.progress.completed} of ${job.progress.total} completed in this step`}>
-          <i style:transform={`scaleX(${fraction ?? 0})`}></i>
-        </span>
+        <span class="meter"><LightBar share={fraction} label={job.phase === "generating" ? "Examples generated" : job.progress.label} high={18} /></span>
       {/if}
       <span class="meta">{job.progress.completed !== null && job.progress.total !== null ? `${job.progress.completed} / ${job.progress.total} ${job.phase === "generating" ? "examples" : "completed"}` : job.progress.detail}</span>
       {#if timing}<span class="meta">{timing}</span>{/if}
@@ -78,16 +75,14 @@
 {/if}
 
 <style>
-  /* A running job, drawn as the Lens room draws a fit: its name, a meter on the ramp, the count and
-   * the time left, on a wash band. */
+  /* A running job: its name, how far it is, the count and the time left, on a wash band. */
   .job { display: grid; gap: var(--s1); min-width: 0; padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink2); }
   .compact { padding: var(--s3) var(--s6); border-radius: 0; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); min-width: 0; }
   .id { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); min-width: 0; }
   .title { color: var(--ink); font: var(--type-control); }
   .name { overflow-wrap: anywhere; }
-  .meter { position: relative; flex: none; width: 96px; height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
-  .meter i { position: absolute; inset: 0; border-radius: 2px; background: var(--tint); transform-origin: left; transition: transform var(--glide) var(--ease); }
+  .meter { flex: 1 1 140px; max-width: 260px; min-width: 96px; }
   .actions { display: flex; align-items: center; gap: var(--s3); margin-left: auto; }
   .actions .dw-quiet { background: var(--wash2); }
   p { margin: 0; }
@@ -98,5 +93,4 @@
     .actions .dw-text { position: relative; }
     .actions .dw-text::after { content: ""; position: absolute; inset: -12px -6px; }
   }
-  @media (forced-colors: active) { .meter { outline: 1px solid CanvasText; } .meter i { background: Highlight; } }
 </style>

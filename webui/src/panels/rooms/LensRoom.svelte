@@ -133,7 +133,7 @@
         {#if shape}
           <LensGrid bind:this={board} density={view.density} shade={view.shade} words={view.words} {chosen} high={Math.max(420, tall - above - 28)} from={position} onchoose={choose} onword={(at) => choose({ layer: chosen?.layer ?? shape.layers.at(-1)!.layer, position: at })} />
         {:else if readingDataMissing()}
-          <div class="need"><ReadingData what="The grid" /></div>
+          <div class="need"><ReadingData /></div>
         {:else if !grid.error}
           <div class="ghost" style:height="{Math.max(420, tall - above - 90)}px" role="status"><span class="meta">Reading every layer</span></div>
         {/if}
