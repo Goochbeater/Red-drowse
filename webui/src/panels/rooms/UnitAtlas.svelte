@@ -296,7 +296,7 @@
     {#if pinBox}<span class="pin" aria-hidden="true" style:width="{pinBox.w}px" style:height="{bar}px" style:transform="translate({pinBox.x}px, {pinBox.y}px)"></span>{/if}
     {#if cursorBox}<span class="cursor" aria-hidden="true" style:width="{cursorBox.side}px" style:height="{cursorBox.side}px" style:transform="translate({cursorBox.x}px, {cursorBox.y}px)"></span>{/if}
   </div>
-  <div class="scale" aria-hidden="true">
+  <div class="scale" class:narrow aria-hidden="true">
     {#each ends as t, L (L)}<span class:on={t.on}><b>{t.text}</b></span>{/each}
   </div>
 </div>
@@ -331,6 +331,9 @@
   .scale > span { position: relative; }
   .scale b { position: absolute; left: 50%; top: 0; translate: -50% 0; color: var(--ink3); font: var(--type-meta); font-weight: 400; white-space: nowrap; transition: color var(--glide) var(--ease); }
   .scale .on b { color: var(--ink); font-weight: 600; }
+  /* (Where a column is narrower than its number the first and the last end with the chart.) */
+  .scale.narrow > span:first-child b { left: 0; translate: 0; }
+  .scale.narrow > span:last-child b { left: auto; right: 0; translate: 0; }
   @media (prefers-reduced-motion: reduce) { .u > i { animation: none; } }
   @media (forced-colors: active) { .u > i { background: CanvasText; } .u.sel > i { background: Highlight; } }
 </style>
