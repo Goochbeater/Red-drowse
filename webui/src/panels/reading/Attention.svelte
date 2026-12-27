@@ -10,6 +10,7 @@
   import type { Scene } from "../../lib/river/stage.svelte";
   import { depthTint } from "../../lib/charts/depth";
   import { unitShort } from "../../drawers/token/anatomy";
+  import Waits from "../../lib/ui/Waits.svelte";
 
   let { w, h, narrow, scene, data, anatomy, word, onlook }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; word: string; /** The words that are being looked at, for the chat to light. */ onlook?: (list: readonly Look[] | null, depth: number) => void } = $props();
 
@@ -70,7 +71,7 @@
       {#if !narrow}<p class="own" style:left="{ends + 8}px" style:top="{joins}px" style:font-size="{Math.min(24, (w - ends - 8) / Math.max(1, word.length * 0.6))}px" in:rise={{ delay: 420 }}>{word}</p>{/if}
       {#if seen.sink > 0.02 && top + rows.high + (narrow ? 56 : 40) < h}<p class="sink" style:top="{top + rows.high + 14}px" in:fadeIn={{ delay: 400 }}>{percent(seen.sink)} went to the very first token, where a head leaves what it has no use for.</p>{/if}
     {/key}
-  {:else}<p class="wait" in:rise={{ delay: data.loading ? 600 : 0 }}>{data.loading ? "Finding where it looked" : data.error ?? (anatomy ? "The lens in use doesn't reach into this model's attention." : "This model's attention can't be read here.")}</p>{/if}
+  {:else if data.loading}<Waits what="Finding where it looked" />{:else}<p class="wait" in:rise>{data.error ?? (anatomy ? "The lens in use doesn't reach into this model's attention." : "This model's attention can't be read here.")}</p>{/if}
 </div>
 
 <style>

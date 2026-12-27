@@ -71,6 +71,17 @@ export function lightBar(canvas: HTMLCanvasElement, { still, dark: first }: { /*
       pen.strokeStyle = along; pen.lineCap = "round"; pen.lineJoin = "round";
       for (const [wide, much] of dark ? [[h * 0.5, 0.06], [h * 0.28, 0.1], [4.5, 0.2], [1.7, 0.95]] : [[h * 0.42, 0.05], [h * 0.22, 0.08], [4.2, 0.16], [1.7, 0.92]]) { pen.globalAlpha = much; pen.lineWidth = wide; pen.stroke(line); }
     }
+    // Nobody knows how far it is: a streak of the thread goes by, and again.
+    if (share === null && !still) {
+      const at = (((t * 0.34 + 0.5) % 1) + 1) % 1, streak = pen.createLinearGradient(3, 0, w - 3, 0);
+      for (let i = 0; i <= 24; i += 1) { const u = i / 24, off = u - at, much = Math.exp(-((off < 0 ? off / 0.2 : off / 0.07) ** 2)), [r, g, b] = colour(u); streak.addColorStop(u, `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)} / ${much.toFixed(3)})`); }
+      const line = new Path2D(); line.moveTo(3, mid);
+      for (let on = 9; on < w - 3; on += 6) line.lineTo(on, mid + sway(on));
+      line.lineTo(w - 3, mid + sway(w - 3));
+      pen.strokeStyle = streak; pen.lineCap = "round"; pen.lineJoin = "round";
+      const ends = step(0, 0.1, at) * step(1, 0.9, at);
+      for (const [wide, much] of dark ? [[h * 0.5, 0.08], [h * 0.28, 0.12], [4.5, 0.24], [1.6, 0.9]] : [[h * 0.42, 0.06], [h * 0.22, 0.1], [4.2, 0.18], [1.6, 0.85]]) { pen.globalAlpha = much * ends; pen.lineWidth = wide; pen.stroke(line); }
+    }
     // What runs along it.
     const pulse = (at: number) => (wave >= 0 ? Math.exp(-(((at - waving) / 34) ** 2)) : 0);
     for (const one of lights) {

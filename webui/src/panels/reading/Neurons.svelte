@@ -15,6 +15,7 @@
   import Dial from "../simple/Dial.svelte";
   import Scale from "../simple/Scale.svelte";
   import UnitRow from "../simple/UnitRow.svelte";
+  import Waits from "../../lib/ui/Waits.svelte";
 
   let { w, h, narrow, scene, data, anatomy, layers, word, onlit, ontry }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; layers: number; word: string; onlit: () => void; ontry: () => void } = $props();
 
@@ -104,7 +105,7 @@
         {/if}
       </div>
     {/each}
-    {#if !anatomy}<p class="wait" in:rise={{ delay: data.loading ? 600 : 0 }}>{data.loading ? `Finding what pushed for “${word}”` : data.error ?? "This model's neurons can't be read here."}</p>{/if}
+    {#if !anatomy && data.loading}<div class="wait"><Waits what="Finding what pushed for “{word}”" /></div>{:else if !anatomy}<p class="wait" in:rise>{data.error ?? "This model's neurons can't be read here."}</p>{/if}
   </div>
 </div>
 

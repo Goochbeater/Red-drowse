@@ -23,6 +23,7 @@
   import type { Place } from "../../lib/simple/place";
   import { look } from "../../lib/look.svelte";
   import River from "../../lib/river/River.svelte";
+  import Waits from "../../lib/ui/Waits.svelte";
   import { pictures, type Scene, type Spot } from "../../lib/river/stage.svelte";
   import { clamp } from "../../lib/river/courses";
   import { sheet } from "../../lib/ink/change";
@@ -193,7 +194,7 @@
           {#if reply && traced && (trace || active?.status === "loading")}
             <div class="group">
               <h3>In this chat</h3>
-              {#if !trace}<p in:fadeIn={{ delay: 600 }}>Looking through the last answer</p>
+              {#if !trace}<Waits what="Looking through the last answer" />
               {:else if !fired.length}<p>It stayed quiet in the last answer.</p>
               {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(begins(one), one.to) as { token }, i (i)}{@const flat = token.replace(/\n+/g, " ").replace(/\*\*|^#+ /g, "")}{#if begins(one) + i === one.at}{flat.startsWith(" ") ? " " : ""}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{flat.trim() || flat}</mark>{:else}{flat}{/if}{/each}</span></button>{/each}{/if}
             </div>
@@ -235,14 +236,14 @@
         {#each finder.hits as { by, list }, n (by)}
           <div class="rows" in:rise={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null, null, by === "writes")}{/each}</div>
         {/each}
-        {#if finder.looking}<p class="note" in:fadeIn={{ delay: 600 }}>Looking for “{finder.word}”</p>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
+        {#if finder.looking}<div class="note"><Waits what="Looking for “{finder.word}”" /></div>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
       {:else}
         <p class="lead">{unitsState.unread ? "Neurons and heads can't be read in this model yet" : look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}.{unitsState.unread ? "" : " Drag over them, or look for a word."}</p>
         {#if turned.length}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
         {#if loudest?.list.length}
           {@const most = Math.max(...loudest.list.map(({ peak }) => Math.abs(peak)))}
           <div class="rows" in:fadeIn><h3>Loudest in the last answer</h3>{#each loudest.list as one (one.unit)}{@render line(one.unit, one.peak < 0 ? "-" : "+", Math.abs(one.peak) / most, `${Math.abs(one.peak).toFixed(1)} times as strong as usual`, null, wordAt(one.raw_index))}{/each}</div>
-        {:else if loudest?.loading}<p class="note" in:fadeIn={{ delay: 600 }}>Looking through the last answer</p>
+        {:else if loudest?.loading}<div class="note"><Waits what="Looking through the last answer" /></div>
         {:else if canFind}<div class="rows"><h3>Look for</h3><div class="words">{#each ["ocean", "music", "doctor", "money", "winter", "Paris"] as word (word)}<button type="button" onclick={() => { finder.query = word; finder.search(canFind); }}>{word}</button>{/each}</div></div>{/if}
       {/if}
     </div>

@@ -17,18 +17,33 @@ export interface Glazed {
   much: number;
   near: number;
   since: number;
+  /** Nothing lies over it, as of the last time somebody looked. */
+  open: boolean;
+  looked: number;
 }
 
 export const panes = new Set<Glazed>();
 
 /** An element that is a pane of glass: `{@attach glazed(28)}`. Its style says what it looks like while `data-lit` is on it: only what stands in it. */
 export const glazed = (round: number): Attachment<HTMLElement> => (el) => {
-  const pane: Glazed = { el, round, by: null, scene: null, not: null, much: 0, near: 0, since: 0 };
+  const pane: Glazed = { el, round, by: null, scene: null, not: null, much: 0, near: 0, since: 0, open: false, looked: -1e9 };
   panes.add(pane);
   const sized = new ResizeObserver(() => pane.by?.wake());
   sized.observe(el);
   return () => { panes.delete(pane); sized.disconnect(); };
 };
+
+/** Two panes stand in the same place, whatever their heights. */
+export const same = (a: DOMRect, b: DOMRect): boolean => a.width > 1 && Math.abs(a.left + a.width / 2 - b.left - b.width / 2) < 40 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.4 * Math.min(a.height, b.height);
+
+/** Whether a pane can be seen: a sheet may lie over it, with a picture of its own that reaches as far down. */
+export function uncovered(pane: Glazed, box: DOMRect, now: number): boolean {
+  if (now - pane.looked < 120) return pane.open;
+  pane.looked = now;
+  // (A page that is being made ready under another can't be pressed, and neither can one that is on its way out: that one keeps what it has.)
+  const y = box.top + box.height / 2, asleep = pane.el.closest("[inert]") !== null && !pane.open;
+  return (pane.open = [0.2, 0.8].some((part) => { const hit = document.elementFromPoint(box.left + part * box.width, y); return hit === null || pane.el.contains(hit) || (hit.contains(pane.el) && !asleep); }));
+}
 
 /** The picture behind the panes goes: they are the page's again at once. */
 export function unlit(): void { for (const pane of panes) { pane.not = pane.scene; delete pane.el.dataset.lit; } }

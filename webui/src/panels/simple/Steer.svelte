@@ -1,6 +1,7 @@
 <script lang="ts">
   // Turning something in the model up or down before it answers again: the ways it can lean, a word to keep in mind, a
   // single neuron. A dial that is off is a line; one that is on has the color of the layers where it acts.
+  import Waits from "../../lib/ui/Waits.svelte";
   import { onDestroy, onMount } from "svelte";
   import { Icon, IconButton, fadeIn, rise } from "@stdlogits/logprob";
   import type { ManifoldInfo, SteerEntry, Variant } from "../../lib/types";
@@ -192,7 +193,7 @@
           {/each}
         </section>
       {/each}
-      {#if finder.looking}<p class="note" in:fadeIn={{ delay: 600 }}>Looking for neurons that write “{word}”</p>{:else if nothing ?? finder.nothing}<p class="note" in:fadeIn>{nothing ?? finder.nothing}</p>
+      {#if finder.looking}<div class="note"><Waits what="Looking for neurons that write “{word}”" /></div>{:else if nothing ?? finder.nothing}<p class="note" in:fadeIn>{nothing ?? finder.nothing}</p>
       {:else if !shown.length}<p class="note">{steerRack.loading ? "Getting its traits ready" : finder.query.trim() ? "Nothing by that name." : "No traits have been measured for this model. Search for a word or a neuron."}</p>{/if}
       {#if steerRack.readOnlyRecipe}<p class="note">Steering by a recipe: <code>{steerRack.readOnlyRecipe}</code></p>{/if}
     </div>

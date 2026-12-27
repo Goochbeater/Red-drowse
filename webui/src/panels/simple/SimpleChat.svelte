@@ -2,6 +2,7 @@
   // The conversation: what was asked and what came back, in one column that keeps its width whether or not a reading is
   // open beside it. Every reply can be asked for again, gone on with, compared and shared; the ways it could have gone
   // are kept, and turned through with ‹ ›.
+  import Waits from "../../lib/ui/Waits.svelte";
   import { onDestroy, tick, untrack } from "svelte";
   import { Icon, Segmented, Soft, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
   import type { ChatTurn, LoomNodeJSON } from "../../lib/types";
@@ -323,7 +324,7 @@
           {/if}
           <div class="said">
             <Reply bind:this={replies[`${turnIdx}:response`]} node={turn.nodeId} tokens={turn.tokens} text={turn.text} writing={pending} parts={pair?.parts ?? null} pressed={pressed(turnIdx, "response")} onpress={(token) => read(turnIdx, "response", token)} />
-            {#if pending && !turn.text && !turn.thinking && !turn.tokens?.length}<p class="wait" in:fadeIn={{ delay: 320 }} out:fadeOut>Reading your message</p>{/if}
+            {#if (pending || (genStatus.active && turnIdx === lastReply)) && !turn.text && !turn.thinking && !turn.tokens?.length}<div class="wait" out:fadeOut><Waits what="Reading your message" delay={320} /></div>{/if}
           </div>
           {#if !pending && turn.nodeId && turn.text}
             <div class="acts" in:fadeIn>
@@ -420,7 +421,7 @@
   .mind { padding-left: var(--s4); border-left: 2px solid color-mix(in oklab, var(--tint) 34%, transparent); }
   .mind :global(.reply) { color: var(--ink2); font-size: 15px; line-height: 25px; }
   .acts .strong { color: var(--ink); font-weight: 600; }
-  .wait { position: absolute; left: 0; top: 0; margin: 0; color: var(--ink3); font: 400 17px/28px var(--text); }
+  .wait { position: absolute; left: 0; top: 2px; width: 100%; }
 
   .edit { justify-self: stretch; display: grid; gap: var(--s2); }
   .edit textarea { width: 100%; padding: 12px 18px; border: 0; border-radius: 22px; background: var(--wash); color: var(--ink); font: 400 16.5px/25px var(--text); resize: none; outline: 2px solid color-mix(in oklab, var(--tint) 60%, transparent); outline-offset: 0; }

@@ -10,7 +10,7 @@ import { plain } from "./plain";
 import { look } from "../look.svelte";
 import { night, onNight } from "../night";
 import { cssColor } from "../cssColor";
-import { panes } from "./panes";
+import { panes, same, uncovered, type Glazed } from "./panes";
 
 export type { Course, Model };
 export interface Edge { left: number; top: number; right: number; bottom: number }
@@ -140,7 +140,7 @@ export class Stage {
     const own = this.waiting ?? [], next = own.at(-1), before = this.top;
     this.waiting = null;
     if (!next) return;
-    if (before) this.leave(before);
+    if (before) this.leave(before, true);
     this.scenes.push(...own);
     this.enter(next, before !== null);
     if (before) this.turn = { seconds: 0.7, swerve: 0, fresh: false };
@@ -170,11 +170,11 @@ export class Stage {
     if (this.top) this.enter(this.top, true); else { this.corner = null; this.leaps.clear(); if (this.own) { this.unheard?.(); this.river?.dispose(); this.river = this.canvas = null; } }
   }
 
-  /** What the canvas shows is left standing where it was. */
-  private leave(scene: Scene): void {
+  /** What the canvas shows is left standing where it was. (`handed`: a pane that stands in its light stays in it, until the next scene's takes over.) */
+  private leave(scene: Scene, handed = false): void {
     this.stop?.();
     this.stop = null;
-    this.dull();
+    if (!handed) this.dull();
     if (!this.canvas || !scene.host.isConnected) return;
     this.river?.draw(0);
     const still = document.createElement("canvas");
@@ -199,6 +199,7 @@ export class Stage {
     }
     if (!this.canvas) this.start();
     const canvas = this.canvas!;
+    for (const pane of panes) pane.looked = -1e9;
     scene.still?.remove();
     scene.still = null;
     scene.host.append(canvas);
@@ -305,8 +306,14 @@ export class Stage {
     const all = canvas.getBoundingClientRect(), slabs = [], middle = all.top + (this.room ? (this.room[1] + this.room[3]) / 2 : all.height / 2);
     let on = false;
     for (const pane of panes) {
-      const box = pane.el.getBoundingClientRect(), mine = pane.not !== scene && box.width > 1 && box.left > all.left - 1 && box.right < all.right + 1 && box.top > all.top - 1 && box.bottom < all.bottom + 1;
-      if (mine && pane.scene !== scene) Object.assign(pane, { by: this, scene, much: 0, since: now });
+      const box = pane.el.getBoundingClientRect(), mine = pane.not !== scene && box.width > 1 && box.left > all.left - 1 && box.right < all.right + 1 && box.top > all.top - 1 && box.bottom < all.bottom + 1 && uncovered(pane, box, now);
+      if (mine && pane.scene !== scene) {
+        // (Where another stood just here on the page before, this one goes on in its light.)
+        let was: Glazed | null = null;
+        for (const one of panes) if (one !== pane && (one.by as unknown) === this && one.scene !== scene && same(one.el.getBoundingClientRect(), box)) was = one;
+        Object.assign(pane, { by: this, scene, much: was?.much ?? 0, since: was ? now - 500 : now });
+        if (was) Object.assign(was, { by: null, scene: null });
+      }
       if (pane.scene !== scene) continue;
       const to = mine ? 1 : 0, near = pane.el.matches(":focus-within, :hover") ? 1 : 0, step = (from: number, aim: number, slow: number) => (Math.abs(aim - from) < 0.01 ? aim : from + (aim - from) * (1 - Math.exp(-dt / slow)));
       pane.much = step(pane.much, to, 0.07);

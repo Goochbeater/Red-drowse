@@ -97,7 +97,7 @@ input[type="range"],
   }
 }
 
-/* Loading is a wash block, never a spinner or a pulse. */
+/* Something that is still to come, said on a wash. */
 .loading-placeholder {
   padding: var(--s4);
   border-radius: var(--r-box);

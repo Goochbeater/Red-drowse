@@ -127,7 +127,15 @@
 /* On a wash, the pieces that sit on a wash step up to wash2. */
 .dw-empty .dw-quiet { background: var(--wash2); }
 .dw-blocks { display: grid; gap: var(--s3); }
-.dw-blocks > i { display: block; height: 44px; border-radius: var(--r-box); background: var(--wash); }
+.dw-blocks > i { position: relative; display: block; height: 44px; overflow: hidden; border-radius: var(--r-box); background: var(--wash); }
+/* What is still to come stands there as a wash, and the light of the other waits (lib/ui/LightBar) goes through it. */
+.dw-blocks > i::after { content: ""; position: absolute; inset: 0; background: radial-gradient(38% 120% at 50% 50%, color-mix(in oklab, var(--pass) 26%, transparent), transparent); translate: -80% 0; animation: dw-pass 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.dw-blocks > i:nth-child(2)::after { animation-delay: 0.16s; }
+.dw-blocks > i:nth-child(3)::after { animation-delay: 0.32s; }
+@property --pass { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@keyframes dw-pass { from { translate: -80% 0; --pass: var(--deep); } 70%, to { translate: 80% 0; --pass: var(--late); } }
+@media (prefers-reduced-motion: reduce) { .dw-blocks > i::after { animation: none; opacity: 0; } }
+:root[data-look="plain"] .dw-blocks > i::after { display: none; }
 
 /* The phone (narrow, or short: a phone on its side), as App's phone layout. */
 @media (max-width: 720px), (max-height: 520px) {

@@ -2,6 +2,7 @@
   // When it settled on this word. The light runs from the first layer to the last, and gathers with the words each layer
   // would have said, by how likely it held them. The glass stands over one layer; what that layer would have said is
   // written under it, and in the place of the word itself.
+  import Waits from "../../lib/ui/Waits.svelte";
   import { untrack } from "svelte";
   import { fadeIn, rise, stagger } from "@stdlogits/logprob";
   import { percent, type Rung } from "../../lib/simple/word";
@@ -85,7 +86,7 @@
         {:else}<p>Still taking the words in. It holds <i>{rung.read.slice(0, 5).map(({ text }) => text.trim()).join(", ")}</i>.</p>{/if}
       </div>
     {/if}
-  {:else if waiting}<p class="wait" in:rise={{ delay: 600 }}>Reading its layers</p>{/if}
+  {:else if waiting}<Waits what="Reading its layers" />{/if}
 </div>
 
 <style>
@@ -105,5 +106,4 @@
   .own .word, .own:first-child .word { color: var(--tint); }
   p { max-width: 34em; margin: 0; color: var(--ink2); font: 500 17px/28px var(--text); text-wrap: pretty; }
   p i { color: var(--ink); font-style: normal; }
-  .wait { color: var(--ink3); font: var(--type-body); }
 </style>
