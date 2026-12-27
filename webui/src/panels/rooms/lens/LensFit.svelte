@@ -91,7 +91,7 @@
         <div class="item rise" role="status" aria-label="Lens fit progress">
           <span class="l1">{fitSource}</span>
           <span class="prog">
-            <span class="meter" data-tip="Generation pauses while documents are fitted"><LightBar share={lensFit.state.total > 0 ? fitShare : null} label="Documents fitted" high={18} /></span>
+            <span class="meter" data-tip="Generation pauses while documents are fitted"><LightBar share={lensFit.state.total > 0 ? fitShare : null} label="Documents fitted" says={progressText} high={18} /></span>
             <span class="meta stage" data-tip={progressText}><MorphText text={progressText} /></span>
             {#if left}<span class="meta"><MorphText text={left} /></span>{/if}
           </span>

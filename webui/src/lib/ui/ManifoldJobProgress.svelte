@@ -55,7 +55,7 @@
     <div class="row">
       <span class="id"><span class="title">{title}</span><span class="meta name">{job.namespace}/{job.name}</span></span>
       {#if busy || job.status === "complete"}
-        <span class="meter"><LightBar share={fraction} label={job.phase === "generating" ? "Examples generated" : job.progress.label} high={18} /></span>
+        <span class="meter"><LightBar share={fraction} label={job.phase === "generating" ? "Examples generated" : job.progress.label} says={fraction === null ? title : `${job.progress.completed} of ${job.progress.total} completed in this step`} high={18} /></span>
       {/if}
       <span class="meta">{job.progress.completed !== null && job.progress.total !== null ? `${job.progress.completed} / ${job.progress.total} ${job.phase === "generating" ? "examples" : "completed"}` : job.progress.detail}</span>
       {#if timing}<span class="meta">{timing}</span>{/if}

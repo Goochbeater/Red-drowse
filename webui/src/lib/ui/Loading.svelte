@@ -22,7 +22,7 @@
 
 <div class="loading" class:small>
   <div class="says"><span class="what"><MorphText text={what} numbers={false} /></span>{#if much}<span class="much">{much}</span>{/if}</div>
-  <LightBar {share} label={what} high={small ? 18 : 26} />
+  <LightBar {share} label={what} says={much} high={small ? 18 : 26} />
   {#if note || children}<div class="foot"><span class="note">{note}</span>{@render children?.()}</div>{/if}
 </div>
 

@@ -7,7 +7,7 @@
   import { night, onNight } from "../night";
   import { lightBar, type LightBar } from "./lightBar";
 
-  let { share, label, high = 26 }: { /** From 0 to 1. */ share: number | null; label: string; /** How tall it stands, in px. */ high?: number } = $props();
+  let { share, label, says, high = 26 }: { /** From 0 to 1. */ share: number | null; label: string; /** How far it is, in words, where that is more than a percentage. */ says?: string; /** How tall it stands, in px. */ high?: number } = $props();
   let canvas: HTMLCanvasElement | null = $state(null), w = $state(0), bar: LightBar | null = null;
   const percent = $derived(share === null ? undefined : Math.floor(Math.min(1, share) * 100));
 
@@ -23,7 +23,7 @@
   onMount(() => { ready = true; });
 </script>
 
-<div class="light-bar" style:height="{high}px" role="progressbar" aria-label={label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent} bind:clientWidth={w}>
+<div class="light-bar" style:height="{high}px" role="progressbar" aria-label={label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={percent} aria-valuetext={says || undefined} bind:clientWidth={w}>
   {#if look.plain}<span class="track"><i class:unknown={share === null} style:scale="{share ?? 1} 1"></i></span>
   {:else if ready}<canvas bind:this={canvas}></canvas>{/if}
 </div>
