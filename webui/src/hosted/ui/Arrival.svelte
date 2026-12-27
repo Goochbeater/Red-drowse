@@ -11,6 +11,7 @@
   import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
   import { glazed, stir } from "@stdlogits/drowse/webui/lib/river/panes";
   import { look } from "@stdlogits/drowse/webui/lib/look.svelte";
+  import { night, onNight } from "@stdlogits/drowse/webui/lib/night";
   import { caretAt } from "@stdlogits/drowse/webui/lib/simple/caret";
   import { formatBytes } from "../../lib/format/bytes";
   import { topicPage } from "@stdlogits/drowse/webui/lib/standardLogits";
@@ -114,8 +115,10 @@
   const course = $derived(bed({ left: -out, right: w + out, top: top + high * 0.16, bottom: top + high * 0.84 }, clamp(high * 0.13, 11, 62)));
   /** What has come is lit as it will be; the rest is only there to be seen where it goes. */
   const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = reached - 0.12 * clamp(1 - lit * 40, 0, 1) + 0.11 * lit ** 3; for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * smooth((edge - i / (n - 1)) * 11 + 0.5); return own; });
-  // (In a small window as many lights stand in less room: each is dimmer, or together they would only be white.)
-  const courses = $derived([{ key: "river", units: true, lights: 0, light: clamp(((w * high) / 860_000) ** 1.4, 0.26, 1), sway: clamp(high * 0.02, 2, 9), gather: 1, come: lit, at }]);
+  // (In a small window as many lights stand in less room: in the dark each is dimmer, or together they would only be white.)
+  let dark = $state(night());
+  $effect(() => onNight(() => { dark = night(); }));
+  const courses = $derived([{ key: "river", units: true, lights: 0, light: dark ? clamp(((w * high) / 860_000) ** 1.4, 0.26, 1) : 1, sway: clamp(high * 0.02, 2, 9), gather: 1, come: lit, at }]);
   let laid: Scene | null = null, size = "";
   $effect(() => {
     if (!scene || high < 30) return;
