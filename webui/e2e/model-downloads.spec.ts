@@ -106,6 +106,17 @@ test("one press downloads in place, verifies before ready, and opens the model w
   expect(errors).toEqual([]);
 });
 
+test("the page of a download is never wider than a small phone", async ({ page }) => {
+  await home(page);
+  await get(page, "Gemma 3 4B").click();
+  await page.evaluate(() => (window as any).downloads.progress(570_000_000));
+  await expect(progress(page, "Gemma 3 4B")).toBeVisible();
+  for (const width of [320, 344, 360, 390]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+});
+
 test("pause, resume, retry, and reopening the page retain download state", async ({ page }) => {
   await home(page);
   await get(page, "Gemma 3 4B").click();

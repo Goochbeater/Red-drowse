@@ -297,3 +297,20 @@ for (const [width, height] of [[390, 844], [874, 402], [1440, 900]] as const) {
     expect(Math.abs(await tall() - before)).toBeLessThanOrEqual(1);
   });
 }
+
+for (const width of [320, 344, 360]) {
+  test(`every way to read the example's word fits a window ${width} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto("http://127.0.0.1:4176/");
+    await page.locator("#what-you-can-do").scrollIntoViewIfNeeded();
+    const sample = page.locator(".sample");
+    for (const way of ["Instead", "Layers", "Neurons", "Attention"]) {
+      await sample.getByRole("button", { name: way, exact: true }).click();
+      // (Marks that belong to the picture may stand at its edge: what is read and pressed may not.)
+      await expect.poll(() => sample.evaluate((el) => [...el.querySelectorAll("button, h3, p, span, b")].filter((one) => {
+        const box = one.getBoundingClientRect();
+        return box.width > 1 && !one.closest(".sr-only") && (box.left < -0.5 || box.right > innerWidth + 0.5);
+      }).map((one) => `${one.tagName} ${one.textContent!.trim().slice(0, 40)}`))).toEqual([]);
+    }
+  });
+}

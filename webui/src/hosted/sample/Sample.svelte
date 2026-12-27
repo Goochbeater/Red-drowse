@@ -62,7 +62,7 @@
   function look(option: Option | null): void { if (!technical) reply?.swap(at, option?.text ?? null); }
   function step(by: number): void { const to = words[words.indexOf(at) + by]; if (to !== undefined) at = to; }
   function keys(event: KeyboardEvent): void { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); step(event.key === "ArrowRight" ? 1 : -1); } }
-  const said = $derived(after ? "What else could have stood here." : shown === "layers" ? (settled !== null ? `It settled on this at layer ${settled}.` : "Undecided up to the last layer.") : shown === "neurons" ? "What pushed for it, and against it." : shown === "attention" ? "The earlier words it drew on." : "Press another word to go that way.");
+  const said = $derived(after ? "What else could have stood here." : shown === "layers" ? (settled !== null ? `It settled on this at layer ${settled}.` : "Undecided up to the last layer.") : shown === "neurons" ? "What pushed for it and against it." : shown === "attention" ? "The earlier words it drew on." : "Press another word to go that way.");
 </script>
 
 <div bind:clientWidth={w} class="sample" class:narrow class:technical>
@@ -110,8 +110,8 @@
   .asked span { max-width: 88%; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 16.5px/25px var(--text); }
   .talk :global(.reply) { font-size: 19px; line-height: 32px; }
   .under { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: var(--ink3); font: var(--type-small); }
-  .read { display: grid; min-width: 0; }
-  header { position: relative; z-index: 1; display: grid; gap: 4px; }
+  .read { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  header { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   h3 { min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font: 600 clamp(28px, 3.1vw, 44px)/1.15 var(--display); letter-spacing: -0.015em; white-space: nowrap; text-overflow: ellipsis; padding-bottom: 0.06em; }
   .ends { flex: none; display: flex; gap: 6px; }
@@ -126,6 +126,6 @@
   .narrow .talk :global(.reply) { font-size: 17px; line-height: 28px; }
   .narrow .picture { height: 500px; margin-top: 14px; }
   .narrow .tabs :global(.seg) { display: flex; }
-  .narrow .tabs :global(.seg button) { flex: 1; }
+  .narrow .tabs :global(.seg button) { flex: 1; padding: 0 4px; }
   .narrow .grid { margin-top: 0; }
 </style>

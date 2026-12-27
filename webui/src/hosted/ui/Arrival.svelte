@@ -239,7 +239,7 @@
     .slot { order: 2; margin-top: 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
     .down { order: 3; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   }
-  @media (max-width: 480px) { .down { gap: 0; } .down > * { padding: 0 10px; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
+  @media (max-width: 480px) { .down { gap: 0; } .down > * { padding: 0 10px; } .down > *::before { inset-inline: 0; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
   @media (max-width: 345px) { .go { gap: 8px; padding-inline: 16px; font-size: 14.5px; white-space: nowrap; } }
   @media (max-width: 720px) and (max-height: 760px) { .down > * { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
   @media (max-width: 720px) and (max-height: 620px) { .slot { padding-bottom: 6px; } }
