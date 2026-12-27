@@ -179,3 +179,28 @@ test("on a phone the reading of a word comes up without horizontal overflow", as
   expect(box.x + box.width).toBeLessThanOrEqual(391);
   await noOverflow(page);
 });
+
+test("a message that is being written goes along to Technical and back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const interfaceTo = (name: string) => page.getByRole("group", { name: "Interface", exact: true }).getByRole("button", { name, exact: true }).click();
+
+  await openSimple(page);
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("How cold does it have");
+  await interfaceTo("Technical");
+  await expect(composer(page)).toHaveValue("How cold does it have");
+  await composer(page).fill("How cold does it have to be?");
+  await interfaceTo("Simple");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("How cold does it have to be?");
+
+  // A base model's text is one text: what is being added to it stands at its end.
+  await page.goto(`${devUrl}/app?layoutFixture=base&view=simple`);
+  const beginning = page.getByRole("textbox", { name: /The beginning of a text|More of the text/ });
+  await beginning.fill("Once upon a time");
+  await interfaceTo("Technical");
+  const text = page.getByRole("textbox", { name: "Editable completion buffer", exact: true });
+  await expect(text).toHaveValue(/Once upon a time$/);
+  await text.press("End");
+  await text.pressSequentially(" there was");
+  await interfaceTo("Simple");
+  await expect(beginning).toHaveValue("Once upon a time there was");
+});
