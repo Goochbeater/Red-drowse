@@ -69,7 +69,7 @@
   const term = (unit: string) => { const entry = steerRack.entries.get(unit); return entry?.mode === "unit" && entry.enabled ? entry : null; };
   function set(unit: string, alpha: number): void { setUnitTerm(unit, Math.abs(alpha) < 0.25 ? null : { ablate: false, alpha }); }
   const tint = (one: Push) => (one.fitted ? depthTint2 : depthTint)(depth(one.layer)) ?? "var(--tint)";
-  const amount = (alpha: number) => `${alpha > 0 ? "+" : "−"}${Math.abs(alpha).toFixed(1)}`;
+  const amount = (alpha: number) => `${alpha > 0 ? "+" : alpha < 0 ? "−" : ""}${Math.abs(alpha).toFixed(1)}`;
 
   function near(event: MouseEvent): string | null {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;

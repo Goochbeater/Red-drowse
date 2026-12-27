@@ -132,7 +132,7 @@
   const entry = $derived.by(() => { const own = ref ? steerRack.entries.get(ref.id) : null; return own?.mode === "unit" && own.enabled ? own : null; });
   /** More of what is looked at is a push toward its own side. */
   const toward = $derived(side === "-" ? -1 : 1);
-  const amount = (alpha: number) => `${alpha > 0 ? "+" : "−"}${Math.abs(alpha).toFixed(1)}`;
+  const amount = (alpha: number) => `${alpha > 0 ? "+" : alpha < 0 ? "−" : ""}${Math.abs(alpha).toFixed(1)}`;
   const turned = $derived([...steerRack.entries].flatMap(([key, one]) => { const unit = parseUnit(key); return unit && one.mode === "unit" && one.enabled ? [{ ...unit, amount: one.ablate ? "silenced" : amount(one.alpha), pole: (one.ablate || one.alpha >= 0 ? "+" : "-") as "+" | "-" }] : []; }));
   $effect(() => { if (turned.length) labels.want(turned.map(({ id }) => ({ unit: id }))); });
 
