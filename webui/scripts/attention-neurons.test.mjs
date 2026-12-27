@@ -56,6 +56,7 @@ function layerFile({ heads, keyHeads, headDim: d }, gated = false) {
     for (const what of ["top", "often"]) put(`${name}.${what}`, "F16", [2 * n], u8(Uint16Array.from({ length: 2 * n }, () => half(0.5))));
     put(`${name}.steady`, "U8", [n], new Uint8Array(n).fill(204));
     for (const what of ["focus", "aim"]) put(`${name}.${what}`, "U8", [2 * n], new Uint8Array(2 * n).fill(51));
+    for (const what of ["fires_alike", "ends_alike"]) put(`${name}.${what}`, "U8", [2 * n], new Uint8Array(2 * n).fill(97));
   }
   const width = { I32: 4, F32: 4, F16: 2, U8: 1 }, names = Object.keys(tensors).sort((x, y) => width[tensors[y].dtype] - width[tensors[x].dtype]);
   let at = 0;
@@ -143,6 +144,7 @@ try {
       for (const side of [look.asked, look.found]) assert.ok(side.every(({ without }, i) => i === 0 || without >= side[i - 1].without - 1e-6), "the one that mattered most first");
       assert.equal(look.asked[0].facts.fires.length, 4, "an unnamed word is left out");
       near(look.asked[0].facts.steady, 0.8, 1e-6, "steadiness");
+      near(look.asked[0].facts.ends_alike, 0.97, 1e-6, "how alike its words are");
     }
   }
   assert.ok(replays.some(({ sites }) => sites?.some(({ name, start }) => name === "k" && start === 0)));
@@ -196,6 +198,23 @@ try {
       });
     }
     assert.equal(activity.traces["L0/n4"].length, rows.length, "a neuron beside them");
+    assert.equal(activity.attention, undefined, "only where it is asked for");
+
+    // The strongest of every layer: at one token as the traces have them, over the reply each at its peak.
+    await assert.rejects(own.request("unitActivity", ["node", { attention: "qk" }]), /attention must be q, k or ov/);
+    for (const [kind, side] of [["ov", "o"], ["q", "q"], ["k", "k"]]) for (const rawIndex of [null, 1]) {
+      const { attention: told } = await own.request("unitActivity", ["node", { top: 1, attention: kind, ...(rawIndex === null ? {} : { rawIndex }) }]), wide = layers[0][side].heads * d;
+      assert.deepEqual([told.kind, told.channels, told.layers, told.fitted], [kind, wide, layers.length, true]);
+      assert.equal(told.top.length, layers.length * Math.min(told.each, wide), `every layer tells its strongest ${kind}`);
+      assert.ok(told.top.every(({ peak }, i, all) => i === 0 || Math.abs(all[i - 1].peak) >= Math.abs(peak)), "the strongest first");
+      const some = [...told.top.slice(0, 3), told.top.at(-1)], { traces } = await own.request("unitActivity", ["node", { top: 1, units: [...new Set(some.map(({ unit }) => unit))] }]);
+      for (const one of some) {
+        const trace = traces[one.unit], best = rawIndex ?? trace.reduce((at, value, row) => Math.abs(value) > Math.abs(trace[at]) ? row : at, 0);
+        near(one.peak, trace[best], 2e-3 * (1 + Math.abs(trace[best])), `${one.unit} at ${rawIndex ?? "its peak"}`);
+        if (rawIndex !== null) assert.equal(one.raw_index, rawIndex);
+        assert.ok(one.facts.fires.length > 0 && one.facts.fires.every((token) => typeof token === "string"));
+      }
+    }
 
     for (const [name, layer, side, , index] of places) {
       const told = await own.request("unitRead", [`L${layer}/${name}`, { k: 5 }]), basis = layers[layer][side], reads = filterOf(basis, index), adds = patternOf(basis, index);

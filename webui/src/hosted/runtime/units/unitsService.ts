@@ -18,6 +18,7 @@ import { layerSpec, type BlockSpec } from "./blockSpec";
 import type { ReplayProgram } from "./replayProgram";
 import { checkAnatomyOptions, tokenAnatomy, warmAnatomy, type AnatomyForward } from "./anatomy";
 import { checkAttentionOptions, tokenAttention, type AttentionFits, type HeldKeys } from "./attention";
+import { attentionActivity, checkAttentionKind } from "./attentionActivity";
 import { requireFitted, siteTraces, tracedBy, writeOf, type FittedUnit, type SiteUnit } from "./fittedUnits";
 import { DEFAULT_LENS_BAND, LENS_CHUNK, round6, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
 import { checkGridKnobs, headPattern, lensGrid, type LensGridKnobs } from "./lensGrid";
@@ -848,6 +849,7 @@ export class BrowserUnitsService {
     }
     const units = ((options.units as string[] | undefined) ?? []).map((name) => parseUnit(name.trim(), session.spec, session.context.nLayers));
     checkActivityOptions({ top, units, rawIndex, layers: selector });
+    const attention = checkAttentionKind(options.attention);
     const layers = rawIndex === null ? null : layerRequest(() => resolveModelLayers(selector, session.context.nLayers));
     // The forward anchors at the node's last row, whose producing forward covers every row
     // (native `_last_row`); `rawIndex` only names the population's row.
@@ -874,7 +876,8 @@ export class BrowserUnitsService {
       read.forEach((ref, i) => { (result.traces as Record<string, number[]>)[unitName(ref)] = Array.from(traces[i], round6); });
     }
     session.reading = async () => node;
-    return { ...result, node_id: nodeId, steering: node.steering };
+    const heads = attention && await attentionActivity(session.context, { spec, scales, backend: session.backend, fits: session.fits, scarce: scarceMemory() }, node.forward, node.program, attention, rawIndex, { canThink: node.canThink });
+    return { ...result, node_id: nodeId, steering: node.steering, ...(heads ? { attention: heads } : {}) };
   }
 }
 

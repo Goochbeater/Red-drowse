@@ -37,6 +37,9 @@ export interface AttentionSide {
   /** How much of the firing those five words hold, of 255. */
   readonly focus: Uint8Array;
   readonly aim: Uint8Array;
+  /** How alike the words of a list are, of 100: more so than that many of a hundred lists put together at random. */
+  readonly firesAlike: Uint8Array;
+  readonly endsAlike: Uint8Array;
 }
 
 export interface AttentionLayer {
@@ -96,6 +99,7 @@ export function readAttentionLayer(
       heads, headDim: d, mu: f32("mu"), std: f32("std"), w: f16("w", [channels, d]), a: header[`${name}.a`] ? f16("a", [channels, d]) : null,
       steady: u8("steady", [channels]), tails: wide(f16("tails", [channels])), top: wide(f16("top", [2 * channels])), often: wide(f16("often", [2 * channels])),
       fires: i32("fires"), ends: i32("ends"), focus: u8("focus", [2 * channels]), aim: u8("aim", [2 * channels]),
+      firesAlike: u8("fires_alike", [2 * channels]), endsAlike: u8("ends_alike", [2 * channels]),
     };
   };
   return { layer, heads: H, keyHeads: G, headDim: d, k: side("k", G), q: side("q", H), o: header["o.w"] ? side("o", H) : null };
@@ -110,6 +114,22 @@ export function firing(side: AttentionSide, head: number, x: ArrayLike<number>, 
     let sum = 0;
     for (let i = 0; i < d; i += 1) sum += table[w[row + i]] * told[i];
     out[c] = sum;
+  }
+  return out;
+}
+
+/** `firing` on `rows` vectors at once (`x` and what comes back are `[rows, headDim]`): the head's filters are unpacked once. */
+export function firingRows(side: AttentionSide, head: number, x: Float32Array, rows: number): Float32Array {
+  const { headDim: d, mu, std, w } = side, table = halves(), off = head * d, out = new Float32Array(rows * d), told = new Float32Array(rows * d), read = new Float32Array(d);
+  for (let r = 0; r < rows; r += 1) for (let i = 0; i < d; i += 1) told[r * d + i] = (x[r * d + i] - mu[off + i]) / std[off + i];
+  for (let c = 0; c < d; c += 1) {
+    for (let i = 0, row = (off + c) * d; i < d; i += 1) read[i] = table[w[row + i]];
+    for (let r = 0, at = 0; r < rows; r += 1, at += d) {
+      let sum = 0, i = 0;
+      for (; i + 3 < d; i += 4) sum += read[i] * told[at + i] + read[i + 1] * told[at + i + 1] + read[i + 2] * told[at + i + 2] + read[i + 3] * told[at + i + 3];
+      for (; i < d; i += 1) sum += read[i] * told[at + i];
+      out[at + c] = sum;
+    }
   }
   return out;
 }
@@ -222,6 +242,8 @@ export interface ChannelFacts {
   /** 0 to 1. */
   readonly focus: number;
   readonly aim: number;
+  readonly firesAlike: number;
+  readonly endsAlike: number;
   readonly steady: number;
   readonly tails: number;
   readonly top: number;
@@ -232,7 +254,7 @@ export function channelFacts(side: AttentionSide, channel: number, pole: "+" | "
   const row = channel + (pole === "+" ? 0 : side.heads * side.headDim);
   const ids = (table: Int32Array) => Array.from(table.subarray(row * NAMED, (row + 1) * NAMED)).filter((id) => id >= 0);
   return {
-    fires: ids(side.fires), ends: ids(side.ends), focus: side.focus[row] / 255, aim: side.aim[row] / 255,
+    fires: ids(side.fires), ends: ids(side.ends), focus: side.focus[row] / 255, aim: side.aim[row] / 255, firesAlike: side.firesAlike[row] / 100, endsAlike: side.endsAlike[row] / 100,
     steady: side.steady[channel] / 255, tails: side.tails[channel], top: side.top[row], often: side.often[row],
   };
 }

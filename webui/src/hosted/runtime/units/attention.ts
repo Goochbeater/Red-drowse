@@ -336,12 +336,12 @@ export async function tokenAttention(
     const say = new Map(ids.map((id, i) => [id, spoken[i]]));
     const told = (part: Part) => ({
       ...part, value: round6(part.value), share: round6(part.share), without: part.without === null ? null : round6(part.without),
-      facts: part.facts && { fires: part.facts.fires.map((id) => say.get(id)!), ends: part.facts.ends.map((id) => say.get(id)!), focus: round6(part.facts.focus), aim: round6(part.facts.aim), steady: round6(part.facts.steady), tails: round6(part.facts.tails), top: round6(part.facts.top), often: round6(part.facts.often) },
+      facts: part.facts && { fires: part.facts.fires.map((id) => say.get(id)!), ends: part.facts.ends.map((id) => say.get(id)!), focus: round6(part.facts.focus), aim: round6(part.facts.aim), fires_alike: round6(part.facts.firesAlike), ends_alike: round6(part.facts.endsAlike), steady: round6(part.facts.steady), tails: round6(part.facts.tails), top: round6(part.facts.top), often: round6(part.facts.often) },
     });
     return {
       token: { raw_index: forward.rawIndex, token_id: tokenId, token, position, prompt_length: forward.promptLength, probability: round6(Math.exp(logit.logits.data[0] - logit.logSumExp.data[0])) },
       through, layers: L, heads: maxHeadCount(spec), read: keys.size, fitted: fits.layers().length > 0, source: fits.source,
-      total: round6(pushes.reduce((sum, push) => sum + push, 0)), start: round6(pushes[0]),
+      total: round6(pushes.reduce((sum, push) => sum + push, 0)), gross: round6(pushes.reduce((sum, push, row) => row === 0 ? 0 : sum + Math.abs(push), 0)), start: round6(pushes[0]),
       words: words.map((word) => ({ ...word, push: round6(word.push), looks: word.looks.map((look) => ({
         ...look, weight: round6(look.weight), push: round6(look.push), asked: look.asked.map(told), found: look.found.map(told), brought: look.brought.map(told), common: round6(look.common),
         made: look.made && Object.fromEntries(Object.entries(look.made).map(([name, share]) => [name, round6(share)])),

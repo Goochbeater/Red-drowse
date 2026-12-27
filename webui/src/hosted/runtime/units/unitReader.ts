@@ -816,6 +816,8 @@ export class UnitReader {
         ends: words(facts.ends),
         focus: round6(facts.focus),
         aim: round6(facts.aim),
+        fires_alike: round6(facts.firesAlike),
+        ends_alike: round6(facts.endsAlike),
         top: round6(facts.top),
         often: round6(facts.often),
         writes: writes?.[i] ?? null,
