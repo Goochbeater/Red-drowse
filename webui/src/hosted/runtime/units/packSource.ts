@@ -108,6 +108,8 @@ export function compilerUnitsPackSource(
     get source() { return registry().attentionSource(); },
     layers: () => registry().attentionPackLayers(),
     layer: (layer) => registry().attentionLayer(layer, signal),
+    matches: () => registry().matchPackLayers(),
+    match: (layer) => registry().matchLayer(layer, signal),
   };
   return {
     band,

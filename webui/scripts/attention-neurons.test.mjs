@@ -117,7 +117,7 @@ try {
   const service = ({ fitted = true, lens = true, steering = null, blocks = backend } = {}) => new BrowserUnitsService({
     modelId: "fixture",
     blockSites: () => blocks,
-    packs: () => ({ ...packs, lens: (family) => lens ? packs.lens(family) : null, attention: fitted ? { source: "random", layers: () => layers.map(({ layer }) => layer), layer: async (layer) => layers[layer] } : undefined }),
+    packs: () => ({ ...packs, lens: (family) => lens ? packs.lens(family) : null, attention: fitted ? { source: "random", layers: () => layers.map(({ layer }) => layer), layer: async (layer) => layers[layer], matches: () => [], match: async () => null } : undefined }),
     tokenTexts: async (ids) => ids.map((id) => tokenizer.decode([id])),
     resolveToken: async (word) => tokenizer.encode(word)[0],
     replay: () => ({ async nodeForward(_node, rawIndex) {
@@ -204,7 +204,7 @@ try {
     await assert.rejects(own.request("unitActivity", ["node", { attention: "qk" }]), /attention must be q, k or ov/);
     for (const [kind, side] of [["ov", "o"], ["q", "q"], ["k", "k"]]) for (const rawIndex of [null, 1]) {
       const { attention: told } = await own.request("unitActivity", ["node", { top: 1, attention: kind, ...(rawIndex === null ? {} : { rawIndex }) }]), wide = layers[0][side].heads * d;
-      assert.deepEqual([told.kind, told.channels, told.layers, told.fitted], [kind, wide, layers.length, true]);
+      assert.deepEqual([told.kind, told.channels, told.layers, told.total, told.synthetic], [kind, wide, layers.length, layers.length * wide, layers.length * wide]);
       assert.equal(told.top.length, layers.length * Math.min(told.each, wide), `every layer tells its strongest ${kind}`);
       assert.ok(told.top.every(({ peak }, i, all) => i === 0 || Math.abs(all[i - 1].peak) >= Math.abs(peak)), "the strongest first");
       const some = [...told.top.slice(0, 3), told.top.at(-1)], { traces } = await own.request("unitActivity", ["node", { top: 1, units: [...new Set(some.map(({ unit }) => unit))] }]);

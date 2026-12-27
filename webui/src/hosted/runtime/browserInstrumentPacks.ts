@@ -16,7 +16,7 @@ import type {
 import { verifiedSaeDescriptionSource, type SaeDescriptionSource } from "@stdlogits/drowse/webui/lib/saeDescriptions";
 import type { CatalogFile, CatalogInstrumentPack } from "@stdlogits/drowse/webui/lib/runtime/contracts";
 import { packFileResidency, packInstallFiles } from "./optionalPackCompatibility";
-import { readAttentionLayer, type AttentionLayer } from "./units/attentionBasis";
+import { readAttentionLayer, readMatchLayer, type AttentionLayer, type MatchLayer } from "./units/attentionBasis";
 
 const LOCAL_SAE_V1_KEYS = [
   "activation", "batch_size", "corpus_sha256", "corpus_spec", "d_model", "d_sae",
@@ -53,6 +53,7 @@ const LENS_LAYER_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 const UNITS_LAYER_CACHE_MAX_BYTES = 96 * 1024 * 1024;
 /** Attention layer files kept in memory, as they are stored: every layer of every model but the largest. */
 const ATTENTION_CACHE_MAX_BYTES = 128 * 1024 * 1024;
+const MATCH_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 const S_EMBEDDING_STATISTICS_FORMAT = "drowse-s-embedding-statistics-v1";
 const UNITS_PACK_FORMAT = "drowse-units-pack-v1";
 const ATTENTION_PACK_FORMAT = "drowse-attention-v1";
@@ -318,6 +319,8 @@ interface BrowserAttention {
   readonly source: string;
   readonly files: PackFiles;
   readonly layers: ReadonlyMap<number, { readonly path: string; readonly heads: number; readonly keyHeads: number; readonly headDim: number }>;
+  /** What the QK neurons of the layers that have their own were seen with. */
+  readonly matches: ReadonlyMap<number, { readonly path: string; readonly channels: number }>;
 }
 
 /** A pack's files by path: an install file from its artifacts, an on-demand layer file through
@@ -461,6 +464,7 @@ export class BrowserInstrumentRegistry {
   private readonly lensLayers = new DecodedCache<Float32Array>(LENS_LAYER_CACHE_MAX_BYTES);
   private readonly unitsLayers = new DecodedCache<BrowserUnitsLayer>(UNITS_LAYER_CACHE_MAX_BYTES);
   private readonly attentionLayers = new DecodedCache<AttentionLayer>(ATTENTION_CACHE_MAX_BYTES);
+  private readonly matchLayers = new DecodedCache<MatchLayer>(MATCH_CACHE_MAX_BYTES);
 
   private constructor(
     private readonly sae: BrowserSae | null,
@@ -744,6 +748,23 @@ export class BrowserInstrumentRegistry {
       const bytes = await artifact.file.arrayBuffer();
       shared.throwIfAborted();
       return { value: readAttentionLayer(bytes, layer, entry), bytes: bytes.byteLength };
+    });
+  }
+
+  /** The layers with QK neurons of their own, and what those were seen with. */
+  matchPackLayers(): readonly number[] {
+    return [...this.attention?.matches.keys() ?? []];
+  }
+
+  async matchLayer(layer: number, signal: AbortSignal): Promise<MatchLayer | null> {
+    const { attention } = this;
+    const entry = attention?.matches.get(layer);
+    if (attention === null || entry === undefined) return null;
+    return this.matchLayers.get(`${layer}`, signal, async (shared) => {
+      const artifact = await attention.files.file(entry.path, shared);
+      const bytes = await artifact.file.arrayBuffer();
+      shared.throwIfAborted();
+      return { value: readMatchLayer(bytes, layer, entry.channels), bytes: bytes.byteLength };
     });
   }
 
@@ -1900,7 +1921,17 @@ async function loadAttention(
     layers.set(layer, { path, heads: entry.heads, keyHeads: entry.key_heads, headDim: entry.head_dim });
   }
   if (layers.size === 0) invalid("no layers");
-  return { source: pack.pack.id, files, layers: new Map([...layers].sort(([a], [b]) => a - b)) };
+  const matches = new Map<number, { path: string; channels: number }>();
+  for (const [name, value] of Object.entries(isRecord(record.matches) ? record.matches : {})) {
+    const layer = Number(name);
+    if (!identity.layerMap.includes(layer) || layers.has(layer) || !isRecord(value) || value.file !== `match-${layer}.safetensors` || !positiveInteger(value.channels)) invalid(`layer ${name}`);
+    const entry = value as { file: string; sha256: unknown; channels: number };
+    const path = siblingPath(recordArtifact.manifest.path, entry.file);
+    if (files.sha256(path) !== entry.sha256) invalid(`layer ${layer} digest`);
+    matches.set(layer, { path, channels: entry.channels });
+  }
+  const inOrder = <T>(of: Map<number, T>) => new Map([...of].sort(([a], [b]) => a - b));
+  return { source: pack.pack.id, files, layers: inOrder(layers), matches: inOrder(matches) };
 }
 
 function jlensDirectionsByteLength(

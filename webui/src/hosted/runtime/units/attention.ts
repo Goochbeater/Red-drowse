@@ -23,7 +23,7 @@ import {
   type BrowserBlockSitesBackend,
 } from "../modelBackend";
 import { lensCotangents, type AnatomyForward } from "./anatomy";
-import { basisOf, carrying, channelFacts, dot, filterOf, firing, patternOf, turned, type AttentionLayer, type AttentionSide } from "./attentionBasis";
+import { basisOf, carrying, channelFacts, dot, filterOf, firing, matchFacts, patternOf, turned, type AttentionLayer, type AttentionSide, type MatchLayer } from "./attentionBasis";
 import { isLocalAttentionLayer, layerSpec, maxHeadCount, rotaryOf, scoreScale, type BlockSpec } from "./blockSpec";
 import { round6, type UnitsReadContext } from "./lensReads";
 import { topIndices } from "./linalg";
@@ -48,6 +48,9 @@ export interface AttentionFits {
   readonly source: string | null;
   layers(): readonly number[];
   layer(layer: number): Promise<AttentionLayer | null>;
+  /** The layers whose QK neurons are the model's own, and what those were seen with. */
+  matches(): readonly number[];
+  match(layer: number): Promise<MatchLayer | null>;
 }
 
 /** What the words of a reply were compared by and passed on, a layer at a time: the next word of it is read without them. */
@@ -329,7 +332,7 @@ export async function tokenAttention(
         let asked: Part[] = [], found: Part[] = [], made: Match["made"] | null = null, weight = p[row];
         if (ls.deltanet) {
           // Its own neurons: channel c of the key head was written with one side and read with the other.
-          const rep = ls.nHeads / ls.nKvHeads, group = Math.floor(head / rep), of = group * ls.keyDim, stride = ls.nKvHeads * ls.keyDim, q = own(layer, "q");
+          const met = await fits.match(layer), rep = ls.nHeads / ls.nKvHeads, group = Math.floor(head / rep), of = group * ls.keyDim, stride = ls.nKvHeads * ls.keyDim, q = own(layer, "q");
           const each = new Float64Array(ls.keyDim);
           recall(q, of, k, stride, of, ls.keyDim, beta!, decay!, ls.nHeads, head, position, { row, into: each });
           const part = (alpha: Float64Array): number => Math.abs(alpha[row]) / (alpha.reduce((total, x) => total + Math.abs(x), 0) || 1);
@@ -337,8 +340,9 @@ export async function tokenAttention(
           for (const c of strongest(each.map((term) => term * Math.sign(p[row])), TOLD)) {
             const index = of + c, less = Float32Array.from(q); less[index] = 0;
             const without = part(recall(less, of, k, stride, of, ls.keyDim, beta!, decay!, ls.nHeads, head, position)), share = each[c] / (p[row] || 1);
-            const side = (x: number): Part => keep({ unit: `L${layer}/qk${index}`, kind: "qk", layer, index, pole: poleOf(x), fitted: false, value: x, share, without, facts: null });
-            asked.push(side(q[index] * Math.sqrt(ls.keyDim))); found.push(side(k[row * stride + index]));
+            const side = (from: "q" | "k", x: number): Part => keep({ unit: `L${layer}/qk${index}`, kind: "qk", layer, index, pole: poleOf(x), fitted: false, value: x, share, without, facts: met && matchFacts(met, from, index, poleOf(x)) });
+            // (The engine's queries are of the length one over the root of how many channels there are, its keys of the length one.)
+            asked.push(side("q", q[index] * ls.keyDim)); found.push(side("k", k[row * stride + index] * Math.sqrt(ls.keyDim)));
           }
         } else if (fit !== null) {
           const match = matchOf(spec, fit, head, own(layer, "q"), k, position, row);

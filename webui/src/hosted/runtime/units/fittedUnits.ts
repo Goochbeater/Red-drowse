@@ -6,10 +6,10 @@
 // of it adds: `x - (read . x - mean) write` is the vector without it, whatever else the head holds.
 import type { BlockSitesSiteRead, BrowserBlockSitesBackend } from "../modelBackend";
 import type { AttentionFits } from "./attention";
-import { carrying, channelFacts, filterOf, firing, patternOf, type AttentionLayer, type ChannelFacts } from "./attentionBasis";
+import { carrying, channelFacts, filterOf, firing, patternOf, type AttentionLayer, type ChannelFacts, type MatchLayer } from "./attentionBasis";
 import { driveReplay, type NodeReplayForward } from "./nodeReplay";
 import type { ReplayProgram } from "./replayProgram";
-import type { FittedUnitRef } from "./unitReader";
+import type { FittedUnitRef, MatchUnitRef } from "./unitReader";
 
 export type FittedKind = FittedUnitRef["kind"];
 
@@ -54,6 +54,14 @@ export async function requireFitted(fits: AttentionFits | undefined, ref: Fitted
   });
 }
 
+/** What the engine's queries or keys come to when a QK neuron fires as hard as it ever did, on either pole. (The queries are of
+ *  the length one over the root of how many channels a head has, the keys of the length one.) One that never went that way is
+ *  told against what every channel would have if all were alike. */
+export function matchScale(match: MatchLayer | null, side: "q" | "k", keyDim: number): (channel: number) => [number, number] {
+  const alike = side === "q" ? 1 / keyDim : 1 / Math.sqrt(keyDim);
+  return (channel) => [0, match?.channels ?? 0].map((from) => alike * Math.max(1, match?.[side].top[from + channel] ?? 1)) as [number, number];
+}
+
 /** What a spread of an OV neuron writes to the residual stream: `W_O` of its pattern. */
 export async function writeOf(backend: BrowserBlockSitesBackend, unit: FittedUnit): Promise<Float32Array> {
   const { data, shape: [, d, hd] } = await backend.unitWeightRows("head_write", [{ kind: "head", layer: unit.layer, index: unit.head }]);
@@ -87,6 +95,12 @@ export const tracedBy = (unit: FittedUnit): SiteUnit => ({
     return against(unit, sum);
   },
 });
+
+/** A QK neuron, where a word asks with it. */
+export async function askedWith(fits: AttentionFits | undefined, ref: MatchUnitRef, keyDim: number): Promise<SiteUnit> {
+  const [plus, minus] = matchScale(await fits?.match(ref.layer) ?? null, "q", keyDim)(ref.index);
+  return { layer: ref.layer, name: "q", value: (data, at) => { const value = data[at + ref.index]; return value / (value >= 0 ? plus : minus); } };
+}
 
 /** What each of `units` was on every token of a reply, `[tokens]` each: a query neuron on the words that look, a key neuron
  *  on those that can be found, an output neuron on those something was carried to. */

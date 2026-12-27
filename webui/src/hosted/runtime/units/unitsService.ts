@@ -19,7 +19,7 @@ import type { ReplayProgram } from "./replayProgram";
 import { checkAnatomyOptions, tokenAnatomy, warmAnatomy, type AnatomyForward } from "./anatomy";
 import { checkAttentionOptions, tokenAttention, type AttentionFits, type HeldKeys } from "./attention";
 import { attentionActivity, checkAttentionKind } from "./attentionActivity";
-import { requireFitted, siteTraces, tracedBy, writeOf, type FittedUnit, type SiteUnit } from "./fittedUnits";
+import { askedWith, requireFitted, siteTraces, tracedBy, writeOf, type FittedUnit, type SiteUnit } from "./fittedUnits";
 import { DEFAULT_LENS_BAND, LENS_CHUNK, round6, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
 import { checkGridKnobs, headPattern, lensGrid, type LensGridKnobs } from "./lensGrid";
 import { checkActivityOptions, readOn, unitActivity, type HeldActivity, type NodeReplayForward } from "./nodeReplay";
@@ -69,12 +69,9 @@ export function readsCatalogOnly(method: UnitsServiceMethod): boolean {
   return method === "unitCatalog" || method === "unitLabels" || method === "unitCatalogEntry";
 }
 
-/** A unit as the catalog names it. The catalog holds QK neurons too: only reading one is unavailable here. */
+/** A unit as the catalog names it. */
 function catalogRef(name: string, spec: BlockSpec, layers: number) {
-  const qk = /^L(\d+)\/qk(\d+)$/.exec(name);
-  const ref = qk && Number(qk[1]) < layers && layerSpec(spec, Number(qk[1])).deltanet
-    ? { kind: "qk" as const, layer: Number(qk[1]), index: Number(qk[2]) }
-    : parseUnit(name, spec, layers);
+  const ref = parseUnit(name, spec, layers);
   return { unit: unitName(ref), ...ref };
 }
 
@@ -423,7 +420,7 @@ export class BrowserUnitsService {
       const ahead = [context.r, context.s].flatMap((lens) => !lens?.stays ? [] : lens.sites.flatMap((site) =>
         lens.layers(site).map((layer) => (): Promise<unknown> => lens.matrix(site, layer))));
       if (context.s?.stays) ahead.push(() => context.embeddings());
-      const fits: AttentionFits = packs.attention ?? { source: null, layers: () => [], layer: async () => null };
+      const fits: AttentionFits = packs.attention ?? { source: null, layers: () => [], layer: async () => null, matches: () => [], match: async () => null };
       const reader = new UnitReader({
         context,
         spec,
@@ -862,13 +859,14 @@ export class BrowserUnitsService {
     if (rawIndex !== null && !(rawIndex >= 0 && rawIndex < node.forward.rawIds.length)) {
       throw badRequest(`raw_index ${rawIndex} is outside node ${String(nodeId)}'s ${node.forward.rawIds.length} tokens`);
     }
-    const { scales, spec } = session, reduced = units.filter((unit): unit is OwnUnitRef => !unit.fitted && unit.kind !== "ov"), read = units.filter((unit) => unit.kind === "ov" || unit.fitted);
+    const { scales, spec } = session, reduced = units.filter((unit): unit is OwnUnitRef => !unit.fitted && unit.kind !== "ov" && unit.kind !== "qk"), read = units.filter((unit) => unit.kind === "ov" || unit.kind === "qk" || unit.fitted);
     const result = await unitActivity(session.backend, { nLayers: session.context.nLayers, spec }, scales, node.forward, node.program, {
       top, units: reduced, rawIndex, layers,
     }, this.options.tokenTexts, { canThink: node.canThink }, session.activity);
     if (read.length > 0) {
       const sites = await Promise.all(read.map(async (ref): Promise<SiteUnit> => {
         if (ref.fitted) return tracedBy(await requireFitted(session.fits, ref, unitName(ref)));
+        if (ref.kind === "qk") return askedWith(session.fits, ref, layerSpec(spec, ref.layer).keyDim);
         const [plus, minus] = unitTapScale(scales, spec, ref).value as [number, number];
         return { layer: ref.layer, name: "z", value: (data, at) => { const value = data[at + ref.index]; return value / (value >= 0 ? plus : minus); } };
       }));

@@ -1,15 +1,17 @@
 // The attention neurons at work in a reply: of one kind (what words look for, what they are found by, what is carried to
 // them), the strongest of every layer, at one token or each at its peak over the whole of it. Where a gate makes the output's
-// channels neurons those are read, everywhere else the ones fitted to the heads. A fitted one's values are over its strongest
-// firing on ordinary text, as its trace is told (`fittedUnits.ts`), a gate's own over its typical one, as every unit's.
+// channels neurons those are read, and in a Gated DeltaNet layer its QK neurons, which are both what looks and what is found;
+// everywhere else the ones fitted to the heads. A fitted or a QK neuron's values are over its strongest firing on ordinary
+// text, as its trace is told (`fittedUnits.ts`), a gate's own over its typical one, as every unit's.
 import type { AttentionFits } from "./attention";
-import { channelFacts, firingRows, type ChannelFacts } from "./attentionBasis";
+import { channelFacts, firingRows, matchFacts, type ChannelFacts } from "./attentionBasis";
 import { layerSpec, UNIT_POSITIONS_FROM, type BlockSpec } from "./blockSpec";
 import { round6, type UnitsReadContext } from "./lensReads";
 import type { BrowserBlockSitesBackend } from "../modelBackend";
 import { driveReplay, type NodeReplayForward } from "./nodeReplay";
 import type { ReplayProgram } from "./replayProgram";
 import type { UnitScales } from "./scales";
+import { matchScale } from "./fittedUnits";
 import { unitTapScale } from "./unitProgram";
 import { UnitRequestError } from "./unitReader";
 
@@ -27,7 +29,7 @@ export function checkAttentionKind(value: unknown): AttentionKind | null {
   throw new UnitRequestError("RequestError", "attention must be q, k or ov");
 }
 
-interface Peak { readonly layer: number; readonly index: number; readonly fitted: boolean; readonly peak: number; readonly row: number; readonly facts: ChannelFacts | null }
+interface Peak { readonly kind: AttentionKind | "qk"; readonly layer: number; readonly index: number; readonly fitted: boolean; readonly peak: number; readonly row: number; readonly facts: ChannelFacts | null }
 /** Each channel's value farthest from none over the rows: `values` is `[rows, channels]`. */
 function strongest(values: Float32Array, rows: number, channels: number, spread: (channel: number, value: number) => number): { peak: Float32Array; at: Int32Array } {
   const peak = new Float32Array(channels), at = new Int32Array(channels);
@@ -53,11 +55,12 @@ export async function attentionActivity(
     const position = at + row - firstRow + (kind === "k" ? 1 : 0);
     if ((rawIndex === null || row === rawIndex) && position >= UNIT_POSITIONS_FROM && position < forward.ids.length) rows.push({ row, position });
   }
-  const held = new Set(fits.layers()), layers: { layer: number; fitted: boolean; heads: number; headDim: number }[] = [];
+  const held = new Set(fits.layers()), met = new Set(fits.matches()), layers: { layer: number; kind: Peak["kind"]; fitted: boolean; heads: number; headDim: number }[] = [];
   for (let layer = 0; layer < context.nLayers; layer += 1) {
     const own = layerSpec(spec, layer);
-    if (kind === "ov" && own.mixerGated) layers.push({ layer, fitted: false, heads: own.nHeads, headDim: own.headDim });
-    else if (held.has(layer)) layers.push({ layer, fitted: true, heads: kind === "k" ? own.nKvHeads : own.nHeads, headDim: own.headDim });
+    if (kind === "ov" && own.mixerGated) layers.push({ layer, kind, fitted: false, heads: own.nHeads, headDim: own.headDim });
+    else if (kind !== "ov" && own.deltanet && met.has(layer)) layers.push({ layer, kind: "qk", fitted: false, heads: own.nKvHeads, headDim: own.keyDim });
+    else if (held.has(layer)) layers.push({ layer, kind, fitted: true, heads: kind === "k" ? own.nKvHeads : own.nHeads, headDim: own.headDim });
   }
   const channels = Math.max(0, ...layers.map(({ heads, headDim }) => heads * headDim)), found: Peak[] = [];
   if (rows.length > 0) {
@@ -71,11 +74,11 @@ export async function attentionActivity(
         bytes += more; some.push(layers[next]);
       }
       const { sites } = await driveReplay(backend, { program, anatomyPosition: null, activity: null, patternLayers: null, sites: some.map(({ layer }) => ({ layer, name: SITES[kind], start, stop })) }, forward, options);
-      for (const [i, { layer, fitted, heads, headDim }] of some.entries()) {
+      for (const [i, { layer, kind: made, fitted, heads, headDim }] of some.entries()) {
         const { data } = sites![i], width = heads * headDim, all: Peak[] = [];
         const keep = (own: Float32Array, base: number, each: number, spread: (channel: number, value: number) => number, facts: (channel: number, pole: "+" | "-") => ChannelFacts | null) => {
           const { peak, at } = strongest(own, rows.length, each, spread);
-          for (let c = 0; c < each; c += 1) if (peak[c] !== 0) all.push({ layer, index: base + c, fitted, peak: peak[c], row: rows[at[c]].row, get facts() { return facts(base + c, peak[c] >= 0 ? "+" : "-"); } });
+          for (let c = 0; c < each; c += 1) if (peak[c] !== 0) all.push({ kind: made, layer, index: base + c, fitted, peak: peak[c], row: rows[at[c]].row, get facts() { return facts(base + c, peak[c] >= 0 ? "+" : "-"); } });
         };
         if (fitted) {
           const fit = await fits.layer(layer), side = kind === "ov" ? fit?.o : fit?.[kind];
@@ -86,9 +89,10 @@ export async function attentionActivity(
             keep(firingRows(side, head, x, rows.length), base, headDim, (c, value) => value / Math.max(1, side.top[base + c + (value >= 0 ? 0 : side.heads * headDim)]), (channel, pole) => channelFacts(side, channel, pole));
           }
         } else {
-          const own = new Float32Array(rows.length * width), each = Array.from({ length: width }, (_, index) => unitTapScale(scales, spec, { kind: "ov", layer, index }).value as [number, number]);
+          const match = made === "qk" ? await fits.match(layer) : null, by = matchScale(match, kind === "q" ? "q" : "k", headDim);
+          const own = new Float32Array(rows.length * width), each = Array.from({ length: width }, (_, index) => match ? by(index) : unitTapScale(scales, spec, { kind: "ov", layer, index }).value as [number, number]);
           rows.forEach(({ position }, r) => own.set(data.subarray((position - start) * width, (position - start + 1) * width), r * width));
-          keep(own, 0, width, (c, value) => value / each[c][value >= 0 ? 0 : 1], () => null);
+          keep(own, 0, width, (c, value) => value / each[c][value >= 0 ? 0 : 1], (channel, pole) => match && matchFacts(match, kind === "q" ? "q" : "k", channel, pole));
         }
         all.sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak) || a.index - b.index);
         found.push(...all.slice(0, EACH).map((one) => ({ ...one })));
@@ -96,10 +100,11 @@ export async function attentionActivity(
     }
   }
   const ids = [...new Set(found.flatMap(({ facts }) => facts ? [...facts.fires, ...facts.ends] : []))], texts = ids.length ? await context.tokenTexts(ids) : [], say = new Map(ids.map((id, i) => [id, texts[i]]));
+  const count = (of: typeof layers) => of.reduce((sum, { heads, headDim }) => sum + heads * headDim, 0);
   return {
-    kind, each: EACH, channels, layers: layers.length, fitted: layers.some(({ fitted }) => fitted), read: rows.length,
-    top: found.sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak) || a.layer - b.layer || a.index - b.index).map(({ layer, index, fitted, peak, row, facts }) => ({
-      unit: `L${layer}/${kind}${index}`, kind, layer, index, fitted, peak: round6(peak), raw_index: row,
+    kind, each: EACH, channels, layers: layers.length, total: count(layers), synthetic: count(layers.filter(({ fitted }) => fitted)), read: rows.length,
+    top: found.sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak) || a.layer - b.layer || a.index - b.index).map(({ kind: made, layer, index, fitted, peak, row, facts }) => ({
+      unit: `L${layer}/${made}${index}`, kind: made, layer, index, fitted, peak: round6(peak), raw_index: row,
       facts: facts && { fires: facts.fires.map((id) => say.get(id)!), ends: facts.ends.map((id) => say.get(id)!), focus: round6(facts.focus), aim: round6(facts.aim), fires_alike: round6(facts.firesAlike), ends_alike: round6(facts.endsAlike), steady: round6(facts.steady), tails: round6(facts.tails), top: round6(facts.top), often: round6(facts.often) },
     })),
   };

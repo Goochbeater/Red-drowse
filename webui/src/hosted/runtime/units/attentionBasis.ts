@@ -55,6 +55,23 @@ export interface AttentionLayer {
 
 export type AttentionSideName = "k" | "q" | "o";
 
+/** What the QK neurons of a Gated DeltaNet layer were seen with on the same text, on one side: where they ask (`q`), or where
+ *  they are found (`k`). They are the model's own channels, so there is nothing to fit. `[2 * channels]` each. */
+export interface MatchSide {
+  /** Its strongest firings, over what each channel of its head would have if all were alike. */
+  readonly top: Float32Array;
+  readonly fires: Int32Array;
+  readonly focus: Uint8Array;
+  readonly firesAlike: Uint8Array;
+}
+
+export interface MatchLayer {
+  readonly layer: number;
+  readonly channels: number;
+  readonly q: MatchSide;
+  readonly k: MatchSide;
+}
+
 const NAMED = 5;
 
 let half: Float32Array | null = null;
@@ -73,28 +90,42 @@ function invalid(detail: string): Error {
   return Object.assign(new Error(`An attention layer file is damaged: ${detail}`), { code: "ATTENTION_PACK_INVALID", status: 409, recoverable: true });
 }
 
-/** A layer file's tensors, as views on its bytes. */
-export function readAttentionLayer(
-  bytes: ArrayBuffer,
-  layer: number,
-  shape: { readonly heads: number; readonly keyHeads: number; readonly headDim: number },
-): AttentionLayer {
+/** A layer file's tensors by name, as views on its bytes. */
+function tensorsOf(bytes: ArrayBuffer) {
   const size = bytes.byteLength < 8 ? 0 : new DataView(bytes).getUint32(0, true), base = 8 + size;
   if (size === 0 || base > bytes.byteLength || base % 8 !== 0) throw invalid("its header");
   const header = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 8, size))) as Record<string, { dtype: string; shape: number[]; data_offsets: [number, number] }>;
-  const { heads: H, keyHeads: G, headDim: d } = shape;
   const view = <T>(name: string, dtype: string, wanted: number[], width: number, make: (offset: number, length: number) => T): T => {
     const entry = header[name], count = wanted.reduce((a, b) => a * b, 1);
     if (!entry || entry.dtype !== dtype || entry.shape.join() !== wanted.join() || entry.data_offsets[1] - entry.data_offsets[0] !== count * width || base + entry.data_offsets[1] > bytes.byteLength) throw invalid(name);
     return make(base + entry.data_offsets[0], count);
   };
+  return { header, view, wide: (values: Uint16Array) => { const table = halves(); return Float32Array.from(values, (bits) => table[bits]); } };
+}
+
+export function readMatchLayer(bytes: ArrayBuffer, layer: number, channels: number): MatchLayer {
+  const { view, wide } = tensorsOf(bytes), poles = 2 * channels;
+  const u8 = (name: string) => view(name, "U8", [poles], 1, (at, n) => new Uint8Array(bytes, at, n));
+  const side = (name: "q" | "k"): MatchSide => ({
+    top: wide(view(`${name}.top`, "F16", [poles], 2, (at, n) => new Uint16Array(bytes, at, n))),
+    fires: view(`${name}.fires`, "I32", [poles, NAMED], 4, (at, n) => new Int32Array(bytes, at, n)),
+    focus: u8(`${name}.focus`), firesAlike: u8(`${name}.fires_alike`),
+  });
+  return { layer, channels, q: side("q"), k: side("k") };
+}
+
+export function readAttentionLayer(
+  bytes: ArrayBuffer,
+  layer: number,
+  shape: { readonly heads: number; readonly keyHeads: number; readonly headDim: number },
+): AttentionLayer {
+  const { header, view, wide } = tensorsOf(bytes), { heads: H, keyHeads: G, headDim: d } = shape;
   const side = (name: AttentionSideName, heads: number): AttentionSide => {
     const channels = heads * d;
     const f32 = (what: string) => view(`${name}.${what}`, "F32", [heads, d], 4, (at, n) => new Float32Array(bytes, at, n));
     const f16 = (what: string, wanted: number[]) => view(`${name}.${what}`, "F16", wanted, 2, (at, n) => new Uint16Array(bytes, at, n));
     const i32 = (what: string) => view(`${name}.${what}`, "I32", [2 * channels, NAMED], 4, (at, n) => new Int32Array(bytes, at, n));
     const u8 = (what: string, wanted: number[]) => view(`${name}.${what}`, "U8", wanted, 1, (at, n) => new Uint8Array(bytes, at, n));
-    const wide = (values: Uint16Array) => { const table = halves(); return Float32Array.from(values, (bits) => table[bits]); };
     return {
       heads, headDim: d, mu: f32("mu"), std: f32("std"), w: f16("w", [channels, d]), a: header[`${name}.a`] ? f16("a", [channels, d]) : null,
       steady: u8("steady", [channels]), tails: wide(f16("tails", [channels])), top: wide(f16("top", [2 * channels])), often: wide(f16("often", [2 * channels])),
@@ -244,6 +275,7 @@ export interface ChannelFacts {
   readonly aim: number;
   readonly firesAlike: number;
   readonly endsAlike: number;
+  /** (1 and 0 for a channel that is the model's own.) */
   readonly steady: number;
   readonly tails: number;
   readonly top: number;
@@ -256,6 +288,16 @@ export function channelFacts(side: AttentionSide, channel: number, pole: "+" | "
   return {
     fires: ids(side.fires), ends: ids(side.ends), focus: side.focus[row] / 255, aim: side.aim[row] / 255, firesAlike: side.firesAlike[row] / 100, endsAlike: side.endsAlike[row] / 100,
     steady: side.steady[channel] / 255, tails: side.tails[channel], top: side.top[row], often: side.often[row],
+  };
+}
+
+/** The same of a QK neuron, seen from one of its sides: the words at the other end are the ones its other side fires on. */
+export function matchFacts(match: MatchLayer, side: "q" | "k", channel: number, pole: "+" | "-"): ChannelFacts {
+  const row = channel + (pole === "+" ? 0 : match.channels), own = match[side], far = match[side === "q" ? "k" : "q"];
+  const ids = (table: Int32Array) => Array.from(table.subarray(row * NAMED, (row + 1) * NAMED)).filter((id) => id >= 0);
+  return {
+    fires: ids(own.fires), ends: ids(far.fires), focus: own.focus[row] / 255, aim: far.focus[row] / 255, firesAlike: own.firesAlike[row] / 100, endsAlike: far.firesAlike[row] / 100,
+    steady: 1, tails: 0, top: own.top[row], often: 0,
   };
 }
 

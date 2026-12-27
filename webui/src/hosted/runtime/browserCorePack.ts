@@ -59,7 +59,7 @@ import {
 import { slensProbeDigest, unitProbeDigest } from "./units/probeDigest";
 import { attnScaleLayerOffset, headLayerOffset, layerSpec } from "./units/blockSpec";
 import { FITTED_SITES } from "./units/fittedUnits";
-import { fittedRefusal, servedUnit, unitName, type UnitRef } from "./units/unitReader";
+import { fittedRefusal, servedUnit, unitName, untapped, type UnitRef } from "./units/unitReader";
 import type {
   Control as CoreControl,
   GeometryProbe as CoreGeometryProbe,
@@ -761,7 +761,7 @@ export class BrowserFeasibilityCorePackCompiler {
       const namespace = unitNamespaceOf(selector)!;
       if (this.unitSource === null) throw instrumentAtomUnavailable(namespace);
       const unit = resolveUnitAtom(this.unitSource, namespace, selector.slice(namespace.length + 1));
-      if (unit.fitted) throw fittedRefusal(unit, "A probe");
+      if (untapped(unit)) throw fittedRefusal(unit, "A probe");
       probe = {
         family: "units",
         name,
@@ -1284,7 +1284,7 @@ export class BrowserFeasibilityCorePackCompiler {
         const unit = attached?.family === "units"
           ? servedUnit(attached)
           : resolveUnitAtom(source, namespace!, name.slice(namespace!.length + 1));
-        if (unit.fitted) throw fittedRefusal(unit, "A gate");
+        if (untapped(unit)) throw fittedRefusal(unit, "A gate");
         const value = unitTapScale(source.scales, source.spec, unit).value;
         unitGates.set(name, { unit, scale: typeof value === "number" ? [value] : [...value] });
         continue;
@@ -1429,7 +1429,8 @@ export class BrowserFeasibilityCorePackCompiler {
   /** A unit's ablation site (native `UnitsRuntime.site`): one neuron of `mlp.act`, one OV neuron
    *  of `attn.z` (width 1 on gated layers), or one head's `head_dim` coordinates of `attn.z`,
    *  blended toward its neutral mean. A neuron fitted to the attention lies along no coordinate: what it reads of
-   *  its head's vector is blended to what it reads of the mean one, and the rest of the head stays as it is. */
+   *  its head's vector is blended to what it reads of the mean one, and the rest of the head stays as it is. A QK neuron
+   *  is one channel of the queries, which have the length one and no mean kept: silenced, it asks for nothing. */
   private melatoninUnitSpec(unit: UnitRef): CoreUnitSpec {
     const source = this.unitSource;
     if (source === null || source.spec === null) throw instrumentAtomUnavailable(unit.kind);
@@ -1441,9 +1442,12 @@ export class BrowserFeasibilityCorePackCompiler {
         mean: [own.mean], axis: { read: own.read, write: own.write },
       };
     }
-    const mean = unitMean(source, unit);
     const spec = source.spec;
     const ls = layerSpec(spec, unit.layer);
+    if (unit.kind === "qk") {
+      return { layer: unit.layer, point: "attn.q", start: unit.index, stop: unit.index + 1, width: ls.nKvHeads * ls.keyDim, mean: [0] };
+    }
+    const mean = unitMean(source, unit);
     if (unit.kind === "mlp") {
       return { layer: unit.layer, point: "mlp.act", start: unit.index, stop: unit.index + 1, width: ls.dFF, mean: [mean as number] };
     }

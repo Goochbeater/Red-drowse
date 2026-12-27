@@ -139,6 +139,11 @@ export interface BrowserUnitLabel {
   fires_conf?: number | null;
   attends?: string | null;
   attends_conf?: number | null;
+  /** A QK neuron's: the words it is found by, and those that look. */
+  key?: string | null;
+  key_conf?: number | null;
+  query?: string | null;
+  query_conf?: number | null;
   writes?: string | null;
   writes_conf?: number | null;
   labelled_on?: string | null;
@@ -282,9 +287,13 @@ function poleLabel(
   const conf = pole === "+" ? (row[5] ?? null) : (row[6] ?? null);
   // Where nobody has labelled a neuron the site writes its top words in the label's place, at confidence 0.
   if (conf === 0) return null;
+  // (A QK neuron's row holds both of its sides: what it is found by, then what looks.)
+  const sides = ref.kind === "qk" ? text.split(" → ") : [];
   const isWrites = pole === "+" ? (flags & FLAG_PLUS_WRITES) !== 0 : (flags & FLAG_MINUS_WRITES) !== 0;
   return {
-    ...(isWrites
+    ...(sides.length === 2
+      ? { key: sides[0], key_conf: conf, query: sides[1], query_conf: conf }
+      : isWrites
       ? { writes: text, writes_conf: conf }
       : { fires: text, fires_conf: conf }),
     ...(entry.labelledOn ? { labelled_on: entry.labelledOn } : {}),
