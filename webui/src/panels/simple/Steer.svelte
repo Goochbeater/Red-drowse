@@ -209,11 +209,12 @@
 </Beside>
 
 <style>
-  .find { display: flex; align-items: center; gap: 10px; height: 46px; margin-top: 10px; padding: 0 8px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); }
+  .find { display: flex; align-items: center; gap: 10px; height: 46px; margin-top: 10px; padding: 0 8px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); transition: background-color var(--fast) var(--ease); }
   :global(.over) .find { margin-right: 8px; background: var(--wash2); }
   .find input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); }
   .find input::placeholder { color: var(--ink3); opacity: 1; }
-  .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
+  .find:focus-within { background: color-mix(in oklab, var(--wash2), var(--tint) 9%); }
+  :global(:root:is([data-input-modality="keyboard"], [data-look="plain"])) .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
   .find button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
   .list { container-type: inline-size; position: absolute; top: -10px; left: -10px; right: -10px; bottom: 0; padding: 18px 10px 24px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); }
   section { display: grid; gap: 2px; margin-bottom: 32px; }

@@ -285,8 +285,9 @@
   .map:focus-visible::after { content: ""; position: absolute; inset: 6px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
   .under { position: absolute; left: 0; right: 0; bottom: 8px; height: 30px; }
   .panel { position: absolute; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
-  .find { flex: none; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); }
-  .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
+  .find { flex: none; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); transition: background-color var(--fast) var(--ease); }
+  .find:focus-within { background: color-mix(in oklab, var(--wash2), var(--tint) 9%); }
+  :global(:root:is([data-input-modality="keyboard"], [data-look="plain"])) .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
   .find input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); text-overflow: ellipsis; }
   .find input::placeholder { color: var(--ink3); opacity: 1; }
   .find button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
