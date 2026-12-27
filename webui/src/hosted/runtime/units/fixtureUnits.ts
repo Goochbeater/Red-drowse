@@ -1,11 +1,13 @@
 // The fixture runtimes' units members (dev and e2e only): the real host ports over the tiny
 // gemma3 fixture model on the CPU reference backend, with packs synthesized from it (a short
 // neutral pass for the statistics and means, the hand-built lenses, the token mask over the
-// byte vocabulary, an identity whitener and no null basis). Answers are drowse-shaped and
+// byte vocabulary, an identity whitener, no null basis, and attention neurons of bases drawn at random). Answers are drowse-shaped and
 // deterministic, not a model's: they let the Units room, token anatomy and the S lens render.
 import type { LoomTreeJSON } from "@stdlogits/drowse/webui/lib/types";
+import { readAttentionLayer, type AttentionLayer } from "./attentionBasis";
 import { cpuBlockSitesBackend } from "./cpuBackend";
 import { DenseSequence, finalLogits, rmsScale, type DenseModelWeights } from "./denseModel";
+import { drawing, layerFile } from "./drawnBasis";
 import { embeddingStatistics } from "./referenceContext";
 import type { UnitStatistics } from "./scales";
 import { tinyLenses, tinyModelWeights, tinyTokenizer, type TinyModelFile, type TinyTokenizer } from "./tinyModels";
@@ -177,7 +179,20 @@ function synthesizedPacks(file: TinyModelFile & { neutral: { statements: string[
     layers: (site: "out" | "mid") => [...(lenses.get(`${family}:${site}`)?.keys() ?? [])].sort((a, b) => a - b),
     fetch: async (site: "out" | "mid", layer: number) => lenses.get(`${family}:${site}`)!.get(layer)!,
   });
+  const drawn: AttentionLayer[] = [], draw = drawing(7), shape = { heads: model.spec.nHeads, keyHeads: model.spec.nKvHeads, headDim: model.spec.headDim };
+  const words = [..."aeiounrst"].map((letter) => tokenizer.encode(letter)[0]);
+  const attentionLayer = (layer: number): AttentionLayer => {
+    while (drawn.length <= layer) drawn.push(readAttentionLayer(layerFile(shape, draw, { words }), drawn.length, shape));
+    return drawn[layer];
+  };
   return {
+    attention: {
+      source: "fixture:attention",
+      layers: () => Array.from({ length: model.layerCount }, (_, layer) => layer),
+      layer: async (layer) => attentionLayer(layer),
+      matches: () => [],
+      match: async () => null,
+    },
     band: { lo: file.band[0], hi: file.band[1] },
     statistics: async () => ({ statistics: neutral.statistics, absent: null }),
     means: async () => ({ out: neutral.out, mid: neutral.mid }),

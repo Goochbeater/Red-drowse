@@ -6,76 +6,15 @@ import { createServer } from "vite";
 
 const server = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false, appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 
-let seed = 7;
-const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
-const normal = () => Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
 const near = (found, expected, within, what) => assert.ok(Math.abs(found - expected) <= within, `${what}: ${found} for ${expected}`);
 
-/** A half float of `x`, to the nearest. */
-function half(x) {
-  const f = new Float32Array([x]), bits = new Uint32Array(f.buffer)[0], sign = (bits >>> 16) & 0x8000;
-  const magnitude = Math.abs(x);
-  if (magnitude < 2 ** -14) return sign | Math.round(magnitude * 2 ** 24);
-  let exponent = Math.floor(Math.log2(magnitude)), fraction = Math.round((magnitude / 2 ** exponent - 1) * 1024);
-  if (fraction === 1024) { exponent += 1; fraction = 0; }
-  return sign | ((exponent + 15) << 10) | fraction;
-}
-
-/** The inverse of `[d, d]`, by Gauss-Jordan. */
-function inverse(m, d) {
-  const a = Array.from({ length: d }, (_, r) => Array.from({ length: 2 * d }, (_, c) => c < d ? m[r * d + c] : Number(c - d === r)));
-  for (let k = 0; k < d; k += 1) {
-    let best = k;
-    for (let r = k + 1; r < d; r += 1) if (Math.abs(a[r][k]) > Math.abs(a[best][k])) best = r;
-    [a[k], a[best]] = [a[best], a[k]];
-    const pivot = a[k][k];
-    for (let c = 0; c < 2 * d; c += 1) a[k][c] /= pivot;
-    for (let r = 0; r < d; r += 1) if (r !== k) { const by = a[r][k]; for (let c = 0; c < 2 * d; c += 1) a[r][c] -= by * a[k][c]; }
-  }
-  return Float64Array.from(a.flatMap((row) => row.slice(d)));
-}
-
-/** A layer file as `pack.py` writes one, of a random basis. */
-function layerFile({ heads, keyHeads, headDim: d }, gated = false) {
-  const tensors = {};
-  const put = (name, dtype, shape, bytes) => { tensors[name] = { dtype, shape, bytes }; };
-  const u8 = (array) => new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
-  for (const [name, count] of [["k", keyHeads], ["q", heads], ...(gated ? [] : [["o", heads]])]) {
-    const n = count * d, w = new Uint16Array(n * d), a = new Uint16Array(n * d);
-    for (let h = 0; h < count; h += 1) {
-      const m = Float64Array.from({ length: d * d }, (_, i) => normal() + (i % (d + 1) === 0 ? 2 : 0));
-      const stored = m.map((x) => half(x)); w.set(stored, h * d * d);
-      const back = inverse(m, d); a.set(back.map((x) => half(x)), h * d * d);
-    }
-    put(`${name}.w`, "F16", [n, d], u8(w));
-    if (name === "o") put("o.a", "F16", [n, d], u8(a));
-    put(`${name}.mu`, "F32", [count, d], u8(Float32Array.from({ length: n }, () => 0.3 * normal())));
-    put(`${name}.std`, "F32", [count, d], u8(Float32Array.from({ length: n }, () => 0.2 + random())));
-    for (const what of ["fires", "ends"]) put(`${name}.${what}`, "I32", [2 * n, 5], u8(Int32Array.from({ length: 10 * n }, (_, i) => (i % 5 === 4 ? -1 : i % 7))));
-    put(`${name}.tails`, "F16", [n], u8(Uint16Array.from({ length: n }, () => half(3))));
-    for (const what of ["top", "often"]) put(`${name}.${what}`, "F16", [2 * n], u8(Uint16Array.from({ length: 2 * n }, () => half(0.5))));
-    put(`${name}.steady`, "U8", [n], new Uint8Array(n).fill(204));
-    for (const what of ["focus", "aim"]) put(`${name}.${what}`, "U8", [2 * n], new Uint8Array(2 * n).fill(51));
-    for (const what of ["fires_alike", "ends_alike"]) put(`${name}.${what}`, "U8", [2 * n], new Uint8Array(2 * n).fill(97));
-  }
-  const width = { I32: 4, F32: 4, F16: 2, U8: 1 }, names = Object.keys(tensors).sort((x, y) => width[tensors[y].dtype] - width[tensors[x].dtype]);
-  let at = 0;
-  const header = Object.fromEntries(names.map((name) => { const { dtype, shape, bytes } = tensors[name], from = at; at += bytes.length; return [name, { dtype, shape, data_offsets: [from, at] }]; }));
-  let text = JSON.stringify(header);
-  while (new TextEncoder().encode(text).length % 8) text += " ";
-  const head = new TextEncoder().encode(text), out = new Uint8Array(8 + head.length + at);
-  new DataView(out.buffer).setBigUint64(0, BigInt(head.length), true);
-  out.set(head, 8);
-  for (const name of names) out.set(tensors[name].bytes, 8 + head.length + header[name].data_offsets[0]);
-  return out.buffer;
-}
-
 try {
-  const [{ fixtureUnits }, { cpuBlockSitesBackend }, { BrowserUnitsService }, { readAttentionLayer, firing, carrying, basisOf, filterOf, patternOf }, { matchOf, recall }, { DenseSequence }, { parseSteeringExpression }, { outputPushes }, { anatomyTapLayout }] = await Promise.all(
-    ["units/fixtureUnits", "units/cpuBackend", "units/unitsService", "units/attentionBasis", "units/attention", "units/denseModel", "steeringExpression", "units/fittedUnits", "modelBackend"].map((name) => server.ssrLoadModule(`/src/hosted/runtime/${name}.ts`)));
+  const [{ fixtureUnits }, { cpuBlockSitesBackend }, { BrowserUnitsService }, { readAttentionLayer, firing, carrying, basisOf, filterOf, patternOf }, { matchOf, recall }, { DenseSequence }, { parseSteeringExpression }, { outputPushes }, { anatomyTapLayout }, { drawing, layerFile }] = await Promise.all(
+    ["units/fixtureUnits", "units/cpuBackend", "units/unitsService", "units/attentionBasis", "units/attention", "units/denseModel", "steeringExpression", "units/fittedUnits", "modelBackend", "units/drawnBasis"].map((name) => server.ssrLoadModule(`/src/hosted/runtime/${name}.ts`)));
   const { model, tokenizer, packs } = await fixtureUnits(), { spec, layerCount: L } = model;
+  const { random, normal } = drawing(7);
   const shape = { heads: spec.nHeads, keyHeads: spec.nKvHeads, headDim: spec.headDim }, d = spec.headDim;
-  const files = Array.from({ length: L }, () => layerFile(shape)), layers = files.map((bytes, layer) => readAttentionLayer(bytes, layer, shape));
+  const files = Array.from({ length: L }, () => layerFile(shape, { random, normal })), layers = files.map((bytes, layer) => readAttentionLayer(bytes, layer, shape));
 
   // ---- a basis: its channels are the vector, both ways through the inverse
   for (const side of [layers[0].k, layers[0].q, layers[0].o]) {
