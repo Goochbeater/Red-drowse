@@ -466,11 +466,12 @@
   }
 
   async function mountWorkbench(): Promise<void> {
-    if (!appController || Workbench || workbenchPromise || !install()) return;
+    if (!appController?.capabilities() || Workbench || workbenchPromise) return;
     workbenchPromise = (async () => {
       workbenchError = null;
       workbenchNeedsReload = false;
       try {
+        install();
         const component = (await import("@stdlogits/drowse/webui/App.svelte")).default;
         if (!disposed) {
           if (appController.current().runtime.phase === "ready") {
@@ -547,7 +548,10 @@
       shellSnapshot = snapshot;
       trackRemovedModels(snapshot);
       // The app's own files come with the model's, so that nothing has to be waited for once it is open.
-      if (!fetched && (["requesting_persistence", "downloading"].includes(snapshot.download.phase) || snapshot.runtime.phase === "loading") && install()) { fetched = true; void import("@stdlogits/drowse/webui/App.svelte").catch(() => {}); }
+      if (!fetched && (["requesting_persistence", "downloading"].includes(snapshot.download.phase) || snapshot.runtime.phase === "loading")) {
+        // (What goes wrong here goes wrong again when the app is opened, and is told then.)
+        try { if (install()) { fetched = true; void import("@stdlogits/drowse/webui/App.svelte").catch(() => {}); } } catch { fetched = true; }
+      }
       if (snapshot.runtime.phase === "ready") {
         const modelVariantId = snapshot.runtime.modelVariantId ?? snapshot.selectedModelVariantId;
         if (modelVariantId) rememberCompletedOnboarding(modelVariantId);
