@@ -48,6 +48,6 @@ try {
   assert.match(root, /removeEventListener\("popstate", onPopState\)/);
   assert.match(root, /addEventListener\("beforeunload", onBeforeUnload\)/);
   assert.match(root, /onBack=\{\(\) => showHome\(\)\}/, "first run can reach the Chats page without reloading");
-  assert.match(prompt, /Updating will pause your download/);
+  assert.match(prompt, /Updating pauses your download/);
   console.log("hosted home: early render, checking state, copy, undo, history, and update guards passed");
 } finally { await server.close(); }

@@ -17,7 +17,7 @@
     fields.topic = contactTopics(reason)[0]?.value ?? fields.topic;
   }
 
-  const pageDescription = "Get in touch with the Drowse team. Ask for help, share feedback, or discuss working together.";
+  const pageDescription = "Write to the Drowse team for help, with feedback or about working together.";
 
   // Update the page's one description tag instead of adding a second one.
   let mounted = $state(false);

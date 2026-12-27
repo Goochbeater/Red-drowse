@@ -124,7 +124,7 @@ test("a missing model downloads with visible progress and then opens for its cha
   await expect(model).toContainText("“Saved chat 1” opens as soon as it's here.");
   await model.getByRole("button", { name: /^Download 100/ }).click();
   await expect.poll(() => calls(page)).toEqual([{ id: "model-1", options: { explicitUnsafeOverride: false } }]);
-  const bar = page.getByRole("progressbar", { name: "Model 1, as much as has come" });
+  const bar = page.getByRole("progressbar", { name: "How much of Model 1 has come" });
   await expect(bar).toBeVisible();
   await page.evaluate(() => (window as any).__recovery.progress(50));
   await expect(bar).toHaveAttribute("aria-valuenow", "50");

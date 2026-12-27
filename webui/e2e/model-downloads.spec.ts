@@ -72,7 +72,7 @@ const row = (page: Page, name: string) => page.getByRole("listitem").filter({ ha
 const get = (page: Page, name: string) => row(page, name).getByRole("button", { name: "Download", exact: true });
 /** The chosen model's own part at the head of the page. */
 const arrival = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
-const progress = (page: Page, name: string) => page.getByRole("progressbar", { name: `${name}, as much as has come` });
+const progress = (page: Page, name: string) => page.getByRole("progressbar", { name: `How much of ${name} has come` });
 const log = (page: Page) => page.evaluate(() => ({ calls: (window as any).downloads.calls, opens: (window as any).downloads.opens }));
 
 test("one press downloads in place, verifies before ready, and opens the model when it is here", async ({ page }, testInfo) => {

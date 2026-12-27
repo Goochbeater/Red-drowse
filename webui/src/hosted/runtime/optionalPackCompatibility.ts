@@ -166,7 +166,7 @@ export function optionalPackHardwareBlock(
   return {
     code: "OPTIONAL_PACK_RESIDENT_BUDGET_EXCEEDED",
     message:
-      "These model tools need more graphics memory than Drowse can safely reserve at once. Remove one installed tool, or choose a smaller model or tool.",
+      "These model tools need more graphics memory than Drowse can safely reserve at once. Remove one of the installed tools or choose a smaller one.",
     requiredBytes,
     limitBytes: OPTIONAL_PACK_RESIDENT_BUDGET_BYTES,
     packIds,

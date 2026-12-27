@@ -6,14 +6,17 @@
   import { Icon, Pane, Soft, expand, fadeIn, fadeOut, reducedMotion, rise } from "@stdlogits/logprob";
   import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
   import { pictures, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
-  import { clamp } from "@stdlogits/drowse/webui/lib/river/courses";
+  import { clamp, smooth } from "@stdlogits/drowse/webui/lib/river/courses";
   import { along, bed } from "@stdlogits/drowse/webui/lib/simple/explore";
   import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
   import { glazed, stir } from "@stdlogits/drowse/webui/lib/river/panes";
   import { caretAt } from "@stdlogits/drowse/webui/lib/simple/caret";
   import { formatBytes } from "../../lib/format/bytes";
+  import { topicPage } from "@stdlogits/drowse/webui/lib/standardLogits";
   import { shapeOf } from "./modelShapes";
   import { neuronsToCome, sizeOf, type Door } from "./door.svelte";
+  import type { TransitionConfig } from "svelte/transition";
+  import { become, leaves, lookOfButton, lookOfField, lookOfWords, type Look } from "./become";
 
   let { door, chat = null, live, guidance, missing, onothers, onread }: {
     door: Door;
@@ -40,7 +43,7 @@
     : step === "unable" ? guidance
     : step === "blocked" ? model!.reason
     : step === "stuck" ? door.snapshot.runtime.reason
-    : step === "here" ? "It's on this device, ready to open."
+    : step === "here" ? "It's already on this device."
     : step === "opening" ? (door.queued ? "Opening it. Your message is the first thing it reads." : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
     : writes ? (door.queued ? "It answers as soon as it's here." : base ? "Write the beginning of something. It goes on from there as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
@@ -54,9 +57,34 @@
   let field: HTMLTextAreaElement | null = $state(null);
   function fit(): void { if (!field) return; field.style.height = "auto"; field.style.height = `${Math.min(140, field.scrollHeight)}px`; }
   $effect(() => { void door.message; void field; void tick().then(fit); });
-  const send = (event?: Event) => { event?.preventDefault(); door.send(); };
+  const send = (event?: Event) => { event?.preventDefault(); if (door.message.trim() && field) goes(lookOfField(field.closest("form")!, door.share)); door.send(); };
   const key = (event: KeyboardEvent) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) send(event); };
   async function change(): Promise<void> { door.take(); await tick(); field?.focus(); }
+
+  // ---- one thing becomes the next ------------------------------------------------------------------------------
+  // The button that was pressed opens out into the field, and the field closes about what was sent.
+
+  let slot: HTMLElement | null = $state(null), words: HTMLElement | null = $state(null), was: Look | null = null, when = 0;
+  const stage = () => slot!.closest<HTMLElement>(".route-stage") ?? document.body;
+  const goes = (look: Look) => { was = look; when = performance.now(); };
+  function get(event: MouseEvent): void {
+    goes(lookOfButton(event.currentTarget as HTMLElement));
+    leaves(slot!.querySelectorAll(".row > :not(.go), .note"), stage());
+    void door.get();
+  }
+  let there = false;
+  onMount(() => { there = true; });
+  /** It goes on from what was there a moment ago, or else comes up by itself; what is there with the page comes with the page. */
+  function follows(el: HTMLElement): TransitionConfig {
+    const from = performance.now() - when < 1000 ? was : null, form = el.querySelector("form"), words = el.querySelector("p");
+    was = null;
+    if (from && form) { const writes = matchMedia("(pointer: fine)").matches; become(from, form, lookOfField(form), { holder: stage(), asleep: true, writes, then: () => { if (writes && (document.activeElement === document.body || !document.activeElement)) field?.focus({ preventScroll: true }); } }); } else if (from && words) become(from, words, lookOfWords(words), { holder: stage() });
+    return from || !there ? { duration: 0 } : rise(el, { duration: 260 });
+  }
+  // (What is said under the name changes with it.)
+  let said = "", since = 0;
+  $effect.pre(() => { const next = line; if (said && said !== next) untrack(() => { if (words && performance.now() - since > 120) leaves([words], stage()); }); });
+  $effect(() => { if (said && said !== line && !reducedMotion()) words?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 90, easing: "ease-out", fill: "backwards" }); if (said !== line) since = performance.now(); said = line; });
 
   // ---- the river ----------------------------------------------------------------------------------------------
 
@@ -81,8 +109,9 @@
   $effect(() => { if (step !== "opening" || !live) return; pictures.beat(); const beats = setInterval(() => pictures.beat(), 1500); return () => clearInterval(beats); });
   const course = $derived(bed({ left: -70, right: w + 70, top: top + high * 0.16, bottom: top + high * 0.84 }, clamp(high * 0.13, 11, 62)));
   /** What has come is lit as it will be; the rest is only there to be seen where it goes. */
-  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = (70 + lit * w) / (w + 140) - 0.12 * clamp(1 - lit * 40, 0, 1); for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * clamp((edge - i / (n - 1)) * 40 + 0.5, 0, 1); return own; });
-  const courses = $derived([{ key: "river", units: true, lights: 0, sway: clamp(high * 0.02, 2, 9), gather: 1, at }]);
+  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = (70 + lit * w) / (w + 140) - 0.12 * clamp(1 - lit * 40, 0, 1) + 0.11 * lit ** 3; for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * smooth((edge - i / (n - 1)) * 11 + 0.5); return own; });
+  // (In a small window as many lights stand in less room: each is dimmer, or together they would only be white.)
+  const courses = $derived([{ key: "river", units: true, lights: 0, light: clamp(((w * high) / 860_000) ** 1.4, 0.26, 1), sway: clamp(high * 0.02, 2, 9), gather: 1, at }]);
   let laid: Scene | null = null, size = "";
   $effect(() => {
     if (!scene || high < 30) return;
@@ -97,15 +126,15 @@
   {#if live}<River bind:scene />{/if}
   <div class="who">
     <h1 id="models-title" tabindex="-1" aria-label={title}><span use:sheet.says={title}></span></h1>
-    <p class="line">{#each line.split(/(?<=[.?!”]) (?=[A-Z“])/) as part, i (i)}{#if i}{" "}{/if}<span>{part}</span>{/each}</p>
+    <p class="line" bind:this={words}>{#each line.split(/(?<=[.?!”]) (?=[A-Z“])/) as part, i (i)}{#if i}{" "}{/if}<span>{part}</span>{/each}</p>
   </div>
 
-  <div class="slot">
+  <div class="slot" bind:this={slot}>
     {#if writes && !chat}
       {#if door.queued}
-        <div class="said" in:rise={{ duration: 260 }}><p>{door.message}</p></div>
+        <div class="said" in:follows|global><p>{door.message}</p></div>
       {:else}
-        <div class="write" in:rise={{ duration: 260 }}>
+        <div class="write" in:follows|global>
           <Pane as="form" field radius="28px" pad="8px" class="door-field" onsubmit={send} {@attach glazed(28)}>
             <textarea bind:this={field} value={door.message} rows="1" placeholder={base ? "Write the beginning of something" : "Ask anything"} aria-label={base ? "The beginning of a text" : "First message"} oninput={(event) => { door.write(event.currentTarget.value); const at = caretAt(event.currentTarget); stir(event.currentTarget, at.x, at.y, 0.55); }} onkeydown={key}></textarea>
             <button type="submit" class="send" disabled={!door.message.trim()} aria-label="Send it as soon as the model is here"><Icon name="arrowUp" size={18} /></button>
@@ -114,10 +143,10 @@
       {/if}
     {:else if writes}<span></span>
     {:else if asked === "risk"}
-      <div class="ask" role="alert" in:rise><p>{model!.requiresOomRetry ? "It ran out of memory here before. It may do so again, or the page may reload." : `${model!.reason} The page may reload if there isn't enough.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => { door.asking = null; onothers(); }}>Other models</button><button type="button" class="dw-quiet" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button></div></div>
+      <div class="ask" role="alert" in:rise><p>{model!.requiresOomRetry ? "It ran out of memory here before. That may happen again and reload the page." : `${model!.reason} The page may reload if there isn't enough.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => { door.asking = null; onothers(); }}>Other models</button><button type="button" class="dw-quiet" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button></div></div>
     {:else if step === "get" || step === "kept"}
       <div class="row" in:rise>
-        <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={() => void door.get()}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
+        <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={get}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
         <button type="button" class="dw-quiet" onclick={onothers}>Other models</button>
       </div>
       <p class="note">{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `You can chat after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
@@ -144,9 +173,9 @@
     {#if door.error}<p class="note" role="alert" transition:expand>{door.error}</p>{/if}
   </div>
 
-  <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `${name}, as much as has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined}></div>
-  {#if lit > 0.002 && lit < 0.999 && high > 60 && step !== "opening"}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{crest - 12}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
-  {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button></div>{/if}
+  <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined}></div>
+  {#if lit > 0.002 && lit < 0.999 && high > 60 && step !== "opening"}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
+  {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
 </section>
 
 <style>
@@ -187,9 +216,9 @@
   .front { position: absolute; z-index: 1; translate: -50% -100%; padding: 3px 12px; border-radius: 17px; background: color-mix(in oklab, var(--paper) 78%, transparent); color: var(--ink); font: 600 20px/28px var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
   .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
   /* (The light steps back behind the words, without an edge of its own.) */
-  .down button { position: relative; isolation: isolate; height: 44px; padding: 0 20px; border: 0; background: none; color: var(--ink2); font: 500 15px/22px var(--text); cursor: pointer; }
-  .down button::before { content: ""; position: absolute; z-index: -1; inset: -10px -18px; background: radial-gradient(closest-side, color-mix(in oklab, var(--paper) 86%, transparent), color-mix(in oklab, var(--paper) 58%, transparent) 50%, transparent); }
-  @media (hover: hover) { .down button:hover { color: var(--ink); } }
+  .down > * { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 20px; border: 0; background: none; color: var(--ink2); font: 500 15px/22px var(--text); text-decoration: none; cursor: pointer; }
+  .down > *::before { content: ""; position: absolute; z-index: -1; inset: -10px -18px; background: radial-gradient(closest-side, color-mix(in oklab, var(--paper) 86%, transparent), color-mix(in oklab, var(--paper) 58%, transparent) 50%, transparent); }
+  @media (hover: hover) { .down > *:hover { color: var(--ink); } }
   @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(100svh - 64px); } .line { font-size: 16px; line-height: 24px; } }
   /* (Where the app has its field at the foot of the page, so has this one: lib/simple/place and panels/simple/Home.) */
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 611px) {
@@ -198,13 +227,13 @@
     .slot { order: 2; margin-top: 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
     .down { order: 3; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   }
-  @media (max-width: 480px) { .down button { padding: 0 14px; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
+  @media (max-width: 480px) { .down { gap: 0; } .down > * { padding: 0 10px; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
   @media (max-width: 345px) { .go { gap: 8px; padding-inline: 16px; font-size: 14.5px; white-space: nowrap; } }
-  @media (max-width: 720px) and (max-height: 760px) { .down button { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
+  @media (max-width: 720px) and (max-height: 760px) { .down > * { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
   @media (max-width: 720px) and (max-height: 620px) { .slot { padding-bottom: 6px; } }
   @media (max-height: 560px) { .who { padding-top: 2px; } h1 { font-size: 32px; } }
   @media (max-width: 559px) and (max-height: 700px) { h1 { font-size: 36px; } .who { padding-top: 6px; } }
   /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
   @media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
-  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down button { height: 40px; } .room { min-height: 60px; } }
+  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down > * { height: 40px; } .room { min-height: 60px; } }
 </style>

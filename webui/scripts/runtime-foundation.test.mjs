@@ -784,8 +784,7 @@ try {
     for (const message of [
       "units are unavailable for Qwen/Qwen3.5-2B-Base: no neutral statistics",
       "Qwen 3.5 2B Base ships no lens or units packs, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.",
-      "L12/qk440: the browser runtime reads and steers MLP neurons, OV attention neurons and attention heads; QK neurons are read-only or unavailable here",
-      "L3/ov133 can't be traced over a reply in the browser yet",
+      "L5/N12: the browser runtime reads and steers MLP neurons, attention neurons and attention heads; experts are read-only or unavailable here",
     ]) {
       const said = userErrors.unreadable(new Error(message));
       assert.ok(said && !/runtime|packs|statistics|trace|again/u.test(said), message);
@@ -799,7 +798,7 @@ try {
       userErrors.userFacingError(Object.assign(new Error("QuotaExceededError in OPFS"), {
         code: "STORAGE_QUOTA_INSUFFICIENT",
       })),
-      "There is not enough free space on this device. Free some storage or choose a smaller model, then try again.",
+      "There is not enough free space on this device. Free some storage or choose a smaller model.",
     );
     assert.equal(
       userErrors.userFacingError(new Error("TypeError: failed\n    at worker.ts:12")),

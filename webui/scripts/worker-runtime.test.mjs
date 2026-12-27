@@ -795,7 +795,7 @@ try {
 
     assert.equal(rejected.ok, false);
     assert.equal(rejected.error.code, "OPTIONAL_PACK_RESIDENT_BUDGET_EXCEEDED");
-    assert.match(rejected.error.message, /Remove one installed tool/u);
+    assert.match(rejected.error.message, /Remove one of the installed tools/u);
     assert.equal(downloadCalls, 0);
 
     let loadInput;

@@ -118,7 +118,7 @@
   async function open(chat: SavedConversationSummary): Promise<void> {
     if (checking || opening) return;
     const own = modelOf(chat);
-    if (!queueConversationOpen(chat.id, chat.modelId)) { error = "This browser could not get the chat ready. Load the page again; the chat was not changed."; return; }
+    if (!queueConversationOpen(chat.id, chat.modelId)) { error = "This browser could not get the chat ready. The chat was not changed. Load the page again."; return; }
     if (!own?.setupComplete || own.fit === "blocked" || !snapshot.runtime.available) { onChooseModels(own?.id, chat); return; }
     opening = chat.id; error = null;
     try { await controller.open(own.id); }
@@ -318,7 +318,7 @@
         <ul>{#each unreadable as issue (issue.id)}<li><div class="ask"><span>{issue.name || "A chat"}<small>{asked === issue.id ? "Delete what is stored of it?" : "What is stored of it was left as it is."}</small></span>{#if asked === issue.id}<button type="button" class="dw-button" onclick={() => void drop(issue.id)}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button>{:else}<button type="button" class="dw-quiet" onclick={() => { asked = issue.id; }}>Delete</button>{/if}</div></li>{/each}</ul>
       {/if}
       {#if shown.length && loose}
-        <p class="safe">Your chats are only in this browser, which may clear them if it runs low on room{refused ? ". It said no to protecting them for now" : ""}. {ago ? `You last backed them up on ${ago}.` : "You haven't backed them up yet."} <button type="button" class="dw-text" disabled={changing !== null} onclick={() => void backUp()}>Back up now</button></p>
+        <p class="safe">Your chats are only in this browser. It may clear them when it runs low on room{refused ? " and said no to protecting them for now" : ""}. {ago ? `You last backed them up on ${ago}.` : "You haven't backed them up yet."} <button type="button" class="dw-text" disabled={changing !== null} onclick={() => void backUp()}>Back up now</button></p>
       {/if}
     </section>
   </main>

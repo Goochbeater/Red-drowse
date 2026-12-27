@@ -84,7 +84,7 @@ try {
     assert.ok(probabilityTable.includes(probability), "probabilities are not renormalized over the captured subset");
   }
   assert.match(probabilityTable, /Recorded before your edit/);
-  assert.match(probabilityTable, /not raw logits/);
+  assert.match(probabilityTable, /probabilities after the sampling settings/);
   assert.match(probabilityTable, /this token/);
   const { sessionState } = await server.ssrLoadModule("@stdlogits/drowse/webui/lib/stores/session.svelte.ts");
   const { genUiMode, effectiveRawMode, loadGenUiMode, setGenUiMode } =
@@ -258,8 +258,8 @@ try {
   assert.doesNotMatch(landing, /Interpretability, hands-on|section-signal|reading-section|footer-surface/,
     "the homepage has no eyebrow copy or added background wrappers");
   const landingSource = await readFile(new URL("../src/hosted/ui/Landing.svelte", import.meta.url), "utf8");
-  assert.match(landing, /Follow instructions\.\s*(?:<br\b[^>]*>)?\s*Explore a conversation\./);
-  assert.match(landing, /Continue raw text\.\s*(?:<br\b[^>]*>)?\s*Study next-token predictions\./);
+  assert.match(landing, /They answer questions and follow instructions\./);
+  assert.match(landing, /They go on with whatever you write\./);
   const setupSource = await readFile(new URL("../src/hosted/ui/HostedApp.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(setupSource, /Each download includes a precomputed J-lens and SAE/);
   console.log("Unified informational home, shared app entry, qualified model identities, and research copy passed");

@@ -13,7 +13,19 @@
   import { shapeOf } from "./modelShapes";
   import { view } from "./door.svelte";
   import { knock } from "./passage";
+  import type { Home } from "../landing/crossing";
   import { siteTitle, sourceRepository } from "../../../scripts/site-metadata.mjs";
+
+  let { onnear, onopen, going = false }: { /** The way in is about to be pressed, or there is a moment to make it ready. */ onnear?: (hand: ReturnType<Home["hand"]>) => void; /** It has been, and the app is to come over this page. (Without it, it is a link.) */ onopen?: (parts: Home) => void; /** The app is there now, and this page is on its way out behind it. */ going?: boolean } = $props();
+  let shell: HTMLElement, hand: ReturnType<Home["hand"]> = null;
+  const near = () => onnear?.(hand);
+  // (Whoever is here need not wait for the app once they press: it is fetched when there is time, unless they are saving data.)
+  onMount(() => { if (!onnear || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return; const own = setTimeout(near, 2600); return () => clearTimeout(own); });
+  function press(event: MouseEvent) {
+    if (!onopen || !top || !name || !way || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onopen({ shell, name, button: way, header: shell.querySelector(".page-header"), hand: () => hand });
+  }
 
   // The hero's reading: one real prediction from the recorded example below (src/hosted/data/
   // neighbor-example.json: Gemma 3 4B in the browser runtime, steered toward welcoming at 0.10,
@@ -118,15 +130,15 @@
   const capabilities = [
     {
       title: "Read every token",
-      body: "See which words the model could have chosen at each step, with each token's probe and feature readings. The R and S lenses show what every layer is about to say and what it has read.",
+      body: "Press any word to see what else the model could have said there. Watch it settle on the word layer by layer and find the neurons and the earlier words that pushed for it.",
     },
     {
-      title: "Add an influence",
-      body: "An influence nudges the model's internal activity toward a concept, word, or feature while it writes, or pushes a single neuron or silences a neuron or head. Strength sets how hard it pushes. The model's weights never change.",
+      title: "Steer what it writes",
+      body: "Lean the model toward a trait or a word while it writes. You can also turn a single neuron up or silence it. The model's weights never change.",
     },
     {
       title: "Compare what changes",
-      body: "Branch from any token in the Loom, Drowse's tree of continuations, and compare the new reply with the original. Your work autosaves in this browser.",
+      body: "Go another way from any word and compare the two replies. The Loom keeps every way a conversation has gone. Your work is saved in this browser.",
     },
   ];
 
@@ -139,7 +151,7 @@
     {
       id: "chat-models",
       title: "Chat models",
-      description: ["Follow instructions.", "Explore a conversation."],
+      description: "They answer questions and follow instructions.",
       models: [
         { name: "Gemma 3 270M", id: "gemma3-270m-instruct-f16", provider: "Google" },
         { name: "Gemma 3 1B", id: "gemma3-1b-instruct-q4f32_1", provider: "Google" },
@@ -151,7 +163,7 @@
     {
       id: "base-models",
       title: "Base models",
-      description: ["Continue raw text.", "Study next-token predictions."],
+      description: "They go on with whatever you write.",
       models: [
         { name: "Gemma 3 1B PT", id: "gemma3-1b-pt-q4f32_1", provider: "Google" },
         { name: "GPT-2 Base (124M)", id: "gpt2-base-f16", provider: "OpenAI" },
@@ -164,15 +176,15 @@
   const requirements = [
     {
       title: "A browser with WebGPU",
-      body: "Current Chrome, Edge, Brave, or Arc, or Safari 26 or later. Firefox support is a preview.",
+      body: "Up-to-date Chrome, Edge, Brave or Arc. Safari from version 26. Firefox support is a preview.",
     },
     {
       title: "Storage",
-      body: `${storageRange} per model, plus optional insight packs. Your browser keeps them, so each model downloads once.`,
+      body: `A model takes ${storageRange}. Its neurons take up to 3.8 GB more and you can leave them out. Your browser keeps both, so they download once.`,
     },
     {
       title: "Memory",
-      body: "About 4 GB for the smallest chat model, up to 16 GB or more for the 4B models.",
+      body: "About 4 GB for the smallest chat model. The 4B models can need 16 GB or more.",
     },
     {
       title: "Phones",
@@ -181,49 +193,50 @@
   ];
 
   const glossary = [
-    { term: "Influence", definition: "A change Drowse adds to the model's internal activity while it writes, pulling replies toward or away from a concept. Also called steering." },
-    { term: "Strength (α)", definition: "How hard an influence pushes. 0 leaves the model unsteered; negative values push the other way." },
-    { term: "Word insights (R lens)", definition: "A lens that shows which words each layer is leaning toward saying, before the model makes its final prediction." },
-    { term: "S lens", definition: "A lens that shows which words each layer looks like it has read. It is the faithful read early in the model, the R lens late." },
-    { term: "Neurons and heads", definition: "The model's own units. On Gemma 3 and Qwen3 models you can see which ones pushed a token, read what one writes, and push a neuron or silence either." },
-    { term: "Feature insights (SAE)", definition: "A sparse autoencoder splits the model's activity into features: learned patterns that often match a recognizable idea." },
-    { term: "Loom", definition: "A tree of continuations. Branch from any token, try another path, and compare the results." },
-    { term: "Base model", definition: "A model trained only to continue text, without chat tuning. It predicts what comes next instead of following requests." },
+    { term: "Steering", definition: "A change to the model's internal activity while it writes. It pulls replies toward a trait or away from it." },
+    { term: "Strength (α)", definition: "How hard steering pushes. 0 changes nothing. Negative values push the other way." },
+    { term: "Neuron", definition: "One of the model's own units. It fires on some words and pushes for others. You can turn one up or silence it." },
+    { term: "Attention neuron", definition: "Attention looks back at earlier words. Its neurons tell what a word looks for there and what it brings back. Where a model has none of its own, Drowse shows synthetic ones in gold." },
+    { term: "R lens", definition: "It shows which words each layer is leaning toward before the model makes its final prediction." },
+    { term: "S lens", definition: "It shows which words each layer looks like it has read. Trust it in the early layers and the R lens in the late ones." },
+    { term: "Feature (SAE)", definition: "A pattern that a sparse autoencoder learned from the model's activity. Many match an idea a person would recognize." },
+    { term: "Loom", definition: "Every way a conversation has gone. Branch from any word and compare the results." },
+    { term: "Base model", definition: "A model trained only to continue text. It predicts what comes next and doesn't follow requests." },
   ];
 
   const pythonInstall = `${sourceRepository}#installation`;
 
   // Answers that hold a link are split around it.
   const faq: { question: string; answer: string[]; link?: { href: string; label: string } }[] = [
-    { question: "Does anything leave my device?", answer: ["Models and optional packs download from Hugging Face. Some feature descriptions are fetched from Neuronpedia when you look them up; that request names the feature, not your text. Your prompts, chats, and saved work stay in this browser. The contact form sends only what you enter in it. ", "."], link: { href: "/privacy", label: "Read the privacy details" } },
-    { question: "Why is the download large?", answer: [`A model is mostly its weights: hundreds of millions to billions of numbers. Each model is ${storageRange}, plus any insight packs you choose. Your browser keeps the files, so you only download a model once.`] },
-    { question: "Will it work on my phone?", answer: ["Phones with WebGPU can run compact models as a preview, within the memory the browser allows. For the larger models and insight packs, use a computer."] },
-    { question: "Is steering the same as fine-tuning?", answer: ["No. Fine-tuning trains the model further and changes its weights. Steering adds an influence to the model's activity while it writes. Set the strength to 0 and you get the unsteered model back."] },
-    { question: "What's a base model?", answer: ["A model trained to continue text, before any chat or instruction tuning. It doesn't answer requests; it predicts what comes next. That makes it useful for studying raw next-token predictions."] },
-    { question: "Can I use it in a class?", answer: ["Yes. Drowse is free and open source, and it needs only a browser. Each student downloads models to their own device, so check the storage and memory needs above first. Each model's license still applies."] },
-    { question: "How do I cite it?", answer: ["Cite the Drowse version and the exact model checkpoint you used, alongside the methods Drowse builds on. The ", " page lists them."], link: { href: "/credits", label: "Credits" } },
-    { question: "How is this different from TransformerLens or Neuronpedia?", answer: ["TransformerLens is a Python library for writing interpretability code against a model's internals. Neuronpedia is a hosted platform for exploring and sharing published features. Drowse is an interactive workbench that runs the model on your device, so you can inspect, steer, and branch without code or a server. They work well together."] },
+    { question: "Does anything leave my device?", answer: ["Your prompts, chats and saved work stay in this browser. Models and their neurons download from Hugging Face. Names for neurons come from Neuron Lens and some feature descriptions from Neuronpedia. Those requests never hold your text. The contact form sends only what you enter in it. ", "."], link: { href: "/privacy", label: "Read the privacy details" } },
+    { question: "Why is the download large?", answer: [`A model is mostly its weights, which are hundreds of millions to billions of numbers. A model takes ${storageRange} and its neurons can take more than that again. Your browser keeps the files, so you only download them once.`] },
+    { question: "Will it work on my phone?", answer: ["Phones with WebGPU can run the compact models as a preview, within the memory the browser allows. Use a computer for the larger ones."] },
+    { question: "Is steering the same as fine-tuning?", answer: ["No. Fine-tuning trains the model further and changes its weights. Steering acts on the model's activity while it writes and leaves the weights alone. Set the strength to 0 and you have the unsteered model back."] },
+    { question: "What's a base model?", answer: ["A model trained to continue text, before any chat or instruction tuning. Ask it something and it may go on with your question instead of answering it. That makes it useful for studying raw next-token predictions."] },
+    { question: "Can I use it in a class?", answer: ["Yes. Drowse is free and open source and needs only a browser. Each student downloads models to their own device, so check the storage and memory needs above first. Each model's license still applies."] },
+    { question: "How do I cite it?", answer: ["Cite the Drowse version, the exact model checkpoint you used and the methods Drowse builds on. The ", " page lists them."], link: { href: "/credits", label: "Credits" } },
+    { question: "How is this different from TransformerLens or Neuronpedia?", answer: ["TransformerLens is a Python library for writing interpretability code against a model's internals. Neuronpedia is a hosted platform for exploring and sharing published features. Drowse runs a model on your device and lets you read it, steer it and branch from any word without code or a server."] },
   ];
 </script>
 
 {#snippet glyph(id: string)}{@const { layers, each } = shapeOf(id)}{@const tall = 34 * (Math.sqrt(each) / Math.sqrt(10240))}<svg class="glyph" viewBox="0 0 112 36" width="112" height="36" aria-hidden="true">{#each { length: layers } as _, i (i)}<rect x={1 + i * 3} y={18 - tall / 2} width="2" height={tall} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>{/snippet}
 
 <a class="skip-link" href="#main">Skip to content</a>
-<div class="landing-shell" use:tips>
-  <Sheet />
+<div class="landing-shell" class:going bind:this={shell} use:tips>
+  {#if !going}<Sheet />{/if}
   <SiteHeader current="home" />
 
   <main id="main" tabindex="-1">
     <section class="hero" class:lit bind:this={top} aria-labelledby="hero-title">
-      {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onready={(own) => { lit = own; }} />{/if}
+      {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onready={(own) => { lit = own; }} onhand={(own) => { hand = own; }} />{/if}
       <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>drowse</span><i bind:this={foot} aria-hidden="true"></i></h1>
-      <a class="primary-action" href="/app" bind:this={way}>Open Drowse</a>
+      <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open Drowse</a>
     </section>
 
     <section class="example" aria-labelledby="example-title">
       <div class="section-intro">
         <h2 id="example-title">See inside your model.</h2>
-        <p class="section-description">Run a language model on your device. Inspect its predictions and test how changes to its internal activity affect its replies.</p>
+        <p class="section-description">Run a language model on your device. See what it expected at every word and how its replies change when you change what happens inside it.</p>
       </div>
       <figure class="reading" aria-labelledby="reading-title" bind:this={figure} bind:clientWidth={across} bind:clientHeight={high}>
         {#if Light && laid}<Light {...laid} />{/if}
@@ -235,7 +248,7 @@
           {#each heroNext as next, i (next.token)}
             <button type="button" class="row" bind:this={rows[i]} aria-pressed={next === chosen} class:on={next === shown} style:--p={next.p} style:--size={Math.sqrt(next.p / heroNext[0].p)} onclick={() => (chosen = next)} onpointerenter={() => (pointed = next)} onfocus={() => (pointed = next)}>
               <span class="word">{next.token.trim()}</span>
-              <span class="pct">{percent(next.p)}{next.wrote ? ", it wrote this" : ""}</span>
+              <span class="pct">{percent(next.p)}{next.wrote ? " · it wrote this" : ""}</span>
             </button>
           {/each}
         </div>
@@ -243,14 +256,14 @@
     </section>
 
     <div class="who">
-      <p class="audience">For researchers, students, educators, and anyone curious about how language models work.</p>
-      <p class="trust-line">Open source. Inference and saved work stay on your device. <a href="/privacy">What leaves your device <span aria-hidden="true">→</span></a></p>
+      <p class="audience">For research, for teaching and for anyone curious about how language models work.</p>
+      <p class="trust-line">Open source. The model runs on your device and your work stays there. <a href="/privacy">What leaves your device <span aria-hidden="true">→</span></a></p>
     </div>
 
     <section class="capabilities" id="what-you-can-do" aria-labelledby="capabilities-title">
       <div class="section-intro">
         <h2 id="capabilities-title">Test what shapes a reply.</h2>
-        <p class="section-description">Ask a question, then try it with different response controls. Compare the predictions and replies in your browser, with no notebook or server to set up.</p>
+        <p class="section-description">Ask a question. Change something inside the model and ask again. All of it happens in your browser, so there is no notebook or server to set up.</p>
       </div>
       <ol>
         {#each capabilities as capability, i (capability.title)}
@@ -273,7 +286,7 @@
         {#each modelGroups as group (group.id)}
           <section class="model-group" aria-labelledby={`${group.id}-title`}>
             <h3 id={`${group.id}-title`}>{group.title}</h3>
-            <p>{group.description[0]} {group.description[1]}</p>
+            <p>{group.description}</p>
             <ul class="model-list">
               {#each group.models as model (model.id)}
                 <li>
@@ -331,7 +344,7 @@
     <section class="guide" id="python" aria-labelledby="python-title">
       <h2 id="python-title">Need more models?</h2>
       <div class="python-band">
-        <p>The Python edition runs supported Hugging Face models, fits your own lenses, trains SAEs, and serves OpenAI- and Ollama-compatible APIs.</p>
+        <p>The Python edition runs supported Hugging Face models. It also fits your own lenses, trains SAEs and serves OpenAI- and Ollama-compatible APIs.</p>
         <a class="text-link" href={pythonInstall}>Install with pip <span aria-hidden="true">↗</span></a>
       </div>
     </section>
@@ -340,7 +353,7 @@
       <Later load={() => import("../landing/Rest.svelte")} props={{}} />
       <div class="closing-action">
         <a class="primary-action" href="/app">Open Drowse</a>
-        <p>Choose your model and tools inside the app.</p>
+        <p>You choose a model inside.</p>
       </div>
     </section>
   </main>
@@ -354,6 +367,8 @@
   .skip-link { position: fixed; z-index: 60; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }
   .skip-link:focus { translate: 0 0; }
   .landing-shell { position: relative; display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
+  .going { position: fixed; inset: 0; overflow: clip; pointer-events: none; }
+  .going main > :not(.hero), .going > :global(footer) { visibility: hidden; }
   main { --in: max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(88px, 13vh, 168px); }
   main:focus { outline: none; }
   main > :not(.hero, .example, .closing), .example .section-intro { padding-inline: var(--in); }

@@ -32,14 +32,14 @@ try {
   // One storage range (the published models' downloads; the lock has no sizes) is used everywhere it appears.
   const range = landingSource.match(/const storageRange = "(\d\.\d to \d\.\d GB)"/)?.[1];
   assert.ok(range, "the storage range is declared once");
-  assert.ok(html.includes(`${range} per model`), `requirements state ${range}`);
-  assert.ok(html.includes(`Each model is ${range}`), `FAQ states ${range}`);
+  assert.ok(html.includes(`A model takes ${range}. Its neurons take`), `requirements state ${range}`);
+  assert.ok(html.includes(`A model takes ${range} and its neurons`), `FAQ states ${range}`);
   const modelsSection = html.match(/<section class="models[\s\S]*?<\/section>\s*<section class="guide/)[0];
   assert.doesNotMatch(modelsSection, /GB/, "the model roster stays free of download sizes");
   assert.match(html, /Gemma 3 270M keeps 16-bit weights where the larger models use 4-bit, so its download is nearly the size of Gemma 3 1B(?:’|&#39;|')s\./);
 
   // The prerendered requirement is neutral and visible; the WebGPU probe only adds whether this browser meets it.
-  assert.match(html, /<h3[^>]*>A browser with WebGPU<\/h3> *<p[^>]*>Current Chrome, Edge, Brave, or Arc, or Safari 26 or later\. Firefox support is a preview\.(?:<!--[^>]*-->| )*<span class="requirement[^"]*" data-webgpu="unknown">(?:<!--[^>]*-->)*<\/span>/);
+  assert.match(html, /<h3[^>]*>A browser with WebGPU<\/h3> *<p[^>]*>Up-to-date Chrome, Edge, Brave or Arc\. Safari from version 26\. Firefox support is a preview\.(?:<!--[^>]*-->| )*<span class="requirement[^"]*" data-webgpu="unknown">(?:<!--[^>]*-->)*<\/span>/);
   assert.doesNotMatch(html, /Chrome or Safari · compatible device required/);
   assert.match(landingSource, /gpu\.requestAdapter\(\)/);
   assert.doesNotMatch(landingSource, /import[^;]*runtime\/capabilities/, "the landing probe does not pull in the app's capability checker");
@@ -48,7 +48,7 @@ try {
   for (const heading of ["What you need.", "Words you&#39;ll see.", "Common questions.", "Need more models?"]) {
     assert.ok(html.includes(heading) || html.includes(heading.replace("&#39;", "'")), `${heading} section is visible`);
   }
-  for (const term of ["Influence", "Strength (α)", "Word insights (R lens)", "S lens", "Neurons and heads", "Feature insights (SAE)", "Loom", "Base model"]) {
+  for (const term of ["Steering", "Strength (α)", "Neuron", "Attention neuron", "R lens", "S lens", "Feature (SAE)", "Loom", "Base model"]) {
     assert.ok(new RegExp(`<dt[^>]*>${RegExp.escape(term)}</dt>`).test(html), `${term} is defined`);
   }
   assert.ok((html.match(/<details[\s>]/g) ?? []).length >= 8, "questions use native details elements");

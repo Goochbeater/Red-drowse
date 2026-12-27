@@ -126,7 +126,7 @@
             <div class="facts">
               {#if door.snapshot.storage}
                 <div class="fact"><span><b>Room</b><small>{door.snapshot.storage.availableBytes == null ? "This browser doesn't say how much there is." : `${formatBytes(door.snapshot.storage.availableBytes)} free for models and chats`}</small></span></div>
-                <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats if it runs low on room, so keep a backup of your chats." : asks ? "The browser may clear models and chats if it runs low on room." : "The browser may clear models and chats if it runs low on room, so keep a backup of your chats." : "Protected: the browser won't clear it by itself."}{door.apple && door.loose ? " On an iPhone or iPad, adding Drowse to the Home Screen helps. Chats and models don't move there, so back up first." : ""}</small></span>
+                <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats when it runs low on room. Keep a backup of your chats." : asks ? "The browser may clear models and chats when it runs low on room." : "The browser may clear models and chats if it runs low on room, so keep a backup of your chats." : "Protected. The browser won't clear it by itself."}{door.apple && door.loose ? " Adding Drowse to the Home Screen of an iPhone or iPad helps. Chats and models don't move there, so back up first." : ""}</small></span>
                   {#if door.loose && asks && !door.refused}<button type="button" class="dw-quiet" disabled={door.busy} onclick={() => void door.protect()}>Protect it</button>{/if}</div>
               {/if}
               {@render checks(true)}
@@ -139,7 +139,7 @@
 </div>
 
 {#if over}
-  <Over title="A recorded reply" lead="Qwen3 1.7B wrote it. Press any word to see what else it could have said there, and how it came to that word." onclose={() => { over = false; }}><Sample technical={view.mode === "technical"} /></Over>
+  <Over title="A recorded reply" lead="Qwen3 1.7B wrote it. Press any word to see what else it could have said there and how it came to that word." onclose={() => { over = false; }}><Sample technical={view.mode === "technical"} /></Over>
 {/if}
 
 {#if !alone && listing === false && (door.moving || step === "paused" || step === "failed")}

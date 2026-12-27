@@ -19,10 +19,10 @@
   const issueUrl = `${contributeLinks.newIssue}?body=${encodeURIComponent(issueBody)}`;
 
   const ways = [
-    { id: "bug", title: "Report a bug", body: "Tell us what happened and how to reproduce it. The report fills in this build's version for you; leave out private prompts and chats.", links: [{ label: "Open an issue", href: issueUrl }] },
-    { id: "code", title: "Fix or improve code", body: "Read the contributing guide, then pick an issue that fits. Small, focused changes are easiest to review.", links: [{ label: "Contributing guide", href: contributeLinks.contributing }, { label: "Good first issues", href: contributeLinks.goodFirstIssues }] },
+    { id: "bug", title: "Report a bug", body: "Tell us what happened and how to reproduce it. The report already names this build. Leave out private prompts and chats.", links: [{ label: "Open an issue", href: issueUrl }] },
+    { id: "code", title: "Fix or improve code", body: "Read the contributing guide and pick an issue that fits. Small changes are the easiest to review.", links: [{ label: "Contributing guide", href: contributeLinks.contributing }, { label: "Good first issues", href: contributeLinks.goodFirstIssues }] },
     { id: "model", title: "Add a model or pack", body: "Hosted models ship only with a verified artifact closure and tests on real devices. Start with the browser runtime guide.", links: [{ label: "Browser runtime guide", href: contributeLinks.hostedModels }] },
-    { id: "teach", title: "Study or teach with it", body: "Using Drowse in a course, workshop, or study? Tell us what you need.", links: [{ label: "Contact us about teaching", href: "/contact?reason=teaching" }] },
+    { id: "teach", title: "Study or teach with it", body: "Using Drowse in a course or a study? Tell us what you need.", links: [{ label: "Contact us about teaching", href: "/contact?reason=teaching" }] },
     { id: "support", title: "Support the project", body: "Ask about funding and sponsorship through the contact form.", links: [{ label: "Contact us about funding", href: "/contact?reason=funding" }] },
     { id: "security", title: "Report a security issue privately", body: "Please don't open a public issue for a vulnerability. Follow the security policy instead.", links: [{ label: "Security policy", href: contributeLinks.securityPolicy }] },
   ];

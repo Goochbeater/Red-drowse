@@ -128,7 +128,7 @@ for (const surface of ["models", "chats"] as const) {
           await kept();
         } else {
           await expect(notice).toContainText(models ? "The browser said no for now." : "It said no to protecting them for now");
-          await expect(notice).toContainText(models ? "keep a backup of your chats" : "Back up now");
+          await expect(notice).toContainText(models ? "Keep a backup of your chats" : "Back up now");
           // Refused once, it is not offered again on this visit.
           await reveal();
           await expect(button).toHaveCount(0);

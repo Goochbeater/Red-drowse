@@ -31,7 +31,10 @@ test("only the app routes rewrite to the shell; pages are real documents with ca
   const moved = rules.filter(([path, target]) => target.startsWith("https://") || path.startsWith("/learn"));
   assert.deepEqual(moved.slice(0, 4), ["/neuron-lens", "/neuron-lens/", "/neurons", "/neurons/"].map(path => [path, "https://neuron-lens.com/", "301"]));
   assert.ok(moved.slice(4).every(([path, target, code]) => path.startsWith("/learn") && code === "301" && (target === "/app?choose=1" || new URL(target).origin === "https://standardlogits.com")));
-  const slashRedirects = rules.slice(2).filter(rule => !moved.includes(rule));
+  // The link card's old address, which apps keep for a while, leads to the new card.
+  const card = rules.filter(([path]) => path.startsWith("/social/"));
+  assert.deepEqual(card, [["/social/drowse.png", "/social/drowse.jpg", "301"]]);
+  const slashRedirects = rules.slice(2).filter(rule => !moved.includes(rule) && !card.includes(rule));
   assert.deepEqual(slashRedirects, sitemapPaths.filter(path => path !== "/").map(path => [`${path}/`, path, "301"]));
 });
 

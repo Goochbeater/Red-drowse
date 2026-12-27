@@ -51,6 +51,7 @@
     { name: "The Assistant Axis", by: "Anthropic", href: "https://arxiv.org/abs/2601.10387", note: "The personas source is derived from its framing." },
     { name: "Verbalizable workspace", by: "Gurnee et al., 2026", href: "https://transformer-circuits.pub/2026/workspace/index.html", note: "The R and S lenses implement this method." },
     { name: "Neuron Lens", by: "Standard Logits", href: "https://neuron-lens.com", note: "Neuron and head reads follow its definitions." },
+    { name: "Neuron-Based Attention Might Just Work", by: "Cammarata, Tigges et al., Goodfire, 2026", href: "https://www.goodfire.com/research/neuron-based-attention-might-just-work", note: "Attention is read as this work reads it: by the neurons of what a word looks for, of what it is found by, and of what is carried over." },
   ];
   const interpretability: Credit[] = [
     { name: "SAELens", by: "SAELens contributors", href: "https://github.com/jbloomAus/SAELens", note: "Loads published sparse autoencoders in the Python edition." },
@@ -242,7 +243,7 @@
     <section class="contribute-section" aria-labelledby="contribute-title">
       <div class="caption">
         <h2 id="contribute-title">Want to help?</h2>
-        <p>Report a bug, suggest a change, or send a fix. If something broke, include the steps to reproduce it.</p>
+        <p>Report a bug, suggest a change or send a fix. If something broke, say how to make it happen again.</p>
       </div>
       <a class="contribute-action" href="/contribute">Ways to contribute</a>
     </section>

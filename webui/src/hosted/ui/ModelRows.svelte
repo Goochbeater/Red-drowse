@@ -24,13 +24,13 @@
   function about(model: HostedModelOption): string {
     const pace = model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond * 0.75)} words a second here` : null;
     if (model.modelType === "base") return pace ?? "Goes on from what you write";
-    const good = model.tier === "fastest" ? "The smallest. Quick, and often wrong" : model.tier === "quality" ? "The best answers, and the most memory" : "Good answers for its size";
+    const good = model.tier === "fastest" ? "The smallest. Quick but often wrong" : model.tier === "quality" ? "The best answers. Takes the most memory" : "Good answers for its size";
     return [model.fit === "recommended" ? "Suits this device" : good, pace].filter(Boolean).join(" · ");
   }
   const tools = $derived<Record<HostedModelOption["firstRunPacks"][number]["kind"], [name: string, tells: string]>>(technical ? {
     jlens: ["R lens", "What each layer would have said"], slens: ["S lens", "What the early layers have read"], units: ["Units", "Search, read, push and silence them"], attention: ["Attention bases", "Query, key and output neurons for every head"], sae: ["SAE", "Learned features to read and steer by"],
   } : {
-    jlens: ["Layers", "What each layer would have said"], slens: ["Early layers", "What the first layers have read"], units: ["Neurons", "Find them, read them, turn them up or off"], attention: ["Attention neurons", "What a word looks for, and what it finds"], sae: ["Features", "Learned features to read and steer by"],
+    jlens: ["Layers", "What each layer would have said"], slens: ["Early layers", "What the first layers have read"], units: ["Neurons", "Find and read them. Turn them up or off"], attention: ["Attention neurons", "What a word looks for and what it finds"], sae: ["Features", "Learned features to read and steer by"],
   });
   /** What comes with it and is told by itself. (Lenses and neurons are one download: its neurons.) */
   const others = (model: HostedModelOption) => model.reading ? model.firstRunPacks.filter(({ kind }) => kind === "sae") : model.firstRunPacks;
@@ -61,15 +61,15 @@
       </span>
       <button type="button" class="turn" tabindex="-1" aria-hidden="true" onclick={() => { opened = wide ? null : model.id; }}><Icon name="down" size={18} /></button>
     </div>
-    {#if own}<div class="bar" transition:expand={{ duration: 260 }}><LightBar {share} label="{model.name}, as much as has come" high={20} /></div>{/if}
+    {#if own}<div class="bar" transition:expand={{ duration: 260 }}><LightBar {share} label="How much of {model.name} has come" high={20} /></div>{/if}
     {#if wide}
       <div class="more" transition:expand={{ duration: 260 }}><div class="in">
         {#if model.fit === "uncertain" || model.fit === "blocked"}<p class="warn">{model.reason}</p>{/if}
-        {#if model.modelType === "base"}<p>A base model goes on with a text. It wasn't taught to answer questions, and can write unpleasant things.</p>{/if}
+        {#if model.modelType === "base"}<p>A base model goes on with a text. It wasn't taught to answer questions and can write unpleasant things.</p>{/if}
         <dl>{#each facts(model) as [what, value] (what)}<div><dt>{what}</dt><dd>{value}</dd></div>{/each}</dl>
         {#if model.reading || others(model).length}
           <div class="tools">
-            {#if model.reading}<div class="tool"><span><b>{technical ? "Lenses and units" : "Its neurons"}</b><small>{technical ? "R lens, S lens, neurons and attention" : "To see what pushed for each word, and to turn it up or off"}</small></span><span class="much">{model.reading.held >= model.reading.total * 0.999 ? "Here" : formatBytes(model.reading.total - model.reading.held)}</span>{#if model.reading.held >= model.reading.total * 0.999}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={model.reading.wanted} aria-label="Download its neurons with it" disabled={door.loading} onclick={() => door.controller.setReadingWanted(model.id, !model.reading!.wanted)}></button>{/if}</div>{/if}
+            {#if model.reading}<div class="tool"><span><b>{technical ? "Lenses and units" : "Its neurons"}</b><small>{technical ? "R lens, S lens, neurons and attention" : "They show what pushed for each word. You can turn them up or off"}</small></span><span class="much">{model.reading.held >= model.reading.total * 0.999 ? "Here" : formatBytes(model.reading.total - model.reading.held)}</span>{#if model.reading.held >= model.reading.total * 0.999}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={model.reading.wanted} aria-label="Download its neurons with it" disabled={door.loading} onclick={() => door.controller.setReadingWanted(model.id, !model.reading!.wanted)}></button>{/if}</div>{/if}
             {#each others(model) as pack (pack.id)}
               <div class="tool"><span><b>{tools[pack.kind][0]}</b><small>{model.firstRunPacks.find(({ kind }) => kind === pack.kind) === pack ? tools[pack.kind][1] : pack.name}</small></span><span class="much">{pack.installed ? "Here" : formatBytes(pack.bytes)}</span>{#if pack.requiredForSetup || pack.installed}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={pack.selected} aria-label="Download {technical ? tools[pack.kind][0] : tools[pack.kind][0].toLowerCase()} with it" disabled={door.loading} onclick={() => door.pack(model.id, pack.id, !pack.selected)}></button>{/if}</div>
             {/each}

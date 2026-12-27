@@ -402,7 +402,7 @@ test("hosted onboarding keeps technical file progress hidden and formats ETA onc
     },
   });
 
-  await expect(page.getByRole("progressbar", { name: "recommended model, as much as has come" }))
+  await expect(page.getByRole("progressbar", { name: "How much of recommended model has come" }))
     .toHaveAttribute("aria-valuenow", "50");
   const first = arrival(page, "recommended model");
   await expect(first.getByText("50%", { exact: true })).toBeVisible();
@@ -461,7 +461,7 @@ test("hosted onboarding explains storage protection without repeating the downlo
   await expect(device).toContainText("The browser may clear models and chats if it runs low on room.");
   await device.getByRole("button", { name: "Protect it", exact: true }).click();
   await expect(device).toContainText("The browser said no for now.");
-  await expect(device).toContainText("so keep a backup of your chats.");
+  await expect(device).toContainText("Keep a backup of your chats.");
   expect(await device.innerText()).not.toContain("\u2014");
   await expect(device.getByRole("button", { name: "Protect it", exact: true })).toHaveCount(0);
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "installed", persistenceDenied: false }, storage: { ...initialSnapshot.storage, persisted: true } });
@@ -522,7 +522,7 @@ test("hosted onboarding presents model load failures as retryable failures", asy
   await expect(first).toContainText("The verified model configuration is incomplete.");
   await expect(page.getByRole("alert").filter({ hasText: "The verified model configuration is incomplete." }).first()).toBeAttached();
   await expect(first.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
-  await expect(first).not.toContainText("ready to open");
+  await expect(first).not.toContainText("already on this device");
 });
 
 test("mobile warning actions keep safe choices first visually and in focus order", async ({ page }) => {

@@ -692,7 +692,7 @@ test("model storage notice retries protection without repeating instructions or 
   await protect.click();
   // A refusal is said once, where the button was; loading the page again offers it again.
   await expect(device).toContainText("The browser said no for now.");
-  await expect(device).toContainText("keep a backup of your chats");
+  await expect(device).toContainText("Keep a backup of your chats");
   await expect(protect).toHaveCount(0);
   await expect(device.getByText(/clear models and chats/)).toHaveCount(1);
   for (const width of [1440, 320]) {
@@ -844,7 +844,7 @@ test("first-run offline notice does not cover the mobile primary action and rest
     await navigator.serviceWorker.ready;
   });
 
-  const notice = page.getByRole("status").filter({ hasText: "The interface is ready offline." });
+  const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
   await expect(notice).toBeVisible({ timeout: 15_000 });
   const primary = page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first();
   for (const width of [390, 320]) {
@@ -871,7 +871,7 @@ test("first-run offline notice does not cover the mobile primary action and rest
 test("dismissing the landing notice does not make the hero a selectable focus container", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  const notice = page.getByRole("status").filter({ hasText: "The interface is ready offline." });
+  const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
   await expect(notice).toBeVisible({ timeout: 15_000 });
   await notice.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
@@ -911,7 +911,7 @@ test("a controlled offline launch resumes PWA update monitoring after reconnect"
   });
   await page.reload();
 
-  const notice = page.getByRole("status").filter({ hasText: "The interface is ready offline." });
+  const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
   await expect(notice).toBeVisible();
   expect(await page.evaluate(() => {
     const root = globalThis as typeof globalThis & {
@@ -2216,7 +2216,7 @@ test("a busy owner explicitly approves takeover before generation is stopped", a
   const dialog = page.getByRole("alertdialog", { name: "Another tab wants to use the GPU" });
   await expect(dialog).toBeVisible();
   const keep = dialog.getByRole("button", { name: "Keep working here" });
-  const release = dialog.getByRole("button", { name: "Release runtime" });
+  const release = dialog.getByRole("button", { name: "Let it have the model" });
   await expect(keep).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(release).toBeFocused();
