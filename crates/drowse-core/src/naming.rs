@@ -79,26 +79,37 @@ pub enum UnitKind {
     Ov,
     /// A QK neuron, a key channel of a Gated DeltaNet layer (`L7/qk440`).
     Qk,
+    /// A query neuron, a direction fitted to what an attention layer's head
+    /// looks for (`L15/q679`).
+    Query,
+    /// A key neuron, a direction fitted to what a word is found by
+    /// (`L15/k210`).
+    Key,
     /// A routed expert, an MLP of its own (`L24/N17`).
     Expert,
 }
 
 impl UnitKind {
-    pub const ALL: [UnitKind; 5] = [
+    pub const ALL: [UnitKind; 7] = [
         UnitKind::Mlp,
         UnitKind::Head,
         UnitKind::Ov,
         UnitKind::Qk,
+        UnitKind::Query,
+        UnitKind::Key,
         UnitKind::Expert,
     ];
 
-    /// The kind's name on the wire (`mlp`, `head`, `ov`, `qk`, `expert`).
+    /// The kind's name on the wire (`mlp`, `head`, `ov`, `qk`, `q`, `k`,
+    /// `expert`).
     pub fn name(self) -> &'static str {
         match self {
             UnitKind::Mlp => "mlp",
             UnitKind::Head => "head",
             UnitKind::Ov => "ov",
             UnitKind::Qk => "qk",
+            UnitKind::Query => "q",
+            UnitKind::Key => "k",
             UnitKind::Expert => "expert",
         }
     }
@@ -110,6 +121,8 @@ impl UnitKind {
             UnitKind::Head => "head",
             UnitKind::Ov => "OV neuron",
             UnitKind::Qk => "QK neuron",
+            UnitKind::Query => "query neuron",
+            UnitKind::Key => "key neuron",
             UnitKind::Expert => "expert",
         }
     }
@@ -120,6 +133,8 @@ impl UnitKind {
             UnitKind::Head => "L20/Q17",
             UnitKind::Ov => "L3/ov165",
             UnitKind::Qk => "L7/qk440",
+            UnitKind::Query => "L15/q679",
+            UnitKind::Key => "L15/k210",
             UnitKind::Expert => "L24/N17",
         }
     }
@@ -129,8 +144,9 @@ impl UnitKind {
     }
 
     /// A `+` term pushes along the unit's write; a head and an expert have no
-    /// single write direction, and a QK neuron writes its layer's recurrent
-    /// state, so those only ablate. `None` when the kind pushes.
+    /// single write direction, a QK neuron writes its layer's recurrent
+    /// state, and a query or key neuron what its head compares, so those only
+    /// ablate. `None` when the kind pushes.
     pub fn unpushable_reason(self) -> Option<&'static str> {
         match self {
             UnitKind::Head => Some("a head has no single write direction"),
@@ -138,6 +154,10 @@ impl UnitKind {
             UnitKind::Qk => {
                 Some("a QK neuron writes its layer's recurrent state, not the residual")
             }
+            UnitKind::Query => {
+                Some("a query neuron changes what its head looks for, not the residual")
+            }
+            UnitKind::Key => Some("a key neuron changes what a word is found by, not the residual"),
             UnitKind::Mlp | UnitKind::Ov => None,
         }
     }
@@ -146,10 +166,12 @@ impl UnitKind {
 /// An id's kind token, the kind it names and whether it is a Gated
 /// DeltaNet's head. Case is part of the token: `n344` is an MLP neuron,
 /// `N17` an expert.
-const TOKENS: [(&str, UnitKind, bool); 6] = [
+const TOKENS: [(&str, UnitKind, bool); 8] = [
     ("n", UnitKind::Mlp, false),
     ("ov", UnitKind::Ov, false),
     ("qk", UnitKind::Qk, false),
+    ("q", UnitKind::Query, false),
+    ("k", UnitKind::Key, false),
     ("Q", UnitKind::Head, false),
     ("V", UnitKind::Head, true),
     ("N", UnitKind::Expert, false),
@@ -172,8 +194,8 @@ pub struct UnitRef {
 }
 
 impl UnitRef {
-    /// The id's kind token: `n`, `ov`, `qk`, `Q` or `V` (a head), `N`
-    /// (an expert).
+    /// The id's kind token: `n`, `ov`, `qk`, `q`, `k`, `Q` or `V` (a head),
+    /// `N` (an expert).
     pub fn token(&self) -> &'static str {
         TOKENS
             .iter()
@@ -199,7 +221,7 @@ impl Serialize for UnitRef {
 }
 
 /// The help every malformed unit's error ends with.
-pub const UNIT_FORM: &str = "write L<layer>/ then n, ov or qk and a neuron's index \
+pub const UNIT_FORM: &str = "write L<layer>/ then n, ov, qk, q or k and a neuron's index \
      (L8/n344), Q or V and a head's (L20/Q17; V on a Gated DeltaNet layer), or N and \
      an expert's (L24/N17)";
 
@@ -279,6 +301,8 @@ mod tests {
             ("L21", "V19", UnitKind::Head, true),
             ("L3", "ov165", UnitKind::Ov, false),
             ("L7", "qk440", UnitKind::Qk, false),
+            ("L15", "q679", UnitKind::Query, false),
+            ("L15", "k210", UnitKind::Key, false),
             ("L24", "N17", UnitKind::Expert, false),
         ];
         for (ns, name, kind, deltanet) in cases {

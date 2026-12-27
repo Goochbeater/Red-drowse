@@ -124,7 +124,9 @@ impl UnitGate {
                     norm,
                 })
             }
-            UnitKind::Qk => Err(value("no gate reading for a QK neuron")),
+            UnitKind::Qk | UnitKind::Query | UnitKind::Key => {
+                Err(value(format!("no gate reading for a {}", kind.noun())))
+            }
         }
     }
 

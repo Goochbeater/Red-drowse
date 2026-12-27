@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use drowse_core::compose::synth::{AblateFragment, PushFragment};
 use drowse_core::compose::{
-    self as core_compose, Composer, ScopeEntry, TermSource, UnitPoint, UnitSpec,
+    self as core_compose, Composer, ScopeEntry, TermSource, UnitAxis, UnitPoint, UnitSpec,
 };
 use drowse_core::fit::manifold::Manifold;
 use drowse_core::fit::whitener::Whitener;
@@ -45,10 +45,13 @@ export interface TermOptions extends ControlOptions { layers?: LayerScope }
 /** `addManifold` options: also `onto` (default 0) and `term`, the stack key a layer-clause error names (default the name). */
 export interface ManifoldTermOptions extends TermOptions { onto?: number; term?: string }
 /** One unit mean-ablation: coordinates `[start, stop)` of a `width`-wide site at `layer`; on
- *  `"mlp.experts"`, `start` is a neuron, or with `expert` an expert whose `mean` is its mean output. */
+ *  `"mlp.experts"`, `start` is a neuron, or with `expert` an expert whose `mean` is its mean output.
+ *  With `axis` it is a fitted unit: one direction of the span, found by `read` and adding `write`,
+ *  whose one mean reading is `mean`. */
 export interface UnitSpec {
-  layer: number; point: "mlp.act" | "attn.z" | "mlp.experts"; start: number; stop: number;
+  layer: number; point: "mlp.act" | "attn.z" | "attn.q" | "attn.k" | "mlp.experts"; start: number; stop: number;
   width: number; mean: ArrayLike<number>; expert?: boolean;
+  axis?: { read: ArrayLike<number>; write: ArrayLike<number> };
 }
 /** A gate scalar of a probe's reading. */
 export type Channel =
@@ -163,7 +166,15 @@ fn unit_spec(value: &JsValue) -> JsResult<UnitSpec> {
             .as_bool()
             .ok_or_else(|| type_error("expert must be a boolean"))?,
     };
+    let axis = match optional_field(value, "axis")? {
+        None => None,
+        Some(axis) => Some(UnitAxis {
+            read: vector(&field(&axis, "read")?, "axis.read")?,
+            write: vector(&field(&axis, "write")?, "axis.write")?,
+        }),
+    };
     Ok(UnitSpec {
+        axis,
         layer: whole(value, "layer")?,
         point: point_of(&point)?,
         expert,

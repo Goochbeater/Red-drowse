@@ -18,6 +18,7 @@
 //! | affine push | `add{c}` at `resid_post` |
 //! | affine ablation | `project_out{read = diag(s)·P, write = B}`, then `add{c + (s⊙μP)·B}`: the projection reads the residual before the push |
 //! | dense unit write | `scale_shift_units` on `mlp.act` / `attn.z` (`keep`, `shift` per coordinate), from absolute position 1 |
+//! | fitted unit write | `project_out{amount·read, write}` then `add{amount·mean·write}` on `attn.z` / `attn.q` / `attn.k`, from absolute position 1 |
 //! | sparse unit write | `scale_shift_units` on `mlp.act` (neurons) and `mlp.expert_norm` (experts) by `keep`, then `add{Σ biasₙ·downₙ + Σ biasₑ}` on `mlp.out`, all from position 1 |
 //! | curved write | the curved kernel ([`crate::curved_wgsl`]) as `custom_wgsl` with one workgroup per row, its foot and warm flag in a state slot the wire declares (`state_slots`; melatonin zeroes it on `Session::reset`), its tile count a uniform |
 //! | unit tap | `read_units` at the last position with `before_writes` (a head behind a normed mixer also reads `attn.proj`) |
@@ -58,8 +59,8 @@ use crate::error::{CoreError, ErrorKind, Result};
 use crate::ir::Control;
 use crate::naming::{UnitKind, UnitRef, is_unit_namespace, parse_unit_ref};
 use crate::program::{
-    ALWAYS, Affine, ControlId, Curved, DenseUnits, Fire, Program, ResidualWrite, SparseUnits,
-    UnitWrite,
+    ALWAYS, Affine, AxisUnit, ControlId, Curved, DenseUnits, Fire, Program, ResidualWrite,
+    SparseUnits, UnitWrite,
 };
 
 pub use wire::HOOK_WIRE_FORMAT;
@@ -373,6 +374,7 @@ impl<'a> Emitter<'a> {
             for write in &ops.units {
                 match write {
                     UnitWrite::Dense(dense) => emitter.dense(*layer, dense),
+                    UnitWrite::Axis(axis) => emitter.axis(*layer, axis)?,
                     UnitWrite::Sparse(sparse) => emitter.sparse(*layer, sparse)?,
                 }
             }
@@ -404,6 +406,7 @@ impl<'a> Emitter<'a> {
             for write in &ops.units {
                 match write {
                     UnitWrite::Dense(dense) => self.dense(*layer, dense),
+                    UnitWrite::Axis(axis) => self.axis(*layer, axis)?,
                     UnitWrite::Sparse(sparse) => self.sparse(*layer, sparse)?,
                 }
             }
@@ -570,6 +573,55 @@ impl<'a> Emitter<'a> {
         );
     }
 
+    /// `x ← x − amount·(read·x − mean)·write` over the coordinates the unit
+    /// was fitted to.
+    fn axis(&mut self, layer: u32, write: &AxisUnit) -> Result<()> {
+        let (width, start, span) = (write.width as usize, write.start as usize, write.read.len());
+        widths("a fitted unit's write", write.write.len(), span)?;
+        if start + span > width {
+            return Err(value(format!(
+                "a fitted unit at layer {layer} covers [{start}, {}) of a width of {width}",
+                start + span
+            )));
+        }
+        let over = |values: &[f32], by: f64| -> Vec<f32> {
+            let mut out = vec![0.0_f32; width];
+            for (slot, v) in out[start..start + span].iter_mut().zip(values) {
+                *slot = (f64::from(*v) * by) as f32;
+            }
+            out
+        };
+        let (amount, mean) = (f64::from(write.amount), f64::from(write.mean));
+        let read_buf_idx = self.buffer(over(&write.read, amount));
+        let write_buf_idx = self.buffer(over(&write.write, 1.0));
+        let positions = Positions::FromAbs {
+            start: write.from_position,
+        };
+        self.push(
+            write.control,
+            Action::ProjectOut {
+                site: site(layer, write.point.as_str()),
+                read_buf_idx,
+                write_buf_idx,
+                rank: 1,
+                dim: width,
+                positions: positions.clone(),
+            },
+        );
+        if amount * mean != 0.0 {
+            let buf_idx = self.buffer(over(&write.write, amount * mean));
+            self.push(
+                write.control,
+                Action::Add {
+                    site: site(layer, write.point.as_str()),
+                    buf_idx,
+                    positions,
+                },
+            );
+        }
+        Ok(())
+    }
+
     /// Each neuron's and expert's activation scaled by its `keep`, and the
     /// group's constant bias (`Σ biasₙ·downₙ + Σ biasₑ`) added to the MLP's
     /// output.
@@ -679,10 +731,11 @@ impl<'a> Emitter<'a> {
                         )));
                     }
                     UnitKind::Head => ("attn.z", sites.head_dim),
-                    UnitKind::Qk => {
+                    UnitKind::Qk | UnitKind::Query | UnitKind::Key => {
                         return Err(unexecutable(format!(
-                            "{}: QK neurons are not tapped",
-                            read.probe
+                            "{}: {}s are not tapped",
+                            read.probe,
+                            unit.kind.noun()
                         )));
                     }
                 };

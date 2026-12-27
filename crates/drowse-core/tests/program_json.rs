@@ -10,9 +10,9 @@ use drowse_core::ErrorKind;
 use drowse_core::fit::domain::{BoxAxis, Domain};
 use drowse_core::ir::{Cmp, Control, ProbeGate};
 use drowse_core::program::{
-    ALWAYS, Ablate, Affine, Curved, DenseUnits, Frame, LayerOps, ModelShape, PROGRAM_FORMAT,
-    Program, ReadRows, ResidualWrite, Rows, SitePoint, SparseExpert, SparseNeuron, SparseUnits,
-    StateDecl, Surface, UnitWrite, WriteRows,
+    ALWAYS, Ablate, Affine, AxisUnit, Curved, DenseUnits, Frame, LayerOps, ModelShape,
+    PROGRAM_FORMAT, Program, ReadRows, ResidualWrite, Rows, SitePoint, SparseExpert, SparseNeuron,
+    SparseUnits, StateDecl, Surface, UnitWrite, WriteRows,
 };
 use drowse_core::program_json::PROGRAM_JSON_VERSION;
 use drowse_core::reads::lower_reads;
@@ -207,6 +207,17 @@ fn full() -> Program {
                     coords: vec![],
                     keep: vec![],
                     shift: vec![],
+                    from_position: 1,
+                }),
+                UnitWrite::Axis(AxisUnit {
+                    control: ALWAYS,
+                    point: SitePoint::AttnK,
+                    width: 8,
+                    start: 4,
+                    read: vec![0.1, -0.0, f32::MIN_POSITIVE, 3.0],
+                    write: vec![1.0, 1e30, -2.5, 0.0],
+                    amount: 0.3,
+                    mean: -0.0,
                     from_position: 1,
                 }),
             ],

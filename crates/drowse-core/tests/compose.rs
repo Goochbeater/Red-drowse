@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use drowse_core::compose::lower::{NORM_CAP, SUBSPACE_GAIN};
 use drowse_core::compose::synth::{AblateFragment, PushFragment, SYNTH_EPS, synthesize_subspace};
-use drowse_core::compose::{Composer, UnitPoint, UnitSpec, select_term_layers};
+use drowse_core::compose::{Composer, UnitAxis, UnitPoint, UnitSpec, select_term_layers};
 use drowse_core::fit::domain::{BoxAxis, Domain};
 use drowse_core::fit::manifold::Manifold;
 use drowse_core::fit::subspace::{
@@ -489,6 +489,7 @@ fn dense_units_compose_per_coordinate_in_order() -> Result<()> {
         stop: 4,
         width: 6,
         mean: vec![1.0, 2.0],
+        axis: None,
     };
     let neuron = UnitSpec {
         start: 3,
@@ -531,12 +532,79 @@ fn dense_units_compose_per_coordinate_in_order() -> Result<()> {
                 stop: 9,
                 width: 6,
                 mean: vec![0.0; 5],
+                axis: None,
             },
             1.0,
             &Control::BOTH,
         )
         .unwrap_err();
     assert_eq!(err.message, "unit span [4, 9) is outside width 6");
+    Ok(())
+}
+
+#[test]
+fn a_fitted_unit_is_taken_out_along_its_axis() -> Result<()> {
+    // Two units of one head, found by `read` and adding `write` (each other's dual).
+    let unit = |read: [f64; 2], write: [f64; 2], mean: f64| UnitSpec {
+        layer: 1,
+        point: UnitPoint::Dense(SitePoint::AttnQ),
+        expert: false,
+        start: 2,
+        stop: 4,
+        width: 6,
+        mean: vec![mean],
+        axis: Some(UnitAxis {
+            read: read.to_vec(),
+            write: write.to_vec(),
+        }),
+    };
+    let mut composer = Composer::new(2, BTreeMap::new(), None);
+    composer.add_unit(
+        "!L1/q2",
+        unit([1.0, 1.0], [2.0, -1.0], 0.5),
+        1.0,
+        &Control::BOTH,
+    )?;
+    composer.add_unit(
+        "!L1/Q1",
+        UnitSpec {
+            mean: vec![0.0, 0.0],
+            axis: None,
+            ..unit([0.0; 2], [0.0; 2], 0.0)
+        },
+        0.5,
+        &Control::BOTH,
+    )?;
+    composer.add_unit(
+        "!L1/q3",
+        unit([1.0, 2.0], [-1.0, 1.0], 0.0),
+        0.5,
+        &Control::BOTH,
+    )?;
+    let program = composer.finish()?;
+    let units = &program.layers[&1].units;
+    assert!(matches!(units[0], UnitWrite::Dense(_)));
+    assert!(matches!(units[1], UnitWrite::Axis(_)));
+    assert!(matches!(units[2], UnitWrite::Axis(_)));
+    let mut x = matrix(2, (0..12).map(f64::from).collect());
+    apply_units(
+        &program,
+        1,
+        SitePoint::AttnQ,
+        &mut x,
+        &rest_frame(&program),
+        Some(0),
+    )?;
+    assert_eq!(x.row(0), &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    // Halved to (4, 4.5); the first reads 8.5 and comes to its mean, 0.5: less 8·(2, −1). What the
+    // second reads, 13, that left alone: half of it goes, along (−1, 1).
+    assert_eq!(x.row(1), &[6.0, 7.0, -5.5, 6.0, 10.0, 11.0]);
+
+    let mut bad = Composer::new(2, BTreeMap::new(), None);
+    let mut short = unit([1.0, 1.0], [2.0, -1.0], 0.5);
+    short.stop = 5;
+    let err = bad.add_unit("!q", short, 1.0, &Control::BOTH).unwrap_err();
+    assert_eq!(err.message, "a unit's axis does not cover its span");
     Ok(())
 }
 

@@ -40,9 +40,9 @@ use crate::error::{CoreError, ErrorKind, Result};
 use crate::fit::domain::{Domain, SpecValue, validate_domain_spec};
 use crate::ir::{Cmp, Control, ProbeGate};
 use crate::program::{
-    Ablate, Affine, Curved, DenseUnits, Frame, LayerOps, ModelShape, PROGRAM_FORMAT, Program,
-    ReadRows, ResidualWrite, Rows, SitePoint, SparseExpert, SparseNeuron, SparseUnits, StateDecl,
-    Surface, UnitWrite, WriteRows,
+    Ablate, Affine, AxisUnit, Curved, DenseUnits, Frame, LayerOps, ModelShape, PROGRAM_FORMAT,
+    Program, ReadRows, ResidualWrite, Rows, SitePoint, SparseExpert, SparseNeuron, SparseUnits,
+    StateDecl, Surface, UnitWrite, WriteRows,
 };
 use crate::reads::{Channel, GateSource, ReadOp};
 
@@ -311,6 +311,19 @@ struct DenseOut<'a> {
 }
 
 #[derive(Serialize)]
+struct AxisUnitOut<'a> {
+    control: u32,
+    point: &'static str,
+    width: u32,
+    start: u32,
+    read: F32s<'a>,
+    write: F32s<'a>,
+    amount: Num,
+    mean: Num,
+    from_position: u32,
+}
+
+#[derive(Serialize)]
 struct NeuronOut {
     index: u32,
     keep: Num,
@@ -336,6 +349,7 @@ struct SparseOut<'a> {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum UnitOut<'a> {
     Dense(DenseOut<'a>),
+    Axis(AxisUnitOut<'a>),
     Sparse(SparseOut<'a>),
 }
 
@@ -462,6 +476,17 @@ fn unit_out(write: &UnitWrite) -> UnitOut<'_> {
             keep: F32s(&d.keep),
             shift: F32s(&d.shift),
             from_position: d.from_position,
+        }),
+        UnitWrite::Axis(a) => UnitOut::Axis(AxisUnitOut {
+            control: a.control,
+            point: a.point.as_str(),
+            width: a.width,
+            start: a.start,
+            read: F32s(&a.read),
+            write: F32s(&a.write),
+            amount: Num::of32(a.amount),
+            mean: Num::of32(a.mean),
+            from_position: a.from_position,
         }),
         UnitWrite::Sparse(s) => UnitOut::Sparse(SparseOut {
             control: s.control,
@@ -864,19 +889,47 @@ fn unit_of(value: &Value, path: &str) -> Result<UnitWrite> {
             "shift",
             "from_position",
         ]),
+        "axis" => Some(&[
+            "kind",
+            "control",
+            "point",
+            "width",
+            "start",
+            "read",
+            "write",
+            "amount",
+            "mean",
+            "from_position",
+        ]),
         "sparse" => Some(&["kind", "control", "neurons", "experts", "from_position"]),
         _ => None,
     })?;
-    if kind == "dense" {
+    let site = || {
         let (point, point_path) = o.get("point");
         let point = str_of(point, &point_path)?;
+        SitePoint::parse(point).ok_or_else(|| {
+            invalid(format!(
+                "{point_path}: unknown unit site {point:?} (mlp.act, attn.z, attn.q or attn.k)"
+            ))
+        })
+    };
+    if kind == "axis" {
+        return Ok(UnitWrite::Axis(AxisUnit {
+            control: o.u32("control")?,
+            point: site()?,
+            width: o.u32("width")?,
+            start: o.u32("start")?,
+            read: o.f32s("read")?,
+            write: o.f32s("write")?,
+            amount: o.f32("amount")?,
+            mean: o.f32("mean")?,
+            from_position: o.u32("from_position")?,
+        }));
+    }
+    if kind == "dense" {
         return Ok(UnitWrite::Dense(DenseUnits {
             control: o.u32("control")?,
-            point: SitePoint::parse(point).ok_or_else(|| {
-                invalid(format!(
-                    "{point_path}: unknown unit site {point:?} (mlp.act or attn.z)"
-                ))
-            })?,
+            point: site()?,
             width: o.u32("width")?,
             coords: o.each("coords", u32_of)?,
             keep: o.f32s("keep")?,
@@ -1118,6 +1171,16 @@ fn check(program: &Program) -> Result<()> {
                     need(u.coords.iter().all(|c| *c < u.width), || {
                         format!(
                             "a dense unit write at layer {layer} names a coordinate past its width {}",
+                            u.width
+                        )
+                    })?;
+                }
+                UnitWrite::Axis(u) => {
+                    control_ok(u.control, layer)?;
+                    width(u.write.len(), u.read.len(), "a fitted unit's write", layer)?;
+                    need(u.start as usize + u.read.len() <= u.width as usize, || {
+                        format!(
+                            "a fitted unit at layer {layer} reaches past its width {}",
                             u.width
                         )
                     })?;

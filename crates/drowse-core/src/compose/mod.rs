@@ -27,7 +27,7 @@ use crate::fit::whitener::Whitener;
 use crate::ir::{Control, LayerScope, Position, split_layer_clause};
 use crate::layers::{format_layer_indices, workspace_layer_indices};
 use crate::program::{
-    ALWAYS, Ablate, Affine, ControlId, Curved, DenseUnits, Frame, LayerOps, ModelShape,
+    ALWAYS, Ablate, Affine, AxisUnit, ControlId, Curved, DenseUnits, Frame, LayerOps, ModelShape,
     PROGRAM_FORMAT, Program, ReadRows, ResidualWrite, Rows, SitePoint, SparseExpert, SparseNeuron,
     SparseUnits, StateDecl, Surface, UnitWrite, WriteRows, to_f32,
 };
@@ -49,7 +49,9 @@ pub enum UnitPoint {
 /// One unit mean-ablation as the host resolved it: coordinates
 /// `[start, stop)` of a `width`-wide site at `layer` become
 /// `(1 − coeff)·x + coeff·mean`. On a sparse layer `start` is a neuron, or
-/// (`expert`) an expert whose mean is its mean output (`[D]`).
+/// (`expert`) an expert whose mean is its mean output (`[D]`). With `axis`
+/// the unit is one direction of the span rather than its coordinates, and
+/// `mean` its one mean reading.
 #[derive(Clone, Debug)]
 pub struct UnitSpec {
     pub layer: usize,
@@ -59,6 +61,14 @@ pub struct UnitSpec {
     pub stop: usize,
     pub width: usize,
     pub mean: Vec<f64>,
+    pub axis: Option<UnitAxis>,
+}
+
+/// A fitted unit's direction over its span: what reads it, and what it adds.
+#[derive(Clone, Debug)]
+pub struct UnitAxis {
+    pub read: Vec<f64>,
+    pub write: Vec<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -346,7 +356,19 @@ impl Composer {
                 ),
             ));
         }
-        if !spec.expert && spec.mean.len() != spec.stop - spec.start {
+        let span = spec.stop - spec.start;
+        if let Some(axis) = &spec.axis {
+            if !matches!(spec.point, UnitPoint::Dense(_))
+                || axis.read.len() != span
+                || axis.write.len() != span
+                || spec.mean.len() != 1
+            {
+                return Err(CoreError::new(
+                    ErrorKind::Value,
+                    "a unit's axis does not cover its span",
+                ));
+            }
+        } else if !spec.expert && spec.mean.len() != span {
             return Err(CoreError::new(
                 ErrorKind::Value,
                 "unit mean does not cover its span",
@@ -567,7 +589,8 @@ impl Composer {
     /// One write per site and control, in first-use order. Dense terms
     /// compose per coordinate in registration order (`keep ← keep·(1−c)`,
     /// `shift ← shift·(1−c) + c·mean`), which is applying each in turn; a
-    /// sparse layer's terms compose the same way per neuron and expert.
+    /// sparse layer's terms compose the same way per neuron and expert. The
+    /// fitted units of a site follow its dense write, one write each.
     fn lower_units(&self, layers: &mut BTreeMap<u32, LayerOps>) -> Result<()> {
         type Site = (usize, UnitPoint);
         type Groups<'a> = Vec<(ControlId, Vec<&'a UnitTerm>)>;
@@ -589,13 +612,22 @@ impl Composer {
         }
         for ((layer, point), groups) in sites {
             for (control, members) in groups {
-                let write = match point {
-                    UnitPoint::Experts => UnitWrite::Sparse(lower_sparse(control, &members)),
-                    UnitPoint::Dense(point) => {
-                        UnitWrite::Dense(lower_dense(control, point, &members)?)
-                    }
+                let units = &mut layers.entry(layer as u32).or_default().units;
+                let UnitPoint::Dense(point) = point else {
+                    units.push(UnitWrite::Sparse(lower_sparse(control, &members)));
+                    continue;
                 };
-                layers.entry(layer as u32).or_default().units.push(write);
+                let (fitted, dense): (Vec<_>, Vec<_>) = members
+                    .into_iter()
+                    .partition(|term| term.spec.axis.is_some());
+                if !dense.is_empty() {
+                    units.push(UnitWrite::Dense(lower_dense(control, point, &dense)?));
+                }
+                units.extend(
+                    fitted
+                        .into_iter()
+                        .filter_map(|term| lower_axis(control, point, term)),
+                );
             }
         }
         Ok(())
@@ -631,6 +663,22 @@ fn lower_dense(control: ControlId, point: SitePoint, members: &[&UnitTerm]) -> R
         coords,
         from_position: 1,
     })
+}
+
+fn lower_axis(control: ControlId, point: SitePoint, term: &UnitTerm) -> Option<UnitWrite> {
+    let UnitTerm { spec, coeff, .. } = term;
+    let axis = spec.axis.as_ref()?;
+    Some(UnitWrite::Axis(AxisUnit {
+        control,
+        point,
+        width: spec.width as u32,
+        start: spec.start as u32,
+        read: to_f32(&axis.read),
+        write: to_f32(&axis.write),
+        amount: *coeff as f32,
+        mean: spec.mean[0] as f32,
+        from_position: 1,
+    }))
 }
 
 fn lower_sparse(control: ControlId, members: &[&UnitTerm]) -> SparseUnits {
@@ -719,6 +767,7 @@ fn compact(mut program: Program) -> Program {
         for write in &mut ops.units {
             match write {
                 UnitWrite::Dense(d) => d.control = remap[d.control as usize],
+                UnitWrite::Axis(a) => a.control = remap[a.control as usize],
                 UnitWrite::Sparse(s) => s.control = remap[s.control as usize],
             }
         }
