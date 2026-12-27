@@ -66,7 +66,7 @@ const appDefine = {
 // Logprob's pre-paint theme step for the hosted pages (public-hosted/theme-init.js): served as a file
 // in dev, inlined at build with its digest in the CSP. It names the key lib/theme.ts's createTheme uses.
 const themeScript = await themeInitScript();
-const themeScriptTag = '<script src="/theme-init.js" data-logprob-theme-key="drowse.theme"></script>';
+const themeScriptTag = '<script src="/theme-init.js" data-logprob-theme-key="drowse.theme" data-logprob-theme-home="dark"></script>';
 // Each prerendered route: output file, the `data-prerendered` key main.ts checks, and its metadata.
 const guideByPath = new Map(guidePages.map((page) => [page.path, page]));
 const pageMetadata = new Map([...guidePages, ...sitePages].map((page) => [page.path, page]));
@@ -75,9 +75,7 @@ const prerenderedRoutes = [
   { path: "/contact", key: "contact", component: "contact" },
   { path: "/contribute", key: "contribute", component: "contribute" },
   { path: "/third-party-licenses", key: "third-party-licenses", component: "third-party-licenses" },
-  ...htmlGuidePaths.map((path) => path.startsWith("/learn/")
-    ? { path, key: `learn-guide:${path}`, component: "learn-guide", props: { path } }
-    : { path, key: path.slice(1), component: path.slice(1) }),
+  ...htmlGuidePaths.map((path) => ({ path, key: path.slice(1), component: path.slice(1) })),
 ].map((route) => {
   const metadata = pageMetadata.get(route.path);
   if (!metadata) throw new Error(`Hosted page ${route.path} has no metadata`);
@@ -139,8 +137,7 @@ const releaseMetadata: Plugin = {
       __DROWSE_HOSTED_TITLE__: pageTitle,
       __DROWSE_SOCIAL_IMAGE__: `${siteOrigin}${socialImagePath}`,
       __DROWSE_SOCIAL_IMAGE_TYPE__: socialImageType,
-      __DROWSE_THEME_DARK__: themeColors.dark,
-      __DROWSE_THEME_LIGHT__: themeColors.light,
+      __DROWSE_THEME_COLOR__: themeColors.dark,
       __DROWSE_SOCIAL_ALT__: socialImageAlt,
       __DROWSE_DISCOVERY_METADATA__: `${discoveryMetadata(siteOrigin, { version: drowseVersion })}\n${discoveryTags("/", siteOrigin)}`,
       __DROWSE_SOURCE_REVISION__: releaseRevision,
@@ -157,7 +154,7 @@ const releaseMetadata: Plugin = {
     }
     if (isBuild) {
       // Inline the pre-paint theme script; its digest is added to the CSP script-src.
-      transformed = transformed.replace(themeScriptTag, `<script data-logprob-theme-key="drowse.theme">${themeScript.source}</script>`);
+      transformed = transformed.replace(themeScriptTag, `<script data-logprob-theme-key="drowse.theme" data-logprob-theme-home="dark">${themeScript.source}</script>`);
       if (!transformed.includes(themeScript.source)) throw new Error("Hosted index is missing the theme-init script tag");
     }
     if (landingBody) {
@@ -274,8 +271,7 @@ const notFoundPage: Plugin = {
       .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*\/social\/[^"]*/g, "$1https://drowse.ai/social/daughter.jpg")
       .replace(/(<meta property="og:image:type" content=")[^"]*/, "$1image/jpeg")
       .replace(/(<meta (?:property="og:image:alt"|name="twitter:image:alt") content=")[^"]*/g, "$1Daughter: a lit paper lantern hangs from a flowering bough under a full moon, with a verse on each of its petals")
-      .replace(/(<meta name="theme-color" media="\(prefers-color-scheme: dark\)" content=")[^"]*/, "$1#1b1f2c")
-      .replace(/(<meta name="theme-color" media="\(prefers-color-scheme: light\)" content=")[^"]*/, "$1#f8f6f0")
+      .replace(/(<meta name="theme-color" content=")[^"]*/, "$1#1b1f2c")
       .replace(/<link rel="icon"[^>]*favicon\.ico[^>]*>\s*<link rel="icon"[^>]*favicon\.svg[^>]*>/, '<link rel="icon" type="image/png" sizes="64x64" href="/icons/daughter-64.png" />')
       .replace("/icons/apple-touch-icon.png", "/icons/daughter-180.png")
       // (Of the site's own faces only its name is set in one here.)
@@ -340,7 +336,7 @@ export default defineConfig({
           { name: "Chats", short_name: "Chats", url: "/app", description: "Open your saved chats" },
           { name: "Models", short_name: "Models", url: "/app?choose=1", description: "Choose a model to run" },
         ],
-        background_color: themeColors.light,
+        background_color: themeColors.dark,
         theme_color: siteAccent,
         categories: ["developer", "productivity", "utilities"],
         icons: [
@@ -374,8 +370,8 @@ export default defineConfig({
           "_worker.js", "_routes.json", "404.html", "daughter.html", "skills/**", ".well-known/**",
           // Prerendered pages are network-first documents (see the page route below), not precache entries.
           "credits.html", "contact.html", "contribute.html", "third-party-licenses.html", "privacy.html", "about.html",
-          "learn.html", "learn/**", "assets/prerender-*.css",
-          "assets/{Privacy,About,Learn,LearnGuide,Contribute,ThirdPartyLicenses,SitePage,GuideContent,site-content,NotFound}-*",
+          "assets/prerender-*.css",
+          "assets/{Privacy,About,Contribute,ThirdPartyLicenses,SitePage,GuideContent,site-content,NotFound}-*",
           // Browser-agent workspace tools load only when the experimental model context is present.
           "assets/{workspaceTools,serviceTools,generation}-*.js",
           // Inlined into every document at build time.
@@ -419,7 +415,7 @@ export default defineConfig({
             // Prerendered pages come from the network so visitors get current, crawlable HTML. Offline,
             // a page opened before is reused; credits and contact otherwise boot from the app shell.
             urlPattern: ({ request, url }) => request.mode === "navigate" &&
-              /^\/(?:credits|contact|contribute|third-party-licenses|privacy|about|daughter|learn(?:\/[a-z-]+)?)$/.test(url.pathname),
+              /^\/(?:credits|contact|contribute|third-party-licenses|privacy|about|daughter)$/.test(url.pathname),
             handler: "NetworkFirst",
             options: {
               cacheName: "drowse-hosted-pages-v1",
@@ -466,6 +462,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
+      "@runtime-device-settings": fromRoot("./src/hosted/ui/DeviceSettings.svelte"),
       "@runtime-jlens-source": fromRoot("./src/hosted/ui/JLensSourceSection.svelte"),
       "@runtime-jlens-missing": fromRoot("./src/hosted/ui/JLensMissingState.svelte"),
       "@runtime-local-drawer": fromRoot("./src/drawers/LocalRuntimeDrawer.svelte"),

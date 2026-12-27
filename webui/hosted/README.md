@@ -43,7 +43,7 @@ name lead to it, and eight on the name in its own header lead back.
 
 ## Search and agent discovery
 
-The homepage and the other public pages (`/about`, `/learn` and its guides,
+The homepage and the other public pages (`/about`,
 `/privacy`, `/credits`, `/contact`, `/contribute`, `/third-party-licenses`) are
 prerendered at build time, so they are readable before JavaScript. All of them
 are in the release sitemap.

@@ -2,7 +2,7 @@
   import { CONTACT_ADDRESS } from "@stdlogits/drowse/webui/lib/contact";
   import { Icon } from "@stdlogits/logprob";
 
-  type Current = "home" | "credits" | "contact" | "learn" | "privacy" | "about" | "contribute";
+  type Current = "home" | "credits" | "contact" | "privacy" | "about" | "contribute";
   let { current, hosted = true, compact = false }: { current?: Current; hosted?: boolean; compact?: boolean } = $props();
 
   const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" && __DROWSE_HOSTED_RELEASE__;
@@ -19,12 +19,12 @@
       { label: "Home", href: `${site}/`, page: "home" },
       { label: "Open Drowse", href: `${site}/app` },
       { label: "Models", href: `${site}/app?choose=1` },
-      { label: "Learn", href: `${site}/learn`, page: "learn" },
     ] },
     { title: "Project", links: [
       { label: "Credits", href: `${site}/credits`, page: "credits" },
       { label: "Contribute", href: `${site}/contribute`, page: "contribute" },
       { label: "Changelog", href: `${repositoryUrl}/releases`, external: true },
+      { label: "Standard Logits", href: "https://standardlogits.com" },
     ] },
     { title: "Trust", links: [
       { label: "Privacy", href: `${site}/privacy`, page: "privacy" },

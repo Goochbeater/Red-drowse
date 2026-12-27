@@ -1,10 +1,5 @@
 /app /app-shell 200
 /app/ /app-shell 200
-/learn/ /learn 301
-/learn/activation-steering/ /learn/activation-steering 301
-/learn/interpretability/ /learn/interpretability 301
-/learn/browser-models/ /learn/browser-models 301
-/learn/experiments/ /learn/experiments 301
 /privacy/ /privacy 301
 /about/ /about 301
 /credits/ /credits 301
@@ -15,3 +10,13 @@
 /neurons https://neuron-lens.com/ 301
 /neurons/ https://neuron-lens.com/ 301
 /third-party-licenses/ /third-party-licenses 301
+/learn https://standardlogits.com/ 301
+/learn/ https://standardlogits.com/ 301
+/learn/activation-steering https://standardlogits.com/steering-vector 301
+/learn/activation-steering/ https://standardlogits.com/steering-vector 301
+/learn/interpretability https://standardlogits.com/interpretability 301
+/learn/interpretability/ https://standardlogits.com/interpretability 301
+/learn/experiments https://standardlogits.com/ 301
+/learn/experiments/ https://standardlogits.com/ 301
+/learn/browser-models /app?choose=1 301
+/learn/browser-models/ /app?choose=1 301
