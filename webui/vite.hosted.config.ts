@@ -6,7 +6,7 @@ import { fileURLToPath, URL } from "node:url";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { siteTitle, siteDescription, siteAccent, themeColors, socialImagePath, socialImageType, socialImageAlt, publicOrigin, discoveryMetadata, pageDiscoveryMetadata } from "./scripts/site-metadata.mjs";
+import { siteTitle, siteDescription, siteAccent, themeColors, socialTitle, socialDescription, socialImagePath, socialImageType, socialImageAlt, publicOrigin, discoveryMetadata, pageDiscoveryMetadata } from "./scripts/site-metadata.mjs";
 import { sitePublication, discoveryTags, themeInitScript } from "./scripts/site-publication.mjs";
 import { guidePages, htmlGuidePaths, sitePages } from "./scripts/site-content.mjs";
 import { prerenderPages } from "./scripts/prerender-hosted.mjs";
@@ -135,6 +135,8 @@ const releaseMetadata: Plugin = {
       __DROWSE_HOSTED_CHANNEL__: releaseBuild ? "release" : "preview",
       __DROWSE_HOSTED_DESCRIPTION__: pageDescription,
       __DROWSE_HOSTED_TITLE__: pageTitle,
+      __DROWSE_SOCIAL_TITLE__: socialTitle,
+      __DROWSE_SOCIAL_DESCRIPTION__: socialDescription,
       __DROWSE_SOCIAL_IMAGE__: `${siteOrigin}${socialImagePath}`,
       __DROWSE_SOCIAL_IMAGE_TYPE__: socialImageType,
       __DROWSE_THEME_COLOR__: themeColors.dark,
@@ -269,7 +271,6 @@ const notFoundPage: Plugin = {
       .replace(/(<meta\s+(?:name="description"|property="og:description"|name="twitter:description")\s+content=")[^"]*/g, `$1${about}`)
       .replace(/(<meta (?:property="og:title"|name="twitter:title") content=")[^"]*/g, "$1Daughter")
       .replace(/(<meta (?:property="og:image"|name="twitter:image") content=")[^"]*\/social\/[^"]*/g, "$1https://drowse.ai/social/daughter.jpg")
-      .replace(/(<meta property="og:image:type" content=")[^"]*/, "$1image/jpeg")
       .replace(/(<meta (?:property="og:image:alt"|name="twitter:image:alt") content=")[^"]*/g, "$1Daughter: a lit paper lantern hangs from a flowering bough under a full moon, with a verse on each of its petals")
       .replace(/(<meta name="theme-color" content=")[^"]*/, "$1#1b1f2c")
       .replace(/<link rel="icon"[^>]*favicon\.ico[^>]*>\s*<link rel="icon"[^>]*favicon\.svg[^>]*>/, '<link rel="icon" type="image/png" sizes="64x64" href="/icons/daughter-64.png" />')

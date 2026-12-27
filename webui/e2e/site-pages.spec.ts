@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { siteTitle } from "../scripts/site-metadata.mjs";
+import { siteTitle, socialTitle } from "../scripts/site-metadata.mjs";
 import { devUrl, setAppearance, settle } from "./workbench-navigation";
 
 // The hosted site's own pages: Credits, share metadata and icons, and the landing's copy.
@@ -106,15 +106,15 @@ test("pages have static share metadata and the brand icons", async ({ page, requ
   expect(response.status()).toBe(200);
   const html = await response.text();
   expect(html).toContain(`<title>${siteTitle}</title>`);
-  expect(html).toContain(`property="og:title" content="${siteTitle}"`);
-  expect(html).toContain(`name="twitter:title" content="${siteTitle}"`);
+  expect(html).toContain(`property="og:title" content="${socialTitle}"`);
+  expect(html).toContain(`name="twitter:title" content="${socialTitle}"`);
   expect(html).toContain('property="og:site_name" content="Drowse"');
   expect(html).toContain('name="twitter:card" content="summary_large_image"');
   expect(html).toContain('property="og:image:width" content="1200"');
   expect(html).not.toContain("__DROWSE_");
-  const image = await request.get("/social/drowse.png");
+  const image = await request.get("/social/drowse.jpg");
   expect(image.ok()).toBe(true);
-  expect(image.headers()["content-type"]).toContain("image/png");
+  expect(image.headers()["content-type"]).toContain("image/jpeg");
   await page.goto("/");
   await expect(page).toHaveTitle(siteTitle);
   expect(await page.locator('link[rel="icon"]').evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual(["/favicon.ico", "/favicon.svg"]);

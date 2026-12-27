@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
-import { siteDescription, siteAccent, themeColors, socialImagePath, socialImageType, socialImageAlt, publicOrigin, discoveryMetadata, pageDiscoveryMetadata, projectOwner } from "./site-metadata.mjs";
+import { siteName, siteDescription, siteAccent, themeColors, socialTitle, socialDescription, socialImagePath, socialImageType, socialImageAlt, publicOrigin, discoveryMetadata, pageDiscoveryMetadata, projectOwner } from "./site-metadata.mjs";
 import { drowsePath } from "./drowse-package.mjs";
 
 function readJsonLd(html) {
@@ -60,34 +60,39 @@ test("SEO and social metadata use the requested description and Logprob's colour
   const token = (body, name) => body.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6});`, "i"))?.[1].toLowerCase();
   assert.equal(siteAccent, token(light, "--deep"));
   assert.deepEqual(themeColors, { light: token(light, "--paper"), dark: token(dark, "--paper") });
-  assert.ok((await readFile(drowsePath("webui/public/favicon.svg"), "utf8")).includes(`stop-color: ${siteAccent}`), "the mark's ramp starts at the brand colour");
-  // The link card is drowse's, byte for byte: painted and set in Logprob by drowse's scripts/social-card.mjs,
-  // whose HTML carries the alt text. The site serves that PNG; its query names the card, so a new card is a
-  // new address to whatever cached the last.
-  assert.equal(socialImagePath, "/social/drowse.png?v=harbour");
-  assert.equal(socialImageType, "image/png");
-  const card = await readFile(drowsePath("webui/scripts/social-card.html"), "utf8");
-  const cardAlt = card.match(/Alt text: "([^"]+)"/)?.[1].replace(/\s+/g, " ");
-  assert.equal(socialImageAlt, cardAlt, "the alt text is the card's own");
-  await assert.rejects(readFile("public-hosted/social/drowse.jpg"), { code: "ENOENT" }, "one share image");
-  assert.deepEqual(await readFile(drowsePath("webui/public/social/drowse.png")), await readFile("public-hosted/social/drowse.png"));
+  assert.ok((await readFile("public-hosted/favicon.svg", "utf8")).includes(`stop-color="${token(dark, "--deep")}"`), "the mark's ramp starts at the night's own accent");
+  // The link card is the site's own sea with the name over it, and beside it stand the name and one line.
+  assert.equal(socialTitle, siteName);
+  assert.ok(socialDescription.length <= 90, "one line beside the card");
+  assert.equal(socialImagePath, "/social/drowse.jpg?v=sea");
+  assert.equal(socialImageType, "image/jpeg");
+  assert.match(socialImageAlt, /^The name drowse over a sea/);
+  await assert.rejects(readFile("public-hosted/social/drowse.png"), { code: "ENOENT" }, "one share image");
+  assert.match(await readFile("public-hosted/_redirects", "utf8"), /^\/social\/drowse\.png \/social\/drowse\.jpg 301$/m, "links that were shared before still find a card");
 });
 
-test("social preview and icon assets have the declared PNG dimensions", async () => {
+test("social preview and icon assets have the declared dimensions", async () => {
   const dimensions = async path => {
     const bytes = await readFile(path);
     assert.equal(bytes.subarray(1, 4).toString(), "PNG");
     return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
   };
+  /** A JPEG tells its size in its frame header (SOF0 to SOF2). */
+  const jpeg = async path => {
+    const bytes = await readFile(path);
+    let at = 2;
+    while (!(bytes[at] === 0xff && bytes[at + 1] >= 0xc0 && bytes[at + 1] <= 0xc2)) at += 2 + bytes.readUInt16BE(at + 2);
+    return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+  };
   for (const root of [drowsePath("webui/public"), "public-hosted"]) {
-    assert.deepEqual(await dimensions(`${root}/social/drowse.png`), [1200, 630]);
+    assert.deepEqual(await jpeg(`${root}/social/drowse.jpg`), [1200, 630]);
     assert.deepEqual(await dimensions(`${root}/icons/apple-touch-icon.png`), [180, 180]);
     assert.deepEqual(await dimensions(`${root}/icons/drowse-192.png`), [192, 192]);
     assert.deepEqual(await dimensions(`${root}/icons/drowse-512.png`), [512, 512]);
     assert.deepEqual(await dimensions(`${root}/icons/drowse-maskable-512.png`), [512, 512]);
   }
-  // The brand set is drowse's, byte for byte: the closed eye on the depth ramp.
-  for (const file of ["favicon.svg", "favicon.ico", "icons/apple-touch-icon.png", "icons/drowse-192.png", "icons/drowse-512.png", "icons/drowse-maskable-512.png"]) {
+  // drowse keeps the same set, byte for byte: the closed eye, and the card.
+  for (const file of ["social/drowse.jpg", "favicon.svg", "favicon.ico", "icons/apple-touch-icon.png", "icons/drowse-192.png", "icons/drowse-512.png", "icons/drowse-maskable-512.png"]) {
     assert.deepEqual(await readFile(`public-hosted/${file}`), await readFile(drowsePath("webui/public", file)), `${file} matches drowse`);
   }
   const ico = await readFile("public-hosted/favicon.ico");
