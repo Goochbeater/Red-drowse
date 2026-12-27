@@ -58,13 +58,25 @@ test("chat, the reading of a word, another word, steering, the loom, Chats and T
 
   await way("Neurons").click();
   await expect(way("Neurons")).toHaveAttribute("aria-pressed", "true");
-  await expect(reading(page).getByRole("button", { name: /L\d+n\d+ .*of the hardest push/ }).first()).toBeVisible();
+  await expect(reading(page).getByRole("button", { name: /L\d+(n|ov)\d+ .*of the hardest push/ }).first()).toBeVisible();
 
   await way("Attention").click();
   await expect(way("Attention")).toHaveAttribute("aria-pressed", "true");
-  const heads = reading(page).getByRole("group", { name: "Attention heads, the strongest first", exact: true });
-  await expect(heads.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
-  await expect(reading(page).getByRole("listitem").first()).toContainText("%");
+  const drew = reading(page).getByRole("list", { name: "The earlier words it drew on, the strongest first", exact: true }).getByRole("button");
+  await expect(drew.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(drew.first()).toContainText("%");
+  // What it looked for, what that was found by and what it brought back, each with the neuron that did the most. They are
+  // fitted here, so the page says why they are gold.
+  const told = (name: string) => reading(page).getByRole("button", { name: new RegExp(`^${name}`) });
+  await expect(told("It looked for words like")).toContainText(/L\dq\d+/);
+  await expect(told("It was marked as one like")).toContainText(/L\dk\d+/);
+  await expect(told("And brought back")).toContainText(/L\dov\d+/);
+  await reading(page).getByRole("button", { name: "Why these are gold", exact: true }).click();
+  await expect(reading(page)).toContainText("The gold ones are synthetic.");
+  await drew.nth(1).click();
+  await expect(drew.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(drew.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(told("It looked for words like")).toBeVisible();
 
   // Another word of one's own: the reply goes on from there, and the first way is kept.
   await way("Instead").click();

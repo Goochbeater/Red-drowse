@@ -88,8 +88,8 @@ test("one press downloads in place, verifies before ready, and opens the model w
   await page.evaluate(() => (window as any).downloads.progress(570_000_000));
   await expect(row(page, "Gemma 3 4B")).toContainText("25% of 2.3 GB");
   await row(page, "Gemma 3 4B").screenshot({ path: testInfo.outputPath("inline-progress.png") });
-  // What is coming in is said at the foot of the list, and leads back to it.
-  await page.getByRole("button", { name: /^Gemma 3 4B 25%/ }).click();
+  // Its row says so while it is in sight. The way back to its page stands over the list.
+  await page.getByRole("button", { name: "Gemma 3 4B", exact: true }).click();
   await expect(progress(page, "Gemma 3 4B")).toHaveAttribute("aria-valuenow", "25");
   await page.evaluate(() => (window as any).downloads.progress(570_000_000, { offline: true }));
   await expect(arrival(page, "Gemma 3 4B")).toContainText("Waiting for a connection");

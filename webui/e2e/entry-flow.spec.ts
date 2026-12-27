@@ -173,12 +173,12 @@ test("returning home explains unprotected storage with an actionable control", a
     });
   }, { hostedHomeModule, libraryModule: `/@fs${dashboardSource}/lib/stores/savedConversations.svelte.ts` });
 
-  await expect(page.getByText(/Your chats are only in this browser, which may clear them/)).toBeVisible();
+  await expect(page.getByText(/Your chats are only in this browser\. It may clear them/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Back up now", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "More for all chats", exact: true }).click();
   await page.getByRole("menuitem", { name: "Protect storage", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-protect", "asked");
-  await expect(page.getByText(/It said no to protecting them for now/)).toBeVisible();
+  await expect(page.getByText(/said no to protecting them for now/)).toBeVisible();
 });
 
 test("returning home remains usable at narrow phone widths", async ({ page }) => {

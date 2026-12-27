@@ -95,13 +95,13 @@ test("a first run offers the S lens and units, and units bring their lenses", as
   const models = page.getByRole("region", { name: "Models", exact: true });
   const tool = (name: string) => models.locator(".tool").filter({ has: page.locator("b", { hasText: new RegExp(`^${name}$`) }) });
   const sLens = models.getByRole("switch", { name: "Download early layers with it", exact: true });
-  const units = models.getByRole("switch", { name: "Download neurons and heads with it", exact: true });
+  const units = models.getByRole("switch", { name: "Download neurons with it", exact: true });
   // The R lens comes with an instruct model; S and units start chosen beside it.
   await expect(tool("Layers")).toContainText("1.0 KB");
   await expect(models.getByRole("switch", { name: "Download layers with it", exact: true })).toHaveCount(0);
-  await expect(tool("Early layers")).toContainText("What the first layers have read (S lens)");
+  await expect(tool("Early layers")).toContainText("What the first layers have read");
   await expect(tool("Early layers")).toContainText("2.0 KB");
-  await expect(tool("Neurons and heads")).toContainText("3.0 KB");
+  await expect(tool("Neurons")).toContainText("3.0 KB");
   await expect(sLens).toBeChecked();
   await expect(units).toBeChecked();
 

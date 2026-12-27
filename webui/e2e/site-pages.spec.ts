@@ -16,8 +16,8 @@ async function expectWebGpuRequirement(page: Page) {
   const note = page.locator("main [data-webgpu]");
   await expect(note).toHaveAttribute("data-webgpu", /^(available|unavailable)$/);
   await expect(note).toHaveText(await note.getAttribute("data-webgpu") === "available"
-    ? "WebGPU is available in this browser. Drowse checks your device's memory next."
-    : "This browser can't run Drowse yet. Try a current version of Chrome, Edge or Safari 26 or later on a computer with a graphics processor.");
+    ? "This browser has it."
+    : "This browser doesn't have it yet.");
 }
 
 /** (A public page is there before its script is, so a first press may come too early.) */
@@ -169,7 +169,7 @@ test("landing browser copy is consistent across platforms and action labels stay
     const returningAction = page.locator(".closing-action");
     await expect(returningAction.getByRole("link")).toHaveText("Open Drowse");
     await expect(returningAction.getByRole("link")).toHaveAttribute("href", "/app");
-    await expect(returningAction.locator("p")).toHaveText("Choose your model and tools inside the app.");
+    await expect(returningAction.locator("p")).toHaveText("You choose a model inside.");
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       for (const element of [action, recommendation]) {
@@ -195,7 +195,7 @@ test("landing explains the workbench and separates chat and base model uses", as
   const features = page.locator(".capabilities");
   await expect(features.getByRole("heading", { level: 2 })).toHaveText("Test what shapes a reply.");
   await expect(features.locator("li")).toHaveCount(3);
-  await expect(features).toContainText("The R and S lenses");
+  await expect(features).toContainText("layer by layer");
   const models = page.locator(".models");
   await expect(models).not.toContainText("Best quality");
   await expect(models).not.toContainText("Larger");
@@ -204,7 +204,7 @@ test("landing explains the workbench and separates chat and base model uses", as
   await expect(models.getByRole("region", { name: "Chat models", exact: true })).toContainText("Gemma 3 4B");
   const base = models.getByRole("region", { name: "Base models", exact: true });
   await expect(base.locator(".model-row")).toHaveCount(4);
-  await expect(base).toContainText("Continue raw text.");
+  await expect(base).toContainText("They go on with whatever you write.");
   await expect(models).not.toContainText("M means million parameters");
   await expect(models).not.toContainText("These candidates have existing");
   await expect(models).not.toContainText("validation needed");
@@ -213,7 +213,7 @@ test("landing explains the workbench and separates chat and base model uses", as
     await expect(link).toHaveAttribute("href", /^\/app\?choose=1&model=[^&]+$/);
   }
   await expect(page.locator(".closing-action").getByRole("link", { name: "Open Drowse", exact: true })).toHaveAttribute("href", "/app");
-  await expect(page.locator(".closing-action p")).toHaveText("Choose your model and tools inside the app.");
+  await expect(page.locator(".closing-action p")).toHaveText("You choose a model inside.");
   for (const theme of ["Light", "Dark"]) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setAppearance(page, theme);

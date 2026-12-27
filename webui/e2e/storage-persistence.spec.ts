@@ -122,12 +122,12 @@ for (const surface of ["models", "chats"] as const) {
         await button.click();
         await expect.poll(() => page.evaluate(() => (window as any).__storageTest.calls)).toEqual([true]);
         const kept = async () => models
-          ? expect(notice).toContainText("Protected: the browser won't clear it by itself.")
+          ? expect(notice).toContainText("Protected. The browser won't clear it by itself.")
           : expect(notice).toHaveCount(0);
         if (scenario === "granted") {
           await kept();
         } else {
-          await expect(notice).toContainText(models ? "The browser said no for now." : "It said no to protecting them for now");
+          await expect(notice).toContainText(models ? "The browser said no for now." : "said no to protecting them for now");
           await expect(notice).toContainText(models ? "Keep a backup of your chats" : "Back up now");
           // Refused once, it is not offered again on this visit.
           await reveal();

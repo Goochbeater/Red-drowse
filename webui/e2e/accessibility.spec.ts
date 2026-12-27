@@ -57,7 +57,7 @@ test("every room of the populated workbench meets automated WCAG checks", async 
   await sendMessage(page, "Create inspectable context");
   for (const theme of ["Light", "Dark"]) {
     await setAppearance(page, theme);
-    for (const room of ["Workbench", "Lens", "Probes", "Artifacts", "Model"]) {
+    for (const room of ["Workbench", "Units", "Lens", "Probes", "Artifacts", "Model"]) {
       await selectRoom(page, room);
       await expectAccessible(page, "main");
     }

@@ -81,10 +81,9 @@ test("the Units room reads the reply's neurons and heads", async ({ page }) => {
   await page.getByRole("group", { name: "Units", exact: true }).getByRole("button", { name: "Heads", exact: true }).click();
   await expect(results).toContainText("16 units");
   await expect(rows.first()).toHaveAccessibleName(/^L[0-3]Q[0-3] /);
-  // The chosen neuron stays chosen until a head is.
-  await expect(selected.getByRole("heading", { level: 2 })).toHaveText(second);
-  await rows.first().click();
+  // The strongest of them is the chosen one until another is.
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText(HEAD);
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
   await expect(selected.getByRole("heading", { name: "Copies", exact: true })).toBeVisible();
   // What its readings are scaled by is told on the number itself.
   await expect(selected.getByText(/^typical write /)).toHaveAttribute("data-tip", /neutral/);
@@ -194,9 +193,9 @@ test("a token's anatomy and a unit's activity show in the Token view", async ({ 
   await expect(pushed.getByRole("button", { name: /^Silence L\d[nQ]\d+$/ })).toHaveCount(8);
   await expect(pushed.getByRole("button", { name: /^Push L\dn\d+/ }).first()).toBeVisible();
   await expect(pushed.getByRole("button", { name: /^Push L\dQ\d+/ })).toHaveCount(0);
-  // Where the top heads read from, the token's probability by depth, and each layer's reads:
-  // the S lens early, the R lens late.
-  await expect(token.getByRole("region", { name: "Where the top heads read from", exact: true }).getByRole("button", { name: HEAD }).first()).toBeVisible();
+  // The heads by the tokens they looked at (attention's own test reads on from there), the token's probability by
+  // depth, and each layer's reads: the S lens early, the R lens late.
+  await expect(token.getByRole("region", { name: "Attention", exact: true }).getByRole("button", { name: HEAD }).first()).toBeVisible();
   await expect(token.getByRole("region", { name: "By depth", exact: true }).getByRole("img", { name: "Probability of deterministic by layer" })).toBeVisible();
   const layers = token.getByRole("region", { name: "Layer by layer", exact: true }).getByRole("button", { name: /^L[0-3] / });
   await expect(layers).toHaveCount(4);
@@ -212,6 +211,62 @@ test("a token's anatomy and a unit's activity show in the Token view", async ({ 
   const activity = inspector(page).getByRole("region", { name: "On this conversation", exact: true });
   await expect(activity).toContainText(/fires on \d+ of 48 tokens/);
   await expect(activity.getByRole("img", { name: `${id} on each of the 48 tokens of the reply` })).toBeVisible();
+});
+
+test("attention neurons show in the Token view and the Units room, and steer", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await openLayoutWorkbench(page, "instruments");
+  await recordSubmits(page);
+  await sendMessage(page, "What did you look at?");
+
+  // A token's looks, the strongest token first: what each head looked for, what it was found by, what it brought.
+  const token = await inspectToken(page, "deterministic");
+  const attention = token.getByRole("region", { name: "Attention", exact: true });
+  const looked = attention.locator(".word");
+  await expect(looked).toHaveCount(6);
+  await expect(looked.first()).toHaveAttribute("aria-expanded", "true");
+  const part = (kind: string) => attention.getByRole("button", { name: new RegExp(`^L[0-3]${kind}\\d+[+−]`) });
+  for (const kind of ["q", "k", "ov"]) await expect(part(kind).first()).toBeVisible();
+  // The test model's are fitted, and the page says what gold means.
+  await expect(attention).toContainText("Gold neurons are synthetic");
+  await looked.nth(1).click();
+  await expect(looked.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(looked.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(attention.locator(".looks")).toHaveCount(1);
+  const brought = part("ov").first();
+  const id = (await brought.innerText()).match(/^L\dov\d+/)![0];
+  await brought.click();
+  await expect(inspector(page).getByRole("heading", { level: 2, name: id, exact: true })).toBeVisible();
+
+  // The Units room lists each side of them, at the token that was opened.
+  await selectRoom(page, "Units");
+  const { results, selected, search } = room(page);
+  await page.getByRole("group", { name: "Units", exact: true }).getByRole("button", { name: "Attention", exact: true }).click();
+  const side = page.getByRole("group", { name: "Which side of attention", exact: true });
+  for (const [name, kind] of [["Key", "k"], ["Query", "q"], ["Output", "ov"]]) {
+    await side.getByRole("button", { name, exact: true }).click();
+    const rows = results.getByRole("button", { name: new RegExp(`^L[0-3]${kind}\\d+`) });
+    await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(selected.getByRole("heading", { level: 2 })).toHaveText(new RegExp(`^L[0-3]${kind}\\d+$`));
+  }
+  await expect(results).toContainText("Most active here");
+
+  // One is pushed or silenced as any other unit is, and the next reply is written with it.
+  const chosen = (await selected.getByRole("heading", { level: 2 }).innerText()).trim();
+  const [, layer, index] = chosen.match(/^L(\d+)ov(\d+)$/)!;
+  await selected.getByRole("button", { name: "Push +", exact: true }).click();
+  await expect.poll(() => expression(page)).toBe(`3 L${layer}/ov${index}`);
+  await search.fill("L2q5");
+  await search.press("Enter");
+  await expect(results).toContainText("Matches");
+  await expect(selected.getByRole("heading", { level: 2 })).toHaveText("L2q5");
+  await selected.getByRole("button", { name: "Silence", exact: true }).click();
+  await expect.poll(() => expression(page)).toBe(`3 L${layer}/ov${index} + !L2/q5`);
+  await selectRoom(page, "Workbench");
+  await sendMessage(page, "And now?");
+  expect((await submittedSteering(page)).at(-1)).toBe(`3 L${layer}/ov${index} + !L2/q5`);
+  expect(errors).toEqual([]);
 });
 
 test("neurons and heads steer from the picker, the recipe and the rooms", async ({ page }) => {

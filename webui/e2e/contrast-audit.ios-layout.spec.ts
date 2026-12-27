@@ -188,12 +188,12 @@ for (const theme of ["dark", "light"]) {
     await page.setViewportSize({ width: 390, height: 900 });
     await auditSurface(page, testInfo, theme, "Workbench 390", "main");
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const room of ["Lens", "Artifacts", "Workbench"]) {
+    for (const room of ["Units", "Lens", "Probes", "Artifacts", "Model", "Workbench"]) {
       await selectRoom(page, room);
       await auditSurface(page, testInfo, theme, `${room} 1440`, "main");
     }
     await page.getByRole("complementary", { name: "Thread", exact: true }).getByRole("button", { name: "Map", exact: true }).click();
-    await expect(page.locator(".loom-page .loom")).toBeVisible();
+    await expect(page.locator(".loom-page").getByRole("application")).toBeVisible();
     await auditSurface(page, testInfo, theme, "Loom map", "main");
   });
   test(`Menu dialogs retain contrast in ${theme}`, async ({ page }, testInfo) => {

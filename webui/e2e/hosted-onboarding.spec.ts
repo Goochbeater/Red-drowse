@@ -75,7 +75,7 @@ test("base models are listed apart and explain text completion before selection"
   await page.keyboard.press("Enter");
   await expect(summary).toHaveAttribute("aria-expanded", "true");
   await expect(list).toContainText("It wasn't taught to answer questions");
-  await expect(list).toContainText("Learned features to read and steer by (SAE)");
+  await expect(list).toContainText("Learned features to read and steer by");
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await list.scrollIntoViewIfNeeded();
@@ -357,9 +357,9 @@ test("model rows show catalog-backed SAE availability", async ({ page }) => {
   await everyModel(page);
   await about(page, "Qwen3 1.7B").click();
   await expect(row(page, "Qwen3 1.7B")).toContainText("Reads at most");
-  await expect(row(page, "Qwen3 1.7B")).not.toContainText("(SAE)");
+  await expect(row(page, "Qwen3 1.7B")).not.toContainText("Learned features");
   await about(page, "Gemma 3 1B").click();
-  await expect(row(page, "Gemma 3 1B")).toContainText("Learned features to read and steer by (SAE)");
+  await expect(row(page, "Gemma 3 1B")).toContainText("Learned features to read and steer by");
   // Required packs come with the model: nothing to choose.
   await expect(row(page, "Gemma 3 1B").getByRole("switch")).toHaveCount(0);
 
@@ -373,40 +373,39 @@ test("model rows show catalog-backed SAE availability", async ({ page }) => {
   await updateSnapshot(page, {
     models: catalogModels.map((candidate) => ({ ...candidate, firstRunPacks: [] })),
   });
-  await expect(row(page, "Gemma 3 1B")).not.toContainText("(SAE)");
+  await expect(row(page, "Gemma 3 1B")).not.toContainText("Learned features");
 });
 
 test("hosted onboarding keeps technical file progress hidden and formats ETA once", async ({ page }) => {
   await mountHostedApp(page);
-  await updateSnapshot(page, {
-    download: {
-      ...initialSnapshot.download,
-      progress: {
-        modelVariantId: "model-recommended",
-        files: [{
-          path: "weights/params_shard_17.bin",
-          bytesReceived: 500,
-          bytesTotal: 1_000,
-          resumable: true,
-          verification: "hashing",
-        }],
-        bytesReceived: 500,
-        bytesTotal: 1_000,
-        throughputBytesPerSecond: 50,
-        etaSeconds: [1_080, 1_620],
-        calculatingEta: false,
-        stalled: false,
-        offline: false,
-        resumable: true,
-      },
-    },
-  });
+  const progress: NonNullable<HostedShellSnapshot["download"]["progress"]> = {
+    modelVariantId: "model-recommended",
+    files: [{
+      path: "weights/params_shard_17.bin",
+      bytesReceived: 500,
+      bytesTotal: 1_000,
+      resumable: true,
+      verification: "hashing",
+    }],
+    bytesReceived: 500,
+    bytesTotal: 1_000,
+    throughputBytesPerSecond: 50,
+    etaSeconds: [1_080, 1_620],
+    calculatingEta: false,
+    stalled: false,
+    offline: false,
+    resumable: true,
+  };
+  await updateSnapshot(page, { download: { ...initialSnapshot.download, progress } });
 
   await expect(page.getByRole("progressbar", { name: "How much of recommended model has come" }))
     .toHaveAttribute("aria-valuenow", "50");
   const first = arrival(page, "recommended model");
   await expect(first.getByText("50%", { exact: true })).toBeVisible();
-  await expect(first.getByText("About 23 minutes left", { exact: true })).toHaveCount(1);
+  // How long it takes is told from what came over the last seconds, once.
+  await page.waitForTimeout(4_200);
+  await updateSnapshot(page, { download: { ...initialSnapshot.download, progress: { ...progress, bytesReceived: 520 } } });
+  await expect(first.getByText(/^About .+ left$/)).toHaveCount(1);
   await expect(page.getByText(/params_shard/i)).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Local setup files" })).toHaveCount(0);
 });
@@ -432,7 +431,7 @@ test("an unverified iPhone model starts one download with storage protection dec
   await expect(first.getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
   await everyModel(page);
   await expect(row(page, "uncertain model").getByRole("button", { name: "Pause", exact: true })).toBeDisabled();
-  await expect(await thisDevice(page)).toContainText("The browser may clear models and chats if it runs low on room.");
+  await expect(await thisDevice(page)).toContainText("The browser may clear models and chats when it runs low on room.");
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "downloading", modelVariantId: "model-uncertain" } });
   await expect(page.getByRole("status").filter({ hasText: "uncertain model is downloading." })).toHaveCount(1);
   expect(await downloads(page)).toEqual([
@@ -458,14 +457,14 @@ test("hosted onboarding explains storage protection without repeating the downlo
 
   await everyModel(page);
   const device = await thisDevice(page);
-  await expect(device).toContainText("The browser may clear models and chats if it runs low on room.");
+  await expect(device).toContainText("The browser may clear models and chats when it runs low on room.");
   await device.getByRole("button", { name: "Protect it", exact: true }).click();
   await expect(device).toContainText("The browser said no for now.");
   await expect(device).toContainText("Keep a backup of your chats.");
   expect(await device.innerText()).not.toContain("\u2014");
   await expect(device.getByRole("button", { name: "Protect it", exact: true })).toHaveCount(0);
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "installed", persistenceDenied: false }, storage: { ...initialSnapshot.storage, persisted: true } });
-  await expect(device).toContainText("Protected: the browser won't clear it by itself.");
+  await expect(device).toContainText("Protected. The browser won't clear it by itself.");
   expect(await downloads(page)).toEqual([]);
   await page.goBack();
   await expect(arrival(page, "recommended model").getByRole("button", { name: "Open", exact: true })).toBeEnabled();
@@ -485,13 +484,13 @@ test("the first page is one screen, and everything else opens from it and closes
   await expect(rows(page)).toHaveCount(4);
   await page.getByRole("button", { name: "recommended model", exact: true }).click();
   await expect(title(page)).toHaveAccessibleName("recommended model");
-  // While it comes in there is a reply to read and the look to choose, each over the page.
+  // While it comes in there is a reply to read, over the page.
   await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "downloading", modelVariantId: "model-recommended" } });
   for (const [width, height] of [[1440, 900], [390, 844], [390, 664], [382, 580], [1194, 834]]) {
     await page.setViewportSize({ width, height });
     await expect.poll(fits, { message: `coming in, ${width} by ${height}` }).toBe(true);
   }
-  for (const [open, name] of [["Read a reply", "A recorded reply"], ["How it looks", "How should Drowse look?"]]) {
+  for (const [open, name] of [["Read a recorded reply", "A recorded reply"]]) {
     const button = page.getByRole("button", { name: open, exact: true });
     await button.click();
     const over = page.getByRole("dialog", { name, exact: true });

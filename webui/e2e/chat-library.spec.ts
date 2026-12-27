@@ -211,7 +211,7 @@ test("model reset preserves chats and restores defaults after reopening", async 
   await prompt.locator("textarea").fill("Use a changed system prompt.");
   await prompt.getByRole("button", { name: /^Save/ }).click();
   await page.reload();
-  await expect(composer(page)).toBeVisible();
+  await arrived(page);
   await temperature(page);
   await expect(slider).toHaveValue(changed);
   await selectRoom(page, "Model");

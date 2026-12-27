@@ -17,11 +17,10 @@ export const composer = (page: Page): Locator => page.getByRole("textbox", { nam
 /** The chat's live region: it names lifecycle changes only (Chat.svelte's streamAnnouncement). */
 export const chatStatus = (page: Page): Locator => page.locator('.chat > [role="status"]');
 
-/** The app is open, and the models page, which fades out over it, has gone. */
+/** The app is open, and the page it opened from, which stands over it until it is ready, has gone. */
 export async function arrived(page: Page): Promise<void> {
   await expect(composer(page)).toBeVisible({ timeout: 30_000 });
-  // (The page it came from fades out behind it, its own field still on it.)
-  await expect(page.locator(".page-route")).toHaveCount(1);
+  await expect(page.locator(".page-route, .app-route.under")).toHaveCount(0, { timeout: 30_000 });
 }
 
 /** Keeps the choice of view, as someone who had made it: the workbench's tests drive Technical unless they say otherwise. */
@@ -80,7 +79,7 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
 export async function openLayoutWorkbench(page: Page, fixture = "1"): Promise<void> {
   await preferView(page);
   await page.goto(`${devUrl}/app?layoutFixture=${fixture}`);
-  await expect(composer(page)).toBeVisible({ timeout: 30_000 });
+  await arrived(page);
 }
 
 /** A composer action; a compact composer (phones, coarse pointers) folds them under More. */
@@ -168,14 +167,13 @@ export async function exampleShown(page: Page): Promise<void> {
   await expect(page.getByLabel(/^Reply\. Arrow keys/).first()).toBeVisible();
 }
 
-/** Sets an explicit light or dark theme through Logprob's ThemeButton in the header's menu, which steps
- *  auto, the system's opposite, then its own look (theme-default.spec covers that order). */
+/** Sets the light or the dark theme with the one theme button, in the header or, on a phone, in its menu. */
 export async function setAppearance(page: Page, name: string): Promise<void> {
   const choice = name.toLowerCase();
   const html = page.locator("html");
-  const button = page.getByRole("button", { name: /^(Use the (light|dark) theme|Follow the system's theme)$/ }).first();
+  const button = page.getByRole("button", { name: /^Use the (light|dark) theme$/ }).first();
   const trigger = page.getByRole("button", { name: "Menu", exact: true }).first();
-  for (let step = 0; step < 3 && await html.getAttribute("data-theme") !== choice; step += 1) {
+  if (await html.getAttribute("data-theme") !== choice) {
     // (A page set before its script has run doesn't answer yet.)
     await expect(async () => {
       if (!await button.isVisible()) await trigger.click();

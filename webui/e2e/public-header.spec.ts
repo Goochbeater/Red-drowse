@@ -21,27 +21,29 @@ for (const path of ["/", "/credits", "/app?layoutFixture=setup", "compact"]) {
     const header = page.locator(site ? ".page-header" : ".door-top");
     const brand = header.getByRole("link", { name: "Drowse home" });
     const nav = header.getByRole("navigation", { name: "Primary navigation" });
+    // (The homepage says the name itself, large.)
+    const named = path !== "/";
     // A first visit has no chats or models to go between, so its header has no places.
-    const destinations = site ? ["Learn", "Models", "Credits", "Contribute"] : path === "compact" ? ["Chats", "Models"] : [];
+    const destinations = site ? ["Models", "Credits", "Contribute"] : path === "compact" ? ["Chats", "Models"] : [];
     const menu = header.getByRole("button", { name: "Menu", exact: true });
     for (const width of [1440, 800, 761, 721, 600, 481, 480, 468, 431, 390, 375, 320, 390, 600, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(brand).toBeVisible();
-      await expect.poll(() => header.evaluate(h => {
+      await expect(brand).toHaveCount(named ? 1 : 0);
+      await expect.poll(() => header.evaluate((h, named) => {
         // The header can re-render mid-resize; a missing part is "not yet", polled again.
         const brand = h.querySelector('a[aria-label="Drowse home"]');
         const end = h.querySelector(".header-end, .end");
-        if (!brand || !end) return false;
-        const parts = [brand, ...[...h.querySelectorAll("nav a")].filter(link => link.getClientRects().length), end]
+        if ((named && !brand) || !end) return false;
+        const parts = [...(brand ? [brand] : []), ...[...h.querySelectorAll("nav a")].filter(link => link.getClientRects().length), end]
           .map(part => part.getBoundingClientRect());
         return h.scrollWidth <= h.clientWidth + 1 && parts.every((box, index) =>
           box.left >= -1 && box.right <= innerWidth + 1 && (!index || parts[index - 1].right <= box.left + 1));
-      })).toBe(true);
+      }, named)).toBe(true);
       // On a phone the public pages' links are in the menu.
       if (site && width <= 720) {
         await expect(nav).toBeHidden();
         await menu.click();
-        await expect(header.getByRole("menuitem")).toHaveText(destinations);
+        await expect(header.getByRole("menuitem")).toHaveText([...destinations, "Settings"]);
         await page.keyboard.press("Escape");
         await expect(menu).toBeFocused();
       } else if (destinations.length) await expect(nav.getByRole("link")).toHaveText(destinations);
@@ -50,12 +52,12 @@ for (const path of ["/", "/credits", "/app?layoutFixture=setup", "compact"]) {
         await expect(menu).toBeVisible();
       }
       if (width === 320) {
-        await expect(brand).toHaveAttribute("href", "/");
+        if (named) await expect(brand).toHaveAttribute("href", "/");
         if (site) {
           await menu.press("Enter");
           await expect(header.getByRole("menuitem").first()).toBeFocused();
           // The page you are on is in the list but can't be chosen, so the arrows pass it.
-          for (const name of destinations.slice(1).filter(name => path !== "/credits" || name !== "Credits")) {
+          for (const name of [...destinations.slice(1), "Settings"].filter(name => path !== "/credits" || name !== "Credits")) {
             await page.keyboard.press("ArrowDown");
             await expect(header.getByRole("menuitem", { name, exact: true })).toBeFocused();
           }
@@ -81,7 +83,7 @@ test("the public pages' links are reachable at the width where the header turns 
   const header = page.locator(".page-header");
   if (await header.getByRole("navigation", { name: "Primary navigation" }).isVisible()) return;
   await header.getByRole("button", { name: "Menu", exact: true }).click();
-  await expect(header.getByRole("menuitem")).toHaveText(["Learn", "Models", "Credits", "Contribute"]);
+  await expect(header.getByRole("menuitem")).toHaveText(["Models", "Credits", "Contribute", "Settings"]);
 });
 
 test("the menu closes the header on its inline end in both directions", async ({ page }, testInfo) => {

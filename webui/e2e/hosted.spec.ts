@@ -662,13 +662,13 @@ test("landing page routes into the hosted app", async ({ page }) => {
     "href",
     "/app",
   );
-  await expect(page.locator(".trust-line")).toContainText("Open source. Inference and saved work stay on your device.");
+  await expect(page.locator(".trust-line")).toContainText("Open source. The model runs on your device and your work stays there.");
   await expect(page.locator(".trust-line").getByRole("link", { name: "What leaves your device" })).toHaveAttribute("href", "/privacy");
   const requirement = page.locator("main [data-webgpu]");
   await expect(requirement).toHaveAttribute("data-webgpu", /^(available|unavailable)$/);
   await expect(requirement).toHaveText(await requirement.getAttribute("data-webgpu") === "available"
-    ? "WebGPU is available in this browser. Drowse checks your device's memory next."
-    : "This browser can't run Drowse yet. Try a current version of Chrome, Edge or Safari 26 or later on a computer with a graphics processor.");
+    ? "This browser has it."
+    : "This browser doesn't have it yet.");
   await expect(page.getByRole("button", { name: "Pause background animation", exact: true })).toHaveCount(0);
   await page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first().click();
   await expect(page).toHaveURL(/\/app$/);
@@ -703,7 +703,7 @@ test("model storage notice retries protection without repeating instructions or 
   await page.reload();
   await thisDevice(page);
   await protect.click();
-  await expect(device).toContainText("Protected: the browser won't clear it by itself.");
+  await expect(device).toContainText("Protected. The browser won't clear it by itself.");
   await expect(protect).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Chat models" }).getByRole("button", { name: "Open", exact: true })).toBeEnabled();
 });
@@ -1046,8 +1046,8 @@ test("first run includes the R lens and SAE while additional model tools remain 
   const tools = row.locator(".tool");
   const included = tools.filter({ hasNot: page.getByRole("switch") });
   await expect(included).toHaveCount(2);
-  await expect(included.filter({ hasText: "R lens" })).toHaveCount(1);
-  await expect(included.filter({ hasText: "SAE" })).toHaveCount(1);
+  await expect(included.filter({ hasText: "What each layer would have said" })).toHaveCount(1);
+  await expect(included.filter({ hasText: "Learned features to read and steer by" })).toHaveCount(1);
   await expect(row.getByRole("switch")).toHaveCount(1);
   await expect(row.getByRole("switch")).not.toBeChecked();
 
@@ -1090,18 +1090,18 @@ test("first run includes the R lens and SAE while additional model tools remain 
 
   const installedSae = downloadedPackRow(drawer, "fixture-sae");
   await attemptPackDeletion(installedSae);
-  await page.waitForURL(`${devUrl}/app?fixture=1&reopen=1`);
-  await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(`${devUrl}/app?fixture=1&choose=1`);
+  await expect(page.getByRole("heading", { name: "Qwen3 1.7B fixture", level: 1 })).toBeVisible();
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
     "fixture-rlens",
     "qwen3-1.7b-fixture",
   ]);
 
-  // The model's row asks for what is missing, and fetching it opens the app.
-  const missing = page.getByRole("list", { name: "Chat models" }).getByRole("listitem").filter({ hasText: "Qwen3 1.7B fixture" });
-  await expect(missing).toContainText("54 B");
-  await missing.getByRole("button", { name: "Download", exact: true }).click();
+  // The model's page asks for what is missing, and fetching it opens the app.
+  await expect(page.getByText("It's already on this device. Its tools are missing.")).toBeVisible();
+  await expect(downloadButton(page)).toContainText("54 B");
+  await downloadButton(page).click();
   await expect(page.locator(".shell")).toBeVisible();
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
@@ -1247,8 +1247,8 @@ test("template deletion names the saved template and asks first", async ({ page 
 test("models without an SAE say that no SAE is available", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1&fixtureSae=0`);
   const row = await modelRow(page);
-  await expect(row.locator(".tool").filter({ hasText: "R lens" }).first()).toBeVisible();
-  await expect(row.locator(".tool").filter({ hasText: "SAE" })).toHaveCount(0);
+  await expect(row.locator(".tool").filter({ hasText: "What each layer would have said" }).first()).toBeVisible();
+  await expect(row.locator(".tool").filter({ hasText: "Learned features" })).toHaveCount(0);
   await row.getByRole("button", { name: "Download", exact: true }).click();
   await arrived(page);
   const features = await instrument(page, "Features");
@@ -1271,8 +1271,7 @@ test("changing models closes the runtime and opens installed model choices", asy
   await expect(modelControls).toBeVisible();
   await modelControls.getByRole("button", { name: "Change model", exact: true }).click();
   await expect.poll(() => page.url()).toBe(`${devUrl}/app?fixture=1&choose=1`);
-  await expect(page.getByRole("heading", { name: "Models" }))
-    .toBeVisible();
+  await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
   const installed = page.getByRole("list", { name: "Chat models" }).getByRole("listitem").filter({ hasText: "Qwen3 1.7B fixture" });
   await expect(installed.getByRole("button", { name: "Open", exact: true })).toBeEnabled();
   await expect(installed.getByRole("button", { name: "Open", exact: true })).toBeVisible();
@@ -1844,7 +1843,7 @@ test("the loom exposes every generated token as an exact branch point", async ({
   }, { moduleUrl: toastModuleUrl, parentId: generated.userId });
   await tokenNodes.nth(targetIndex).click();
   const tokenTools = inspector(page).getByRole("region", { name: "Token", exact: true });
-  await expect(tokenTools.getByRole("heading", { name: generated.tokens[targetIndex].trim() })).toBeVisible();
+  await expect(tokenTools.getByRole("heading", { name: generated.tokens[targetIndex].trim(), exact: true })).toBeVisible();
   await tokenTools.getByRole("list", { name: "Alternatives at this position" })
     .getByRole("button", { name: /^Branch with / }).first().click();
   await expect.poll(() => page.evaluate(async (moduleUrl) => {
