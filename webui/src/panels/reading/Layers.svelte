@@ -36,7 +36,8 @@
 
   let at = $state<number | null>(null), held = $state(false);
   const seen = $derived(clamp(at ?? settled ?? n - 1, 0, n - 1)), rung = $derived(rungs[seen] ?? null);
-  const r = $derived(clamp(high * 0.16, 24, 46));
+  // (Over the last layer it still stands inside a phone's window.)
+  const r = $derived(clamp(high * 0.16, 24, narrow ? 26 : 46));
   /** As large as it is likely, and no wider than its column. */
   const size = (text: string, p: number) => Math.max(14, Math.min(clamp(16 + 13 * Math.sqrt(p), 16, 28), (beside ? w - pw - 74 : w - 60) / Math.max(1, text.trim().length * 0.56)));
   // (Another word begins where that one was settled.)

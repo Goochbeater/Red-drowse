@@ -7,6 +7,7 @@
   import { MARK } from "../../lib/simple/explore";
   import type { WordData } from "../../lib/simple/reading.svelte";
   import { clamp, told } from "../../lib/river/courses";
+  import { night, onNight } from "../../lib/night";
   import type { Scene, Spot } from "../../lib/river/stage.svelte";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { steerRack, setUnitTerm } from "../../lib/stores/steering.svelte";
@@ -46,7 +47,10 @@
   });
   const spotOf = $derived(spots.find(({ key }) => key === (held ?? over)) ?? null);
 
-  const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: narrow ? 0.85 : 1, at: told((s) => [pad + (pw - 2 * pad) * s, mid, half, 1] as const) }]);
+  // (Most of them fire weakly, and on paper what is weak is hardly there: they are drawn fuller by day.)
+  let dark = $state(night());
+  $effect(() => onNight(() => { dark = night(); }));
+  const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: (narrow ? 0.85 : 1) * (dark ? 1 : 2.2), at: told((s) => [pad + (pw - 2 * pad) * s, mid, half, 1] as const) }]);
   const unread = $derived(anatomy !== null ? list.length === 0 : !data.loading && data.error !== null);
   $effect(() => { if (scene) { scene.floor = high - 24; scene.lay(unread ? [] : courses, { seconds: 1.15 }); } });
   $effect(() => { scene?.mark(spots); });
