@@ -152,7 +152,7 @@
         {@const fraction = reading.fraction_per_layer?.[String(pickedLayer)]}
         {#if fraction != null}<div class="kv"><span data-tip="The share of the centred activation in this subspace, 0 to 1. Not confidence.">share at L{pickedLayer}</span><span class="share"><i style:width="{Math.min(1, fraction) * 100}%"></i></span><span class="v">{fraction.toFixed(3)}</span></div>{/if}
       {:else}
-        <div class="kv"><span data-tip="The share of the centred activation in this subspace, 0 to 1. A larger subspace can hold more; this is not confidence.">share</span><span class="share"><i style:width="{Math.min(1, reading.fraction) * 100}%"></i></span><span class="v">{reading.fraction.toFixed(3)}</span></div>
+        <div class="kv"><span data-tip="The share of the centred activation that lies in this subspace, 0 to 1. A larger subspace can hold more.">share</span><span class="share"><i style:width="{Math.min(1, reading.fraction) * 100}%"></i></span><span class="v">{reading.fraction.toFixed(3)}</span></div>
       {/if}
       {#if row.bars.length > 1}
         <div class="layerpick">
@@ -173,7 +173,7 @@
       {#if row.kind === "curved" || reading.residual !== 0 || (row.kind !== "flat" && reading.membership != null)}
         <div class="facts meta">
           {#if row.kind === "curved" || reading.residual !== 0}<span data-tip="Distance off the fitted surface over the in-subspace norm; smaller is closer">residual <b>{reading.residual.toFixed(3)}</b></span>{/if}
-          {#if row.kind !== "flat" && reading.membership != null}<span data-tip="Fit inside the learned tube, 0 to 1 (1 without a learned tube); not confidence">membership <b>{reading.membership.toFixed(3)}</b></span>{/if}
+          {#if row.kind !== "flat" && reading.membership != null}<span data-tip="How well it fits inside the learned tube, 0 to 1. Without a learned tube it is 1.">membership <b>{reading.membership.toFixed(3)}</b></span>{/if}
         </div>
       {/if}
     </div>

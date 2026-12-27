@@ -111,7 +111,7 @@
     {:else if loading && !data}
       <div class="dw-blocks" role="status" aria-label="Loading correlations"><i></i><i></i></div>
     {:else if !data || names.length === 0}
-      <p class="empty">No concept with a direction of its own is fitted for this model yet. Fit or install two, and how alike they are is shown here.</p>
+      <p class="empty">No concept with a direction of its own is fitted for this model yet. Fit or install two to see how alike they are.</p>
     {:else}
       <p class="focused-cell" role="status"><MorphText text={focusedCell} numbers={false} /></p>
       <div class="grid-scroll">

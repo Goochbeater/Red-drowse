@@ -94,7 +94,7 @@ export async function submitContact(source: ContactSource): Promise<void> {
   if (Object.keys(draft.errors).length) return;
   if (!navigator.onLine) {
     draft.status = "error";
-    draft.message = "You're offline. Your draft is still here. Reconnect, then try again.";
+    draft.message = "You're offline. Your draft is still here. Reconnect and try again.";
     return;
   }
   const content = JSON.stringify(draft.fields);
@@ -139,18 +139,18 @@ export async function submitContact(source: ContactSource): Promise<void> {
     }
     const code = errorCode(result);
     draft.uncertain = response.status === 202 || response.status >= 500;
-    if (response.status === 429) draft.message = "Too many attempts. Wait a minute, then try again. Your draft is still here.";
+    if (response.status === 429) draft.message = "Too many attempts. Wait a minute and try again. Your draft is still here.";
     else if (response.status === 202) draft.message = "We haven't confirmed the send yet. Wait a moment, then check delivery again.";
     else if (response.status === 400 && code === "invalid_fields") {
       const errors = serverFieldErrors(result);
       draft.errors = errors;
       draft.message = Object.keys(errors).length
-        ? "We couldn't send this. Fix the marked fields, then try again."
-        : "We couldn't send this. Check each field, then try again.";
+        ? "We couldn't send this. Fix the marked fields and try again."
+        : "We couldn't send this. Check each field and try again.";
     }
     else if (response.status === 413) {
-      draft.errors = { body: "This message is too long to send. Shorten it, then try again." };
-      draft.message = "We couldn't send this. Fix the marked fields, then try again.";
+      draft.errors = { body: "This message is too long to send. Shorten it and try again." };
+      draft.message = "We couldn't send this. Fix the marked fields and try again.";
     }
     else if (response.status === 409) {
       // The reference was already used for different content. A fresh one is made on the next send.

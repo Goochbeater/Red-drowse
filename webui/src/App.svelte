@@ -501,7 +501,7 @@
     <span class="dw-mark">drowse</span>
     <h1 class="dw-title">{runtimeClient.mode === "http" ? "The server isn't answering" : "The runtime isn't available"}</h1>
     <p>{bootError}</p>
-    <p class="meta">{runtimeClient.mode === "http" ? "Start it with drowse serve, then try again." : "Retry the local model, or return to device setup."}</p>
+    <p class="meta">{runtimeClient.mode === "http" ? "Start it with drowse serve and try again." : "Retry the local model or return to device setup."}</p>
     <div class="dw-row">
       <button type="button" class="dw-button" onclick={runBootstrap}>Try again</button>
       {#if runtimeClient.mode !== "http"}
@@ -568,7 +568,7 @@
     <div class="notices" inert={dialogOpen || paletteState.open}>
       {#if !isSimple && viewMode.migratedNote && bootStatus === "ready"}
         <div class="mode-note" role="status" in:rise out:fadeOut>
-          <span>Simple mode is ready for reading words, steering, and branching in a calmer layout.</span>
+          <span>Simple is a calmer layout for reading words, steering and branching.</span>
           <div class="mode-note-actions">
             <button type="button" class="dw-quiet" onclick={() => setAppMode("simple")}>Try Simple</button>
             <button type="button" class="dw-text" onclick={dismissMigratedNote}>Dismiss</button>

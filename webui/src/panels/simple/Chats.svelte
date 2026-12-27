@@ -94,7 +94,7 @@
   <button type="button" class="new" disabled={genStatus.active} onclick={() => void begin()}><Icon name="plus" size={17} />New chat</button>
   {#if (chats?.length ?? 0) > 8}<label class="find"><Icon name="search" size={15} /><input bind:value={query} aria-label="Find a chat" placeholder="Find a chat" autocomplete="off" /></label>{/if}
   <div class="list">
-    {#if chats && !chats.length}<p>What you talk about is kept on this device, and nowhere else. Your chats will be here.</p>
+    {#if chats && !chats.length}<p>What you talk about is kept on this device and nowhere else. Your chats will be here.</p>
     {:else if chats && !days.length}<p>No chat by that name.</p>{/if}
     {#each days as day (day.name)}
       <h3>{day.name}</h3>

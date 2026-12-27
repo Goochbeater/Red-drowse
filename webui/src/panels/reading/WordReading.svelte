@@ -19,6 +19,7 @@
   import { sheet } from "../../lib/ink/change";
   import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
   import ReadingData from "../../lib/ui/ReadingData.svelte";
+  import About from "../../lib/ui/About.svelte";
   import River from "../../lib/river/River.svelte";
   import type { Scene } from "../../lib/river/stage.svelte";
   import Beside from "../simple/Beside.svelte";
@@ -108,6 +109,7 @@
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") { event.preventDefault(); step(event.key === "ArrowRight" ? 1 : -1); }
   }
 
+  const ABOUT = { instead: { topic: "logits", text: "About logits" }, layers: { topic: "layer", text: "About layers" }, neurons: { topic: "neuron", text: "About neurons" }, attention: { topic: "attention", text: "About attention" } } as const;
   /** One line on the smallest phone, too: nothing under it moves from one view to the next. */
   const said = $derived.by(() => {
     if (tab === "attention" && shallow && !unfitted) return "The lens in use doesn't reach the attention.";
@@ -115,7 +117,7 @@
     if (tab === "layers" && lensless) return "There is no lens to read this model's layers with yet.";
     if (tab === "neurons" && own && !own.units.length) return "Neurons can't be read in this model yet.";
     if (tab === "layers") return settled !== null ? `It settled on this at layer ${settled}.` : data.rungs.length ? "Undecided up to the last layer." : "Where it settled on this word.";
-    if (tab === "neurons") return "What pushed for it, and against it.";
+    if (tab === "neurons") return "What pushed for it and against it.";
     if (tab === "attention") return heeds ? "The earlier words it drew on." : "Which earlier words it looked at.";
     if (!chosen) return "What else could have stood here.";
     return "Press another word to go that way.";
@@ -130,7 +132,7 @@
       <h2 aria-live="polite" aria-label={word.trim() || "This word"}><span use:sheet.says={(guess !== null ? formatTokenDisplay(guess).trim() || formatTokenDisplay(guess) : word.trim()) || word}></span></h2>
       <div class="ends"><IconButton icon="left" label="The word before (←)" disabled={at === 0} onclick={() => step(-1)} /><IconButton icon="right" label="The word after (→)" disabled={at >= tokens.length - 1} onclick={() => step(1)} /><IconButton icon="close" label="Close (Esc)" onclick={closeWordReading} /></div>
     </div>
-    <p>{said}</p>
+    <p>{said} <About {...ABOUT[tab]} small={place.narrow} /></p>
     <div class="tabs" class:full={place.narrow}><Segmented label="Ways to read this word" options={TABS} value={tab} onchange={(value) => { simpleUi.readingTab = value; }} /></div>
   {/snippet}
   {#snippet picture(w, h)}
@@ -141,7 +143,7 @@
     {:else if tab !== "instead" && needs}
       <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
     {:else if blind || (tab === "attention" && shallow)}
-      <div class="view need" in:fadeIn={{ duration: 160 }}><div class="get"><p>{unfitted ? "A lens turns what a layer holds into words. Looking inside a word goes through one." : "It reads what each layer ends with. Attention is read halfway through a layer, which only some lenses cover."}</p>{#if runtimeClient.mode === "http"}<button type="button" class="dw-button" onclick={() => { closeWordReading(); setAppMode("technical"); goto("artifacts", "lenses"); }}>{unfitted ? "Get a lens" : "Choose a lens"}</button>{/if}</div></div>
+      <div class="view need" in:fadeIn={{ duration: 160 }}><div class="get"><p>{unfitted ? "A lens turns what a layer holds into words. Looking inside a word goes through one." : "It reads what each layer ends with. Attention is read halfway through a layer and only some lenses reach that."}</p>{#if runtimeClient.mode === "http"}<button type="button" class="dw-button" onclick={() => { closeWordReading(); setAppMode("technical"); goto("artifacts", "lenses"); }}>{unfitted ? "Get a lens" : "Choose a lens"}</button>{/if}</div></div>
     {:else if tab === "layers"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}

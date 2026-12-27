@@ -31,7 +31,7 @@
 
 <div class="reset-settings" class:full>
   {#if confirming}
-    <p class="ask">Generation settings, the system prompt, roles, steering and readings go back to how they started. Chats and downloads stay.</p>
+    <p class="ask">The generation settings, the system prompt, the roles, steering and the readings go back to how they started. Chats and downloads stay.</p>
     <div class="actions">
       <Button variant="solid" disabled={settingsResetState.busy || genStatus.active} onclick={() => void reset()}>Reset</Button>
       <Button variant="flat" disabled={settingsResetState.busy} onclick={() => confirming = false}>Cancel</Button>

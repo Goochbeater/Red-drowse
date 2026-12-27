@@ -170,7 +170,7 @@ try {
   assert.match(read("panels/rooms/UnitsRoom.svelte"), />No reply yet<[^]*?goto\("workbench"\)\}>Workbench</);
   // A search by ID chooses its unit: the detail never keeps an earlier pick beside the searched row
   // (a neuron or head also turns the atlas to its kind; the other kinds keep the atlas as it is).
-  assert.match(read("panels/rooms/UnitsRoom.svelte"), /const ref = q\.mode === "id" \? q\.ref : null;\s*if \(ref\) untrack\(\(\) => \{[^}]*sel = ref\.id; layer = ref\.layer; if \(ref\.kind === "mlp" \|\| ref\.kind === "head"\) kind = ref\.kind;/);
+  assert.match(read("panels/rooms/UnitsRoom.svelte"), /const ref = q\.mode === "id" \? q\.ref : null;\s*if \(ref\) untrack\(\(\) => \{[^}]*sel = ref\.id; layer = ref\.layer; turnTo\(ref\.kind\);/);
   assert.doesNotMatch(read("panels/rooms/LensRoom.svelte"), /The lenses read here once/);
   assert.match(read("panels/rooms/LensRoom.svelte"), />No reply yet<[^]*?goto\("workbench"\)\}>Workbench</);
   assert.doesNotMatch(read("panels/manifold/ProbeGeometryPlot.svelte"), /the trail draws while a reply streams/);
@@ -193,7 +193,7 @@ try {
   // Help names the readout rooms as token by token and Artifacts as where things are prepared.
   const { default: Help } = await server.ssrLoadModule("/src/drawers/HelpDrawer.svelte");
   const help = render(Help).body;
-  assert.match(help, /<dt[^>]*>Artifacts<\/dt>\s*<dd[^>]*>Where what the model is read and steered with is prepared/);
+  assert.match(help, /<dt[^>]*>Artifacts<\/dt>\s*<dd[^>]*>Everything the model is read and steered with/);
   // ...and lists the token strip's keys, which the readout rooms share.
   assert.match(help, /Units, Lens and Probes/);
   assert.match(help, /<kbd[^>]*>←<\/kbd>.*<kbd[^>]*>→<\/kbd>/s);

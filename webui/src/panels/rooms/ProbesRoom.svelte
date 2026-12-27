@@ -181,7 +181,7 @@
       <div class="rows" role="list">{#each attached as probe (probe.name)}{@render row(probe)}{/each}</div>
     </section>
   {:else}
-    <p class="about">A probe scores every token: how far it leans toward a concept, how likely a layer would say a word, how strongly a neuron fires. Attach one and its trace runs along the conversation here.</p>
+    <p class="about">A probe scores every token for a concept, a word or a neuron. Attach one and its trace runs along the conversation here.</p>
   {/if}
 
   {#if shown && shownInfo}

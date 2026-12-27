@@ -416,9 +416,9 @@
         </label>
       {:else if modal.kind === "delete"}
         <blockquote>{loomTree.nodes.get(modal.nodeId ?? "")?.text.slice(0, 240) || "Empty turn"}</blockquote>
-        <p>This turn and everything after it go, here and in the saved chat. Earlier turns and sibling branches stay. It cannot be undone.</p>
+        <p>This turn and everything after it are removed here and in the saved chat. Earlier turns and sibling branches stay. This can't be undone.</p>
       {:else if modal.kind === "clear"}
-        <p>The whole conversation, every branch with it, stays in Saved chats; the loom starts empty.</p>
+        <p>The whole conversation stays in Saved chats with every branch. The loom starts empty.</p>
       {:else if modal.kind === "navpicker" || modal.kind === "search"}
         <input
           bind:this={modalInput as HTMLInputElement}

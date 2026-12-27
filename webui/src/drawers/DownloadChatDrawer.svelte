@@ -23,7 +23,7 @@
     error = null;
     blob = null;
     try {
-      if (genStatus.active) throw new Error("Wait for the reply to finish, then try again.");
+      if (genStatus.active) throw new Error("Wait for the reply to finish and try again.");
       const snapshot = captureConversationSnapshot();
       const activeId = savedConversationState.activeId;
       let saved = null;
@@ -72,7 +72,7 @@
     <h2 class="dw-title">Download chat</h2>
     <IconButton icon="close" label="Close" onclick={closeDrawer} />
   </header>
-  <p class="meta">Every message and branch, the settings and the readings; no model files.</p>
+  <p class="meta">It holds every message and branch with the settings and the readings. Model files are left out.</p>
   {#if loading}
     <p class="meta" role="status">Preparing…</p>
   {:else if blob}

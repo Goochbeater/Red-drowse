@@ -191,7 +191,7 @@
     {:else if loading && !matrix}
       <div class="dw-blocks" role="status" aria-label="Loading layer comparison"><i></i><i></i></div>
     {:else if !matrix || layersA.length === 0 || layersB.length === 0}
-      <p class="empty">{names.length < 2 ? "Fit or install two concepts for this model, and how alike they are at each layer is shown here." : "Choose two concepts."}</p>
+      <p class="empty">{names.length < 2 ? "Fit or install two concepts for this model to see how alike they are at each layer." : "Choose two concepts."}</p>
     {:else}
       <p class="focused-cell" role="status"><MorphText text={focusedCell} numbers={false} /></p>
       <div class="grid-scroll">

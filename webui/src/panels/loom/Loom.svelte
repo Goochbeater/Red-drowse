@@ -801,7 +801,7 @@
   {/if}
 
   {#if empty}
-    <div class="none" in:rise style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>{bench ? "Every way the conversation goes is kept here, to go back to or go on from." : "Ask something below. Every way the answer goes is kept here, to go back to or go on from."}</p></div>
+    <div class="none" in:rise style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>{bench ? "Every way the conversation goes is kept here. You can go back to any of them." : "Ask something below. Every way the answer goes is kept here. You can go back to any of them."}</p></div>
   {/if}
 
   {#if preview}<div class="preview" class:below={preview.under} style:left="{preview.x}px" style:top="{preview.y}px" transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
@@ -823,7 +823,7 @@
         <IconButton icon="star" label={inHand.starred ? "Take the mark off" : "Mark it"} pressed={inHand.starred} onclick={() => void star(inHand!)} />
         <IconButton icon="pencil" label="Write a note" onclick={() => { noting = true; }} />
         {#if inHand.folds}<IconButton icon="expand" label={folded(inHand) ? "Show all of it" : "Fold it"} pressed={!folded(inHand)} onclick={() => fold(inHand!)} />{/if}
-        <IconButton icon="trash" label="Cut it, and what follows" disabled={inHand.knots.some(loomNodeIntersectsGeneration)} onclick={() => void remove(inHand!)} />
+        <IconButton icon="trash" label="Cut it and what follows" disabled={inHand.knots.some(loomNodeIntersectsGeneration)} onclick={() => void remove(inHand!)} />
         {#if bench}<IconButton icon="menu" label="More" onclick={() => menuOf(inHand!)} />{/if}
       {/if}
     </div>

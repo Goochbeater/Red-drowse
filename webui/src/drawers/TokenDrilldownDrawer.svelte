@@ -713,7 +713,7 @@
       </div>
       <div class="dw-facts">
         <span>token <b><MorphText text={String(effCursor.tokenIdx + 1)} /></b> of {tokenList.length}</span>
-        {#if chosenP !== null}<span data-tip={`sampled p · log p ${token.logprob?.toFixed(3)} · after the sampler's temperature and top-k/top-p, not the model's own probability`}>p <b><MorphText text={formatP(chosenP)} {identity} /></b></span>{/if}
+        {#if chosenP !== null}<span data-tip={`sampled p · log p ${token.logprob?.toFixed(3)} · after temperature, top-k and top-p. The model's own probability can differ.`}>p <b><MorphText text={formatP(chosenP)} {identity} /></b></span>{/if}
         {#if chosenRank !== null}<span>rank <b>{chosenRank}</b></span>{/if}
         {#if otherSeg}
           <button type="button" class="fact" onclick={toggleSeg} aria-label={`Show the ${otherSeg}`}>{effCursor.seg}</button>

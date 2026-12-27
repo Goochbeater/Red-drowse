@@ -1,6 +1,7 @@
 <script lang="ts">
   // Turning something in the model up or down before it answers again: the ways it can lean, a word to keep in mind, a
   // single neuron. A dial that is off is a line; one that is on has the color of the layers where it acts.
+  import About from "../../lib/ui/About.svelte";
   import Waits from "../../lib/ui/Waits.svelte";
   import { onDestroy, onMount } from "svelte";
   import { Icon, IconButton, fadeIn, rise } from "@stdlogits/logprob";
@@ -16,6 +17,7 @@
   import { addJLensToRack, addManifoldToRack, addSubspaceToRack, applyRecipe, patchSteerEntry, refreshManifoldList, removeSteerEntry, setSteerAlong, setSteerLabel, setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
   import { placeOf } from "../../lib/steering/termLayers.svelte";
   import { openNeuron, simpleUi } from "../../lib/stores/mode.svelte";
+  import { fitsAttention } from "../../lib/stores/units.svelte";
   import { canPush, canSilence, isPoled, UNIT_PUSH_MAX } from "../../lib/unitTerms";
   import { isFitted, parseUnit } from "../../lib/units";
   import { capital } from "../../lib/simple/explore";
@@ -125,7 +127,7 @@
   async function keep(key: string, own: string, value: number): Promise<void> {
     if (value === 0) { removeSteerEntry(key); return; }
     if (!steerRack.entries.has(key)) {
-      try { const known = await apiInstruments.validateLensToken?.(own); if (known && "valid" in known && known.valid === false) { nothing = `“${own}” is more than one piece to this model, so it can't be kept in mind as one word.`; return; } } catch { /* (It is checked again when the answer is asked for.) */ }
+      try { const known = await apiInstruments.validateLensToken?.(own); if (known && "valid" in known && known.valid === false) { nothing = `To this model “${own}” is more than one piece. It can't be kept in mind as one word.`; return; } } catch { /* (It is checked again when the answer is asked for.) */ }
       addJLensToRack(own);
     }
     patchSteerEntry(key, { alpha: Number(value.toFixed(2)) } as never, ["jlens"]);
@@ -153,7 +155,7 @@
 <Beside {place} label="Steer the next answer" foot={active.length || steerRack.readOnlyRecipe ? heavy ? 108 : 60 : 0} onclose={() => { simpleUi.steerOpen = false; }}>
   {#snippet head()}
     <div class="top"><h2>Steer</h2><div class="ends"><IconButton icon="close" label="Close (Esc)" onclick={() => { simpleUi.steerOpen = false; }} /></div></div>
-    <p>Turn something up, then ask again.</p>
+    <p>Turn something up and ask again. <About topic="steering-vector" text="About steering" small={place.w < 420} /></p>
     <div class="find"><Icon name="search" size={16} /><input bind:value={finder.query} oninput={search} aria-label="Find something to turn" placeholder={hasUnits ? place.w < 420 ? "A trait, a word, or a neuron" : "A trait, a word, or a neuron like L14n392" : "Find a trait"} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.query = ""; search(); }}><Icon name="close" size={14} /></button>{/if}</div>
   {/snippet}
   {#snippet picture()}
@@ -182,7 +184,7 @@
                 {@const name = named.of(row.key, unit.kind, side, true)}
                 {@const toward = side === "-" ? -1 : 1}
                 <UnitRow unit={row.key} kind={unit.kind} fitted={isFitted(unit, sessionState.info?.architecture)} text={name.text} sure={name.sure} tint={tintOf(row.key)} amount={silenced(row.key) ? "silenced" : alphaOf(row.key) ? signed(alphaOf(row.key), 1) : null} onclick={() => { simpleUi.steerOpen = false; openNeuron(row.key, side); }} />
-                {#if canSilence(unit.kind)}<div class="hand">
+                {#if canSilence(unit.kind, fitsAttention())}<div class="hand">
                   {#if canPush(unit.kind) && !silenced(row.key)}<Dial snug written value={toward * alphaOf(row.key)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={signed(alphaOf(row.key), 1)} tint={tintOf(row.key)} onset={(value) => setUnitTerm(row.key, value === 0 ? null : { ablate: false, alpha: toward * value })} />{/if}
                   <button type="button" aria-pressed={silenced(row.key)} onclick={() => setUnitTerm(row.key, silenced(row.key) ? null : { ablate: true, alpha: 1 })}>{silenced(row.key) ? "Silenced" : "Silence it"}</button>
                 </div>{/if}
@@ -199,7 +201,7 @@
     </div>
     {#if active.length || steerRack.readOnlyRecipe}
       <div class="foot" class:heavy in:rise>
-        {#if heavy}<p in:fadeIn>Together these may be too much, and the answer can fall apart.</p>{/if}
+        {#if heavy}<p in:fadeIn>Together these may be too much. The answer can fall apart.</p>{/if}
         <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : "Ask something"}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>{#if heavy}<button type="button" in:fadeIn onclick={ease}>Ease them</button>{/if}
       </div>
     {/if}

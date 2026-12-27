@@ -335,7 +335,7 @@
       {#if browserMode}
         <section class="mf-sec" aria-labelledby="archive-tools-title">
           <div class="mf-sec-head">
-            <h3 id="archive-tools-title" class="head" data-tip="Checksums verify archive integrity, not the publisher’s identity">Portable files</h3>
+            <h3 id="archive-tools-title" class="head" data-tip="Checksums show that the archive is whole. They don't show who published it.">Portable files</h3>
             {#if artifactAvailability.available}
               <label class="dw-quiet file-action" class:disabled={archiveBusy !== null}>
                 <MorphText text={archiveBusy === "import" ? "Verifying…" : "Import pack"} />

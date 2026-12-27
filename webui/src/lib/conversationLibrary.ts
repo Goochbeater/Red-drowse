@@ -757,7 +757,7 @@ async function openDatabase(): Promise<IDBDatabase> {
       settled = true;
       reject(new ConversationLibraryError(
         "INDEXEDDB_BLOCKED",
-        "Close other Drowse tabs, then try again",
+        "Close other Drowse tabs and try again",
       ));
     };
   });

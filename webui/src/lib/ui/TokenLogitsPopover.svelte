@@ -23,7 +23,7 @@
   const title = $derived(tokenParts(token.text));
   const alternativeCount = tokenAlternativeDefault(getRuntimeClient().mode);
   /** What the numbers are, for the title's tip and the dialog's description (not a visible line). */
-  const about = $derived(`${source} · sampled probabilities, not raw logits`);
+  const about = $derived(`${source} · probabilities after the sampling settings`);
   const beforeEdit = "Recorded before your edit, with the original text before it";
   let panel: HTMLDivElement;
   let closing = false;

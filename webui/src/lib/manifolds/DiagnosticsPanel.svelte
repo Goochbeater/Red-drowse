@@ -38,7 +38,7 @@
 {#if quotientDescription(manifold.domain)}
   <div class="diag">
     <p class="summary">{quotientDescription(manifold.domain)}</p>
-    <p class="muted">Authored geometry, not a detected topology</p>
+    <p class="muted">Its author chose this shape. It wasn't found in the activations.</p>
   </div>
 {/if}
 {#if diag !== null}

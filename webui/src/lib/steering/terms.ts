@@ -17,10 +17,10 @@ export type WhenChoice = Exclude<Trigger, "FIRST_N" | "AFTER_N"> | "TOKENS";
 export const WHEN: readonly { value: WhenChoice; label: string; hint: string; thinking?: true; prompt?: true }[] = [
   { value: "BOTH", label: "Always", hint: "The prompt and every generated token", prompt: true },
   { value: "BEFORE", label: "Prompt", hint: "The prompt only; generated tokens are left alone", prompt: true },
-  { value: "RESPONSE", label: "Response", hint: "Every generated token, thinking included, not the prompt" },
+  { value: "RESPONSE", label: "Response", hint: "Every token the model writes, thinking included" },
   { value: "THINKING", label: "Thinking", hint: "Thinking tokens only", thinking: true },
   { value: "AFTER", label: "After thinking", hint: "The reply once thinking has closed", thinking: true },
-  { value: "TOKENS", label: "Tokens", hint: "The first so many generated tokens, or every one after them (thinking counts), not the prompt" },
+  { value: "TOKENS", label: "Tokens", hint: "The first so many tokens the model writes, or every one after them. Thinking counts." },
 ];
 
 /** The When choice a trigger shows as. */

@@ -258,7 +258,7 @@
     const { prefix, same } = firstDiffWordSplit(plain.text, steered.text), words = prefix.trim() ? prefix.trim().split(/\s+/).length : 0;
     let parts: number | null = null, sum = 0;
     if (!same) for (const [i, { text }] of (turn.tokens ?? []).entries()) { sum += text.length; if (sum > prefix.length && text.trim()) { parts = i; break; } }
-    return { options: [{ value: pair.plain, label: "As it is" }, { value: pair.steered, label: "Steered" }], parts, said: same ? "Word for word the same: this change did nothing here." : words ? `The same for ${words} ${words === 1 ? "word" : "words"}, then they part.` : "They part at the first word." };
+    return { options: [{ value: pair.plain, label: "As it is" }, { value: pair.steered, label: "Steered" }], parts, said: same ? "Word for word the same: this change did nothing here." : words ? `The same for ${words} ${words === 1 ? "word" : "words"}. Then they part.` : "They part at the first word." };
   }
 
   function read(turnIdx: number, channel: "response" | "thinking", token: number): void {

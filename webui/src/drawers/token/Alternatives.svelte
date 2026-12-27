@@ -57,7 +57,7 @@
     {#if compared}<div class="alt names" aria-hidden="true"><span></span><span></span><span data-tip="The model's own probability, before the sampler">model</span><span data-tip="After temperature, penalties, top-k and top-p; a dash was cut">sampler</span></div>{/if}
     {#each rows as row, i (row.id)}
       <div class="alt rise" class:chosen={row.chosen} role="listitem" style:--i={i}>
-        <span class="tok" data-tip={nearCertain ? `${row.tip} · after the sampler, not a measure of factual accuracy` : row.tip}><span class="ws">{row.parts.lead ? "·" : ""}</span>{row.parts.empty ? "∅" : row.parts.text}</span>
+        <span class="tok" data-tip={nearCertain ? `${row.tip} · after the sampler. A likely word can still be wrong.` : row.tip}><span class="ws">{row.parts.lead ? "·" : ""}</span>{row.parts.empty ? "∅" : row.parts.text}</span>
         <Meter value={row.p / top} label={`p ${formatP(row.p)}`} width={96} />
         <span class="p">{formatP(row.p)}</span>
         {#if compared}<span class="p drawn">{row.drawn ? formatP(row.drawn) : "–"}</span>{/if}

@@ -2,6 +2,8 @@
   // Help: the one page where sentences belong. Where things are (the rooms), the words the
   // dashboard uses, then the keys and the steering grammar folded away. Rows on paper, no cards.
   import { Expander, IconButton } from "@stdlogits/logprob";
+  import About from "../lib/ui/About.svelte";
+  import type { Topic } from "../lib/standardLogits";
   import { closeDrawer } from "../lib/stores.svelte";
   import { getRuntimeManifoldFitMaxIntrinsicDim } from "../lib/runtime/registry";
   import { CONTACT_ADDRESS } from "../lib/contact";
@@ -15,25 +17,27 @@
   const manifoldFitMaxDim = getRuntimeManifoldFitMaxIntrinsicDim();
 
   const places = [
-    { name: "Workbench", what: "The thread you are on, the conversation, and whatever you select: a token layer by layer, a probe, a steering term. With nothing selected, the instruments." },
-    { name: "Units", what: "The model's neurons and heads on this conversation, token by token." },
-    { name: "Lens", what: "What each layer reads and is disposed to say, token by token." },
+    { name: "Workbench", what: "The conversation and what you select in it. A token opens layer by layer. With nothing selected you see the instruments." },
+    { name: "Units", what: "The model's neurons on this conversation, token by token. Attention's neurons are among them. Gold ones are synthetic." },
+    { name: "Lens", what: "What each layer has read and what it is disposed to say, token by token." },
     { name: "Probes", what: "The concepts you read by, token by token." },
-    { name: "Artifacts", what: "Where what the model is read and steered with is prepared: the unit catalog, the lenses, probes (built, installed or combined), templates, the roles that speak, and SAEs." },
-    { name: "Model", what: "The model's shape and what is prepared for it, its health, and API access." },
-    { name: "Loom", what: "Every branch of the conversation. Weave shows your text beside its alternatives; Map shows where paths divide (drag to move, pinch to zoom)." },
+    { name: "Artifacts", what: "Everything the model is read and steered with: the unit catalog, lenses, probes, templates, roles and SAEs." },
+    { name: "Model", what: "The model's shape, what is prepared for it, its health and API access." },
+    { name: "Loom", what: "Every branch of the conversation. Weave shows your text beside its alternatives. Map shows where paths divide. Drag to move and pinch to zoom." },
   ];
 
-  const terms = [
-    { term: "Token", def: "One unit of text for the model: a word, part of one, or punctuation." },
-    { term: "Token surprisal", def: "How unlikely the chosen token was after the sampling settings. It measures a word choice, not whether the reply is true." },
+  const terms: { term: string; def: string; topic?: Topic }[] = [
+    { term: "Token", def: "One unit of text for the model: a word, part of one, or punctuation.", topic: "token" },
+    { term: "Token surprisal", def: "How unlikely the chosen token was after the sampling settings. A surprising word can still be true." },
     { term: "Sampler entropy", def: "How spread out the next-token probabilities were after the sampling settings. Restrictive settings can make it low even when the reply is wrong." },
-    { term: "Direction", def: "An internal pattern used to steer a reply toward or away from a trait." },
-    { term: "Reading", def: "A measurement of an internal pattern. It observes the reply without changing it." },
-    { term: "R lens", def: "A fitted projection of a layer's activations onto the tokens the model is disposed to say, as probabilities. Aggregate strength is the mean across fitted layers, not the sampler's probability or a record of the model's thoughts." },
-    { term: "S lens", def: "A fitted projection of a layer's activations onto the tokens it has taken in from the input. It reads early layers, where the R lens is weakest; it describes what was read, not what will be said." },
-    { term: "SAE feature", def: "A learned activation pattern. Its label is an interpretation, not proof of a concept or cause. Normalized strength compares activation with a reference maximum and can exceed 1." },
-    { term: "Captured or replayed", def: "Captured readings were recorded during the original run. Replayed ones are computed later, with their source and steering beside them; an unsteered replay is a separate measurement." },
+    { term: "Direction", def: "An internal pattern used to steer a reply toward or away from a trait.", topic: "steering-vector" },
+    { term: "Reading", def: "A measurement of an internal pattern. It observes the reply without changing it.", topic: "probe" },
+    { term: "Attention neuron", def: "One neuron of how a token looks back at earlier ones. A query neuron is part of what it looks for, a key neuron part of what a token is found by, an output neuron part of what is carried over. A QK neuron does both of the first two.", topic: "attention" },
+    { term: "Synthetic neuron", def: "An ordinary attention head has no neurons of its own. These are independent components fitted to its queries, keys and output on ordinary text. Added together they are exactly what the head computes. They are drawn in gold.", topic: "privileged-basis" },
+    { term: "R lens", def: "A fitted projection of a layer's activations onto the tokens the model is disposed to say, as probabilities. The strength shown is the mean across fitted layers. The sampler's own probability can differ.", topic: "r-lens" },
+    { term: "S lens", def: "A fitted projection of a layer's activations onto the tokens it has taken in from the input. It works best in early layers, where the R lens is weakest." },
+    { term: "SAE feature", def: "A learned activation pattern. Its label is an interpretation and can be wrong. Normalized strength compares its activation with a reference maximum and can exceed 1.", topic: "sparse-autoencoder" },
+    { term: "Captured or replayed", def: "Captured readings were recorded during the original run. Replayed ones are computed later and show their source and steering beside them. An unsteered replay is a separate measurement." },
   ];
 
   const keys = [
@@ -72,6 +76,8 @@
     { expr: "0.5 personas%pirate", what: "The pirate point on the persona manifold" },
     { expr: "!sycophantic", what: "The sycophantic direction removed" },
     { expr: "0.3 a + 0.5 b", what: "Two directions together" },
+    { expr: "0.5 L8/n344", what: "One neuron turned up" },
+    { expr: "!L3/ov165", what: "One neuron silenced" },
   ];
 
   // The grammar as rows (name, then its forms), so it lines up without a monospace face.
@@ -101,7 +107,7 @@
           <div class="row"><dt>{place.name}</dt><dd>{place.what}</dd></div>
         {/each}
         {#if manifoldFitMaxDim !== null}
-          <div class="row"><dt>Browser fitting</dt><dd>Up to {manifoldFitMaxDim} dimensions; larger fits need the Python server.</dd></div>
+          <div class="row"><dt>Browser fitting</dt><dd>Up to {manifoldFitMaxDim} dimensions. Larger fits need the Python server.</dd></div>
         {/if}
       </dl>
     </section>
@@ -110,7 +116,7 @@
       <span class="head" id="help-terms">Words</span>
       <dl class="rows">
         {#each terms as row (row.term)}
-          <div class="row"><dt>{row.term}</dt><dd>{row.def}</dd></div>
+          <div class="row"><dt>{row.term}</dt><dd>{row.def}{#if row.topic} <About topic={row.topic} text="More" />{/if}</dd></div>
         {/each}
       </dl>
     </section>

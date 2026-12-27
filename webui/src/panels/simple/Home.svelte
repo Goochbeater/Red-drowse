@@ -10,6 +10,7 @@
   import { unitsAvailable } from "../../lib/stores/units.svelte";
   import { modelName, neuronCount } from "../../lib/simple/modelName";
   import type { Place } from "../../lib/simple/place";
+  import About from "../../lib/ui/About.svelte";
   import River from "../../lib/river/River.svelte";
   import { clamp } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
@@ -63,6 +64,7 @@
         {#if facts.length}<dl style:--n={facts.length}>{#each facts as { n, what } (what)}<div><dt>{what}</dt><dd>{n.toLocaleString("en-US")}</dd></div>{/each}</dl>{/if}
         <p>{here}</p>
         {#if hold.able}<button type="button" class="look" onclick={() => openNeuron(null)}>Look at its neurons</button>{/if}
+        <About topic="language-model" text="How a language model works" />
       </div>
     {/if}
   </div>
@@ -72,7 +74,7 @@
   <River bind:scene edge={{ left: 0, top: 0, right: beside ? 90 : 0, bottom: 0 }} />
   <div class="who" bind:clientHeight={high} in:rise={{ duration: 420, y: 14 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>
-    <p>{base ? "Write the beginning of something, then press any word it adds." : "Ask it something, then press any word it writes."}</p>
+    <p>{base ? "Write the beginning of something and press any word it adds." : "Ask it something and press any word it writes."}</p>
     {#if !middle}{@render about()}{/if}
   </div>
   {#snippet river()}

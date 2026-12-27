@@ -70,7 +70,7 @@
         {/each}
       </ul>
       {#if !narrow}<p class="own" style:left="{ends + 8}px" style:top="{joins}px" style:font-size="{Math.min(24, 24 * (w - ends - 9) / Math.max(1, most))}px" in:rise={{ delay: 420 }}>{word}</p>{/if}
-      {#if seen.sink > 0.02 && top + rows.high + (narrow ? 56 : 40) < h}<p class="sink" style:top="{top + rows.high + 14}px" in:fadeIn={{ delay: 400 }}>{percent(seen.sink)} went to the very first token, where a head leaves what it has no use for.</p>{/if}
+      {#if seen.sink > 0.02 && top + rows.high + (narrow ? 56 : 40) < h}<p class="sink" style:top="{top + rows.high + 14}px" in:fadeIn={{ delay: 400 }}>{percent(seen.sink)} went to the very first token. A head leaves there what it has no use for.</p>{/if}
     {/key}
   {:else if data.loading}<Waits what="Finding where it looked" />{:else}<p class="wait" in:rise>{data.error ?? (anatomy ? "The lens in use doesn't reach into this model's attention." : "This model's attention can't be read here.")}</p>{/if}
 </div>
