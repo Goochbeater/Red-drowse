@@ -3,14 +3,16 @@
   // every branch. How much that is stands on the button before anything is asked for; while it is being written, how far
   // it has come, and a way to stop it.
   import { IconButton, Segmented, fadeIn } from "@stdlogits/logprob";
-  import { genStatus } from "../../lib/stores/chat.svelte";
+  import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { MOST, held, progress, stop, ways, write, type Long } from "../../lib/loom/ways.svelte";
 
   let { narrow, tight = false, round = false, onall, onfind, onround }: { narrow: boolean; /** One row, and no room in it for everything. */ tight?: boolean; /** The loom is on its ball. */ round?: boolean; /** On a phone what the loom is looked at with stands here too. */ onall?: () => void; onfind?: () => void; onround?: () => void } = $props();
   const HOW: { value: Long; label: string }[] = [{ value: "short", label: "Short" }, { value: "long", label: "Long" }, { value: "whole", label: "Full" }];
   const FULL = 8;
   const at = $derived(progress()), n = $derived(ways.count), less = $derived(narrow || tight);
-  const here = $derived(held.part ? (n > 1 ? `${n}${less ? "" : " ways"} from here` : "Go on from here") : held.asks ? (n > 1 ? (less ? `${n} answers` : `Answer ${n} ways`) : "Answer it") : held.whole ? (n > 1 ? (less ? `${n} others` : `${n} other answers`) : "Another answer") : n > 1 ? `Go on ${n} ways` : "Go on");
+  /** (A base model answers nothing: it goes on with what is there.) */
+  const base = $derived(effectiveRawMode());
+  const here = $derived(held.part ? (n > 1 ? `${n}${less ? "" : " ways"} from here` : "Go on from here") : held.asks && !base ? (n > 1 ? (less ? `${n} answers` : `Answer ${n} ways`) : "Answer it") : held.whole && base ? (n > 1 ? `${n} other ways` : "Another way") : held.whole ? (n > 1 ? (less ? `${n} others` : `${n} other answers`) : "Another answer") : n > 1 ? `Go on ${n} ways` : "Go on");
   const many = $derived(held.ends.length), all = $derived(Math.min(MOST, many * Math.max(1, Math.min(n, Math.floor(MOST / Math.max(1, many))))));
   /** On a phone there is room for one of the two: seen whole it is about all of it, seen near about what is in hand. */
   const both = $derived(many > 1 && !less), whole = $derived(less && held.far && many > 1);
