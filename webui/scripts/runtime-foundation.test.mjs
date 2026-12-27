@@ -794,6 +794,13 @@ try {
   });
 
   test("turns runtime failures into actionable interface copy", () => {
+    // A reading that needs a file it can't reach doesn't speak of the model's own download.
+    for (const code of ["DOWNLOAD_NETWORK_ERROR", "DOWNLOAD_OFFLINE"]) {
+      const lost = Object.assign(new Error("Failed to fetch"), { code });
+      assert.match(userErrors.userFacingError(lost), /^The download was interrupted/);
+      assert.match(userErrors.readingError(lost, "fallback"), /^Reading this takes a file that isn't on this device yet/);
+    }
+    assert.equal(userErrors.readingError(new Error("TypeError: x\n at y"), "It can't be read."), "It can't be read.");
     assert.equal(
       userErrors.userFacingError(Object.assign(new Error("QuotaExceededError in OPFS"), {
         code: "STORAGE_QUOTA_INSUFFICIENT",
