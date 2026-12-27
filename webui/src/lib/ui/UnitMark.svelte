@@ -8,7 +8,7 @@
   let { kind, tint, fitted = false, size = 11, late = 0 }: { kind: UnitKind; tint: string; fitted?: boolean; /** How wide a dot would be, in px. */ size?: number; /** When it catches the light, in s after its neighbors do. */ late?: number } = $props();
 </script>
 
-<i class="mark {kind}" class:fitted style:--own={tint} style:--d="{size}px" style:--late="{-late}s" aria-hidden="true"></i>
+<i class="mark {kind}" class:fitted style:--own={tint} style:--d="{size}px" style:--glint="{-late}s" aria-hidden="true"></i>
 
 <style>
   .mark { position: relative; display: inline-block; flex: none; box-sizing: border-box; width: var(--d); height: var(--d); overflow: hidden; border-radius: 50%; background: var(--own); }
@@ -27,7 +27,7 @@
   .fitted.q { background: linear-gradient(120deg, var(--leaf), color-mix(in oklab, var(--leaf), black 16%)); }
   /* (On white the ramp is dark enough to read as a line; a leaf of that size may shine.) */
   :global(:root[data-theme="light"]) .fitted { --leaf: color-mix(in oklab, var(--own), #ffab00 46%); }
-  .fitted::after { content: ""; position: absolute; inset: -30% -60%; background: linear-gradient(112deg, transparent 38%, rgb(255 252 235 / 0.85) 50%, transparent 62%); translate: -100% 0; animation: glint 7s cubic-bezier(0.45, 0, 0.3, 1) var(--late) infinite; }
+  .fitted::after { content: ""; position: absolute; inset: -30% -60%; background: linear-gradient(112deg, transparent 38%, rgb(255 252 235 / 0.85) 50%, transparent 62%); translate: -100% 0; animation: glint 7s cubic-bezier(0.45, 0, 0.3, 1) var(--glint) infinite; }
   @keyframes glint { 0%, 72% { translate: -100% 0; } 92%, 100% { translate: 100% 0; } }
   :global([data-look="plain"]) .fitted { background: var(--leaf); }
   :global([data-look="plain"]) .fitted::after { content: none; }

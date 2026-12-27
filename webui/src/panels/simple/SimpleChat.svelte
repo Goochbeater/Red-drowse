@@ -14,8 +14,8 @@
   import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { captureTurnTops, firstDiffWordSplit, formatSteeringSummary, regroupTurns } from "../../lib/simple/wordReplace";
   import type { Place } from "../../lib/simple/place";
-  import { depthTint } from "../../lib/charts/depth";
   import { sheet } from "../../lib/ink/change";
+  import Glows, { type Glow } from "./Glows.svelte";
   import Reply from "./Reply.svelte";
 
   let { place, x, foot }: {
@@ -157,7 +157,6 @@
     }
     return null;
   }
-  interface Glow { left: number; top: number; right: number; bottom: number; weight: number }
   let glows = $state.raw<Glow[]>([]), glowing = $state(0.5);
   /** Light some words, each as strongly as it was looked at: boxes in the window's px, once the column has come to rest. */
   export function glow(list: readonly Glow[] | null, depth = 0.5): void {
@@ -287,7 +286,7 @@
 
 <div bind:this={scroller} bind:clientHeight={high} class="scroller" role="region" aria-label="Conversation" data-ink-clip="40 {Math.round(foot * 0.3 + 13)}" style:--foot="{foot}px" onscroll={scrolled} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) away = true; }} ontouchmove={() => { if (genStatus.active && below() > 28) away = true; }}>
   <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:gap="{gap}px" style:padding-bottom="{under + (genStatus.active ? 84 : 36)}px">
-    {#each glows as { left, top, right, bottom, weight } (`${left}:${top}`)}<i class="glow" aria-hidden="true" style:left="{left - 2}px" style:top="{top}px" style:width="{right - left + 4}px" style:height="{bottom - top}px" style:background="color-mix(in oklab, {depthTint(glowing)} {Math.round(14 + 30 * Math.min(1, weight * 1.4))}%, transparent)" in:rise={{ duration: 260, y: 4, delay: 120 * (1 - weight) }} out:fadeOut></i>{/each}
+    <Glows list={glows} depth={glowing} />
     {#each turns as turn, turnIdx (turnIdx)}
       {@const pending = genStatus.active && chatLog.pendingIndex === turnIdx}
       {#if turn.role === "user"}
@@ -376,7 +375,6 @@
 <style>
   .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); }
   .column { position: relative; display: grid; align-content: start; padding-top: 44px; transition: translate var(--shift) var(--ease), padding-bottom var(--shift) var(--ease); }
-  .glow { position: absolute; border-radius: 6px; pointer-events: none; }
   .asked { display: grid; justify-items: end; }
   .asked p { max-width: min(86%, 34em); margin: 0; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, color-mix(in oklab, var(--tint) 13%, var(--wash)) 94%, transparent); color: var(--ink); font: 400 16.5px/25px var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .asked p span { position: relative; }

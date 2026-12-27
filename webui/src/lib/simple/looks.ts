@@ -92,6 +92,14 @@ export function naming(parts: readonly AttentionPart[]): Named | null {
   for (const part of parts) { const words = part.facts && nameOf(part.kind, part.facts); if (words) return { part, words }; }
   return null;
 }
+/** The heads that looked at a word and are told of: in each layer the one that says the most, the strongest first. */
+export function heads(looks: Seen["looks"], most = 3): Seen["looks"] {
+  const says = (look: AttentionLook) => [look.asked, look.found, look.brought].filter((parts) => naming(parts) || parts.some(({ fitted }) => !fitted)).length, out: Seen["looks"] = [];
+  for (const look of looks) { const at = out.findIndex(({ layer }) => layer === look.layer); if (at < 0) out.push(look); else if (says(look) > says(out[at])) out[at] = look; }
+  return out.slice(0, most);
+}
+/** The one a reader is shown first: one that says something. */
+export const telltale = (looks: Seen["looks"]): Seen["looks"][number] | null => looks.find((look) => [look.asked, look.found, look.brought].filter((parts) => naming(parts) || parts.some(({ fitted }) => !fitted)).length > 1) ?? looks[0] ?? null;
 /** What one side of a fitted neuron is called, or null. */
 export const poleWords = (kind: UnitKind, pole: FittedPoleJSON, most = 4): string[] | null => nameOf(kind, { ...pole, fires: pole.fires.map(({ token }) => token), ends: pole.ends.map(({ token }) => token) }, most);
 export type { AttentionWord };

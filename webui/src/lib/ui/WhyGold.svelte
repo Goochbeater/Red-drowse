@@ -1,16 +1,16 @@
 <script lang="ts">
-  // What a gold neuron is, for whoever wants to know. `some`: beside the model's own attention neurons, which are not gold.
+  // What a gold neuron is, for whoever wants to know. `some`: beside the model's own attention neurons, which are not gold;
+  // `among`: in a list with neurons of its MLPs.
   import { Icon, expand } from "@stdlogits/logprob";
   import { depthTint2 } from "../charts/depth";
   import { topicPage } from "../standardLogits";
   import UnitMark from "./UnitMark.svelte";
 
-  let { some = false, one = false }: { some?: boolean; /** Only one is spoken of. */ one?: boolean } = $props();
-  let open = $state(false);
+  let { some = false, among = false, one = false, open = $bindable(false) }: { some?: boolean; among?: boolean; /** Only one is spoken of. */ one?: boolean; open?: boolean } = $props();
 </script>
 
 <div class="gold">
-  <button type="button" aria-expanded={open} onclick={() => { open = !open; }}><UnitMark kind="qk" tint={depthTint2(0.55) ?? ""} fitted size={11} late={1.6} />{one ? "Why it is gold" : some ? "Why some are gold" : "Why these are gold"}<i class:open><Icon name="down" size={14} /></i></button>
+  <button type="button" aria-expanded={open} onclick={() => { open = !open; }}><UnitMark kind="qk" tint={depthTint2(0.55) ?? ""} fitted size={11} late={1.6} />{one ? "Why it is gold" : some || among ? "Why some are gold" : "Why these are gold"}<i class:open><Icon name="down" size={14} /></i></button>
   {#if open}
     <div class="because" transition:expand>
       <p>{some ? "This model's attention has neurons of its own for what it brings back. They have the colors of their layers. For what it looks for it has none." : "This model's attention has no neurons of its own. Each head mixes everything it holds."}</p>
