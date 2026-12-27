@@ -191,10 +191,6 @@
     { term: "Base model", definition: "A model trained only to continue text, without chat tuning. It predicts what comes next instead of following requests." },
   ];
 
-  // The model at rest, at the end of the page: there while it is in view.
-  let closing: HTMLElement, ending = $state(false);
-  onMount(() => { const watch = new IntersectionObserver(([one]) => { ending = one.isIntersecting; }, { threshold: 0.12 }); watch.observe(closing); return () => watch.disconnect(); });
-
   const pythonInstall = `${sourceRepository}#installation`;
 
   // Answers that hold a link are split around it.
@@ -340,8 +336,8 @@
       </div>
     </section>
 
-    <section class="closing" bind:this={closing} aria-label="Open the app">
-      {#if ending}<Later load={() => import("../landing/Rest.svelte")} props={{}} />{/if}
+    <section class="closing" aria-label="Open the app">
+      <Later load={() => import("../landing/Rest.svelte")} props={{}} />
       <div class="closing-action">
         <a class="primary-action" href="/app">Open Drowse</a>
         <p>Choose your model and tools inside the app.</p>

@@ -65,12 +65,13 @@
     const over = (event: PointerEvent) => { if (!sea || still) return; const own = host.getBoundingClientRect(), x = event.clientX - own.left, y = event.clientY - own.top, now = performance.now(); if (from && Math.hypot(x - from.x, y - from.y) < 46) return; if (from && now - from.at < 60) return; const fast = from ? Math.min(1, Math.hypot(x - from.x, y - from.y) / 160) : 0.3; from = { x, y, at: now }; if (event.pointerType === "mouse") sea.drop(x, y, 0.1 + 0.1 * fast, { ...eye, along }, clock); };
     const down = (event: PointerEvent) => { if (!sea || still) return; const own = host.getBoundingClientRect(); sea.drop(event.clientX - own.left, event.clientY - own.top, 0.42, { ...eye, along }, clock); };
     let ended = false; void document.fonts.ready.then(() => document.fonts.load(style().font, "drowse")).catch(() => undefined).then(() => { if (!ended) start(); });
-    const sized = new ResizeObserver(() => { if (sea || look.plain) lay(); }), themed = onNight(() => { colours(); if (!sea) lay(); else wake(); }), view = new IntersectionObserver(([one]) => { seen = one.isIntersecting; if (seen) wake(); });
+    const sized = new ResizeObserver(() => { if (sea || look.plain) lay(); if (sea && seen && !still && !away()) sea.draw(clock, { ...eye, along }, fade()); }), themed = onNight(() => { colours(); if (!sea) lay(); else wake(); }), view = new IntersectionObserver(([one]) => { seen = one.isIntersecting; if (seen) wake(); });
     sized.observe(host); view.observe(canvas_); document.addEventListener("visibilitychange", wake); host.addEventListener("pointermove", over, { passive: true }); host.addEventListener("pointerdown", down, { passive: true });
     // To another page the name goes as text, and shrinks into its header's mark.
     const leave = () => { if (!sea || away()) return; name.style.color = "var(--ink)"; sea.letter = 0; sea.draw(clock, { ...eye, along }, fade()); }, come = (event: PageTransitionEvent) => { if (event.persisted && sea) { name.style.color = ""; sea.letter = 1; wake(); } };
     addEventListener("pageswap", leave); addEventListener("pageshow", come);
-    const lost = (event: Event) => { event.preventDefault(); onready(false); }; canvas_.addEventListener("webglcontextlost", lost);
+    // (A phone takes away what a page draws with while it sleeps, and gives it back.)
+    const lost = (event: Event) => { event.preventDefault(); if (stop) return; sea = null; onready(false); }, found = () => { if (!stop) start(); }; canvas_.addEventListener("webglcontextlost", lost); canvas_.addEventListener("webglcontextrestored", found);
     return () => { ended = true; stop = true; onready(false); removeEventListener("pageswap", leave); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); reddens.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
   }
 </script>

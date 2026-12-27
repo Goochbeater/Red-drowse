@@ -5,11 +5,9 @@
   import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
   import { along, bezier, evenly, route, type Point } from "@stdlogits/drowse/webui/lib/river/courses";
   import type { Course } from "@stdlogits/drowse/webui/lib/river/engine";
-  import { pictures, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
+  import { onPage, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
   import { percent } from "@stdlogits/drowse/webui/lib/simple/word";
   import { first, shape, wayOf } from "../sample/sea";
-
-  let { onseen }: { onseen?: (seen: boolean) => void } = $props();
 
   interface Knot { key: string; text: string; /** Its chance where it begins, and that of all of it from the start. */ p: number; all: number; /** Which of the page's columns it begins in, and how many rows from the middle. */ col: number; row: number; kids: Knot[]; up: Knot | null }
   const say = (from: number, to: number, tokens = first.tokens) => tokens.slice(from, to).map(({ text }) => text).join("").trim();
@@ -30,7 +28,8 @@
   const all: Knot[] = [], walk = (one: Knot): void => { all.push(one); one.kids.forEach(walk); };
   walk(root);
 
-  let host: HTMLElement, seen = $state(false), scene = $state<Scene | null>(null), w = $state(0), taken = $state.raw<Knot>(alive), over = $state.raw<Knot | null>(null);
+  const stage = onPage(shape);
+  let host: HTMLElement, scene = $state<Scene | null>(null), w = $state(0), taken = $state.raw<Knot>(alive), over = $state.raw<Knot | null>(null);
   const boxes: Record<string, HTMLElement> = $state({});
   const now = $derived(over ?? taken), way = $derived.by(() => { const out = new Set<string>(); for (let one: Knot | null = now; one; one = one.up) out.add(one.key); return out; });
   const down = $derived(w > 0 && w < 900), FULL = $derived(down ? 50 : 158);
@@ -39,7 +38,6 @@
   const through = (one: Knot): Knot[] => (one.kids.length ? one.kids.flatMap(through) : [one]).sort((a, b) => a.row - b.row);
   /** How wide all of them are that go through a place, and how far each is from the middle of them there. */
   const wide = (one: Knot) => through(one).reduce((sum, end) => sum + broad(end), 0);
-  onMount(() => { const watch = new IntersectionObserver(([one]) => { seen = one.isIntersecting; onseen?.(seen); }, { threshold: 0.25 }); watch.observe(host); return () => watch.disconnect(); });
 
   interface Spot { left: number; right: number; line: number }
   /** How far the page goes on to the left: the stream comes in from its edge. */
@@ -90,7 +88,6 @@
   const stands = (one: Knot): string | undefined => { if (down) return `margin-bottom: ${wide(one) + 4}px`; const own = placed.get(one.key); return own ? `left: ${own.left}px; bottom: calc(100% - ${own.line - (one.kids.length ? wide(root) : wide(one)) / 2 - 7}px)` : undefined; };
   let was = "";
   $effect(() => { if (!scene || !courses.length) return; const at = [...placed.values()].map(({ line, right }) => `${line | 0}:${right | 0}`).join(); scene.lay(courses, { seconds: at === was ? 0.35 : 1.3, swerve: 0 }); was = at; });
-  $effect(() => { if (seen) pictures.take(shape); });
 </script>
 
 {#snippet passage(one: Knot)}
@@ -104,7 +101,7 @@
 {/snippet}
 
 <div bind:this={host} bind:clientWidth={w} class="ways" class:down style:height={down ? undefined : `${4 * STEP + 150}px`} role="group" aria-label="Ways one reply could have gone. Choose one to follow it.">
-  {#if seen}<River bind:scene edge={{ left: aside + 40, top: 30, right: 40, bottom: 30 }} />{/if}
+  <River bind:scene {stage} edge={{ left: aside + 40, top: 30, right: 40, bottom: 30 }} />
   {@render passage(root)}
 </div>
 
