@@ -23,7 +23,7 @@ import {
   type BrowserBlockSitesBackend,
 } from "../modelBackend";
 import { lensCotangents, type AnatomyForward } from "./anatomy";
-import { basisOf, carrying, channelFacts, dot, firing, turned, type AttentionLayer, type AttentionSide } from "./attentionBasis";
+import { basisOf, carrying, channelFacts, dot, filterOf, firing, patternOf, turned, type AttentionLayer, type AttentionSide } from "./attentionBasis";
 import { isLocalAttentionLayer, layerSpec, maxHeadCount, rotaryOf, scoreScale, type BlockSpec } from "./blockSpec";
 import { round6, type UnitsReadContext } from "./lensReads";
 import { topIndices } from "./linalg";
@@ -196,12 +196,19 @@ export function matchOf(
   };
 }
 
-/** The word's attention, told by the words before it. `whole` is the reply the word is in, as far as it is written. */
+/** The heads and the output neurons a recipe takes out, and by how much, as the core writes a recipe. */
+export function takenOut(recipe: string | null): { layer: number; kind: "head" | "ov"; index: number; amount: number }[] {
+  return [...(recipe ?? "").matchAll(/(?:(\d*\.?\d+)\s*)?!L(\d+)\/(ov|Q)(\d+)/gu)].map(([, amount, layer, kind, index]) => ({ layer: Number(layer), kind: kind === "Q" ? "head" : "ov", index: Number(index), amount: amount === undefined ? 1 : Number(amount) }));
+}
+
+/** The word's attention, told by the words before it. `whole` is the reply the word is in, as far as it is written, and
+ *  `recipe` the steering `program` was made of. */
 export async function tokenAttention(
   context: UnitsReadContext,
   model: { readonly spec: BlockSpec; readonly backend: BrowserBlockSitesBackend; readonly fits: AttentionFits; readonly held: HeldKeys; readonly scarce: boolean },
   forward: AnatomyForward,
   program: ReplayProgram | null,
+  recipe: string | null,
   whole: () => Promise<{ readonly forward: NodeReplayForward; readonly program: ReplayProgram | null }>,
   options: TokenAttentionOptions,
   replayOptions: { canThink?: boolean; signal?: AbortSignal } = {},
@@ -263,6 +270,32 @@ export async function tokenAttention(
         weights.set(`${layer}:${head}`, recall(q, of, k, ls.nKvHeads * ls.keyDim, of, ls.keyDim, beta!, decay!, ls.nHeads, head, position));
       }
     }
+
+    // ---- what the recipe took out of a head's output on its way: the words before did bring it, but it never arrived. What
+    // was put in its place comes from no word, so every one has its part of that.
+    const put = new Map<string, number>(), arrived = new Map<string, number>();
+    for (const { layer, kind, index, amount } of takenOut(recipe)) {
+      if (!keys.has(layer)) continue;
+      const ls = layerSpec(spec, layer), hd = ls.headDim, KV = ls.deltanet ? ls.nHeads : ls.nKvHeads, head = kind === "head" ? index : Math.floor(index / hd), from = head * hd;
+      const p = weights.get(`${layer}:${head}`)!, { v } = keys.get(layer)!, along = b.get(layer)!.subarray(from, from + hd), by = gain.get(layer)?.subarray(from, from + hd) ?? null, fit = by ? null : await fits.layer(layer);
+      const came = new Float64Array(hd), went = tap(layer, layout.z, ls.nHeads * hd).subarray(from, from + hd);
+      for (let row = 0; row < n; row += 1) for (let c = 0, y = (row * KV + Math.floor(head / (ls.nHeads / KV))) * hd; c < hd; c += 1) came[c] += p[row] * v[y + c] * (by ? by[c] : 1);
+      const name = `${layer}:${head}`, near = 1e-3 * came.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+      if (!arrived.has(name)) arrived.set(name, went.reduce((sum, z, c) => sum + (by ? (by[c] ? along[c] / by[c] : 0) : along[c]) * z, 0));
+      // (A term can wait for its moment. Where nothing is missing, nothing was taken.)
+      if (kind === "head" || by) {
+        const own = kind === "head" ? Array.from(came, (_, c) => c) : [index - from];
+        if (own.every((c) => Math.abs(went[c] - came[c]) <= near)) continue;
+        for (const c of own) along[c] *= 1 - amount;
+      } else if (fit?.o) {
+        const reads = filterOf(fit.o, index), mean = dot(reads, fit.o.mu, from), had = dot(reads, came) - mean, has = dot(reads, went) - mean;
+        if (2 * Math.abs(has - had) < amount * Math.abs(had)) continue;
+        const worth = dot(along, patternOf(fit.o, index));
+        for (let c = 0; c < hd; c += 1) along[c] -= amount * worth * reads[c];
+      } else continue;
+      put.set(name, arrived.get(name)! - came.reduce((sum, x, c) => sum + (by ? (by[c] ? along[c] / by[c] : 0) : along[c]) * x, 0));
+    }
+
     const pushes = new Float64Array(n), looks: { layer: number; head: number; row: number; push: number }[] = [];
     for (const [layer, { v }] of keys) {
       const ls = layerSpec(spec, layer), hd = ls.headDim, KV = ls.deltanet ? ls.nHeads : ls.nKvHeads, along = b.get(layer)!;
@@ -270,7 +303,7 @@ export async function tokenAttention(
         const p = weights.get(`${layer}:${head}`)!, group = Math.floor(head / (ls.nHeads / KV));
         for (let row = 0; row < n; row += 1) {
           if (p[row] === 0) continue;
-          let sum = 0;
+          let sum = put.get(`${layer}:${head}`) ?? 0;
           for (let c = 0, x = head * hd, y = (row * KV + group) * hd; c < hd; c += 1) sum += along[x + c] * v[y + c];
           const push = p[row] * sum;
           pushes[row] += push;
@@ -313,13 +346,14 @@ export async function tokenAttention(
           if (Math.abs(softmax(match.scores, match.from)[row] - weight) < AGREE) { asked = match.asked.map(keep); found = match.found.map(keep); made = match.made; }
         }
         // What it handed on from there: the output's channels, each as far as it pushed.
-        let brought: Part[] = [], common = 0;
+        const same = (p[row] * (put.get(`${layer}:${head}`) ?? 0)) / push;
+        let brought: Part[] = [], common = same;
         if (ls.mixerGated) {
           const each = Float64Array.from({ length: hd }, (_, c) => (along[c] * p[row] * value[c]) / push);
           brought = strongest(each, TOLD).filter((c) => each[c] > 0.02).map((c) => { const x = p[row] * value[c] * gain.get(layer)![head * hd + c]; return keep({ unit: `L${layer}/ov${head * hd + c}`, kind: "ov", layer, index: head * hd + c, pole: poleOf(x), fitted: false, value: x, share: each[c], without: null, facts: null }); });
         } else if (fit?.o) {
           const O = firing(fit.o, head, value), y = carrying(fit.o, head, along), each = Float64Array.from(O, (x, c) => (p[row] * x * y[c]) / push);
-          common = (p[row] * dot(along, fit.o.mu, head * hd)) / push;
+          common = same + (p[row] * dot(along, fit.o.mu, head * hd)) / push;
           brought = strongest(each, TOLD).filter((c) => each[c] > 0.02).map((c) => keep({ unit: `L${layer}/ov${head * hd + c}`, kind: "ov", layer, index: head * hd + c, pole: poleOf(O[c]), fitted: true, value: O[c], share: each[c], without: null, facts: channelFacts(fit.o!, head * hd + c, poleOf(O[c])) }));
         }
         told.push({ layer, head, mixer: ls.mixerKind, weight, push, asked, found, made, brought, common });

@@ -776,7 +776,7 @@ export class BrowserUnitsService {
     const node = await this.replay().nodeForward(id, index, { ...replayOptions, produced: true });
     if (session.context.r !== null) await this.prepare(Infinity, (completed, total) => onProgress({ event: "progress", data: anatomyProgress(nodeId, index, "loading", completed, total) }));
     const whole = () => this.replay().nodeForward(id, null, { ...replayOptions, produced: false });
-    const attention = await tokenAttention(session.context, { spec: session.spec, backend: session.backend, fits: session.fits, held: session.keys, scarce: scarceMemory() }, node.forward, node.program, whole, knobs, { canThink: node.canThink });
+    const attention = await tokenAttention(session.context, { spec: session.spec, backend: session.backend, fits: session.fits, held: session.keys, scarce: scarceMemory() }, node.forward, node.program, node.steering, whole, knobs, { canThink: node.canThink });
     session.reading = whole;
     return { measurements: { version: 2, scope: "replay", provenance: "replayed", instruments: {}, attention: { ...attention, steering: node.steering } } };
   }

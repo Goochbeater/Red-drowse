@@ -71,8 +71,8 @@ function layerFile({ heads, keyHeads, headDim: d }, gated = false) {
 }
 
 try {
-  const [{ fixtureUnits }, { cpuBlockSitesBackend }, { BrowserUnitsService }, { readAttentionLayer, firing, carrying, basisOf, filterOf, patternOf }, { matchOf, recall }, { DenseSequence }, { parseSteeringExpression }, { outputPushes }] = await Promise.all(
-    ["units/fixtureUnits", "units/cpuBackend", "units/unitsService", "units/attentionBasis", "units/attention", "units/denseModel", "steeringExpression", "units/fittedUnits"].map((name) => server.ssrLoadModule(`/src/hosted/runtime/${name}.ts`)));
+  const [{ fixtureUnits }, { cpuBlockSitesBackend }, { BrowserUnitsService }, { readAttentionLayer, firing, carrying, basisOf, filterOf, patternOf }, { matchOf, recall }, { DenseSequence }, { parseSteeringExpression }, { outputPushes }, { anatomyTapLayout }] = await Promise.all(
+    ["units/fixtureUnits", "units/cpuBackend", "units/unitsService", "units/attentionBasis", "units/attention", "units/denseModel", "steeringExpression", "units/fittedUnits", "modelBackend"].map((name) => server.ssrLoadModule(`/src/hosted/runtime/${name}.ts`)));
   const { model, tokenizer, packs } = await fixtureUnits(), { spec, layerCount: L } = model;
   const shape = { heads: spec.nHeads, keyHeads: spec.nKvHeads, headDim: spec.headDim }, d = spec.headDim;
   const files = Array.from({ length: L }, () => layerFile(shape)), layers = files.map((bytes, layer) => readAttentionLayer(bytes, layer, shape));
@@ -114,15 +114,15 @@ try {
   const cpu = cpuBlockSitesBackend(model, { contextTokens: 64 });
   const prompt = [tokenizer.bos ?? 0, ...tokenizer.encode("Kp=q;")], rows = tokenizer.encode("Wx7&zR Kp=q; Wx7&zR"), replays = [];
   const backend = { ...cpu, openReplay: (request, signal) => { replays.push(request); return cpu.openReplay(request, signal); } };
-  const service = ({ fitted = true, lens = true } = {}) => new BrowserUnitsService({
+  const service = ({ fitted = true, lens = true, steering = null, blocks = backend } = {}) => new BrowserUnitsService({
     modelId: "fixture",
-    blockSites: () => backend,
+    blockSites: () => blocks,
     packs: () => ({ ...packs, lens: (family) => lens ? packs.lens(family) : null, attention: fitted ? { source: "random", layers: () => layers.map(({ layer }) => layer), layer: async (layer) => layers[layer] } : undefined }),
     tokenTexts: async (ids) => ids.map((id) => tokenizer.decode([id])),
     resolveToken: async (word) => tokenizer.encode(word)[0],
     replay: () => ({ async nodeForward(_node, rawIndex) {
       const anchor = rawIndex ?? rows.length - 1;
-      return { forward: { ids: Int32Array.from([...prompt, ...rows.slice(0, anchor)]), promptLength: prompt.length, rawIds: Int32Array.from(rows), rawIndex: anchor, spans: [{ firstRow: 0, stopRow: rows.length, at: prompt.length - 1 }] }, program: null, steering: null, canThink: false };
+      return { forward: { ids: Int32Array.from([...prompt, ...rows.slice(0, anchor)]), promptLength: prompt.length, rawIds: Int32Array.from(rows), rawIndex: anchor, spans: [{ firstRow: 0, stopRow: rows.length, at: prompt.length - 1 }] }, program: null, steering, canThink: false };
     } }),
   });
   const read = async (own, rawIndex, options = {}) => (await own.request("tokenAttention", ["node", rawIndex, { words: 64, looks: 16, ...options }])).measurements.attention;
@@ -244,6 +244,32 @@ try {
     await assert.rejects(service({ fitted: false }).request("unitRead", ["L1/q2", {}]), /aren't on this device yet/u);
     await assert.rejects(own.request("unitRead", [`L1/k${G * d}`, {}]), /outside block 1/u);
     assert.equal((await own.request("headPattern", ["node", `L1/k${d - 1}`, {}])).head, 0);
+  }
+
+  // ---- a word whose recipe took something out of a head's output: what arrived is what its words are told by
+  {
+    const at = 12, fit = layers[1].o, layout = anatomyTapLayout(model.hiddenSize, spec), H = spec.nHeads, plain = await read(service(), at);
+    // (What a term does to a head's output at the word.)
+    const without = (change) => ({ ...cpu, async openReplay(request, signal) {
+      const replay = await cpu.openReplay(request, signal), finish = replay.finish.bind(replay);
+      return Object.assign(Object.create(replay), { finish: async () => { const done = await finish(); if (done.anatomyTaps) change(done.anatomyTaps.data.subarray(layout.stride + layout.z, layout.stride + layout.z + H * d)); return done; } });
+    } });
+    const one = plain.words.flatMap(({ looks }) => looks).find(({ layer, brought }) => layer === 1 && brought.length > 0), { head } = one, neuron = one.brought[0].unit, reads = filterOf(fit, one.brought[0].index), adds = patternOf(fit, one.brought[0].index);
+    const silence = (amount) => (z) => { let on = 0; for (let i = 0; i < d; i += 1) on += reads[i] * (z[head * d + i] - fit.mu[head * d + i]); for (let i = 0; i < d; i += 1) z[head * d + i] -= amount * on * adds[i]; };
+    for (const [recipe, change, left] of [[`!${neuron}`, silence(1), 0], [`0.25 !${neuron}`, silence(0.25), 0.75], [`!L1/Q${head}`, (z) => z.fill(0.3, head * d, (head + 1) * d), 0], [`!${neuron} @after`, () => undefined, 1]]) {
+      const own = service({ steering: recipe, blocks: without(change) }), told = await read(own, at), anatomy = (await own.request("tokenAnatomy", ["node", at, { k: 4, units: 64, patterns: 3 }])).measurements.anatomy;
+      assert.equal(told.steering, recipe);
+      near(told.total, anatomy.layers.reduce((sum, { heads }) => sum + heads.reduce((own, { contribution }) => own + contribution, 0), 0), 2e-3, `what arrived under ${recipe}`);
+      near(told.start + told.words.reduce((sum, { push }) => sum + push, 0), told.total, 1e-4, "the words' pushes");
+      let seen = 0;
+      for (const { row, looks } of plain.words) for (const look of looks) for (const part of look.brought) {
+        if (look.layer !== 1 || look.head !== head) continue;
+        const now = told.words.find((word) => word.row === row)?.looks.find((one) => one.layer === 1 && one.head === head), same = now?.brought.find(({ unit }) => unit === part.unit), kept = recipe.includes("/Q") || part.unit === neuron ? left : 1;
+        if (kept === 0) assert.equal(same, undefined, `${part.unit} never arrived`);
+        else if (same) { near(same.share * now.push, kept * part.share * look.push, 0.01 * (1 + Math.abs(part.share * look.push)), `${part.unit} under ${recipe}`); if (part.unit === neuron) seen += 1; }
+      }
+      if (left > 0) assert.ok(seen > 0, "it is told of");
+    }
   }
 
   // ---- one look taken apart, against the model itself
