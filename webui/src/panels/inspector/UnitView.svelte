@@ -14,6 +14,7 @@
   import HeadPattern from "./HeadPattern.svelte";
   import LensAbsent from "./LensAbsent.svelte";
   import FittedView from "./FittedView.svelte";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
   import { depthTint } from "../../lib/charts/depth";
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
@@ -64,8 +65,8 @@
 
   $effect(() => { if (!unitsState.catalogRead) void loadCatalog(); });
   const none = $derived(ref ? absentUnit(ref, sessionState.info?.architecture, fitsAttention()) : null);
-  /** One that was fitted to a head without any of its own has a view of its own. */
-  const made = $derived(ref !== null && !none && fitsAttention() && isFitted(ref, sessionState.info?.architecture));
+  /** One told by the words it was seen with has a view of its own: one that was fitted to a head without any, or a QK neuron. */
+  const made = $derived(ref !== null && !none && fitsAttention() && (ref.kind === "qk" || isFitted(ref, sessionState.info?.architecture)));
   $effect(() => { if (!genStatus.active && !none && !made) requestUnitRead(id, hideHubs); });
   const loaded = $derived(unitRead(id, hideHubs));
   /** The read in the other hub mode stands in while this one loads, so the switch never blanks. */
@@ -198,7 +199,7 @@
   {#if none}<header><div class="top"><h2 class="dw-title">{unitTitle(id)}</h2></div><p class="meta">{none}</p></header>{:else}
   <header>
     <div class="top">
-      <h2 class="dw-title">{unitTitle(id)}</h2>
+      <h2 class="dw-title">{#if ref}<UnitMark kind={ref.kind} tint={tint ?? "var(--tint)"} size={16} />{/if}{unitTitle(id)}</h2>
       {#if link}<a class="out" href={link} target="_blank" rel="noopener">Open in Neuron Lens<Icon name="external" /></a>{/if}
     </div>
     <div class="dw-facts">
@@ -314,6 +315,7 @@
   .unit { container: unit / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; }
   header { display: grid; gap: var(--s3); min-width: 0; }
   .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s4); }
+  h2 { display: flex; align-items: center; gap: 12px; }
   .out { display: inline-flex; align-items: center; gap: 6px; height: 36px; color: var(--ink2); font: var(--type-control); text-decoration: none; transition: color var(--fast) var(--ease); }
   .out:hover { color: var(--ink); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }

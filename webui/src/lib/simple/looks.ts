@@ -74,7 +74,7 @@ export function known(tokens: readonly string[], most = 4): string[] {
 
 interface Seen_ { fires: readonly string[]; ends: readonly string[]; focus: number; aim: number; fires_alike: number; ends_alike: number }
 /** Which of its two lists says what a neuron is about: what a word looks for and what is carried are told by the words at
- *  the other end, what a word is found by by the words it fires on. `hold`: how much of its firing those hold; `alike`: how
+ *  the other end (a QK neuron's too, seen from the word that looks), what a word is found by by the words it fires on. `hold`: how much of its firing those hold; `alike`: how
  *  much the words have to do with each other. */
 export const telling = (kind: UnitKind, facts: Seen_): { tokens: readonly string[]; hold: number; alike: number } => (kind === "k" ? { tokens: facts.fires, hold: facts.focus, alike: facts.fires_alike } : { tokens: facts.ends, hold: facts.aim, alike: facts.ends_alike });
 /** Its words are a name only where they belong together (nineteen in twenty lists put together at random are less alike) and
@@ -82,8 +82,9 @@ export const telling = (kind: UnitKind, facts: Seen_): { tokens: readonly string
 export const ALIKE = 0.95;
 const HOLDS = 0.18, ALONE = 0.6;
 function nameOf(kind: UnitKind, facts: Seen_, most?: number): string[] | null {
-  const { tokens, hold, alike } = telling(kind, facts), words = known(tokens, most);
-  return alike >= ALIKE && hold >= (words.length > 1 ? HOLDS : ALONE) && words.length ? words : null;
+  // (Five different numbers are "numbers", and as good as five words. One word written in five ways is one.)
+  const { tokens, hold, alike } = telling(kind, facts), words = known(tokens, most), each = new Set(tokens.filter((token) => word(token) !== null).map((token) => token.trim().toLowerCase())).size;
+  return alike >= ALIKE && hold >= (each > 1 ? HOLDS : ALONE) && words.length ? words : null;
 }
 
 export interface Named { part: AttentionPart; words: string[] }

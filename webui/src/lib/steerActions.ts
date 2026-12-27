@@ -23,6 +23,7 @@ import {
 } from "./stores/steering.svelte";
 import { lensSourceState, type LensNamespace } from "./stores/instruments.svelte";
 import { sessionState } from "./stores/session.svelte";
+import { fitsAttention } from "./stores/units.svelte";
 import { measuredStrength } from "./simple/strengths";
 import type { Variant } from "./types";
 import { parseUnit } from "./units";
@@ -64,11 +65,11 @@ export function pushUnit(id: string, pole: "+" | "-" = "+"): string | null {
 }
 
 /** Silence a unit: hold it at its neutral mean (exact mean-ablation). One already silenced keeps
- *  its strength (decided when the edit lands, as for a push). A QK neuron is not tapped: the
- *  answer is null. */
+ *  its strength (decided when the edit lands, as for a push). Null for a QK neuron where the
+ *  runtime can't. */
 export function silenceUnit(id: string): string | null {
   const ref = parseUnit(id);
-  if (!ref || !canSilence(ref.kind)) return null;
+  if (!ref || !canSilence(ref.kind, fitsAttention())) return null;
   const name = setUnitTerm(ref.id, (held) => (held?.ablate ? held : { ablate: true, alpha: UNIT_ABLATE_ALPHA }));
   if (name !== null) openTerm(name);
   return name;

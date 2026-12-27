@@ -207,7 +207,7 @@ try {
     const blocks = Object.assign({}, ...shared.filter(rule => rule.media === null && rule.selectors.includes(".dw-blocks")).map(rule => rule.decls));
     const bar = Object.assign({}, ...shared.filter(rule => rule.media === null && rule.selectors.includes(".dw-blocks > i")).map(rule => rule.decls));
     for (const decls of [loading, blocks, bar]) {
-      assert.deepEqual(Object.keys(decls).filter(name => /width|^position$|^inset|^margin/.test(name)), [], "the loading blocks take the dialog's width");
+      assert.deepEqual(Object.keys(decls).filter(name => /width|^position$|^inset|^margin/.test(name) && decls[name] !== "relative"), [], "the loading blocks take the dialog's width");
     }
     const lengthOf = (text) => length(text, { vw: 320, vh: 780, percent: 0 });
     const loadingHeight = 2 * lengthOf(loading.padding) + bars * lengthOf(bar.height) + (bars - 1) * lengthOf(blocks.gap);

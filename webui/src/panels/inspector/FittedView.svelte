@@ -8,7 +8,8 @@
   import Shaded from "./Shaded.svelte";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
   import type { FittedPoleJSON } from "../../lib/attention";
-  import { depthTint2 } from "../../lib/charts/depth";
+  import { UnitLabels } from "../../drawers/token/labels.svelte";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { formatUnitTerm } from "../../lib/expression";
   import { topicPage } from "../../lib/standardLogits";
   import { pushUnit, silenceUnit } from "../../lib/steerActions";
@@ -25,13 +26,17 @@
   const ref = $derived(parseUnit(id)!), layers = $derived(sessionState.info?.architecture?.layers ?? null);
   $effect(() => { if (!genStatus.active) requestUnitRead(id, true); });
   const loaded = $derived(unitRead(id, true)), read = $derived(loaded?.value && isFittedRead(loaded.value) ? loaded.value : null);
-  const tint = $derived(depthTint2(read?.depth ?? (layers && layers > 1 ? ref.layer / (layers - 1) : 0.5)) ?? "var(--tint)");
+  /** A QK neuron is the model's own; the others here were fitted. */
+  const made = $derived(ref.kind !== "qk"), labels = new UnitLabels();
+  $effect(() => { if (!made) labels.want([{ unit: id }]); });
+  const told = $derived(made ? null : { "+": labels.rawRow(id, ref.kind, "+"), "-": labels.rawRow(id, ref.kind, "-") }), link = $derived(told?.["+"]?.url ?? told?.["-"]?.url ?? null);
+  const tint = $derived((made ? depthTint2 : depthTint)(read?.depth ?? (layers && layers > 1 ? ref.layer / (layers - 1) : 0.5)) ?? "var(--tint)");
   let chosen = $state.raw<{ id: string; pole: "+" | "-" } | null>(null);
   const pole = $derived.by((): "+" | "-" => (chosen?.id === id ? chosen.pole : trace ? peakPole(trace) : lean ?? "+")), sign = $derived<1 | -1>(pole === "-" ? -1 : 1);
   const own = $derived(read?.poles.find((one) => one.pole === pole) ?? null);
   /** What its two lists are, by its kind. */
-  const COLUMNS = { q: ["Looks from", "Looks for"], k: ["Fires on", "Found by"], ov: ["Carries to", "Carries from"] } as const;
-  const [fires, ends] = $derived(COLUMNS[ref.kind as "q" | "k" | "ov"]);
+  const COLUMNS = { q: ["Looks from", "Looks for"], qk: ["Looks from", "Looks for"], k: ["Fires on", "Found by"], ov: ["Carries to", "Carries from"] } as const;
+  const [fires, ends] = $derived(COLUMNS[ref.kind as "q" | "k" | "ov" | "qk"]);
   const share = (v: number) => `${Math.round(v * 100)}%`, factText = (v: number) => (v < 0 ? `−${formatValue(-v)}` : formatValue(v)), rare = (v: number) => `${v > 0 && v < 0.0005 ? "<0.05" : (v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
 
   // ---------- on this conversation
@@ -56,20 +61,20 @@
     <b class="sign">{one.pole === "+" ? "+" : "−"}</b>
     <span class="cell">{@render toks(one.fires)}<small data-tip="How much of its strongest firing on ordinary text those hold">{share(one.focus)}</small></span>
     <span class="cell">{@render toks(one.ends)}<small data-tip="How much of what it did there went by those">{share(one.aim)}</small></span>
-    <span class="num" data-tip="Its strongest firings, in spreads">{one.top.toFixed(1)}</span>
-    <span class="num" data-tip="Tokens on which it fires past 3 spreads">{rare(one.often)}</span>
+    <span class="num" data-tip={made ? "Its strongest firings, in spreads" : "Its strongest firings, over what each channel of its head would have if all were alike"}>{one.top.toFixed(1)}</span>
+    {#if one.often !== null}<span class="num" data-tip="Tokens on which it fires past 3 spreads">{rare(one.often)}</span>{/if}
   </button>
 {/snippet}
 
 <div class="unit" style:--tint={tint}>
   <header>
-    <div class="top"><h2 class="dw-title"><UnitMark kind={ref.kind} {tint} fitted size={16} />{unitTitle(id)}</h2><a class="out" href={topicPage("privileged-basis")} target="_blank" rel="noopener">Why it is synthetic<Icon name="external" /></a></div>
+    <div class="top"><h2 class="dw-title"><UnitMark kind={ref.kind} {tint} fitted={made} size={16} />{unitTitle(id)}</h2>{#if made}<a class="out" href={topicPage("privileged-basis")} target="_blank" rel="noopener">Why it is synthetic<Icon name="external" /></a>{:else if link}<a class="out" href={link} target="_blank" rel="noopener">Open in Neuron Lens<Icon name="external" /></a>{/if}</div>
     <div class="dw-facts">
-      <span>layer <b>{ref.layer}</b>{layers ? ` of ${layers}` : ""}</span><span>synthetic {UNIT_NOUNS[ref.kind]}</span>
+      <span>layer <b>{ref.layer}</b>{layers ? ` of ${layers}` : ""}</span><span>{made ? "synthetic " : ""}{UNIT_NOUNS[ref.kind]}</span>
       {#if read}
         <span data-tip={read.heads.length > 1 ? "These heads read the same keys" : undefined}>{read.heads.length > 1 ? "heads" : "head"} <b>{read.heads.length > 1 ? `${read.heads[0]}–${read.heads.at(-1)}` : read.heads[0]}</b></span>
-        <span data-tip="How closely a fit on either half of the text finds the same direction (cosine)">stability <b>{read.scalars.steady.toFixed(2)}</b></span>
-        <span data-tip="Excess kurtosis of its firing: 0 for a bell curve, more for rare, strong firing">heavy tails <b>{factText(read.scalars.tails)}</b></span>
+        {#if read.scalars.steady !== null}<span data-tip="How closely a fit on either half of the text finds the same direction (cosine)">stability <b>{read.scalars.steady.toFixed(2)}</b></span>{/if}
+        {#if read.scalars.tails !== null}<span data-tip="Excess kurtosis of its firing: 0 for a bell curve, more for rare, strong firing">heavy tails <b>{factText(read.scalars.tails)}</b></span>{/if}
         {#if read.scalars.w_norm !== null}<span>write norm <b>{factText(read.scalars.w_norm)}</b></span>{/if}
       {/if}
     </div>
@@ -81,9 +86,10 @@
 
   {#if read}
     <section class="labels" aria-label="On ordinary text">
-      <div class="lrow heads"><span></span><span class="head">{fires}</span><span class="head">{ends}</span><span class="head num">Top</span><span class="head num">Often</span></div>
+      <div class="lrow heads"><span></span><span class="head">{fires}</span><span class="head">{ends}</span><span class="head num">Top</span>{#if made}<span class="head num">Often</span>{/if}</div>
       {#each read.poles as one (one.pole)}{@render row(one)}{/each}
-      <span class="meta credit">Independent components of {ref.kind === "ov" ? "the head's output" : ref.kind === "q" ? "the head's queries" : "the head's keys"} on ordinary text. Added back together they are exactly what it computes.</span>
+      {#if made}<span class="meta credit">Independent components of {ref.kind === "ov" ? "the head's output" : ref.kind === "q" ? "the head's queries" : "the head's keys"} on ordinary text. Added back together they are exactly what it computes.</span>
+      {:else}{#each ["+", "-"] as const as side (side)}{@const own = told?.[side]}{#if own?.key || own?.query}<span class="meta credit">{side === "+" ? "+" : "−"} side on Neuron Lens: {[own.key && `keys on ${own.key}`, own.query && `queries for ${own.query}`].filter(Boolean).join(" · ")}{typeof own.confidence === "number" ? ` (${own.confidence}% sure)` : ""}</span>{/if}{/each}{/if}
     </section>
     {#if own?.writes}
       {@const { primary, other } = orderedHalves(own.writes)}

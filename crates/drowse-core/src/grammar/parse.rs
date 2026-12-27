@@ -149,7 +149,7 @@ impl Parser {
             .and_then(|ns| parse_unit_ref(ns, &base.concept).ok())
             .and_then(|unit| Some((unit.kind, unit.kind.unpushable_reason()?)));
         if let (Some((kind, why)), false) = (unpushable, ablation) {
-            // A QK neuron cannot be silenced yet either.
+            // (Python cannot silence a QK neuron, so nobody is told to.)
             let advice = if kind == crate::naming::UnitKind::Qk {
                 String::new()
             } else {

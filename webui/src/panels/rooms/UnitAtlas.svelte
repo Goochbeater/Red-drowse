@@ -44,7 +44,7 @@
     field = null,
     hits = [],
     pin = null,
-    gold = false,
+    gold = null,
     label,
   }: {
     columns: AtlasBar[][];
@@ -62,13 +62,13 @@
     hits?: readonly { layer: number; index: number }[];
     /** All mode: the selected neuron, pinned by an ink bar. */
     pin?: { layer: number; index: number } | null;
-    /** Its units were fitted to the model. */
-    gold?: boolean;
+    /** Whether a layer's units were fitted to the model. */
+    gold?: ((layer: number) => boolean) | null;
     label: string;
   } = $props();
 
   const count = $derived(columns.length);
-  const depth = (L: number) => (gold ? depthTint2 : depthTint)(count > 1 ? L / (count - 1) : 0) ?? "var(--tint)";
+  const depth = (L: number) => (gold?.(L) ? depthTint2 : depthTint)(count > 1 ? L / (count - 1) : 0) ?? "var(--tint)";
 
   let plot: HTMLDivElement | null = $state(null);
   let canvas: HTMLCanvasElement | null = $state(null);

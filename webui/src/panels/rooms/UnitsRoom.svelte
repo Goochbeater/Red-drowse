@@ -53,6 +53,7 @@
     type AtlasBar,
     type UnitKind,
   } from "../../lib/units";
+  import { isPoled } from "../../lib/unitTerms";
   import type { ActivityPeak, UnitActivityJSON, UnitLabelJSON } from "../../lib/types";
 
   type Kind = "mlp" | "attention" | "head";
@@ -131,6 +132,9 @@
   let heard = $state.raw<{ value: AttentionActivity; whole: boolean } | null>(null);
   $effect(() => { const value = heeding?.value?.attention; if (value) heard = { value, whole }; else if (!target) heard = null; });
   const attended = $derived(heeding?.value?.attention ?? (heard?.whole === whole && heard.value.kind === side ? heard.value : null));
+
+  /** The layers whose neurons were fitted. */
+  const golden = $derived(new Set((attended?.top ?? []).filter(({ fitted }) => fitted).map(({ layer }) => layer)));
 
   const focusToken = $derived(whole ? null : data?.tokens.find(t => t.raw_index === (data.population?.raw_index ?? focusRaw)) ?? null);
 
@@ -261,7 +265,7 @@
     return { pre: whole ? "Most active in this reply" : "Most active here", word: null, meta: units(rows.length) };
   });
   const SIDES = { ov: "output", q: "query", k: "key" } as const;
-  const headingTip = $derived(kind === "attention" ? attended ? `of ${(attended.layers * attended.channels).toLocaleString()} ${attended.fitted ? "synthetic " : ""}${SIDES[side]} neurons · values over each one's ${attended.fitted ? "strongest" : "typical"} firing on ordinary text` : "" : [
+  const headingTip = $derived(kind === "attention" ? attended ? `of ${attended.total.toLocaleString()} ${attended.synthetic === attended.total ? "synthetic " : ""}${SIDES[side]} neurons${attended.synthetic && attended.synthetic < attended.total ? `, ${attended.synthetic.toLocaleString()} of them synthetic` : ""} · values over each one's ${attended.synthetic || side !== "ov" ? "strongest" : "typical"} firing on ordinary text` : "" : [
     !whole && pop && nLayers ? `of ${(nLayers * (kind === "mlp" ? pop.nNeurons : pop.nHeads)).toLocaleString()} ${kind === "mlp" ? "neurons" : "heads"}` : "",
     data?.scale && scaleText(data.scale.source) ? `values over each unit's ${scaleText(data.scale.source)}` : "",
     data?.scale?.detail ?? "",
@@ -287,7 +291,7 @@
   /** The kind of unit the room shows, for one that was chosen. */
   function turnTo(own: UnitKind): void {
     if (own === "mlp" || own === "head") kind = own;
-    else if (fitsAttention() && (own === "q" || own === "k" || own === "ov")) { kind = "attention"; side = own; }
+    else if (fitsAttention() && (own === "q" || own === "k" || own === "ov" || own === "qk")) { kind = "attention"; if (own !== "qk") side = own; else if (side === "ov") side = "q"; }
   }
   /** A unit chosen in the atlas: it and its layer, the list and the summary left where they are. */
   function pickInAtlas(id: string, L: number): void {
@@ -406,7 +410,7 @@
       </div>
       {#if columns.length > 0}
         <UnitAtlas {columns} rows={rowsPerColumn} {lit} selected={selected} layer={atLayer} onlayer={(L) => (layer = L)} onunit={pickInAtlas}
-          {field} {hits} {pin} gold={kind === "attention" && attended?.fitted === true} label="Layers" />
+          {field} {hits} {pin} gold={kind === "attention" ? (L) => golden.has(L) : null} label="Layers" />
       {:else if (kind === "attention" ? heeding : loading)?.status === "error"}
         <div class="dw-row"><span class="meta">{(kind === "attention" ? heeding : loading)?.error}</span>{#if !(kind === "attention" ? heeding : loading)?.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
       {:else if unreachable}
@@ -435,7 +439,7 @@
               <button type="button" class="row" class:marked={kind === "attention"} aria-pressed={r.id === selected}
                 style:--tint={tint} onclick={() => pick(r)}>
                 <span class="uid">{#if kind === "attention"}<UnitMark kind={r.kind} tint={tint ?? "var(--tint)"} fitted={r.fitted} size={10} />{/if}{unitTitle(r.id)}</span>
-                <span class="ulabel" class:loose={r.loose}>{r.label ?? labels.label(r.id, r.kind, r.kind === "mlp" ? r.pole : null)?.text ?? ""}</span>
+                <span class="ulabel" class:loose={r.loose}>{r.label ?? labels.label(r.id, r.kind, isPoled(r.kind) ? r.pole : null)?.text ?? ""}</span>
                 <span class="meter" class:neg={(r.value ?? 0) < 0}><i style:width="{Math.round((Math.abs(r.value ?? 0) / top) * 100)}%"></i></span>
                 <span class="uval">{r.value === null ? "–" : signed(r.value)}</span>
               </button>

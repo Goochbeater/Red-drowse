@@ -28,6 +28,7 @@
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { steerPicker, type SteerKind } from "../../lib/stores/workbench.svelte";
   import {
+    fitsAttention,
     latestReply,
     nodeActivity,
     requestNodeActivity,
@@ -307,7 +308,7 @@
                 {#if canPush(u.kind)}
                   <button type="button" class="dw-text" onclick={() => picked(pushUnit(u.id, u.pole))}>Push{u.pole === "-" ? " −" : ""}</button>
                 {/if}
-                {#if canSilence(u.kind)}
+                {#if canSilence(u.kind, fitsAttention())}
                   <button type="button" class="dw-text" onclick={() => picked(silenceUnit(u.id))}>Silence</button>
                 {/if}
               </span>

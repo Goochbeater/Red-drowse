@@ -83,6 +83,7 @@ export class WordData {
       if (serial !== this.#heed) return;
       this.attention = read;
       this.attentionOf = key;
+      this.labels.want(read.words.flatMap(({ looks }) => looks.flatMap(({ asked, found, brought }) => [...asked, ...found, ...brought])).filter(({ fitted }) => !fitted));
     } catch (error) {
       if (serial !== this.#heed) return;
       this.attentionError = userFacingError(error, "This word can't be read right now.");

@@ -130,7 +130,7 @@
   .mkeys i { width: 7px; height: 7px; border-radius: 2px; }
   .side { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: start; }
   .side > .meta { line-height: 34px; }
-  .part { display: grid; grid-template-columns: 16px 86px minmax(0, 1fr) 48px 38px 66px; align-items: center; justify-items: start; gap: 6px; width: 100%; min-height: 34px; padding: 4px 6px; border: 0; border-radius: var(--r-chip); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+  .part { display: grid; grid-template-columns: 16px 96px minmax(0, 1fr) 48px 38px 66px; align-items: center; justify-items: start; gap: 6px; width: 100%; min-height: 34px; padding: 4px 6px; border: 0; border-radius: var(--r-chip); background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .part > :global(.mark) { justify-self: center; }
   .part .num { justify-self: end; }
   .says { display: flex; gap: 3px; width: 100%; min-width: 0; overflow: hidden; color: var(--ink2); font: var(--type-small); white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
@@ -138,5 +138,5 @@
   p { margin: var(--s2) 0 0; }
   a { color: var(--ink2); }
   .ghost { display: block; height: 160px; border-radius: var(--r-box); background: var(--wash); }
-  @container (max-width: 460px) { .side { grid-template-columns: minmax(0, 1fr); } .part { grid-template-columns: 16px 78px minmax(0, 1fr) 44px; } .part .num:not(:nth-of-type(3)), .part .wide { display: none; } }
+  @container (max-width: 460px) { .side { grid-template-columns: minmax(0, 1fr); } .part { grid-template-columns: 16px 92px minmax(0, 1fr) 44px; } .part .num:not(:nth-of-type(3)), .part .wide { display: none; } }
 </style>

@@ -87,21 +87,21 @@
     return points.length > 2 ? { d: `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`, from: points[0] } : null;
   });
   const tint = (part: Pick<AttentionPart, "layer" | "fitted">) => (part.fitted ? depthTint2 : depthTint)(deep(part.layer)) ?? "var(--tint)";
-  /** Whose mark it is: one half of a neuron that is both is that half. */
-  const half = (kind: AttentionPart["kind"], side: "q" | "k") => (kind === "qk" ? side : kind);
-
-  $effect(() => onneed?.(looks.flatMap(({ asked, found, brought }) => [asked, found, brought].flatMap((parts) => parts.slice(0, 1).filter(({ fitted }) => !fitted)))));
+  $effect(() => onneed?.(looks.flatMap(({ asked, found, brought }) => [asked, found, brought].flatMap((parts) => parts.slice(0, 1).filter(({ fitted, facts }) => !fitted && !facts)))));
   const SHORT = { q: "Looked for", k: "Marked as", ov: "Brought back" };
   interface Line { side: "q" | "k" | "ov"; caption: string; name: string | null; part: AttentionPart; much: string; tip: string }
   const lines = $derived.by((): Line[] => {
     if (!look) return [];
     const row = (side: Line["side"], caption: string, parts: readonly AttentionPart[]): Line[] => {
-      const named = naming(parts), part = named?.part ?? parts[0];
+      // (The strongest that has a name.)
+      const says = (one: AttentionPart) => (one.fitted ? null : name(one, side === "ov"));
+      const named = naming(parts), part = named?.part ?? parts.find((one) => says(one) !== null) ?? parts[0];
       if (!part) return [];
       const much = side === "ov" ? (Math.abs(part.share) > 0.995 ? "all of it" : `${percent(Math.abs(part.share))} of it`) : part.without === null ? "" : `${percent(part.without)} without it`;
-      return [{ side, caption, name: named?.words.join(", ") ?? (part.fitted ? null : name(part, side === "ov")), part, much, tip: side === "ov" ? "Its part of everything this head brought back" : "The attention this word would have had without the neuron" }];
+      return [{ side, caption, name: named?.words.join(", ") ?? says(part), part, much, tip: side === "ov" ? "Its part of everything this head brought back" : "The attention this word would have had without the neuron" }];
     };
-    return [...row("q", "It looked for words like", look.asked), ...row("k", "It was marked as one like", look.found), ...row("ov", "And brought back", look.brought)];
+    // (A QK neuron is both what looked and what was found.)
+    return [...row("q", "It looked for words like", look.asked), ...(look.asked[0]?.kind === "qk" ? [] : row("k", "It was marked as one like", look.found)), ...row("ov", "And brought back", look.brought)];
   });
   let tall = $state(0);
   const under = $derived(beside ? 0 : high + (narrow || low ? 6 : 14));
@@ -123,13 +123,15 @@
     {/key}
 
     {#if way && lines.length}
-      {@const [q, k, ov] = (["q", "k", "ov"] as const).map((side) => lines.find((own) => own.side === side))}
+      {@const [q, own, ov] = (["q", "k", "ov"] as const).map((side) => lines.find((one) => one.side === side))}
+      {@const both = q?.part.kind === "qk"}
+      {@const k = both ? q : own}
       {#key told}
         <div class="play" class:plain={drawn.plain} style:--way='path("{way.d}")' style:--gold={tint((q ?? ov ?? lines[0]).part)} style:--back={tint((ov ?? lines[0]).part)} aria-hidden="true">
           <svg width={w} height={high}><path class="out" d={way.d} pathLength="1" /><path class="back" d={way.d} pathLength="1" /></svg>
           <i class="meets" style:left="{way.from[0]}px" style:top="{way.from[1]}px"></i>
-          {#if k}<span class="rider found" class:lit={lit === "k"}><UnitMark kind={half(k.part.kind, "k")} tint={tint(k.part)} fitted={k.part.fitted} size={15} /></span>{/if}
-          {#if q}<span class="rider asks" class:lit={lit === "q"}><UnitMark kind={half(q.part.kind, "q")} tint={tint(q.part)} fitted={q.part.fitted} size={15} /></span>{/if}
+          {#if k}<span class="rider found" class:lit={lit === (both ? "q" : "k")}><UnitMark kind="k" tint={tint(k.part)} fitted={k.part.fitted} size={15} /></span>{/if}
+          {#if q}<span class="rider asks" class:lit={lit === "q"}><UnitMark kind="q" tint={tint(q.part)} fitted={q.part.fitted} size={15} /></span>{/if}
           {#if ov}<span class="rider brings" class:lit={lit === "ov"}><UnitMark kind="ov" tint={tint(ov.part)} fitted={ov.part.fitted} size={16} /></span>{/if}
         </div>
       {/key}
@@ -145,7 +147,7 @@
         <p class="how" in:fadeIn>In layer {look.layer}, a head gave “{text(one)}” <b>{percent(look.weight)}</b> of its attention{(look.made?.place ?? 0) >= 0.6 ? ", mostly because of where it stands" : ""}.</p>
         {#each lines as { side, caption, name, part, much, tip }, i (side)}
           <svelte:element this={onopen ? "button" : "div"} role={onopen ? undefined : "group"} type={onopen ? "button" : undefined} class="row" class:still={!onopen} style:--own={tint(part)} in:rise|global={{ delay: 80 + 190 * i }} onpointerenter={() => { lit = side; }} onpointerleave={() => { lit = null; }} onclick={() => onopen?.(part.unit, part.pole)}>
-            <span class="mark"><UnitMark kind={side === "ov" ? "ov" : half(part.kind, side)} tint={tint(part)} fitted={part.fitted} size={13} late={i * 0.5} /></span>
+            <span class="mark"><UnitMark kind={part.kind} tint={tint(part)} fitted={part.fitted} size={13} late={i * 0.5} /></span>
             <span class="what"><small><span class="whole">{caption}</span><span class="short" aria-hidden="true">{SHORT[side]}</span></small><b class:quiet={name === null}>{name ?? "Something without a name"}</b></span>
             <span class="which"><span>{unitShort(part.unit)}</span><span data-tip={tip}>{much}</span></span>
           </svelte:element>

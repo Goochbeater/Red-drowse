@@ -154,7 +154,9 @@ try {
   assert.equal(parseUnit("L28/Q12").id, "L28/Q12");
   assert.equal(parseUnit("L28Q12").kind, "head");
   assert.deepEqual(parseUnit("L21 V19"), { kind: "head", layer: 21, index: 19, id: "L21/V19" }, "a DeltaNet layer's V head");
-  assert.equal(parseUnit("L28/q12"), null, "the kind token's case is exact");
+  assert.deepEqual(parseUnit("L28/q12"), { kind: "q", layer: 28, index: 12, id: "L28/q12" }, "a query neuron, not a head: the kind token's case is exact");
+  assert.equal(parseUnit("L28k12").kind, "k");
+  assert.equal(parseUnit("L28/K12"), null);
   assert.equal(parseUnit("L28/QK12"), null, "a QK head is no unit here");
   assert.equal(parseUnit("neuron/L28n12"), null, "the old form names no unit");
   assert.equal(parseUnit("stars"), null);
@@ -365,11 +367,12 @@ try {
   assert.match(unitTermProblem("L031/n4", { ablate: true, alpha: 1 }), /names no unit/, "a rack row holds the canonical name");
   assert.match(unitTermProblem("L3/n4", { ablate: "yes", alpha: 1 }), /ablate/);
   assert.match(unitTermProblem("L3/n4", { ablate: true, alpha: Infinity }), /finite/);
-  // An attention neuron pushes like a neuron; an expert only ablates; a query neuron is only read.
+  // An attention neuron pushes like a neuron; an expert and what a match is made of only ablate.
   assert.equal(unitTermProblem("L3/ov165", { ablate: false, alpha: -3 }), null);
   assert.equal(unitTermProblem("L5/N12", { ablate: true, alpha: 1 }), null);
   assert.match(unitTermProblem("L5/N12", { ablate: false, alpha: 1 }), /no push/);
-  assert.match(unitTermProblem("L7/qk440", { ablate: true, alpha: 1 }), /recurrence/);
+  assert.equal(unitTermProblem("L7/qk440", { ablate: true, alpha: 1 }), null);
+  assert.match(unitTermProblem("L7/qk440", { ablate: false, alpha: 1 }), /no push/);
   assert.match(unitTermProblem("attn/L3n165", { ablate: true, alpha: 1 }), /names no unit/);
 
   // Probes: a unit attaches by its reference and lists in the rack.
@@ -418,7 +421,7 @@ try {
   await settle();
   assert.equal(store.unitLabelFor("L31/n4410"), "night-sky and starlight words");
   let html = render(UnitView, { props: { id: "L31/n4410" } }).body;
-  assert.match(html, /<h2 class="dw-title[^"]*">L31n4410<\/h2>/);
+  assert.match(html, /<h2 class="dw-title[^"]*">(?:<!--.*?-->)*<i class="mark mlp[^>]*><\/i>(?:<!--.*?-->)*L31n4410<\/h2>/);
   assert.match(html, /night-sky and starlight words/);
   assert.match(html, new RegExp(CREDIT));
   assert.match(html, /href="https:\/\/neuron-lens\.com\/qwen3-8b\/L31\/n4410"[^>]*>Open in Neuron Lens/);

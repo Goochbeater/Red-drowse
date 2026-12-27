@@ -1,5 +1,5 @@
 // A unit's terms in the recipe: an MLP neuron or an OV neuron pushed along its write (either
-// pole), or any unit but a QK neuron mean-ablated. Import-free, so the snapshot validator (lib/conversationSnapshot.ts, which loads
+// pole), or any unit mean-ablated (a QK neuron only where the runtime does it, `canSilence`). Import-free, so the snapshot validator (lib/conversationSnapshot.ts, which loads
 // outside the Svelte build too) shares the one rule with WebMCP, the rack's mutators
 // (stores/steering.svelte.ts: setUnitTerm, patchSteerEntry) and the term editor. The term's text is
 // lib/expression.ts::formatUnitTerm's, like every other term's.
@@ -44,9 +44,10 @@ export function isTapped(kind: UnitKind): boolean {
   return kind !== "qk" && kind !== "q" && kind !== "k";
 }
 
-/** The kinds that can be silenced: all but a QK neuron, whose activation lives in its DeltaNet's recurrence. */
-export function canSilence(kind: UnitKind): boolean {
-  return kind !== "qk";
+/** The kinds that can be silenced: all of them, a QK neuron only by a runtime that reads attention word by word
+ *  (`matches`, lib/stores/units.svelte.ts's `fitsAttention`): elsewhere its activation stays inside its DeltaNet. */
+export function canSilence(kind: UnitKind, matches: boolean): boolean {
+  return kind !== "qk" || matches;
 }
 
 const REF = /^L(?:0|[1-9]\d*)\/(n|ov|qk|q|k|Q|V|N|mlp|MLP)(?:0|[1-9]\d*)$/u;
@@ -71,8 +72,8 @@ export const UNIT_PUSH_MAX = 8;
 export const UNIT_ABLATE_ALPHA = 1;
 
 /** What is wrong with a unit term (a rack row keyed by its reference), or null. A neuron or an
- *  OV neuron is pushed (signed α, the − pole's below zero) or ablated; a head, an expert, a query
- *  or a key neuron is only ablated; a QK neuron is read, not steered. An ablation blends the
+ *  OV neuron is pushed (signed α, the − pole's below zero) or ablated; a head, an expert, a query,
+ *  a key or a QK neuron is only ablated. An ablation blends the
  *  unit toward its neutral mean (``x ← (1 − α)·x + α·mean``), so a negative α would amplify the
  *  unit's deviation from it instead: the snapshot validator and WebMCP refuse one. */
 export function unitTermProblem(name: string, entry: { ablate: unknown; alpha: unknown }): string | null {
@@ -80,7 +81,6 @@ export function unitTermProblem(name: string, entry: { ablate: unknown; alpha: u
   if (typeof entry.ablate !== "boolean") return `${name} needs ablate true or false`;
   const kind = unitKindOf(name);
   if (kind === null) return `${name} names no unit`;
-  if (!canSilence(kind)) return `${name}: a ${UNIT_NOUNS[kind]} is where a word's attention meets another's, so it is read, not steered`;
   if (!canPush(kind) && !entry.ablate) return `${name}: ${kind === "head" ? "a head" : kind === "expert" ? "an expert" : `a ${UNIT_NOUNS[kind]}`} has no push, only ablation`;
   if (entry.ablate && entry.alpha < 0) return `${name}: an ablation's alpha must not be negative (1 holds the unit at its neutral mean)`;
   return null;

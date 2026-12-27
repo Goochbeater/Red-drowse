@@ -68,13 +68,13 @@ export function about(read: UnitReadJSON | FittedReadJSON, pole: "+" | "-", most
     const side = read.poles.find((own) => own.pole === pole);
     if (!side) return [];
     const met = (title: string, list: "fires" | "ends"): Told => ({ title, words: known(side[list].map(({ token }) => token), most), absent: null, loose: side[`${list}_alike`] < ALIKE });
-    return read.kind === "q" ? [met("Looks for", "ends"), met("Looks from", "fires")] : read.kind === "k" ? [met("Marks", "fires"), met("Read by", "ends")]
+    return read.kind === "q" || read.kind === "qk" ? [met("Looks for", "ends"), met("Looks from", "fires")] : read.kind === "k" ? [met("Marks", "fires"), met("Read by", "ends")]
       : [met("Carries", "ends"), met("Carries it to", "fires"), ...(side.writes ? [told("Words it writes", side.writes)] : [])];
   }
   switch (read.kind) {
     case "mlp": { const side = poleOf(read, pole); return side ? [told("Words it fires on", side.fires_on), told("Words it writes", side.writes)] : []; }
     case "ov": { const side = poleOf(read, pole); return side ? [told("Carries", side.value), told("Opens on", read.gate), told("Words it writes", side.writes)] : []; }
-    case "qk": { const side = poleOf(read, pole); return side ? [told("Looks from", side.query), told("Looks for", side.key)] : []; }
+    case "qk": { const side = poleOf(read, pole); return side ? [told("Looks for", side.key), told("Looks from", side.query)] : []; }
     case "head": return [told("Copies", read.copies), told("Holds back", read.suppresses), told("Looks from", read.inputs.query), told("Looks for", read.inputs.key)];
     case "expert": return [];
   }

@@ -140,7 +140,8 @@ export function withAgreement(groups: readonly (readonly UnitTokenJSON[])[]): Re
   return merged.map(group => group.map(({ token, count, value, key }) => ({ token, count, value, agree: (seen.get(key) ?? 0) > 1 })));
 }
 
-/** Whether a read is of a neuron that was fitted afterwards: told by the words it was seen with, not from the model's weights. */
+/** Whether a neuron is told by the words it was seen with (one that was fitted afterwards, or a QK neuron), not from the
+ *  model's weights. */
 export function isFittedRead(read: UnitReadJSON | FittedReadJSON): read is FittedReadJSON {
   return "fitted" in read;
 }

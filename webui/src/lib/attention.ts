@@ -7,7 +7,7 @@
 import type { AnatomyToken, UnitPlaceJSON } from "./types";
 import type { UnitKind } from "./unitTerms";
 
-/** What a fitted neuron was measured to do on ordinary text, at the pole it fired with. */
+/** What a fitted or a QK neuron was measured to do on ordinary text, at the pole it fired with. */
 export interface AttentionFacts {
   /** The words it fires on hardest: the ones that look (Q), that are found (K), or that something was carried to (OV). */
   fires: string[];
@@ -33,7 +33,8 @@ export interface AttentionPart {
   index: number;
   pole: "+" | "-";
   fitted: boolean;
-  /** How hard it fired: in spreads over ordinary text where it is fitted, else its own value. */
+  /** How hard it fired: in spreads over ordinary text where it is fitted; a QK neuron's over what each channel of its head
+   *  would have if all were alike; else its own value. */
   value: number;
   /** Its part of the match (Q, K, QK), or of what was carried (OV). */
   share: number;
@@ -103,38 +104,41 @@ export interface FittedPoleJSON {
   fires_alike: number;
   ends_alike: number;
   top: number;
-  often: number;
+  /** (Not told of a QK neuron.) */
+  often: number | null;
   /** What an output neuron hands on, in words. */
   writes: UnitPlaceJSON | null;
 }
-/** One fitted neuron (`instruments.unitRead`): what it was seen to do on ordinary text. */
+/** One fitted neuron (`instruments.unitRead`), or a QK neuron of the model's own: what it was seen to do on ordinary text. */
 export interface FittedReadJSON {
   unit: string;
-  kind: "q" | "k" | "ov";
+  kind: "q" | "k" | "ov" | "qk";
   layer: number;
   index: number;
-  fitted: true;
+  fitted: boolean;
   head: number;
   /** The heads it belongs to: a key neuron is shared by those that read the same keys. */
   heads: number[];
   depth: number;
   source: string;
-  scalars: { w_norm: number | null; steady: number; tails: number };
+  scalars: { w_norm: number | null; steady: number | null; tails: number | null };
   poles: FittedPoleJSON[];
 }
 
 /** Which side of attention: what words look for, what they are found by, what is carried to them. */
 export type AttentionKind = "q" | "k" | "ov";
-/** An attention neuron at its peak: over its strongest firing on ordinary text where it is fitted, else over its typical one. */
-export interface AttentionPeak { unit: string; kind: AttentionKind; layer: number; index: number; fitted: boolean; peak: number; raw_index: number; facts: AttentionFacts | null }
+/** An attention neuron at its peak: over its strongest firing on ordinary text where it is fitted or matches (`qk`, which is
+ *  both what looks and what is found), else over its typical one. */
+export interface AttentionPeak { unit: string; kind: AttentionKind | "qk"; layer: number; index: number; fitted: boolean; peak: number; raw_index: number; facts: AttentionFacts | null }
 /** The attention neurons at work in a reply (`instruments.unitActivity` with `attention`): the strongest `each` of every layer, at one token or over the whole of it. */
 export interface AttentionActivity {
   kind: AttentionKind;
   each: number;
-  /** Neurons a layer has, and how many layers have them. */
+  /** The most a layer has, how many layers have them, how many there are in all, and how many of those were fitted. */
   channels: number;
   layers: number;
-  fitted: boolean;
+  total: number;
+  synthetic: number;
   /** Tokens they could be read at: none for a key at the very end, where nothing has looked back yet. */
   read: number;
   top: AttentionPeak[];
