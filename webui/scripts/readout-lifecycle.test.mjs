@@ -13,12 +13,17 @@ try {
   const requests = [];
   const metadataRequests = [];
   const sourceRequests = [];
+  const labelRequests = [];
   let replay = (...args) => new Promise((resolve, reject) => requests.push({ args, resolve, reject }));
   const { installRuntimeClient } = await server.ssrLoadModule("/src/lib/runtime/registry.ts");
   installRuntimeClient({ mode: "browser", instruments: {
     tokenReadout: (...args) => replay(...args),
     saeFeaturesMetadata: ids => new Promise((resolve, reject) => metadataRequests.push({ ids, resolve, reject })),
     sources: family => { sourceRequests.push(family); return Promise.resolve({ sources: [], releases: [] }); },
+    unitLabels: async units => {
+      labelRequests.push(units);
+      return { catalog: { bound: true, credit: "Labels" }, labels: units.flatMap(unit => ["+", "-"].map(pole => ({ unit, pole, label: null }))) };
+    },
   } });
   const { cachedTokenReadout, invalidateTokenReadoutCache } =
     await server.ssrLoadModule("/src/lib/runtime/tokenReadoutCache.ts");
@@ -93,6 +98,16 @@ try {
   const { readFile } = await import("node:fs/promises");
   const picker = await readFile(new URL("../src/panels/SaeSourceSection.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(picker, /apiInstruments|\.sources\(/, "the picker reads saeSourceState and never fetches on its own");
+  // A reading of a deep model names more units than one request may: the last layers' were never asked for, and stayed nameless.
+  const { UnitLabels } = await server.ssrLoadModule("/src/drawers/token/labels.svelte.ts");
+  const labels = new UnitLabels();
+  const named = Array.from({ length: 300 }, (_, index) => ({ unit: `L${index % 28}/ov${index}` }));
+  labels.want(named);
+  labels.want(named.slice(200));
+  await flush();
+  assert.deepEqual(labelRequests.map(units => units.length), [128, 128, 44], "every unit is asked for once, as many at a time as a request may name");
+  assert.equal(new Set(labelRequests.flat()).size, 300);
+  assert.ok(named.every(({ unit }) => labels.without(unit, "ov")), "a unit without a label is known to have none, so its words are read instead");
   console.log("SAE source discovery: one request for an empty release list passed");
   console.log("Readout lifecycle: bounded pending work, 500 overflow attempts, deduplication, invalidation, and transport recovery passed");
 } finally {
