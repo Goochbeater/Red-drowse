@@ -4,7 +4,7 @@
   // one's eyes: the word sends out what it looks for, that meets what the earlier word is found by, and what was in it is
   // brought back. Under it, the neurons that were each of the three. (Only what it is given is drawn, so a recorded word is
   // shown the same way: Attention.svelte is this in the app.)
-  import { fadeIn, rise, stagger } from "@stdlogits/logprob";
+  import { fadeIn, reducedMotion, rise, stagger } from "@stdlogits/logprob";
   import type { AttentionPart, TokenAttention } from "../../lib/attention";
   import { heads, naming, seen, telltale, type Seen } from "../../lib/simple/looks";
   import { percent, type Look } from "../../lib/simple/word";
@@ -84,8 +84,40 @@
     if (!at) return null;
     const from = starts + 26, to = narrow && !beside ? w - 14 : ends - 18, points: [number, number][] = [];
     for (let i = 0; i < at.length; i += 4) if (at[i] >= from && at[i] <= to) points.push([at[i], at[i + 1]]);
-    return points.length > 2 ? { d: `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`, from: points[0] } : null;
+    if (points.length < 3) return null;
+    const far = [0];
+    for (let i = 1; i < points.length; i++) far.push(far[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    /** Where one is that far along it: 0 at the other word, 1 at this one. */
+    const spot = (share: number) => {
+      const want = share * far[far.length - 1];
+      let i = 1;
+      while (i < far.length - 1 && far[i] < want) i++;
+      const k = (want - far[i - 1]) / Math.max(1e-6, far[i] - far[i - 1]), [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+      return `${(ax + (bx - ax) * k).toFixed(2)}px ${(ay + (by - ay) * k).toFixed(2)}px`;
+    };
+    return { d: `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`, from: points[0], spot };
   });
+  /** Puts a mark on the stream, and brings it there from its other end. (By points of the stream rather than CSS's offset-path:
+   *  Safari leaves what moves along one of those in the corner until it has arrived.) */
+  interface Ride { way: NonNullable<typeof way>; to: 0 | 1; seconds?: number; late?: number; ease?: string }
+  function rides(node: HTMLElement, ride: Ride) {
+    const frames = ({ way, to }: Ride) => Array.from({ length: 25 }, (_, i) => ({ translate: way.spot(to ? i / 24 : 1 - i / 24) }));
+    let flight: Animation | null = null;
+    node.style.translate = ride.way.spot(ride.to);
+    if (ride.seconds && !drawn.plain && !reducedMotion()) {
+      const time = { duration: ride.seconds * 1000, delay: (ride.late ?? 0) * 1000, fill: "backwards" as const };
+      flight = node.animate(frames(ride), { ...time, easing: ride.ease });
+      node.animate([{ opacity: 0 }, { opacity: 1, offset: 0.16 }, { opacity: 1 }], time);
+    }
+    return {
+      update(next: Ride) {
+        if (next.way.d === ride.way.d) return;
+        ride = next;
+        node.style.translate = ride.way.spot(ride.to);
+        (flight?.effect as KeyframeEffect | null | undefined)?.setKeyframes(frames(ride));
+      },
+    };
+  }
   const tint = (part: Pick<AttentionPart, "layer" | "fitted">) => (part.fitted ? depthTint2 : depthTint)(deep(part.layer)) ?? "var(--tint)";
   $effect(() => onneed?.(looks.flatMap(({ asked, found, brought }) => [asked, found, brought].flatMap((parts) => parts.slice(0, 1).filter(({ fitted, facts }) => !fitted && !facts)))));
   const SHORT = { q: "Looked for", k: "Marked as", ov: "Brought back" };
@@ -127,12 +159,12 @@
       {@const both = q?.part.kind === "qk"}
       {@const k = both ? q : own}
       {#key told}
-        <div class="play" class:plain={drawn.plain} style:--way='path("{way.d}")' style:--gold={tint((q ?? ov ?? lines[0]).part)} style:--back={tint((ov ?? lines[0]).part)} aria-hidden="true">
+        <div class="play" class:plain={drawn.plain} style:--gold={tint((q ?? ov ?? lines[0]).part)} style:--back={tint((ov ?? lines[0]).part)} aria-hidden="true">
           <svg width={w} height={high}><path class="out" d={way.d} pathLength="1" /><path class="back" d={way.d} pathLength="1" /></svg>
           <i class="meets" style:left="{way.from[0]}px" style:top="{way.from[1]}px"></i>
-          {#if k}<span class="rider found" class:lit={lit === (both ? "q" : "k")}><UnitMark kind="k" tint={tint(k.part)} fitted={k.part.fitted} size={15} /></span>{/if}
-          {#if q}<span class="rider asks" class:lit={lit === "q"}><UnitMark kind="q" tint={tint(q.part)} fitted={q.part.fitted} size={15} /></span>{/if}
-          {#if ov}<span class="rider brings" class:lit={lit === "ov"}><UnitMark kind="ov" tint={tint(ov.part)} fitted={ov.part.fitted} size={16} /></span>{/if}
+          {#if k}<span class="rider found" use:rides={{ way, to: 0 }} class:lit={lit === (both ? "q" : "k")}><span><UnitMark kind="k" tint={tint(k.part)} fitted={k.part.fitted} size={15} /></span></span>{/if}
+          {#if q}<span class="rider asks" use:rides={{ way, to: 0, seconds: 0.62, late: 0.14, ease: "cubic-bezier(0.5, 0, 0.25, 1)" }} class:lit={lit === "q"}><span><UnitMark kind="q" tint={tint(q.part)} fitted={q.part.fitted} size={15} /></span></span>{/if}
+          {#if ov}<span class="rider brings" use:rides={{ way, to: 1, seconds: 0.68, late: 0.86, ease: "cubic-bezier(0.42, 0, 0.2, 1)" }} class:lit={lit === "ov"}><span><UnitMark kind="ov" tint={tint(ov.part)} fitted={ov.part.fitted} size={16} /></span></span>{/if}
         </div>
       {/key}
     {/if}
@@ -180,19 +212,22 @@
   .back { animation: back-trail 0.68s cubic-bezier(0.42, 0, 0.2, 1) 0.86s; }
   @keyframes out-trail { from { stroke-dashoffset: -1; opacity: 0; } 18%, 74% { opacity: 0.9; } to { stroke-dashoffset: 0; opacity: 0; } }
   @keyframes back-trail { from { stroke-dashoffset: 0.16; opacity: 0; } 18%, 74% { opacity: 0.9; } to { stroke-dashoffset: -0.84; opacity: 0; } }
-  .rider { position: absolute; left: 0; top: 0; display: grid; offset-path: var(--way); offset-rotate: 0deg; transition: scale var(--fast) var(--ease); }
-  .rider.lit { scale: 1.35; }
-  .asks { offset-distance: 0%; offset-anchor: 50% 0; animation: asks 0.62s cubic-bezier(0.5, 0, 0.25, 1) 0.14s backwards; transform-origin: 50% 0; }
-  .found { offset-distance: 0%; offset-anchor: 50% 100%; animation: there 0.34s var(--ease) 0.3s backwards; transform-origin: 50% 100%; }
-  .brings { offset-distance: 100%; animation: brings 0.68s cubic-bezier(0.42, 0, 0.2, 1) 0.86s backwards; }
-  @keyframes asks { from { offset-distance: 100%; opacity: 0; } 14% { opacity: 1; } }
+  /* A rider is a point of the stream; its mark stands on it by its middle, its top or its foot. */
+  .rider { position: absolute; left: 0; top: 0; display: grid; grid: 0 / 0; place-items: center; }
+  .rider > span { display: grid; transition: scale var(--fast) var(--ease); }
+  .rider.lit > span { scale: 1.35; }
+  .asks { align-items: start; }
+  .asks > span { transform-origin: 50% 0; }
+  .found { align-items: end; }
+  .found > span { animation: there 0.34s var(--ease) 0.3s backwards; transform-origin: 50% 100%; }
+  .brings > span { animation: grows 0.2s var(--ease) 0.86s backwards; }
   @keyframes there { from { scale: 0.4; opacity: 0; } }
-  @keyframes brings { from { offset-distance: 0%; opacity: 0; scale: 0.5; } 20% { opacity: 1; scale: 1; } }
+  @keyframes grows { from { scale: 0.5; } }
   .meets { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gold), white 45%), color-mix(in oklab, var(--gold) 55%, transparent) 34%, transparent); opacity: 0; animation: meets 0.6s ease-out 0.72s; }
   @keyframes meets { from { scale: 0.2; opacity: 0; } 26% { opacity: 0.95; } to { scale: 1.25; opacity: 0; } }
-  .plain :is(.rider, .meets, path) { animation: none; }
+  .plain :is(.rider > span, .meets, path) { animation: none; }
   .plain .rider { filter: drop-shadow(0 0 1px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
-  @media (prefers-reduced-motion: reduce) { .rider, .meets, .play path { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .rider > span, .meets, .play path { animation: none; } }
 
   .tells { position: absolute; right: -10px; bottom: 0; display: flex; flex-direction: column; padding: 0 10px 28px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; --above: #000; -webkit-mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); container-type: inline-size; }
   .down { --above: transparent; }

@@ -14,10 +14,11 @@
   .mark { position: relative; display: inline-block; flex: none; box-sizing: border-box; width: var(--d); height: var(--d); overflow: hidden; border-radius: 50%; background: var(--own); }
   .ov { width: calc(var(--d) * 0.92); height: calc(var(--d) * 0.92); border-radius: 25%; }
   .qk, .q, .k { --turned: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26' preserveAspectRatio='none'%3E%3Cpath d='M10.8 2.2Q13 0 15.2 2.2L23.8 10.8Q26 13 23.8 15.2L15.2 23.8Q13 26 10.8 23.8L2.2 15.2Q0 13 2.2 10.8Z'/%3E%3C/svg%3E"); border-radius: 0; -webkit-mask: var(--turned) center / 100% 100% no-repeat; mask: var(--turned) center / 100% 100% no-repeat; }
-  .qk { width: calc(var(--d) * 1.24); height: calc(var(--d) * 1.24); }
+  /* (Clipped a hair inside of the mask: Safari rounds the two apart, and the color showed as a frame around them.) */
+  .qk { width: calc(var(--d) * 1.24); height: calc(var(--d) * 1.24); clip-path: inset(0.5px); }
   .q, .k { width: calc(var(--d) * 1.5); height: calc(var(--d) * 0.75); -webkit-mask-size: 100% 200%; mask-size: 100% 200%; }
-  .q { -webkit-mask-position: 0 100%; mask-position: 0 100%; }
-  .k { -webkit-mask-position: 0 0; mask-position: 0 0; }
+  .q { -webkit-mask-position: 0 100%; mask-position: 0 100%; clip-path: inset(0 0.5px 0.5px); }
+  .k { -webkit-mask-position: 0 0; mask-position: 0 0; clip-path: inset(0.5px 0.5px 0); }
   .head, .expert { width: calc(var(--d) * 1.45); height: calc(var(--d) * 0.7); border-radius: calc(var(--d) * 0.18); }
   .expert { border-radius: calc(var(--d) * 0.35); }
 
