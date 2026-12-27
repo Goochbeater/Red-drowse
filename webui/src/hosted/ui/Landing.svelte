@@ -269,9 +269,9 @@
         {#each capabilities as capability, i (capability.title)}
           <li>
             <div class="told"><h3>{capability.title}</h3><p>{capability.body}</p></div>
-            {#if i === 0}<Later load={() => import("../sample/Sample.svelte")} props={{ technical: view.mode === "technical" }} high="560px" />
+            {#if i === 0}<Later load={() => import("../sample/Sample.svelte")} props={{ technical: view.mode === "technical" }} high="var(--{view.mode === 'technical' ? 'grid' : 'sample'})" />
             {:else if i === 1}<div class="demo-panel"><CapabilityDemo onready={demoReady} /></div>
-            {:else}<Later load={() => import("../landing/Ways.svelte")} props={{}} high="560px" />{/if}
+            {:else}<Later load={() => import("../landing/Ways.svelte")} props={{}} high="var(--ways)" />{/if}
           </li>
         {/each}
       </ol>
@@ -461,6 +461,17 @@
     .row:hover .word { translate: 5px 0; }
   }
   @media (max-width: 1000px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  /* The room kept for the example (in Simple, in Technical) and for the ways: how tall each is at that width. */
+  .capabilities { --sample: 916px; --grid: 1334px; --ways: 1047px; }
+  @media (min-width: 358px) { .capabilities { --ways: 879px; } }
+  @media (min-width: 376px) { .capabilities { --sample: 888px; --grid: 1288px; } }
+  @media (min-width: 408px) { .capabilities { --ways: 831px; } }
+  @media (min-width: 436px) { .capabilities { --sample: 863px; --grid: 1245px; } }
+  @media (min-width: 560px) { .capabilities { --sample: 835px; --grid: 1217px; --ways: 687px; } }
+  @media (min-width: 884px) { .capabilities { --sample: 657px; --grid: 1018px; --ways: 639px; } }
+  @media (min-width: 936px) { .capabilities { --ways: 591px; } }
+  @media (min-width: 964px) { .capabilities { --ways: 742px; } }
   @media (max-width: 900px) {
     .told, .model-groups, .words { grid-template-columns: minmax(0, 1fr); }
   }
