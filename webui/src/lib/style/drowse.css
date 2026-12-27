@@ -184,6 +184,10 @@
 }
 :root[data-theme="dark"] { --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
+/* (A field one writes in has the page's light for an edge, and hardly a line of its own.) */
+:root:not([data-look="plain"]) form.pane-field { --pane-edge: color-mix(in oklab, #5a60c8 6%, transparent); }
+:root[data-theme="dark"]:not([data-look="plain"]) form.pane-field { --pane-edge: color-mix(in oklab, var(--ink) 4%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"], [data-look="plain"]) form.pane-field { --pane-edge: color-mix(in oklab, var(--ink) 4%, transparent); } }
 
 /* ---------- plain: for whoever sees better without light, glass and fine print. The inks are darker (lighter in the
  * dark), the small sizes larger, a control stands on a fill that can be told from the page, a little in the color of what
