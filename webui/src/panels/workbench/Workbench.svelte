@@ -192,7 +192,7 @@
     .phone :global(.chat .log) { grid-column: 1; grid-row: 3; }
     .phone :global(.chat .raw-host) { grid-column: 1 / -1; grid-row: 3; }
     .phone.sheet-shown :global(.chat .raw-host) { grid-column: 1; }
-    .phone :global(.chat .dock) { grid-column: 2; grid-row: 1 / -1; align-self: end; padding-inline: 0 var(--s4); }
+    .phone :global(.chat .dock) { grid-column: 2; grid-row: 1 / -1; align-self: end; max-height: 100%; padding-inline: 0 var(--s4); }
     .phone .sheet, .phone .sheet.open { grid-column: 2; grid-row: 1 / -1; height: auto; margin: 0 var(--s4) var(--s4) 0; border-radius: var(--r-row); }
     .phone .grab { display: none; }
     .phone .sheet-body { padding-top: 12px; }

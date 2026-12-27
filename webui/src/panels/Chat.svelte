@@ -21,7 +21,7 @@
   import { Expander } from "@stdlogits/logprob";
   import RecipeBar from "./RecipeBar.svelte";
   import { selection, clearSelection, closeTermEditor } from "../lib/stores/selection.svelte";
-  import { workbenchUi } from "../lib/stores/workbench.svelte";
+  import { raiseInstrument } from "../lib/stores/workbench.svelte";
   import { folds } from "../lib/stores/folds.svelte";
   /** On a phone the workbench lays the log, the inspector sheet and this dock out as one column. */
   let { phone = false }: { phone?: boolean } = $props();
@@ -240,12 +240,8 @@
   /** The sampling line opens the instruments: their Sampling section, or the phone's sheet. */
   function openSampling(): void {
     clearSelection();
-    if (phone) {
-      workbenchUi.sheet = true;
-      workbenchUi.sheetOpen = true;
-    }
     folds.set("sampling", true);
-    void tick().then(() => document.getElementById("instrument-sampling")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    raiseInstrument("instrument-sampling");
   }
 
   /** A seat reads You and the model's short name; a role label the user set reads as itself. */
@@ -1610,8 +1606,8 @@
   .dock { display: flex; flex-direction: column; gap: var(--s2); flex: 0 1 auto; min-width: 0; min-height: 0; padding-top: var(--s2); }
   .dock > :global(*) { flex: none; }
   .dock > :global(.recipe) { flex: 0 1 auto; min-height: 0; }
-  /* (In a low window what to steer with takes the field's place while it is chosen: both would show one row of it.) */
-  @media (max-height: 640px) { .dock:has(:global(.picker)) > .dw-compose, .dock:has(:global(.picker)) :global(.status-footer) { display: none; } }
+  /* (In a low window what to steer with takes the field's place while it is chosen and set: both would show one row of it.) */
+  @media (max-height: 640px) { .dock:has(:global(:is(.adding, .editor))) > .dw-compose, .dock:has(:global(:is(.adding, .editor))) :global(.status-footer) { display: none; } }
   .reading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; }
   .ctl { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink2); font: var(--type-control); }
   .ctl-input { height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-small); }

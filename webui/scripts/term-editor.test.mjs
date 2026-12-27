@@ -389,7 +389,9 @@ try {
     const bar = readFileSync(new URL("../src/panels/RecipeBar.svelte", import.meta.url), "utf8");
     const phone = bar.slice(bar.indexOf("@media (max-width: 720px)"));
     assert.match(phone, /\.editor \{[^}]*max-height: \d+dvh;[^}]*overflow-y: auto;/);
-    assert.match(phone, /\.dw-recipe > \.dw-add \{[^}]*position: sticky; right: 0;/);
+    assert.match(phone, /\.terms \{[^}]*overflow-x: auto;/);
+    assert.match(phone, /\.dw-recipe > \.dw-add \{ flex: none; \}/);
+    assert.match(bar, /<\/div>\{\/if\}\s*<button type="button" class="dw-add"/, "+ Steer stands beside the chips, not among them");
   }
   console.log("Term editor: the layer clause, unit terms, slens terms, where a term acts, the chips' words, the snapshot rows and Escape's order passed");
 } finally { await server.close(); }

@@ -8,7 +8,6 @@
 // down. A tool a room hosts is listed once, as its room's section (``ROOM_SECTIONS``), and opening
 // it goes to that section (lib/stores/rooms.svelte.ts).
 
-import { tick } from "svelte";
 import { folds } from "./stores/folds.svelte";
 import { RAIL_CATEGORIES } from "../drawers";
 import { ROOMS, goto, roomFor, shownRooms, shownSections, type Room } from "./stores/rooms.svelte";
@@ -16,7 +15,7 @@ import { unitsAvailable } from "./stores/units.svelte";
 import type { DrawerName } from "./types";
 import { setInspectorTab, type InspectorTab } from "./stores.svelte";
 import { clearSelection } from "./stores/selection.svelte";
-import { openSteerPicker, showConversation, type SteerKind } from "./stores/workbench.svelte";
+import { openSteerPicker, raiseInstrument, showConversation, type SteerKind } from "./stores/workbench.svelte";
 
 export type { RailCategory, RailTool } from "../drawers";
 export { RAIL_CATEGORIES } from "../drawers";
@@ -136,5 +135,5 @@ export function showInstrument(tab: InspectorTab | "units"): void {
   clearSelection();
   goto("workbench");
   showConversation();
-  void tick().then(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  raiseInstrument(id);
 }

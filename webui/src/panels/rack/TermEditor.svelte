@@ -532,7 +532,8 @@
   .text { flex: 1 1 0; min-width: 0; margin: 0; color: var(--ink); font: var(--type-body); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
   .text.is-empty { color: var(--ink3); }
   .clause { padding: 0 2px; border-radius: 4px; background: color-mix(in oklch, var(--tint) 18%, transparent); transition: background-color var(--fast) var(--ease); }
-  /* (Where the card is higher than its room, it scrolls under its foot.) */
+  /* (Where the card is higher than its room, it scrolls under its foot, into which it fades.) */
+  .foot::before { content: ""; position: absolute; inset: -18px 0 100%; background: linear-gradient(transparent, var(--wash)); pointer-events: none; }
   .foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin: calc(-1 * var(--s3)) calc(-1 * var(--s6)) calc(-1 * var(--s6)); padding: var(--s3) var(--s6) var(--s5); background: var(--wash); }
 
   @media (max-width: 720px) {
@@ -542,7 +543,7 @@
     .pick { max-width: 100%; }
     /* 44 px to a finger: each choice reaches its pill's edge (inside the When pill's scroll box, which
        clips at that edge), the switch and the range are that tall. */
-    .term :global(.seg > button) { position: relative; height: 36px; }
+    .term :global(.seg > button) { position: relative; height: 36px; padding-inline: clamp(10px, 3.2vw, 16px); }
     .term :global(.seg > button::after) { content: ""; position: absolute; inset: -4px 0; }
     .toggles :global(.switch) { height: 44px; }
     .range input { height: 44px; }

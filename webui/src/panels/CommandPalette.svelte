@@ -103,7 +103,7 @@
       />
       <kbd>esc</kbd>
     </div>
-    <div id="command-palette-listbox" class="options" bind:this={listEl} role="listbox" aria-label="Results" use:glide>
+    <div id="command-palette-listbox" class="options dw-more" bind:this={listEl} role="listbox" aria-label="Results" use:glide>
       {#if filtered.length === 0}
         <p class="none meta" role="status">Nothing matches “{query.trim()}”</p>
       {:else}

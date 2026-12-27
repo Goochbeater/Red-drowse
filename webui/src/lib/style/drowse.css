@@ -70,7 +70,7 @@
 .dw-term.is-off { opacity: 0.45; }
 .dw-term .meta { color: var(--ink3); }
 .dw-term-name { overflow: hidden; text-overflow: ellipsis; }
-.dw-alpha { display: grid; place-items: center; min-width: 44px; height: 28px; padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-meta); font-variant-numeric: tabular-nums; }
+.dw-alpha { display: grid; flex: none; place-items: center; min-width: 44px; height: 28px; padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-meta); font-variant-numeric: tabular-nums; }
 .dw-span { position: relative; flex: none; width: 48px; height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
 .dw-term:hover .dw-span, .dw-term[aria-pressed="true"] .dw-span { background: var(--paper); }
 .dw-span > i { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
@@ -136,12 +136,12 @@
 .dw-blocks > i:nth-child(3)::after { animation-delay: 0.32s; }
 @property --pass { syntax: "<color>"; inherits: false; initial-value: transparent; }
 
-/* What scrolls in a dialog fades out where there is more of it, and ends where it ends. */
+/* What scrolls in a dialog, and any list that says so, fades out where there is more of it and ends where it ends. */
 @property --more-above { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --more-below { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @keyframes more { 0% { --more-above: 0px; --more-below: 32px; } 6% { --more-above: 14px; } 94% { --more-below: 32px; } 100% { --more-above: 14px; --more-below: 0px; } }
 @supports (animation-timeline: scroll()) {
-  .dialog .body { -webkit-mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more linear both; animation-timeline: scroll(self); }
+  .dialog .body:not(.body .body), .dw-more { -webkit-mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more linear both; animation-timeline: scroll(self); }
 }
 @keyframes dw-pass { from { translate: -80% 0; --pass: var(--deep); } 70%, to { translate: 80% 0; --pass: var(--late); } }
 @media (prefers-reduced-motion: reduce) { .dw-blocks > i::after { animation: none; opacity: 0; } }
