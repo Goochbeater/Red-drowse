@@ -7,6 +7,7 @@
 import { Soft, reducedMotion } from "@stdlogits/logprob";
 import { River, type Course, type Mark, type Model } from "./engine";
 import { plain } from "./plain";
+import { places, type Given } from "./given";
 import { look } from "../look.svelte";
 import { night, onNight } from "../night";
 import { cssColor } from "../cssColor";
@@ -100,6 +101,8 @@ export class Stage {
   private corner: readonly [number, number] | null = null;
   private box = { w: 1, h: 1 };
   private dpr = 1;
+  /** The canvas has just got another size, and there is nothing on it. */
+  private bare = false;
   /** When the window's size last changed. */
   private sized = -1e4;
   /** Where the light is whole now, in px of the canvas. */
@@ -129,6 +132,19 @@ export class Stage {
     this.each = this.river.each;
     if (this.top?.act) this.river.fire(this.top.act);
     this.stale = true;
+  }
+
+  /** What the next picture of the model goes on from, if something else has drawn its lights until now: asked for as it is laid. */
+  private given: (() => Given | null) | null = null;
+  /** Until when the lights it was given are on their way. */
+  private flying = 0;
+  goOn(from: (() => Given | null) | null): void { this.given = from; }
+  /** What it draws with is there before there is anything to draw. */
+  ready(): void {
+    if (this.canvas) return;
+    this.start();
+    const { river } = this;
+    river?.night(night()); river?.resize(innerWidth, innerHeight, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1)); river?.warm();
   }
 
   /** What a page that is being made ready behind the one that is shown has opened. */
@@ -211,7 +227,7 @@ export class Stage {
       if (this.river) this.river.blur = Math.min(3, Math.max(1.3, Math.min(w, h) / 240));
       this.wake(scene);
       // (A canvas is empty once its size has changed, and this comes just before the page is shown: it is drawn again at once.)
-      if (!same && this.frame && !this.turn) { cancelAnimationFrame(this.frame); this.seen = 0; this.step(performance.now()); }
+      if (!same && this.frame && !this.turn) this.atOnce(); else if (!same) this.bare = true;
     };
     const window_ = () => { this.sized = performance.now(); };
     const theme = () => { this.river?.night(night()); this.wake(scene); };
@@ -234,9 +250,12 @@ export class Stage {
       document.removeEventListener("visibilitychange", touch);
     };
     if (!going) { this.corner = null; this.leaps.clear(); this.room = null; }
+    // (How far its light went is told from the corner of what it was in.)
+    else if (this.corner && this.room) { const at = scene.host.getBoundingClientRect(), dx = this.corner[0] - at.left, dy = this.corner[1] - at.top, [left, top, right, bottom] = this.room; this.room = [left + dx, top + dy, right + dx, bottom + dy]; }
     this.river?.fire(scene.act);
-    size(); theme(); touch();
+    // (Said first: a canvas that gets another size here is not drawn before its lights have been brought along.)
     this.turn = { seconds: 1.1, swerve: 1, fresh: !going };
+    size(); theme(); touch();
     this.marked(scene);
   }
 
@@ -283,11 +302,17 @@ export class Stage {
 
   turned(scene: Scene, { seconds = 1.1, swerve = 1 }: Lay): void {
     if (scene !== this.top) return;
+    // (Lights that are on their way from another picture keep to it: only where they arrive is moved.)
+    if (performance.now() < this.flying && scene.courses.some(({ units }) => units)) { this.moved(scene); return; }
     // (Where a window gets another size, everything on it is at its new place at once.)
     if (performance.now() - this.sized < 260 && !this.turn?.fresh && this.river && !this.river.empty) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); return; }
     this.turn = { seconds: Math.max(seconds, this.turn?.fresh ? 1.1 : 0), swerve, fresh: this.turn?.fresh ?? false };
     this.wake(scene);
+    // (Where lights are brought along, they are to be seen at every moment.)
+    if (this.bare && this.frame && !this.turn.fresh) this.atOnce();
   }
+  /** Drawn now, and not with the page's next picture. */
+  private atOnce(): void { cancelAnimationFrame(this.frame); this.seen = 0; this.step(performance.now()); }
   moved(scene: Scene): void { if (scene === this.top) { this.slid = true; this.wake(scene); } }
   settled(scene: Scene): void { if (scene === this.top) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); } }
   fired(scene: Scene): void { if (scene === this.top) { this.river?.fire(scene.act); this.wake(scene); } }
@@ -429,12 +454,18 @@ export class Stage {
     if (now - this.seen >= every) {
       const at = scene.host.getBoundingClientRect(), from = this.corner;
       if (this.turn) {
-        const shift = from ? ([from[0] - at.left, from[1] - at.top] as const) : ([0, 0] as const);
-        river.run(scene.courses.map(placed), { seconds: still ? 0.001 : this.turn.seconds, swerve: this.turn.swerve, pour: this.turn.fresh || !from, shift });
+        const shift = from ? ([from[0] - at.left, from[1] - at.top] as const) : ([0, 0] as const), courses = scene.courses.map(placed), own = courses.find(({ units }) => units), given = own && !still ? this.given?.() : null;
+        if (own) this.given = null;
+        if (own && given) {
+          river.put(places(river, this.model.layers, own, given, at.left, at.top, river.clock + given.seconds));
+          river.run(courses, { seconds: given.seconds, swerve: 0, call: { ...given.call, x: given.call.x - at.left, y: given.call.y - at.top }, flow: given.flow && { x: given.flow.x - at.left, y: given.flow.y - at.top, much: given.flow.much * given.seconds } });
+          this.flying = now + given.seconds * 1000;
+        } else river.run(courses, { seconds: still ? 0.001 : this.turn.seconds, swerve: this.turn.swerve, pour: this.turn.fresh || !from, shift });
         this.turn = null;
         this.slid = false;
       } else if (this.slid) { river.move(scene.courses.map(placed)); this.slid = false; }
       this.corner = [at.left, at.top];
+      this.bare = false;
       river.glass = { x: this.pointed.at[0] + left, y: this.pointed.at[1] + top, r: this.held.at[0] * (this.clear ? 1 : Math.min(1, 0.6 + 0.4 * (this.held.at[1] / 5.5))), strength: this.held.at[1] < 0.03 ? 0 : this.held.at[1], clear: this.clear };
       river.marks = marks();
       river.dim = scene.dim;

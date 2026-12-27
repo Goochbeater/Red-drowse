@@ -52,11 +52,11 @@ export interface Course {
 
 /** At each layer: how far from the course's middle each word's strand runs, how wide it is, and its share. */
 export interface Braid { /** The strand that matters most: the word it became. */ own?: number; layers: readonly { /** What is left for every other word. */ rest: number; strands: readonly { off: number; half: number; share: number }[] }[] }
-export interface Run { seconds?: number; swerve?: number; pour?: boolean; shift?: readonly [number, number] }
+export interface Run { seconds?: number; swerve?: number; pour?: boolean; shift?: readonly [number, number]; /** They leave in the order in which a call from here (px of the canvas) reaches them, which is heard `far` px off, and all bow to the same side on their way, by this share of it. */ call?: { x: number; y: number; far: number; bow: number }; /** Until they leave they are carried on: out of a point, by so much for each px under it, by the end of the run. */ flow?: { x: number; y: number; much: number } }
 export interface Model { /** How many layers, and how many units of each kind there are in one: dots, squares, diamonds. */ layers: number; units: readonly [number, number, number]; seed?: number }
 export interface Glass { x: number; y: number; r: number; strength: number; clear?: boolean }
-/** A unit that is looked at by itself. Kinds: 0 a dot, 1 a square, 2 a diamond, 3 a bar. */
-export interface Mark { x: number; y: number; size: number; kind: 0 | 1 | 2 | 3; depth: number; second?: boolean; light?: number; pale?: number; /** Where in the stream it came from, and how strong the trail from there is. */ stem?: readonly [x: number, y: number, light: number] }
+/** A unit that is looked at by itself. Kinds: 0 a dot, 1 a square, 2 a diamond, 3 a bar, 4 and 5 the lower and the upper half of a diamond. */
+export interface Mark { x: number; y: number; size: number; kind: 0 | 1 | 2 | 3 | 4 | 5; depth: number; second?: boolean; light?: number; pale?: number; /** Where in the stream it came from, and how strong the trail from there is. */ stem?: readonly [x: number, y: number, light: number] }
 
 /** A pane of glass over the picture, in px of the canvas: how round it is, how much of it is there, and how near somebody is to using it. */
 export interface Slab { x: number; y: number; w: number; h: number; round: number; much: number; near: number; /** How far off its edge still sees. */ reach: number }
@@ -174,6 +174,8 @@ export class River {
   private fresh = true;
   private pour = false;
   private shift: readonly [number, number] = [0, 0];
+  private call: Run["call"];
+  private flow: Run["flow"];
   /** Where the light is whole, in px of the canvas, and how far past each side of that it has gone out: left, top, right, bottom. */
   room: readonly [number, number, number, number] | null = null;
   edge: readonly [number, number, number, number] = [0, 0, 0, 0];
@@ -358,7 +360,7 @@ export class River {
   }
 
   /** Change the picture: the lights go from where they are to these courses, in `seconds`; or they run in along them from their beginnings (`pour`). `shift`: how far what they were in has moved. */
-  run(courses: readonly Course[], { seconds = 1.1, swerve = 1, pour = false, shift = [0, 0] }: Run = {}): void {
+  run(courses: readonly Course[], { seconds = 1.1, swerve = 1, pour = false, shift = [0, 0], call, flow }: Run = {}): void {
     if (courses.length > ROWS) courses = courses.slice(0, ROWS);
     // Where the lights are now is where they set out from.
     [this.from, this.now] = [this.now, this.from];
@@ -378,11 +380,37 @@ export class River {
     this.swerve = swerve;
     this.pour = pour;
     this.shift = shift;
+    // (What a ring has done to the lights by now is in them where they set out from. Only one that has just begun goes on.)
+    this.rings = this.rings.filter(({ age }) => age < 0.05).map((ring) => ({ ...ring, x: ring.x + shift[0], y: ring.y + shift[1] }));
+    this.call = call;
+    this.flow = flow;
+  }
+
+  /** The graphics card makes what it draws with as it first draws with it: done once where nobody sees it, no picture that is seen waits for that. */
+  warm(): void {
+    if (!this.gl || !this.programs || this.kept.size) return;
+    const { w, h } = this.size, at = new Float32Array(4 * SAMPLES);
+    for (let i = 0; i < SAMPLES; i += 1) at.set([(w * i) / (SAMPLES - 1), h / 2, 1, 1], 4 * i);
+    this.run([{ key: "warm", units: true, lights: 0, light: 1e-4, at }], { seconds: 0.001 });
+    this.draw(0.016);
+    this.kept.clear(); this.free = []; this.rows = 0;
+    this.course.fill(NOWHERE);
+    this.fresh = true;
+    this.gl.flush();
   }
 
   /** The same courses, somewhere a little different: what they belong to has moved. */
   move(courses: readonly Course[]): void {
     for (const course of courses) { const old = this.kept.get(course.key); if (old && !old.going) { old.course = course; old.len = lengthOf(course.at); } }
+  }
+
+  /** The layer a light belongs to, and how long the river has run: with them can be told where a light is going to be (given.ts). */
+  layerOf(light: number): number { return this.fact[4 * light]; }
+  get clock(): number { return this.time; }
+  /** Another picture was made of the same lights: they are where it had them, and set out from there. For each: x, y, size, light, color, how gray, how far off, 0. */
+  put(places: Float32Array): void {
+    const { gl } = this;
+    if (gl && this.programs) { gl.bindBuffer(gl.ARRAY_BUFFER, this.states[this.now]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, places); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
   }
 
   /** A pass through the model: a word is being written. */
@@ -473,6 +501,8 @@ export class River {
     gl.uniform1f(this.at(program, "pour"), this.pour ? 1 : 0);
     gl.uniform1f(this.at(program, "paper"), this.dark ? 0 : 1);
     gl.uniform2f(this.at(program, "shift"), ...this.shift);
+    gl.uniform4f(this.at(program, "call"), this.call?.x ?? 0, this.call?.y ?? 0, this.call?.far ?? 0, this.call?.bow ?? 0);
+    gl.uniform3f(this.at(program, "flow"), this.flow?.x ?? 0, this.flow?.y ?? 0, this.flow?.much ?? 0);
     const rings = new Float32Array(4 * RINGS);
     this.rings.forEach(({ x, y, much, age }, i) => rings.set([x, y, 20 + 620 * age, much * Math.min(1, age * 14) * Math.exp(-age * 1.9) * Math.min(1, (1.9 - age) * 2)], 4 * i));
     gl.uniform4fv(this.at(program, "rings"), rings);
@@ -563,6 +593,7 @@ export class River {
       gl.uniform2f(this.at(marks, "res"), w, h);
       gl.uniform1f(this.at(marks, "dpr"), dpr);
       gl.uniform1f(this.at(marks, "alpha"), this.alpha);
+      gl.uniform1f(this.at(marks, "time"), this.time);
       this.toned(marks); this.lens(marks);
       // (On paper its glow is that of a small light, and it stands over it.)
       gl.uniform1f(this.at(marks, "solid"), this.dark ? 1 : 0.55);

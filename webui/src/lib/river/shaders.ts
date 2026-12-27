@@ -43,6 +43,10 @@ uniform highp sampler2D ways, lanes;
 uniform float u, time, layers, lively, swerve, depths, pour, paper;
 uniform vec4 rings[${RINGS}];
 uniform vec2 shift;
+// Where they are called from, how far that is heard, and how far they bow on their way, all to the same side. (Without a call each sets out in its own time.)
+uniform vec4 call;
+// What they were in goes on moving: out of this point, so much by the end of the run.
+uniform vec3 flow;
 uniform mat3 view;
 uniform float zoom;
 out vec4 place;
@@ -84,7 +88,9 @@ void main() {
   seed = uint(gl_VertexID) + 1u;
   float r0 = rnd(), r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), r5 = rnd(), r6 = rnd(), r7 = rnd(), r8 = rnd(), r9 = rnd();
   float depth = k.x/max(layers - 1., 1.);
-  vec2 pos = a.xy + shift;
+  vec2 pos0 = a.xy + shift, from = pos0 - flow.xy;
+  pos0 += from*max(0., from.y)*flow.z*u;
+  vec2 pos = pos0;
   float size = .55, place_ = 0., light = 0., hue = tone0.x, pale = tone0.y, deep = tone0.z, long_ = 0., along = 0.;
   if (course != ${NOWHERE}u) {
     int y = int(course);
@@ -173,9 +179,9 @@ void main() {
     float e = u*1.5 - place_ - .16*r2;
     light *= smoothstep(0., .1, e)*(1. + 1.5*exp(-e*e*36.)*(1. - u));
   } else if (u < 1.) {
-    float v = glide(clamp(u*1.55 - (r2*.6 + depth*.4)*.55, 0., 1.));
-    vec2 d = pos - a.xy - shift;
-    pos = a.xy + shift + d*v + vec2(-d.y, d.x)*.5*swerve*(r5 - .5)*sin(PI*v);
+    float later = call.z > 0. ? .92*min(1., length(pos0 - call.xy)/call.z) + .08*r2 : r2*.6 + depth*.4, v = glide(clamp(u*1.55 - later*.55, 0., 1.));
+    vec2 d = pos - pos0;
+    pos = pos0 + d*v + vec2(-d.y, d.x)*(call.z > 0. ? call.w : .5*swerve*(r5 - .5))*sin(PI*v);
     size = mix(a.z, size, v);
     light = mix(a.w, light, v);
     hue = (hue > 1.5) == (tone0.x > 1.5) ? mix(tone0.x, hue, v) : v < .5 ? tone0.x : hue;
@@ -387,13 +393,14 @@ uniform vec2 res;
 uniform float dpr, alpha;
 uniform int part;
 flat out vec4 c, B;
-flat out float s;
+flat out float s, turn;
 out vec2 p;
 ${TONE}
 ${LENS}
 void main() {
   vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1), own; float grow;
   c = vec4(tone(b.y, b.w), b.z*alpha);
+  turn = fract(float(gl_InstanceID)*.618);
   float near = through(a.xy, 1., own, grow);
   B = b; s = a.z*mix(1., clamp(grow*.6, 1., 1.9), near*step(1.5, length(a.xy - lens.xy)));
   vec2 pos;
@@ -412,9 +419,9 @@ export const MARK = `#version 300 es
 precision highp float;
 precision highp int;
 flat in vec4 c, B;
-flat in float s;
+flat in float s, turn;
 in vec2 p;
-uniform float dpr, solid;
+uniform float dpr, solid, time;
 uniform int part;
 out vec4 o;
 void main() {
@@ -425,11 +432,18 @@ void main() {
   }
   float d, kind = B.x;
   if (kind < .5) d = length(p) - s;
+  else if (kind > 3.5) { // half a diamond: what looks for something is its lower half, what it is found by the upper
+    vec2 q = vec2(p.x, (kind > 4.5 ? -p.y : p.y) + s*.8), e = abs(vec2(q.x + q.y, q.y - q.x)*.70710678) - s*1.02;
+    d = max(length(max(e, 0.)) + min(max(e.x, e.y), 0.) - s*.14, -q.y);
+  }
   else if (kind > 2.5) { vec2 e = abs(p) - vec2(s*1.5, s*.56) + s*.5; d = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - s*.5; }
   else { float side = s*.92, rad = side*.42; vec2 z = kind > 1.5 ? vec2(p.x + p.y, p.y - p.x)*.70710678 : p, e = abs(z) - side + rad; d = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - rad; }
   float cov = clamp(.5 - d*dpr, 0., 1.);
+  vec3 own = c.rgb;
+  // (One that was made for the model is gold leaf: lighter toward the light, and now and then it catches it.)
+  if (B.y > 1.5) { float g = (p.x*.8 + p.y*.6)/s - (fract(time*.13 + turn)*13. - 3.); own = mix(own, vec3(1., .97, .87), clamp(.16 - .14*(p.x + p.y)/s, 0., .34) + .6*exp(-g*g*5.)); }
   // (Solid, as on paper, it covers what is under it: so much color that nothing shows through.)
-  o = vec4(c.rgb, 1.)*c.a*(solid > 1. ? solid*cov*cov*cov : solid*cov*(1. + .55*smoothstep(0., -s, d)));
+  o = vec4(own, 1.)*c.a*(solid > 1. ? solid*cov*cov*cov : solid*cov*(1. + .55*smoothstep(0., -s, d)));
 }`;
 
 export const WHOLE = `#version 300 es
