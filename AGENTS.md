@@ -24,7 +24,8 @@ crosses the runtime seam.
 - `@stdlogits/drowse` — the drowse package, pinned in `webui/package.json` as
   `https://codeload.github.com/stdlogits/drowse/tar.gz/<ref>`: a release tag
   (`refs/tags/vX.Y.Z`), or a commit on drowse's `main` until a release tags it.
-  Never edit it in `node_modules`; see "Changing shared code" below.
+  An edit in `node_modules` is lost at the next install; "Changing shared code" below is how a change
+  reaches it.
 - `package.json` — npm workspace root. `npm ci` installs everything here, the
   drowse package among them, so its shared sources resolve the same
   `node_modules` (it installs no dependencies of its own). Scripts live in
@@ -125,8 +126,8 @@ steps: commit it in drowse, push it to drowse's `main` (a release tags it), then
 bump the pin here. To bump, set `@stdlogits/drowse` in `webui/package.json` to the
 new ref's codeload URL, run `npm install` at the root so `package-lock.json`
 records the tarball's integrity, rerun `webui/scripts/sync-core-concepts.mjs`,
-run the gates, and commit the pin with whatever the sync changed. Pins must be
-commits on drowse's `main`. To try unpushed drowse work, install a tarball of it
+run the gates, and commit the pin with whatever the sync changed. Pins are commits
+on drowse's `main`, since a commit off it can vanish with its branch. To try unpushed drowse work, install a tarball of it
 laid out as codeload's is (`npm install -w webui @stdlogits/drowse@file:<tarball>`),
 not a `file:` directory: npm links a directory, and Vite treats a linked package
 as source rather than as a dependency, so dev servers and tests would not behave
