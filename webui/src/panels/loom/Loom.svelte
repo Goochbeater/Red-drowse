@@ -465,6 +465,7 @@
     loop = 0;
     const dt = Math.min(0.05, Math.max(0.001, (now - before) / 1000));
     before = now;
+    if (now - sized < 260) arrive();
     let going = cam.step(dt), shifted = false;
     for (const [key, soft] of spots) if (soft.step(dt)) { shifted = true; put(key); }
     if (round) { if (ball.step(dt, !beside && !finding && !dragging && !over && !document.hidden && now - used < 80_000 && !reducedMotion())) going = true; redraw ||= going; }
@@ -475,6 +476,10 @@
     if (now - ran < 120) loop = requestAnimationFrame(step);
   }
   let redraw = false;
+  /** When the window last got another size. What is somewhere else because of that is there at once. */
+  let sized = -1e4, size = "";
+  $effect.pre(() => { const now = `${place.w}|${place.h}`; if (size && now !== size) sized = performance.now(); size = now; });
+  function arrive(): void { cam.arrive(); for (const [key, soft] of spots) { soft.snap([...soft.to]); put(key); } redraw = true; }
   /** When anybody last did anything here. */
   let used = performance.now();
   function wake(): void { used = performance.now(); if (!loop) { before = performance.now(); ran = before; loop = requestAnimationFrame(step); } else ran = performance.now(); }

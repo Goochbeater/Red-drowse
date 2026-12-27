@@ -171,12 +171,12 @@
     if (cut) kept = column.querySelector<HTMLElement>(`[data-turn-key="t${turnIdx}"]`)?.offsetHeight ?? 0;
     replies[`${turnIdx}:${channel}`]?.swap(token, text, cut);
   }
-  /** Bring a word to where a sheet leaves room for it. */
-  export function bring(turnIdx: number, channel: "response" | "thinking", token: number, top: number, bottom: number): void {
+  /** Bring a word to where there is room for it; at once, where nobody asked for it to move. */
+  export function bring(turnIdx: number, channel: "response" | "thinking", token: number, top: number, bottom: number, now = false): void {
     const box = replies[`${turnIdx}:${channel}`]?.element(token)?.getBoundingClientRect();
     if (!box || (box.top >= top && box.bottom <= bottom)) return;
     away = true;
-    scroller.scrollBy({ top: box.top - (top + (bottom - top) * 0.5), behavior: reducedMotion() ? "auto" : "smooth" });
+    scroller.scrollBy({ top: box.top - (top + (bottom - top) * 0.5), behavior: now || reducedMotion() ? "auto" : "smooth" });
   }
 
   // ---- what can be done with a reply ---------------------------------------------------------------
@@ -375,6 +375,7 @@
 <style>
   .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); }
   .column { position: relative; display: grid; align-content: start; padding-top: 44px; transition: translate var(--shift) var(--ease), padding-bottom var(--shift) var(--ease); }
+  :global(.sizing) :is(.column, .answer) { transition: none; }
   .asked { display: grid; justify-items: end; }
   .asked p { max-width: min(86%, 34em); margin: 0; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, color-mix(in oklab, var(--tint) 13%, var(--wash)) 94%, transparent); color: var(--ink); font: 400 16.5px/25px var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .asked p span { position: relative; }

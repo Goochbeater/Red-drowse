@@ -15,4 +15,6 @@
 
 <style>
   i { position: absolute; border-radius: 6px; pointer-events: none; }
+  /* (Until the words have their places in a window of another size.) */
+  :global(.sizing) i { visibility: hidden; }
 </style>

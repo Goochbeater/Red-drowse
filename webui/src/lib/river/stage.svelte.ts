@@ -105,6 +105,12 @@ export class Stage {
   private bare = false;
   /** When the window's size last changed. */
   private sized = -1e4;
+  private window = [globalThis.innerWidth ?? 0, globalThis.innerHeight ?? 0];
+  /** The window has just got another size. (Whoever lays a picture out for it may hear of that before this does.) */
+  private anew(): boolean {
+    if (innerWidth !== this.window[0] || innerHeight !== this.window[1]) { this.window = [innerWidth, innerHeight]; this.sized = performance.now(); }
+    return performance.now() - this.sized < 260;
+  }
   /** Where the light is whole now, in px of the canvas. */
   private room: [number, number, number, number] | null = null;
   /** It is out of sight, on a page that scrolls: nothing is drawn, and what is to happen there waits. */
@@ -229,7 +235,7 @@ export class Stage {
       // (A canvas is empty once its size has changed, and this comes just before the page is shown: it is drawn again at once.)
       if (!same && this.frame && !this.turn) this.atOnce(); else if (!same) this.bare = true;
     };
-    const window_ = () => { this.sized = performance.now(); };
+    const window_ = () => { this.window = [innerWidth, innerHeight]; this.sized = performance.now(); };
     const theme = () => { this.river?.night(night()); this.wake(scene); };
     const touch = () => { this.touched = performance.now(); this.wake(scene); };
     const sized = new ResizeObserver(size), themed = onNight(theme), sight = new IntersectionObserver(([one]) => { this.hidden = !one.isIntersecting; if (!this.hidden) this.wake(scene); }, { rootMargin: "40px 0px" });
@@ -305,7 +311,7 @@ export class Stage {
     // (Lights that are on their way from another picture keep to it: only where they arrive is moved.)
     if (performance.now() < this.flying && scene.courses.some(({ units }) => units)) { this.moved(scene); return; }
     // (Where a window gets another size, everything on it is at its new place at once.)
-    if (performance.now() - this.sized < 260 && !this.turn?.fresh && this.river && !this.river.empty) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); return; }
+    if (this.anew() && !this.turn?.fresh && this.river && !this.river.empty) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); return; }
     this.turn = { seconds: Math.max(seconds, this.turn?.fresh ? 1.1 : 0), swerve, fresh: this.turn?.fresh ?? false };
     this.wake(scene);
     // (Where lights are brought along, they are to be seen at every moment.)
@@ -361,12 +367,13 @@ export class Stage {
 
   marked(scene: Scene): void {
     if (scene !== this.top) return;
-    const now = performance.now(), still = reducedMotion(), wanted = new Map(scene.spots.map((spot) => [spot.key, spot]));
+    // (Where a window gets another size, they are at their new places at once too.)
+    const now = performance.now(), still = reducedMotion(), put = still || this.anew(), wanted = new Map(scene.spots.map((spot) => [spot.key, spot]));
     for (const [key, one] of this.leaps) if (!wanted.has(key) && !one.going) Object.assign(one, { from: { ...one.now }, begins: now, takes: still ? 1 : 300, going: true });
     let n = 0;
     for (const [key, spot] of wanted) {
       const old = this.leaps.get(key);
-      if (old) Object.assign(old, { spot, from: { ...old.now }, begins: now, takes: still ? 1 : old.fresh && now < old.begins + old.takes ? Math.max(1, old.begins + old.takes - now) : 420, going: false, fresh: false });
+      if (old) Object.assign(old, { spot, from: { ...old.now }, begins: now, takes: put ? 1 : old.fresh && now < old.begins + old.takes ? Math.max(1, old.begins + old.takes - now) : 420, going: false, fresh: false });
       else {
         const [x, y] = spot.foot ?? [spot.x, spot.y], from = { x, y, size: spot.size * 0.4, light: 0, stem: 0 };
         this.leaps.set(key, { spot, from, now: { ...from }, begins: now + (still ? 0 : 260 + 46 * n), takes: still ? 1 : 640, going: false, fresh: true });
@@ -443,7 +450,7 @@ export class Stage {
     const leaping = this.leapt(now);
     // The glass goes after what it is to show, and opens and closes.
     if (lens) { if (this.held.at[1] < 0.02) this.pointed.snap([lens.x, lens.y]); this.pointed.aim([lens.x, lens.y]); this.held.aim([lens.r, lens.clear ? 0.05 : lens.strength ?? 5.5]); this.clear = lens.clear ?? false; } else this.held.aim([Math.max(1, this.held.to[0]), 0]);
-    if (still) { this.pointed.snap([...this.pointed.to]); this.held.snap([...this.held.to]); }
+    if (still || this.anew()) { this.pointed.snap([...this.pointed.to]); this.held.snap([...this.held.to]); }
     const sliding = [this.pointed.step(dt), this.held.step(dt)].some(Boolean);
     // Where there is more room for the light than there was it has it at once. Where there is less, what still stands there goes out first.
     const wanted = [left, top + (scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null ? this.box.h - bottom : top + scene.floor] as [number, number, number, number], was = this.room ?? wanted, narrowing = 1 - Math.exp(-Math.min(200, now - this.last) / 170);

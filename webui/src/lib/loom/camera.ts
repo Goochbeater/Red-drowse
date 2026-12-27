@@ -34,6 +34,8 @@ export class Camera {
     this.soft.snap(v);
     this.push = [0, 0];
   }
+  /** Be there now. */
+  arrive(): void { this.soft.snap([...this.soft.to]); this.push = [0, 0]; }
   /** Take hold of the ground at one place on the screen and put it at another; `by` how much nearer. */
   pull(from: Point, to: Point, by = 1): void {
     const held = this.ground(from[0], from[1]), zoom = Math.max(LEAST, Math.min(MOST, this.now.zoom * by)), [ox, oy] = this.past();

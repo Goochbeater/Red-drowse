@@ -16,8 +16,10 @@ export interface Place {
 
 const between = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-/** Whether what the loom is looked at with stands in the strip over the field: a phone has no room for it beside. */
-export const stripped = ({ w, h, own }: Place): boolean => own < 690 && (h > w || (h < 420 && own >= 600));
+/** Whether what the loom is looked at with stands in the strip over the field: a phone has no room for it beside, nor has a page zoomed to 400%. */
+export const stripped = ({ w, h, own }: Place): boolean => own < 690 && (h > w || own < 480 || (h < 420 && own >= 600));
+/** Whether that strip is one row. */
+export const onerow = ({ w, h, own }: Place): boolean => own < 690 && (own >= 560 || (own >= 480 && h <= w));
 
 export function place(w: number, h: number, top: number, shore = 0): Place {
   // (A phone on its side is wide enough for two, but neither would have the height for anything.)

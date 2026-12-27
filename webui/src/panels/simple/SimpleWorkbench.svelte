@@ -12,7 +12,7 @@
   import { refreshManifoldList, steerRack } from "../../lib/stores/steering.svelte";
   import { closeWordReading, setSimpleSurface, simpleUi, viewMode } from "../../lib/stores/mode.svelte";
   import { replayIndex } from "../../lib/tokenRows";
-  import { place as placed, stripped } from "../../lib/simple/place";
+  import { onerow, place as placed, stripped } from "../../lib/simple/place";
   import { modelShape } from "../../lib/simple/modelName";
   import type { Look, Option } from "../../lib/simple/word";
   import { pictures } from "../../lib/river/stage.svelte";
@@ -56,14 +56,21 @@
   const away = $derived(simpleUi.chatsOpen || simpleUi.shareTurnIdx !== null), covered = $derived(away || (beside && place.narrow));
   const shared = $derived(simpleUi.shareTurnIdx !== null ? chatLog.turns[simpleUi.shareTurnIdx] ?? null : null);
 
+  /** The window is changing its size. What stands where it does because of that is there at once: only what someone does glides. */
+  let sizing = $state(false);
   onMount(() => {
-    const sized = () => { w = innerWidth; h = host.getBoundingClientRect().bottom; shore = probe.offsetWidth; };
+    let over: ReturnType<typeof setTimeout> | undefined;
+    const sized = () => {
+      const wide = innerWidth, high = host.getBoundingClientRect().bottom;
+      if (settled && (wide !== w || high !== h)) { sizing = true; clearTimeout(over); over = setTimeout(() => { sizing = false; }, 200); }
+      w = wide; h = high; shore = probe.offsetWidth;
+    };
     const watch = new ResizeObserver(sized);
     watch.observe(host);
     addEventListener("resize", sized);
     sized();
     if (!steerRack.catalog.length && !steerRack.loading) void refreshManifoldList();
-    return () => { watch.disconnect(); removeEventListener("resize", sized); };
+    return () => { watch.disconnect(); removeEventListener("resize", sized); clearTimeout(over); };
   });
 
   // The lights are the model's own neurons (until it is known which model it is they stay as they are); while it writes, its graphics card comes first.
@@ -172,7 +179,7 @@
   $effect(() => {
     if (!dock) { was = middle; return; }
     const by = stood - dock.getBoundingClientRect().top;
-    if ((was === null) !== (middle === null) && Math.abs(by) > 2 && settled) dock.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 460, easing: "cubic-bezier(.3,0,.1,1)" });
+    if ((was === null) !== (middle === null) && Math.abs(by) > 2 && settled && !untrack(() => sizing)) dock.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 460, easing: "cubic-bezier(.3,0,.1,1)" });
     was = middle;
   });
   let settled = $state(false);
@@ -192,13 +199,18 @@
     return text.length > 56 ? `…${text.slice(-54)}` : text;
   });
 
-  // A word pressed on a phone is brought above the sheet that comes up.
-  $effect(() => { const spot = simpleUi.reading; if (spot && reading && place.narrow) void tick().then(() => chat?.bring(spot.turnIdx, spot.channel, spot.tokenIdx, top + 8, place.read.top - 26)); });
+  // A word pressed on a phone is brought above the sheet that comes up. And where the window gets another size, it stays in sight.
+  $effect(() => {
+    const spot = simpleUi.reading, now = sizing;
+    if (!spot || !reading || !(place.narrow || now)) return;
+    const from = top + 30, to = place.narrow ? place.read.top - 26 : h - foot - 44;
+    void tick().then(() => chat?.bring(spot.turnIdx, spot.channel, spot.tokenIdx, from, to, now));
+  });
 </script>
 
-{#snippet ways()}<div bind:this={strip} transition:expand={{ duration: 220 }}><Ways narrow={stripped(place)} tight={place.own < 690 && (place.h <= place.w || place.own >= 560)} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
+{#snippet ways()}<div bind:this={strip} transition:expand={{ duration: 220 }}><Ways narrow={stripped(place)} tight={onerow(place)} round={viewMode.surface === "immersive"} onall={() => loom?.all()} onfind={() => loom?.find()} onround={() => setSimpleSurface(viewMode.surface === "immersive" ? "loom" : "immersive")} /></div>{/snippet}
 
-<div bind:this={host} class="simple">
+<div bind:this={host} class="simple" class:sizing>
   <i bind:this={probe} class="shore" aria-hidden="true"></i>
   {#if viewMode.surface === "chat"}
     {#if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot />{:else}
@@ -220,7 +232,7 @@
   {#if simpleUi.steerOpen}<Steer {place} replies={!empty} ontry={() => void tryIt()} />{/if}
 
   {#if viewMode.surface === "chat" || loomed}
-    <div bind:this={dock} class="dock" class:settled in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{wide + (place.narrow ? 0 : 24)}px" style:translate="{stands - (place.narrow ? 0 : 12)}px">
+    <div bind:this={dock} class="dock" class:settled={settled && !sizing} in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{wide + (place.narrow ? 0 : 24)}px" style:translate="{stands - (place.narrow ? 0 : 12)}px">
       <SimpleComposer bind:this={composer} bind:value={draft} over={overField} ask={loomed && !empty ? "Ask from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => chat?.editLast()} />
     </div>
   {/if}

@@ -22,8 +22,8 @@
   let { w, h, narrow, scene, data, anatomy, layers, word, onlit, ontry }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; layers: number; word: string; onlit: () => void; ontry: () => void } = $props();
 
   const n = $derived(anatomy?.layers.length ?? layers), pad = 12;
-  /** (On a phone on its side the list stands beside the picture: there is no room under it.) */
-  const beside = $derived(narrow && h < 300 && w > 520), pw = $derived(beside ? Math.round(w * 0.48) : w);
+  /** (On a phone on its side the list stands beside the picture: there is no room under it. The stream drifts a little past its last layer, and not under the list.) */
+  const beside = $derived(narrow && h < 300 && w > 520), pw = $derived(beside ? Math.round(w * 0.48) - 30 : w);
   const high = $derived(beside ? h - 40 : clamp(h * (narrow ? 0.36 : 0.42), 96, 290)), mid = $derived(high * 0.63), half = $derived(clamp(high * 0.12, 13, 32));
   const X = (layer: number) => pad + ((pw - 2 * pad) * (layer + 0.5)) / n;
   let held = $state<string | null>(null), over = $state<string | null>(null);
@@ -91,7 +91,7 @@
   <div class="stream" class:hit={over !== null} style:height="{high}px" style:width="{pw}px" aria-hidden="true" onpointermove={(event) => { const unit = near(event); if (unit !== over) { over = unit; if (unit) show(unit); } }} onpointerleave={() => { over = null; }} onclick={(event) => { const unit = near(event); if (unit) { held = held === unit ? null : unit; show(unit); } }}>
   </div>
   {#if anatomy && !unread}<div class="foot" style:top="{high + 4}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
-  <div class="list" bind:this={host} style:top="{beside ? 0 : high + (narrow ? 48 : 60)}px" style:left={beside ? `${pw + 8}px` : undefined}>
+  <div class="list" bind:this={host} style:top="{beside ? 0 : high + (narrow ? 48 : 60)}px" style:left={beside ? `${pw + 38}px` : undefined}>
     {#each list as one, i (one.unit)}
       {@const what = name(one)}
       {@const now = term(one.unit)}

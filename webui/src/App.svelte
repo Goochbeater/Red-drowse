@@ -645,10 +645,14 @@
   .quiet[aria-expanded="true"] { background: color-mix(in oklab, var(--wash2) 80%, transparent); color: var(--ink); }
   .chat-name { display: flex; min-width: 0; }
   @media (hover: hover) { .quiet:hover { background: color-mix(in oklab, var(--wash2) 80%, transparent); color: var(--ink); } }
-  /* (With less room than this only its first letters would show. It is named in Chats, too.) */
-  @media (max-width: 1099px) { .chat-name { display: none; } }
+  /* (With less room than this only its first letters would show. It is named in Chats, too. And what stands in the middle
+     gives way to the ends, which are not alike.) */
+  @media (max-width: 1099px) { .chat-name { display: none; } .dw-top.simple { grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); column-gap: var(--s5); } }
+  /* (A small tablet upright.) */
+  @media (max-width: 799px) { .quiet { justify-content: center; width: 44px; padding: 0; } .quiet span { display: none; } }
   .views :global(.seg), .simple .mode-switch :global(.seg) { background: color-mix(in oklab, var(--wash2) 72%, transparent); }
   .views :global(.seg button) { padding: 0 20px; }
+  @media (max-width: 799px) { .views :global(.seg button) { padding: 0 16px; } }
   .mode-switch { flex: none; }
   .mode-switch :global(.seg) { padding: 3px; }
   .mode-switch :global(.seg button) { height: 28px; padding: 0 var(--s3); font: var(--type-meta); }

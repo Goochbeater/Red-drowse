@@ -72,14 +72,18 @@
     document.fonts?.addEventListener("loadingdone", set);
     return () => { watch.disconnect(); document.fonts?.removeEventListener("loadingdone", set); };
   });
+  let measure = 0;
   $effect(() => {
-    void blocks; void wide;
+    void blocks;
+    // (Its lines have broken anew: the mark is with its word at once.)
+    const anew = wide !== measure;
+    measure = wide;
     const box = pressed === null ? null : element(pressed)?.getClientRects()[0], own = host.getBoundingClientRect();
     untrack(() => {
       const to = box ? { x: box.left - own.left, y: box.top - own.top, w: box.width, h: box.height } : null;
       // (To a word beside it the mark glides. To one farther off it would cross the page: there it goes, and is where it should be.)
-      goes = Boolean(chip && to && Math.abs(to.y - chip.y) < 4 && Math.min(Math.abs(to.x - chip.x - chip.w), Math.abs(chip.x - to.x - to.w)) < 40);
-      if (chip && to && !goes && (Math.abs(to.y - chip.y) > 4 || Math.abs(to.x - chip.x) > 4)) leap += 1;
+      goes = Boolean(chip && to && !anew && Math.abs(to.y - chip.y) < 4 && Math.min(Math.abs(to.x - chip.x - chip.w), Math.abs(chip.x - to.x - to.w)) < 40);
+      if (chip && to && !goes && !anew && (Math.abs(to.y - chip.y) > 4 || Math.abs(to.x - chip.x) > 4)) leap += 1;
       chip = to;
     });
   });
