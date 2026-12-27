@@ -412,3 +412,19 @@ test("the refusal reads as the model's refusal, not another tab's lock", async (
   const token = await inspectBaseToken(page);
   await expect(token.getByRole("region", { name: "Anatomy", exact: true }).getByRole("alert")).toHaveText(QWEN35_REFUSAL);
 });
+
+test("a label that can't be looked up is asked for once by a view, not over and over", async ({ page }) => {
+  await openLayoutWorkbench(page, "instruments");
+  await sendMessage(page, "Why does ice float?");
+  await page.evaluate(async url => {
+    const { getRuntimeClient } = await import(url);
+    (window as any).asked = 0;
+    getRuntimeClient().instruments.unitCatalogEntry = async () => { (window as any).asked += 1; throw new Error("offline"); };
+  }, registryUrl);
+  await selectRoom(page, "Units");
+  await expect(room(page).selected.getByRole("heading", { name: NEURON })).toBeVisible();
+  await page.waitForTimeout(700);
+  const asked = await page.evaluate(() => (window as any).asked as number);
+  expect(asked).toBeGreaterThan(0);
+  expect(asked).toBeLessThanOrEqual(3);
+});
