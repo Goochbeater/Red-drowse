@@ -726,7 +726,7 @@
       {/if}
       {#if context.length > 1}
         <!-- Mouse targets only (the arrow keys walk the same tokens), so focus stays on the view. -->
-        <p class="ctx" aria-hidden="true">{#each context as item (item.i)}{#if item.i === effCursor.tokenIdx && item.text.startsWith(" ")}{" "}{/if}<button type="button" class="ctok" class:here={item.i === effCursor.tokenIdx} tabindex="-1" onclick={() => { if (effCursor) moveCursor({ ...effCursor, tokenIdx: item.i }); }}>{item.i === effCursor.tokenIdx && item.text.startsWith(" ") ? item.text.slice(1) : item.text}</button>{/each}</p>
+        <p class="ctx" aria-hidden="true">{#each context as item (item.i)}{@const spaced = item.text.startsWith(" ") && item.text.trim() !== ""}{#if spaced}{" "}{/if}<button type="button" class="ctok" class:here={item.i === effCursor.tokenIdx} tabindex="-1" onclick={() => { if (effCursor) moveCursor({ ...effCursor, tokenIdx: item.i }); }}>{spaced ? item.text.slice(1) : item.text}</button>{/each}</p>
       {/if}
       <Alternatives {token} canBranch={canBranch} busy={branching} onbranch={(id) => void branchWith(id)} />
     </section>

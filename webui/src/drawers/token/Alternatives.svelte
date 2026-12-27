@@ -132,6 +132,11 @@
     .alt { grid-template-columns: minmax(0, 1fr) 48px 40px 48px; gap: var(--s2); }
     .compared .alt { grid-template-columns: minmax(0, 1fr) 36px 40px 48px; }
   }
+  /* Narrower still (a Duo on its side), the number alone says how likely it was. */
+  @container token (max-width: 260px) {
+    .alt, .compared .alt { grid-template-columns: minmax(0, 1fr) 36px 44px; gap: 6px; }
+    .alt > :global(.meter), .alt.names > :nth-child(2) { display: none; }
+  }
   @media (max-width: 720px) {
     .alt { min-height: 44px; }
     .branch { min-width: 44px; min-height: 44px; }

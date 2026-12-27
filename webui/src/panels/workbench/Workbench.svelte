@@ -107,6 +107,8 @@
   /* Positioned, so absolutely placed copies (screen-reader text) inside a scrolling region clip with it. */
   .workbench { position: relative; min-width: 0; }
   .dw-thread, .dw-page, .dw-insp { position: relative; }
+  /* What scrolls by goes out at both ends rather than being cut. (Its menus and tips are drawn on top of the page, outside of it.) */
+  .workbench { --ends: linear-gradient(transparent, #000 12px calc(100% - 32px), transparent); }
   .loom[hidden], .conversation[hidden] { display: none; }
   .dw-page { align-content: start; height: calc(100dvh - var(--top-h, 68px) - var(--s4)); min-height: 420px; }
   .dw-page { display: flex; flex-direction: column; gap: var(--s4); }
@@ -122,6 +124,7 @@
     .workbench:not(.phone) .thread-fold { display: none; }
     .workbench:not(.phone) .dw-thread,
     .workbench:not(.phone) .dw-insp { overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s8); align-content: start; scrollbar-width: thin; }
+    .workbench:not(.phone) .dw-insp { -webkit-mask-image: var(--ends); mask-image: var(--ends); }
     /* (It is a little wider than its text, for what lights up under a row.) */
     .workbench:not(.phone) .dw-insp { flex-basis: calc(360px + 2 * var(--s3)); margin-inline: calc(-1 * var(--s3)); padding-inline: var(--s3); }
     .workbench:not(.phone) .dw-page { height: auto; padding-bottom: var(--s5); }
@@ -144,7 +147,7 @@
     .workbench:not(.phone) .dw-thread { grid-column: 1; grid-row: 2; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s3); }
     .workbench:not(.phone) .dw-thread.folded { display: none; }
     .workbench:not(.phone) .dw-page { grid-column: 1; grid-row: 3; height: auto; min-height: 0; max-width: 720px; padding-bottom: var(--s5); }
-    .workbench:not(.phone) .dw-insp { grid-column: 2; grid-row: 1 / -1; max-width: none; min-height: 0; margin-inline: calc(-1 * var(--s3)); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s3) var(--s8); scrollbar-width: thin; }
+    .workbench:not(.phone) .dw-insp { grid-column: 2; grid-row: 1 / -1; max-width: none; min-height: 0; margin-inline: calc(-1 * var(--s3)); overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s3) var(--s8); scrollbar-width: thin; -webkit-mask-image: var(--ends); mask-image: var(--ends); }
     .workbench.loom-page:not(.phone) .dw-page { max-width: none; }
     .workbench.loom-page:not(.phone, .selecting) .dw-main { grid-template-columns: minmax(0, 1fr); }
     .workbench.loom-page:not(.phone, .selecting) .dw-insp { display: none; }
@@ -192,6 +195,7 @@
     .phone :global(.chat .dock) { grid-column: 2; grid-row: 1 / -1; align-self: end; padding-inline: 0 var(--s4); }
     .phone .sheet, .phone .sheet.open { grid-column: 2; grid-row: 1 / -1; height: auto; margin: 0 var(--s4) var(--s4) 0; border-radius: var(--r-row); }
     .phone .grab { display: none; }
+    .phone .sheet-body { padding-top: 12px; }
     .phone.sheet-shown :global(.chat .dock) { display: none; }
   }
 
@@ -213,7 +217,7 @@
   .grab::before { content: ""; position: absolute; inset: -16px 0 0; }
   .grab:active { scale: 0.97; }
   .grab > i { width: 36px; height: 4px; border-radius: 2px; background: var(--wash2); }
-  .sheet-body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s4) var(--s5); }
+  .sheet-body { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s4) var(--s8); -webkit-mask-image: var(--ends); mask-image: var(--ends); }
   /* On the sheet's wash, the pieces that sit on a wash step up to wash2. */
   .sheet-body :global(.dw-quiet), .sheet-body :global(.dw-term), .sheet-body :global(.tok), .sheet-body :global(.icon) { background: var(--wash2); }
   /* A phone that is short as well as narrow (a Duo folded): with a token open the reading takes the composer's place too,

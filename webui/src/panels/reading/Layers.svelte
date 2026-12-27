@@ -27,20 +27,24 @@
   } = $props();
 
   const n = $derived(Math.max(2, rungs.length)), pad = 14;
-  const high = $derived(clamp(h * (narrow ? 0.46 : 0.5), 120, 330)), mid = $derived(high * 0.5);
-  const X = (layer: number) => pad + ((w - 2 * pad) * layer) / (n - 1);
+  /** (On a phone on its side the words stand beside the picture: there is no room under it.) */
+  const beside = $derived(narrow && h < 300 && w > 520), pw = $derived(beside ? w - 218 : w);
+  const high = $derived(beside ? h - 40 : clamp(h * (narrow ? 0.46 : 0.5), 120, 330)), mid = $derived(high * 0.5), under = $derived(beside ? 0 : high + (narrow ? 56 : 76));
+  const X = (layer: number) => pad + ((pw - 2 * pad) * layer) / (n - 1);
   const full = $derived(clamp(high * 0.1, 11, 30)), gap = $derived(clamp(high * 0.175, 24, 56));
-  const way = $derived(braid(rungs, word, { full, gap, most: narrow ? 5 : 7, step: (w - 2 * pad) / (n - 1) }));
+  const way = $derived(braid(rungs, word, { full, gap, most: narrow ? 5 : 7, step: (pw - 2 * pad) / (n - 1) }));
 
   let at = $state<number | null>(null), held = $state(false);
   const seen = $derived(clamp(at ?? settled ?? n - 1, 0, n - 1)), rung = $derived(rungs[seen] ?? null);
   const r = $derived(clamp(high * 0.16, 24, 46));
+  /** As large as it is likely, and no wider than its column. */
+  const size = (text: string, p: number) => Math.max(14, Math.min(clamp(16 + 13 * Math.sqrt(p), 16, 28), (beside ? w - pw - 74 : w - 60) / Math.max(1, text.trim().length * 0.56)));
   // (Another word begins where that one was settled.)
   let of = untrack(() => rungs);
   $effect(() => { if (rungs !== of) { of = rungs; at = null; } });
   $effect(() => { onlayer?.(at === null || !rung ? null : rung.trust >= 0.5 ? rung.top[0]?.text ?? null : null); return () => onlayer?.(null); });
 
-  const courses = $derived([{ key: "layers", braid: way.braid, lights: narrow ? 24_000 : 70_000, speed: 40, fade: 0.07, gather: 1, grain: 0.7, at: told((s) => [pad + (w - 2 * pad) * s, mid, high * 0.4, 1] as const) }]);
+  const courses = $derived([{ key: "layers", braid: way.braid, lights: narrow ? 24_000 : 70_000, speed: 40, fade: 0.07, gather: 1, grain: 0.7, at: told((s) => [pad + (pw - 2 * pad) * s, mid, high * 0.4, 1] as const) }]);
   $effect(() => { if (scene) { scene.floor = high; scene.mark([]); scene.fire(null); scene.lay(rungs.length ? courses : [], { seconds: 1.15 }); } });
   $effect(() => { scene?.glass(rungs.length ? { x: X(seen), y: mid + way.off(seen), r, strength: 3.4 } : null); });
 
@@ -48,7 +52,7 @@
   const labels = $derived.by(() => {
     const set: { text: string; x: number; y: number; half: number }[] = [];
     for (const one of way.labels.filter(({ final }) => !final).sort((a, b) => b.p - a.p)) {
-      const half = one.text.trim().length * 4 + 4, side = one.off <= 0 ? -1 : 1, x = clamp(X(one.layer), half, w - half);
+      const half = one.text.trim().length * 4 + 4, side = one.off <= 0 ? -1 : 1, x = clamp(X(one.layer), half, pw - half);
       for (let y = clamp(mid + one.off + side * (full * one.p + 15), 9, high - 9), tries = 0; tries < 3; y += side * 18, tries += 1) {
         if (y < 9 || y > high - 9) break;
         if (set.some((other) => Math.abs(other.x - x) < other.half + half + 6 && Math.abs(other.y - y) < 18)) continue;
@@ -62,7 +66,7 @@
   function look(event: PointerEvent): void {
     if (event.type === "pointermove" && event.pointerType !== "mouse" && !held) return;
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    at = clamp(Math.round(((event.clientX - box.left - pad) / (w - 2 * pad)) * (n - 1)), 0, n - 1);
+    at = clamp(Math.round(((event.clientX - box.left - pad) / (pw - 2 * pad)) * (n - 1)), 0, n - 1);
   }
   function keys(event: KeyboardEvent): void {
     const to = event.key === "ArrowUp" ? seen + 1 : event.key === "ArrowDown" ? seen - 1 : event.key === "PageUp" ? seen + 5 : event.key === "PageDown" ? seen - 5 : event.key === "Home" ? 0 : event.key === "End" ? n - 1 : null;
@@ -74,15 +78,15 @@
 
 <div class="layers">
   {#if rungs.length}
-    <div class="way" role="slider" tabindex="0" aria-label="Layer" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={seen} aria-valuetext="Layer {seen}: {(rung?.trust ?? 0) >= 0.5 ? `${formatTokenDisplay(rung?.top[0]?.text ?? '').trim()}, ${percent(rung?.top[0]?.p ?? 0)}` : 'taking the words in'}" style:height="{high}px"
+    <div class="way" role="slider" tabindex="0" aria-label="Layer" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={seen} aria-valuetext="Layer {seen}: {(rung?.trust ?? 0) >= 0.5 ? `${formatTokenDisplay(rung?.top[0]?.text ?? '').trim()}, ${percent(rung?.top[0]?.p ?? 0)}` : 'taking the words in'}" style:height="{high}px" style:width="{pw}px"
       onpointermove={look} onpointerdown={(event) => { held = true; event.currentTarget.setPointerCapture(event.pointerId); look(event); }} onpointerup={() => { held = false; }} onpointercancel={() => { held = false; }} onkeydown={keys}>
       {#each labels as one (one.text)}<span class="name" class:under={Math.abs(X(seen) - one.x) < r + one.text.length * 3 && Math.abs(mid + way.off(seen) - one.y) < r} style:left="{one.x}px" style:top="{one.y}px" in:fadeIn={{ delay: 500 }}>{formatTokenDisplay(one.text).trim() || formatTokenDisplay(one.text)}</span>{/each}
     </div>
-    <div class="foot" style:top="{high + 6}px"><Scale {n} {w} x={X} at={seen} /></div>
+    <div class="foot" style:top="{high + 6}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={seen} /></div>
     {#if rung}
-      <div class="said" style:top="{high + (narrow ? 56 : 76)}px">
+      <div class="said" style:top="{under}px" style:left="{beside ? pw + 14 : 0}px">
         {#if rung.trust >= 0.5 || !rung.read.length}
-          <ol>{#each rung.top.slice(0, clamp(Math.floor((h - high - (narrow ? 56 : 76)) / 36), 2, 6)) as { text, p }, i (i)}<li class:own={text === word}><span class="p">{percent(p)}</span><span class="word" style:font-size="{clamp(16 + 13 * Math.sqrt(p), 16, 28)}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span></li>{/each}</ol>
+          <ol>{#each rung.top.slice(0, clamp(Math.floor((h - under) / 36), 2, 6)) as { text, p }, i (i)}<li class:own={text === word}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size(text, p)}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span></li>{/each}</ol>
         {:else}<p>Still taking the words in. It holds <i>{rung.read.slice(0, 5).map(({ text }) => text.trim()).join(", ")}</i>.</p>{/if}
       </div>
     {/if}

@@ -21,8 +21,10 @@
   let { w, h, narrow, scene, data, anatomy, layers, word, onlit, ontry }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; layers: number; word: string; onlit: () => void; ontry: () => void } = $props();
 
   const n = $derived(anatomy?.layers.length ?? layers), pad = 12;
-  const high = $derived(clamp(h * (narrow ? 0.36 : 0.42), 96, 290)), mid = $derived(high * 0.63), half = $derived(clamp(high * 0.12, 13, 32));
-  const X = (layer: number) => pad + ((w - 2 * pad) * (layer + 0.5)) / n;
+  /** (On a phone on its side the list stands beside the picture: there is no room under it.) */
+  const beside = $derived(narrow && h < 300 && w > 520), pw = $derived(beside ? Math.round(w * 0.48) : w);
+  const high = $derived(beside ? h - 40 : clamp(h * (narrow ? 0.36 : 0.42), 96, 290)), mid = $derived(high * 0.63), half = $derived(clamp(high * 0.12, 13, 32));
+  const X = (layer: number) => pad + ((pw - 2 * pad) * (layer + 0.5)) / n;
   let held = $state<string | null>(null), over = $state<string | null>(null);
   const list = $derived(anatomy ? pushes(anatomy, 12).sort((a, b) => Number(b.by > 0) - Number(a.by > 0) || Math.abs(b.by) - Math.abs(a.by)) : []);
   const peak = $derived(Math.max(1e-6, ...list.map(({ by }) => Math.abs(by))));
@@ -31,20 +33,20 @@
   /** Each stands over its own layer, as high as it pushed, with a little room between any two. */
   const spots = $derived.by((): Spot[] => {
     const out = list.map((one, i) => {
-      const reach = Math.sqrt(Math.abs(one.by) / peak), x = X(one.layer) + ((one.index % 7) / 6 - 0.5) * ((w - 2 * pad) / n) * 0.8;
+      const reach = Math.sqrt(Math.abs(one.by) / peak), x = X(one.layer) + ((one.index % 7) / 6 - 0.5) * ((pw - 2 * pad) / n) * 0.8;
       return { key: one.unit, x, y: one.by > 0 ? mid - half * 0.5 - reach * (mid - half * 0.5 - 14) : mid + half * 0.5 + reach * (high - mid - half * 0.5 - 12), size: (narrow ? 3 : 3.6) + 3.4 * reach, kind: MARK[one.kind], depth: depth(one.layer), second: one.fitted, light: 1.5, foot: [x, mid] as const, i };
     });
     for (let round = 0; round < 24; round += 1) for (const a of out) for (const b of out) {
       if (a.i >= b.i) continue;
       const dx = b.x - a.x || 0.01, room = 17 - Math.abs(b.y - a.y) * 0.55, short = room - Math.abs(dx);
-      if (short > 0) { const by = (Math.sign(dx) * short) / 2; a.x = clamp(a.x - by, pad, w - pad); b.x = clamp(b.x + by, pad, w - pad); }
+      if (short > 0) { const by = (Math.sign(dx) * short) / 2; a.x = clamp(a.x - by, pad, pw - pad); b.x = clamp(b.x + by, pad, pw - pad); }
     }
     const lit = held ?? over;
     return out.map(({ i: _, ...spot }) => ({ ...spot, light: lit === null || lit === spot.key ? 1.5 : 0.6 }));
   });
   const spotOf = $derived(spots.find(({ key }) => key === (held ?? over)) ?? null);
 
-  const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: narrow ? 0.85 : 1, at: told((s) => [pad + (w - 2 * pad) * s, mid, half, 1] as const) }]);
+  const courses = $derived([{ key: "river", units: true, lights: 0, speed: 0.3, gather: 0.85, fade: 0.01, light: narrow ? 0.85 : 1, at: told((s) => [pad + (pw - 2 * pad) * s, mid, half, 1] as const) }]);
   const unread = $derived(anatomy !== null ? list.length === 0 : !data.loading && data.error !== null);
   $effect(() => { if (scene) { scene.floor = high - 24; scene.lay(unread ? [] : courses, { seconds: 1.15 }); } });
   $effect(() => { scene?.mark(spots); });
@@ -82,10 +84,10 @@
 <div class="neurons">
   <!-- (The same units are in the list under it, for a keyboard.) -->
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-  <div class="stream" class:hit={over !== null} style:height="{high}px" aria-hidden="true" onpointermove={(event) => { const unit = near(event); if (unit !== over) { over = unit; if (unit) show(unit); } }} onpointerleave={() => { over = null; }} onclick={(event) => { const unit = near(event); if (unit) { held = held === unit ? null : unit; show(unit); } }}>
+  <div class="stream" class:hit={over !== null} style:height="{high}px" style:width="{pw}px" aria-hidden="true" onpointermove={(event) => { const unit = near(event); if (unit !== over) { over = unit; if (unit) show(unit); } }} onpointerleave={() => { over = null; }} onclick={(event) => { const unit = near(event); if (unit) { held = held === unit ? null : unit; show(unit); } }}>
   </div>
-  {#if anatomy && !unread}<div class="foot" style:top="{high + 4}px"><Scale {n} {w} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
-  <div class="list" bind:this={host} style:top="{high + (narrow ? 48 : 60)}px">
+  {#if anatomy && !unread}<div class="foot" style:top="{high + 4}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={list.find(({ unit }) => unit === (held ?? over))?.layer ?? null} /></div>{/if}
+  <div class="list" bind:this={host} style:top="{beside ? 0 : high + (narrow ? 48 : 60)}px" style:left={beside ? `${pw + 8}px` : undefined}>
     {#each list as one, i (one.unit)}
       {@const what = name(one)}
       {@const now = term(one.unit)}
