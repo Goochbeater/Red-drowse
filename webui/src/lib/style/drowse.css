@@ -80,6 +80,8 @@
 .dw-compose { display: grid; gap: var(--s2); padding: var(--s3) var(--s3) var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); }
 /* A field that is being written in is marked in the tint: it is where one is, as a chosen thing is. */
 :where(textarea, input:not([type="range"], [type="checkbox"], [type="radio"])):focus-visible { outline: 2px solid var(--tint); outline-offset: 0; }
+/* (Quietly where a press chose it: the caret is in it.) */
+:where(:root[data-input-modality="pointer"]:not([data-look="plain"]) :is(textarea, input:not([type="range"], [type="checkbox"], [type="radio"]))):focus-visible { outline: 1px solid color-mix(in oklab, var(--tint) 46%, transparent); }
 .dw-compose textarea { min-height: 48px; padding: var(--s1) 0 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink); font: var(--type-body); }
 .dw-compose textarea::placeholder { color: var(--ink3); }
 .dw-compose-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
@@ -133,6 +135,14 @@
 .dw-blocks > i:nth-child(2)::after { animation-delay: 0.16s; }
 .dw-blocks > i:nth-child(3)::after { animation-delay: 0.32s; }
 @property --pass { syntax: "<color>"; inherits: false; initial-value: transparent; }
+
+/* What scrolls in a dialog fades out where there is more of it, and ends where it ends. */
+@property --more-above { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --more-below { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes more { 0% { --more-above: 0px; --more-below: 32px; } 6% { --more-above: 14px; } 94% { --more-below: 32px; } 100% { --more-above: 14px; --more-below: 0px; } }
+@supports (animation-timeline: scroll()) {
+  .dialog .body { -webkit-mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more linear both; animation-timeline: scroll(self); }
+}
 @keyframes dw-pass { from { translate: -80% 0; --pass: var(--deep); } 70%, to { translate: 80% 0; --pass: var(--late); } }
 @media (prefers-reduced-motion: reduce) { .dw-blocks > i::after { animation: none; opacity: 0; } }
 :root[data-look="plain"] .dw-blocks > i::after { display: none; }
