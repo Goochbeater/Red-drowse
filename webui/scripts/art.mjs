@@ -5,6 +5,7 @@
 // The app's repository keeps the same files (its webui/public): copy them there.
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { constants, crc32, deflateSync, inflateSync } from "node:zlib";
 import { chromium } from "@playwright/test";
 import { dashboardSource } from "./drowse-package.mjs";
 
@@ -92,6 +93,15 @@ const icons = await page.evaluate(async ([lit, flat, night]) => {
 }, [lit, flat, NIGHT]);
 await browser.close();
 
+/** The same picture in fewer bytes (a browser writes its PNGs in a hurry, and these are kept for offline use). */
+function lean(png) {
+  const kept = [], rows = [];
+  for (let at = 8; at < png.length;) { const size = png.readUInt32BE(at), chunk = png.subarray(at, at + 12 + size); if (chunk.toString("latin1", 4, 8) === "IDAT") rows.push(chunk.subarray(8, 8 + size)); else kept.push(chunk); at += 12 + size; }
+  const body = deflateSync(inflateSync(Buffer.concat(rows)), { level: 9, memLevel: 9, strategy: constants.Z_FILTERED }), idat = Buffer.alloc(12 + body.length);
+  idat.writeUInt32BE(body.length, 0); idat.write("IDAT", 4, "latin1"); body.copy(idat, 8); idat.writeUInt32BE(crc32(idat.subarray(4, 8 + body.length)), 8 + body.length);
+  return Buffer.concat([png.subarray(0, 8), ...kept.slice(0, -1), idat, kept.at(-1)]);
+}
+
 /** An .ico is a list of pictures: here three PNGs. */
 function ico(sizes, files) {
   const head = Buffer.alloc(6 + 16 * files.length); head.writeUInt16LE(1, 2); head.writeUInt16LE(files.length, 4); let from = head.length;
@@ -101,5 +111,5 @@ function ico(sizes, files) {
 await mkdir(`${into}/icons`, { recursive: true }); await mkdir(`${into}/social`, { recursive: true });
 await writeFile(`${into}/social/drowse.jpg`, data(card));
 await writeFile(`${into}/favicon.svg`, flat);
-await writeFile(`${into}/favicon.ico`, ico([16, 32, 48], icons.tabs.map(data)));
-for (const [name, url] of [["apple-touch-icon", icons.apple], ["drowse-192", icons[192]], ["drowse-512", icons[512]], ["drowse-maskable-512", icons.maskable]]) await writeFile(`${into}/icons/${name}.png`, data(url));
+await writeFile(`${into}/favicon.ico`, ico([16, 32, 48], icons.tabs.map((url) => lean(data(url)))));
+for (const [name, url] of [["apple-touch-icon", icons.apple], ["drowse-192", icons[192]], ["drowse-512", icons[512]], ["drowse-maskable-512", icons.maskable]]) await writeFile(`${into}/icons/${name}.png`, lean(data(url)));

@@ -355,7 +355,7 @@ assert.equal(hasUpdatePrompt, true, "hosted build is missing its prompt-style up
 assert.ok(bundledSource.includes(sourceUrl), "hosted UI does not expose the exact source URL");
 assert.ok(bundledSource.includes("GNU AGPL v3 or later"), "hosted UI is missing its license notice");
 assert.ok(
-  bundledSource.includes("Open source. Inference and saved work stay on your device."),
+  bundledSource.includes("Open source. The model runs on your device and your work stays there."),
   "hosted landing page is missing its local-compute promise",
 );
 
