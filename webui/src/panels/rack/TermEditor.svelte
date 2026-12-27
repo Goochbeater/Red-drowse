@@ -34,7 +34,8 @@
   import { probeRack } from "../../lib/stores/probes.svelte";
   import { fitGeometry } from "../../lib/manifolds/fitKind";
   import { openTermEditor, select } from "../../lib/stores/selection.svelte";
-  import { setUnitOperation, unitTermLabel, unitsAvailable } from "../../lib/stores/units.svelte";
+  import { setUnitOperation, unitMark, unitTermLabel, unitsAvailable } from "../../lib/stores/units.svelte";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { isPoled, unitKindOf } from "../../lib/unitTerms";
   import { formatTerm } from "../../lib/expression";
@@ -76,6 +77,7 @@
   const place = $derived(placeOf(name, entry, sessionState.info?.model_id));
   const where = $derived(place.where);
   const unitAt = $derived(entry.mode === "unit" ? unitLayer(name) : null);
+  const mark = $derived(entry.mode === "unit" ? unitMark(name) : null);
 
   // A unit's catalog label, for the pole its term pushes (a head's under +), once one is known.
   const catalogLabels = new UnitLabels();
@@ -93,11 +95,12 @@
     const at = unitAt !== null
       ? `L${unitAt}`
       : where && where.fitted.length ? `fitted at L${layerRunsText(where.fitted)}` : "";
-    return [termSource(name, entry), termKind(entry, info), at, unitLabel].filter(Boolean).join(" · ");
+    return [mark?.noun ?? termSource(name, entry), termKind(entry, info), at, unitLabel].filter(Boolean).join(" · ");
   });
 
   // The term's colour: the depth where its share peaks among the layers it acts on.
   const tint = $derived.by(() => {
+    if (mark) return mark.tint;
     if (!where) return null;
     const peak = unitAt ?? peakLayer(where.fitted, where.share, place.selected.length ? place.selected : undefined);
     return peak === null ? null : layerTint(peak, where.nLayers);
@@ -325,7 +328,7 @@
 <section class="term rise" aria-label={title} style:--tint={tint}>
   <div class="top">
     <div class="name">
-      <h2 class="dw-title">{title}</h2>
+      <h2 class="dw-title" class:marked={mark}>{#if mark}<UnitMark kind={mark.kind} tint={mark.tint} fitted={mark.fitted} size={14} />{/if}{title}</h2>
       {#if facts}<span class="meta">{facts}</span>{/if}
     </div>
     <div class="dw-row toggles">
@@ -474,6 +477,7 @@
   }
   .top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3) var(--s5); }
   .name { display: grid; gap: var(--s1); min-width: 0; }
+  .marked { display: flex; align-items: center; gap: var(--s3); }
   .toggles { gap: var(--s4); }
   .toggles :global(.seg) { background: var(--wash2); }
   .controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s5) var(--s7); }

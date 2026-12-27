@@ -24,11 +24,12 @@
   } from "../lib/stores/steering.svelte";
   import { closeTermEditor, openTermEditor, termOpen } from "../lib/stores/selection.svelte";
   import { sessionState } from "../lib/stores/session.svelte";
-  import { unitTermLabel } from "../lib/stores/units.svelte";
+  import { unitMark, unitTermLabel } from "../lib/stores/units.svelte";
   import { rackEditQueued } from "../lib/stores/pending.svelte";
   import { steerPicker } from "../lib/stores/workbench.svelte";
   import { UnitLabels } from "../drawers/token/labels.svelte";
   import { isPoled, unitKindOf } from "../lib/unitTerms";
+  import UnitMark from "../lib/ui/UnitMark.svelte";
   import { depthSpan, layerRunsText } from "../lib/steering/layers";
   import { placeOf } from "../lib/steering/termLayers.svelte";
   import { chipStrength, termSource, termTitle, triggerWord, wrapPieces } from "../lib/steering/terms";
@@ -65,7 +66,8 @@
         strength: chipStrength(name, entry, steerRack.subspaceAlong),
         title: termTitle(name, entry, entry.mode === "manifold" ? manifoldByName(name) : null, lensTokenText),
         unit: entry.mode === "unit",
-        source: unitChipLabel(name, entry) ?? termSource(name, entry),
+        mark: entry.mode === "unit" ? unitMark(name) : null,
+        source: unitChipLabel(name, entry) ?? (entry.mode === "unit" ? unitMark(name)?.noun : null) ?? termSource(name, entry),
         span: place.where ? depthSpan(place.selected, place.where.nLayers) : null,
         meta: [layers, triggerWord(entry)].filter(Boolean).join(" · "),
       };
@@ -177,9 +179,9 @@
         <button type="button" class="dw-term" class:is-off={!chip.enabled} class:is-unit={chip.unit} aria-pressed={open === chip.name}
           aria-expanded={open === chip.name} data-tip={chip.name} onclick={() => toggle(chip.name)}>
           <span class="dw-alpha"><MorphText text={chip.strength} /></span>
-          <span class="dw-term-name">{chip.title}</span>
+          <span class="dw-term-name">{#if chip.mark}<UnitMark kind={chip.mark.kind} tint={chip.mark.tint} fitted={chip.mark.fitted} size={10} />{/if}{chip.title}</span>
           {#if chip.source}<span class="meta source">{chip.source}</span>{/if}
-          <span class="dw-span" aria-hidden="true">{#if chip.span}<i style:left="{chip.span.left}%" style:width="{chip.span.width}%" style:background={chip.span.background}></i>{/if}</span>
+          <span class="dw-span" aria-hidden="true">{#if chip.span}<i style:left="{chip.span.left}%" style:width="{chip.span.width}%" style:background={chip.mark?.fitted ? chip.mark.tint : chip.span.background}></i>{/if}</span>
           {#if chip.meta}<span class="meta">{chip.meta}</span>{/if}
         </button>
       {/each}
@@ -227,7 +229,7 @@
   .terms { display: contents; }
   .held .dw-term-name { max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A unit's chip names it by its ID, as every unit row does. */
-  .is-unit .dw-term-name { flex: none; font: 600 14px/20px var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .is-unit .dw-term-name { display: inline-flex; align-items: center; gap: 8px; flex: none; font: 600 14px/20px var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
   .source { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .dw-recipe > .dw-add:first-child:not([aria-expanded="true"]) { margin-left: calc(-1 * var(--s3)); }
   .gone { padding: 0 var(--s2) 0 var(--s3); white-space: nowrap; }

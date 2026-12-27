@@ -2,7 +2,7 @@
   // The neurons: the whole model as a stream, its first layer to its last, to look into anywhere. Drag over it, step
   // through it, or look for a word. Beside it stands what the one under the glass goes up or down on, what it writes, where
   // in this chat it fired, and the hand to turn it with.
-  import { onDestroy, onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { Icon, fadeIn, rise, stagger } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { runtimeClient } from "../../lib/runtime/client";
@@ -10,7 +10,7 @@
   import { openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
-  import { fitsAttention, latestReply, nodeActivity, requestNodeActivity, requestUnitEntry, requestUnitRead, retryUnits, unitActivityAvailable, unitEntry, unitRead, unitsState } from "../../lib/stores/units.svelte";
+  import { fitsAttention, latestReply, nodeActivity, requestNodeActivity, requestUnitEntry, requestUnitRead, retryUnits, unitActivityAvailable, unitEntry, unitRead, unitsState, unitTerm } from "../../lib/stores/units.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { replayIndex } from "../../lib/tokenRows";
   import { canPush, canSilence, isPoled, UNIT_PUSH_MAX, type UnitKind } from "../../lib/unitTerms";
@@ -95,12 +95,13 @@
   }
   const fired = $derived(trace ? firings(trace, poled ? (side === "+" ? 1 : -1) : 0) : []);
   const texts = $derived(active?.value?.tokens ?? []);
-  // It opens on the side it was opened on, or on the one that fired here.
+  // It opens on the side it was opened on, on the one that is pushed, or on the one that fired here.
   let sided: string | null = null;
   $effect(() => {
     const own = simpleUi.unit;
     if (!own || own.id === sided) return;
-    if (own.pole) { side = own.pole; sided = own.id; } else if (trace) { side = peakPole(trace); sided = own.id; }
+    const held = untrack(() => unitTerm(own.id)), pushed = held === "plus" ? "+" : held === "minus" ? "-" : null;
+    if (own.pole ?? pushed) { side = (own.pole ?? pushed)!; sided = own.id; } else if (trace) { side = peakPole(trace); sided = own.id; }
   });
   const loudest = $derived.by(() => {
     if (!reply) return null;

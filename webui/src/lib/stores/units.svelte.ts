@@ -26,9 +26,10 @@ import { attachProbe, detachProbe, probeRack } from "./probes.svelte";
 import { patchSteerEntry, steerRack } from "./steering.svelte";
 import { pushToast } from "./toasts.svelte";
 import type { AttentionActivity, AttentionKind, FittedReadJSON } from "../attention";
-import { isFittedRead, isPoledRead, labelText, parseUnit } from "../units";
+import { isFitted, isFittedRead, isPoledRead, labelText, parseUnit } from "../units";
+import { depthTint, depthTint2 } from "../charts/depth";
 import { patternOf, type HeadPattern } from "../headPattern";
-import { type UnitTerm, UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA } from "../unitTerms";
+import { type UnitKind, type UnitTerm, UNIT_ABLATE_ALPHA, UNIT_NOUNS, UNIT_PUSH_ALPHA } from "../unitTerms";
 
 export type UnitRead = UnitReadJSON | FittedReadJSON;
 
@@ -189,6 +190,15 @@ export function unitLabelFor(id: string, pole: "+" | "-" = "+"): string | null {
   const known = labels.get(labelKey(id, pole));
   if (known === undefined) askLabel(id);
   return known ?? null;
+}
+
+/** The mark a unit is known by (lib/ui/UnitMark), and what it is in a word: its layer's color, or gold where it was made
+ *  for this model. */
+export function unitMark(id: string): { kind: UnitKind; tint: string; fitted: boolean; noun: string } | null {
+  const ref = parseUnit(id), shape = sessionState.info?.architecture;
+  if (!ref) return null;
+  const fitted = isFitted(ref, shape), depth = ref.layer / Math.max(1, (shape?.layers ?? ref.layer + 1) - 1);
+  return { kind: ref.kind, tint: (fitted ? depthTint2 : depthTint)(depth) ?? "var(--tint)", fitted, noun: `${fitted ? "synthetic " : ""}${UNIT_NOUNS[ref.kind]}` };
 }
 
 /** The catalog label of the pole a racked unit term pushes (a head's, and an ablation's, under

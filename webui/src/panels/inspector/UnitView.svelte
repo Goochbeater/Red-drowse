@@ -2,7 +2,7 @@
   // A unit (an MLP neuron, an attention head, an OV neuron, a QK neuron or an expert), arranged as its Neuron Lens page is:
   // its ID with the way there, its facts, and what can be done to it (pushed along its write either way, silenced, probed; a
   // head and an expert are only silenced, a QK neuron only read: its activation lives in its DeltaNet's recurrence). Then its
-  // labels as a table, a neuron's two poles a row each (press one to read it; it opens on the pole that fired here), a head's
+  // labels as a table, a neuron's two poles a row each (press one to read it; it opens on the pole that is pushed, else on the one that fired here), a head's
   // one row; under the table's columns what the weights say, each read through the lens its depth calls for with the other
   // lens's faded beneath; and the unit on this conversation: its activation token by token, as bars and as the text itself,
   // and for a head where it looks (HeadPattern). "Hide hub tokens" ranks every read by the layer-contrastive z, so the
@@ -60,7 +60,7 @@
   const isHead = $derived(ref?.kind === "head");
   /** The side the person chose for this unit; until then the view reads the side that fired here. */
   let chosen = $state.raw<{ id: string; pole: "+" | "-" } | null>(null);
-  const pole = $derived.by((): "+" | "-" => (!poled ? "+" : chosen?.id === id ? chosen.pole : trace ? peakPole(trace) : lean ?? "+"));
+  const pole = $derived.by((): "+" | "-" => (!poled ? "+" : chosen?.id === id ? chosen.pole : term === "plus" ? "+" : term === "minus" ? "-" : trace ? peakPole(trace) : lean ?? "+"));
   let hideHubs = $state(true);
 
   $effect(() => { if (!unitsState.catalogRead) void loadCatalog(); });

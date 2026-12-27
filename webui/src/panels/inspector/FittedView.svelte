@@ -32,7 +32,7 @@
   const told = $derived(made ? null : { "+": labels.rawRow(id, ref.kind, "+"), "-": labels.rawRow(id, ref.kind, "-") }), link = $derived(told?.["+"]?.url ?? told?.["-"]?.url ?? null);
   const tint = $derived((made ? depthTint2 : depthTint)(read?.depth ?? (layers && layers > 1 ? ref.layer / (layers - 1) : 0.5)) ?? "var(--tint)");
   let chosen = $state.raw<{ id: string; pole: "+" | "-" } | null>(null);
-  const pole = $derived.by((): "+" | "-" => (chosen?.id === id ? chosen.pole : trace ? peakPole(trace) : lean ?? "+")), sign = $derived<1 | -1>(pole === "-" ? -1 : 1);
+  const pole = $derived.by((): "+" | "-" => (chosen?.id === id ? chosen.pole : term === "plus" ? "+" : term === "minus" ? "-" : trace ? peakPole(trace) : lean ?? "+")), sign = $derived<1 | -1>(pole === "-" ? -1 : 1);
   const own = $derived(read?.poles.find((one) => one.pole === pole) ?? null);
   /** What its two lists are, by its kind. */
   const COLUMNS = { q: ["Looks from", "Looks for"], qk: ["Looks from", "Looks for"], k: ["Fires on", "Found by"], ov: ["Carries to", "Carries from"] } as const;
