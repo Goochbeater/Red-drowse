@@ -120,6 +120,8 @@ test("Your chats from a room leaves the room behind, and a new chat opens on the
   expect(new URL(page.url()).hash).toBe("");
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(composer(page)).toBeVisible();
+  // (The page it opened from has a heading of its own until it has faded.)
+  await expect(page.locator("main h1")).toHaveCount(1);
   await expect(page.locator("main h1")).toHaveText("Workbench");
   expect(new URL(page.url()).hash).toBe("");
 });
