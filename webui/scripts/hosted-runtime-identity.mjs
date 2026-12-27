@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // A lock model's identity, as the catalog carries it: the model identity packs, context profiles
 // and saved sessions bind (`modelIdentitySha256`). The app pairs it with the engine it ships for
-// the runtime identity device load records bind. `MODEL_ID` prints the record pack builders read
-// (`browser-runtime/build_hosted_packs.py --runtime-identity`): the model identity and its digest.
+// the runtime identity device load records bind. `MODEL_ID` prints the record an imported SAE pack
+// is bound with (`browser-runtime/import-provider-sae.py --runtime-fingerprint`): the model identity
+// and its digest.
 
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -84,9 +85,8 @@ export function catalogRuntimeLock(runtimeLock) {
   };
 }
 
-/** What pack builders bind: `{modelId, runtimeIdentity, runtimeIdentitySha256}`, where the
- *  identity is the model identity and the digest its `modelIdentitySha256` (the record keeps the
- *  field names the Python builder reads). */
+/** What the command prints: `{modelId, runtimeIdentity, runtimeIdentitySha256}`, where the identity
+ *  is the model identity and the digest its `modelIdentitySha256`. */
 export function runtimeIdentityRecord(runtimeLock, modelId) {
   const runtimeIdentity = lockedModelIdentity(runtimeLock, modelId);
   return { modelId, runtimeIdentity, runtimeIdentitySha256: digestCanonical(runtimeIdentity) };

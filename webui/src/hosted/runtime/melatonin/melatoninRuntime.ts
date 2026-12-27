@@ -23,18 +23,16 @@ import type {
   MelatoninGenerationEngine,
 } from "./melatoninGeneration";
 import {
-  captureScene,
+  captureTokenizer,
   grammarName,
-  lastContentIndex,
-  plainCaptureIds,
+  prepareCaptureRow,
   renderPromptIds,
   seatStops,
-  segmentIds,
   type CaptureRowInput,
+  type CaptureTokenizer,
   type PromptFormat,
   type PromptPlan,
   type PromptRenderer,
-  type PromptTokenizer,
   type RenderedPrompt,
 } from "./promptIds";
 import {
@@ -112,7 +110,7 @@ interface TokenizerJson {
   model?: { vocab?: Record<string, number> };
 }
 
-/** Added tokens native drowse stops on wherever they appear (`drowse.model.chat._EOT_TOKEN_NAMES`). */
+/** Added tokens native drowse stops on wherever they appear (`_EOT_TOKEN_NAMES`). */
 const END_OF_TURN_TOKENS = new Set([
   "<end_of_turn>", "<|endoftext|>", "<|end|>", "<|eot_id|>", "<turn|>", "<|im_end|>",
 ]);
@@ -219,14 +217,12 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
   readonly vocabSize: number;
   readonly stopTokenIds: ReadonlySet<number>;
   readonly specialTokenIds: readonly number[];
-  /** Every special and added token: what native's `last_content_index` walks back past. */
-  readonly contentSkipIds: ReadonlySet<number>;
   readonly baseModel: boolean;
   /** How a chat input renders, or null when drowse-core has no grammar for this family. */
   readonly promptFormat: PromptFormat | null;
   /** What the session holds that the next generation may reuse; every reset goes through it. */
   readonly sessionPrefix: SessionPrefix;
-  private readonly promptTokenizer: PromptTokenizer;
+  private readonly promptTokenizer: CaptureTokenizer;
   private prepared: {
     compiled: CompiledMelatoninSteering | null;
     actions: string;
@@ -250,7 +246,6 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     this.vocabSize = model.info.vocab_size;
     this.stopTokenIds = new Set(settings.eosTokenIds);
     this.specialTokenIds = settings.specialTokenIds;
-    this.contentSkipIds = new Set([...settings.specialTokenIds, ...settings.addedTokens.values()]);
     this.baseModel = baseModel;
     this.sessionPrefix = new SessionPrefix(session);
     const grammar = baseModel ? null : grammarName(model.info.model_type);
@@ -258,11 +253,12 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     this.promptFormat = baseModel
       ? { kind: "markers" }
       : builtin == null ? null : { kind: "grammar", grammar: builtin };
-    this.promptTokenizer = {
-      encode: (text) => tokenizer.encode(text),
-      tokenId: (content) => settings.addedTokens.get(content) ?? null,
-      bosTokenId: settings.bosTokenId,
-    };
+    this.promptTokenizer = captureTokenizer(tokenizer, settings);
+  }
+
+  /** Every special and added token: what a turn's last content token is found by walking back past. */
+  get contentSkipIds(): ReadonlySet<number> {
+    return this.promptTokenizer.contentSkipIds;
   }
 
   /** Load the model `source` holds: a safetensors checkpoint (`config.json`, its safetensors and
@@ -406,25 +402,17 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     }
   }
 
-  /** Capture rows as native drowse renders them for fitting (`_render_capture_text`, then
-   *  `last_content_index`): a closed transcript in the family's grammar with thinking off, or for a
-   *  model without a chat template its directive, history and response one per line. */
+  /** Capture rows as fitting reads them (`prepareCaptureRow`), each inside the context. */
   async prepareCaptureRows(rows: readonly CaptureRowInput[]): Promise<PreparedCaptureRow[]> {
     const grammar = this.settings.baseModel ? null : this.captureGrammar();
-    const skip = this.contentSkipIds;
-    const decode = (id: number) => this.tokenizer.decode([id]);
     return rows.map((row) => {
-      const scene = captureScene(row);
-      let inputIds = grammar === null
-        ? plainCaptureIds(row, this.promptTokenizer)
-        : segmentIds(this.renderer.renderPrompt(grammar, scene), this.promptTokenizer).ids;
-      if (inputIds.length === 0) inputIds = [this.settings.bosTokenId ?? this.settings.eosTokenIds[0] ?? 0];
-      if (inputIds.length > this.maxSequence) {
-        throw Object.assign(new Error(`A capture row of ${inputIds.length} tokens exceeds the ${this.maxSequence}-token context`), {
+      const prepared = prepareCaptureRow(row, grammar, this.renderer, this.promptTokenizer);
+      if (prepared.inputIds.length > this.maxSequence) {
+        throw Object.assign(new Error(`A capture row of ${prepared.inputIds.length} tokens exceeds the ${this.maxSequence}-token context`), {
           code: "CAPTURE_ROW_TOO_LONG", status: 422, recoverable: false,
         });
       }
-      return { inputIds, position: lastContentIndex(inputIds, skip, decode) };
+      return prepared;
     });
   }
 

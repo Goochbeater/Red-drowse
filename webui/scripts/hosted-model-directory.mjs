@@ -1,4 +1,4 @@
-// A converted model's files as melatonin reads them, by the layout drowse defines for each weight
+// A converted model's files as melatonin reads them, by the layout the app defines for each weight
 // format (`MODEL_FILE_LAYOUT` in src/lib/runtime/modelFiles.ts): what the
 // publisher uploads and records in the lock, and what the catalog builder lists. The layout is
 // loaded from the app's source (through Vite, since it is TypeScript), so the tools and the app read

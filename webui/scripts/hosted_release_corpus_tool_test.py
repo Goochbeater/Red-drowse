@@ -94,7 +94,7 @@ class ReleaseCorpusToolTest(unittest.TestCase):
     def test_approved_inputs_generate_deterministic_bounded_outputs(self) -> None:
         first = self.prepare("first")
         self.prepare("second")
-        # Only the SAE corpus: the hosted lenses are native fits on their own pinned corpus.
+        # Only the SAE corpus: the hosted lenses are fitted on their own pinned corpus.
         self.assertEqual(sorted(path.name for path in (self.root / "first").iterdir()),
                          ["release-corpus.json", "sae-corpus.json"])
         for name in ("sae-corpus.json", "release-corpus.json"):

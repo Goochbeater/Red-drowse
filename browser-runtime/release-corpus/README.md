@@ -2,7 +2,7 @@
 
 ## The native lens corpus
 
-Hosted R and S lenses are drowse's native fits over the pinned FineWeb-Edu corpus that
+Hosted R and S lenses are fitted (`fit_lens.py`) over the pinned FineWeb-Edu corpus that
 `native-lens-corpus.json` records (`browser-runtime/README.md`, "Lens, units and core
 packs"). Its `attributionApproval` is
 `{"reviewStatus": "approved", "reviewedBy", "reviewedAt", "attribution"}` (a9lim approved it on
@@ -23,7 +23,7 @@ published from these fits:
 ## The SAE release corpus
 
 `prepare_hosted_release_corpus.py` produces the bounded JSON input of the hosted SAE builder,
-and only that: the lenses are native fits on the corpus above. It is offline and fail closed:
+and only that: the lenses are fitted on the corpus above. It is offline and fail closed:
 the exact source snapshot and pinned license evidence must match the source manifest
 (`release-corpus-source.schema.json`, schema 2) before it writes anything. Gemma uses Gemma
 Scope SAE packs rather than this local fitting corpus; GPT-2 and Pythia keep their provider R

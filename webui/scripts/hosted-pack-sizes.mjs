@@ -6,14 +6,14 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import { runtimeIdentityRecord } from "./hosted-runtime-identity.mjs";
+import { lockPackBinding } from "./hosted-pack-binding.mjs";
 
 const [input, modelId, ...rest] = process.argv.slice(2);
 if (!input || !modelId || rest.length > 2 || (rest.length && rest[0] !== "--runtime-lock")) {
   throw new Error("usage: hosted-pack-sizes.mjs STAGED_DIR MODEL_ID [--runtime-lock PATH]");
 }
 const lockPath = rest[1] ?? fileURLToPath(new URL("../../browser-runtime/runtime-lock.json", import.meta.url));
-const record = runtimeIdentityRecord(JSON.parse(await readFile(lockPath, "utf8")), modelId);
+const variant = lockPackBinding(JSON.parse(await readFile(lockPath, "utf8")), modelId).variant();
 const server = await createServer({
   root: fileURLToPath(new URL("..", import.meta.url)),
   configFile: false,
@@ -35,7 +35,7 @@ try {
     }
     const pack = { kind };
     const sum = (files) => files.reduce((total, file) => total + file.bytes, 0);
-    const install = manifest.files.filter((file) => packFileResidency(pack, record, file.path) === "install");
+    const install = manifest.files.filter((file) => packFileResidency(pack, variant, file.path) === "install");
     const layers = manifest.files.filter((file) => packLayerShard(pack, file.path) !== null);
     rows[kind] = {
       totalMiB: +(sum(manifest.files) / MiB).toFixed(1),
@@ -45,7 +45,7 @@ try {
       largestLayerMiB: +(Math.max(0, ...layers.map((file) => file.bytes)) / MiB).toFixed(2),
     };
   }
-  process.stdout.write(`${JSON.stringify({ modelId, modelIdentitySha256: record.runtimeIdentitySha256, packs: rows }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ modelId, modelIdentitySha256: variant.modelIdentitySha256, packs: rows }, null, 2)}\n`);
 } finally {
   await server.close();
 }

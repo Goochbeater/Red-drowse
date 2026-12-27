@@ -465,7 +465,12 @@ def qwen35_state_dict(cache, config, direct_dtype):
     return state
 
 
-def build_transformers_model(directory: Path, device: str = "cpu") -> torch.nn.Module:
+def build_transformers_model(directory: Path, device: str = "cpu", *, kernels: bool = True) -> torch.nn.Module:
+    """The converted model as Transformers runs it.
+
+    With ``kernels`` its linear layers and norms compute as the browser's kernels do; without, they
+    stay Transformers' own, in fp32: the same weights, for lens fits and pack statistics.
+    """
     import transformers
 
     if int(transformers.__version__.split(".")[0]) < 5:
@@ -598,9 +603,14 @@ def build_transformers_model(directory: Path, device: str = "cpu") -> torch.nn.M
     if remaining_meta:
         raise ValueError(f"MLC q4 model has unmaterialized buffers: {remaining_meta}")
     model.tie_weights()
-    replace_rms_norms(model)
-    replace_linears(model)
-    model.lm_head.output_dtype = torch.float32
+    if kernels:
+        replace_rms_norms(model)
+        replace_linears(model)
+        model.lm_head.output_dtype = torch.float32
+    else:
+        model.float()
+        if config["architecture"] in {"gemma3_text", "qwen3_5"}:
+            restore_norm_offsets(model)
     model.requires_grad_(False)
     del state
     model.to(device)
@@ -617,6 +627,18 @@ def materialize_rotary_embeddings(module: torch.nn.Module) -> None:
                 setattr(module, name, type(child)(child.config))
         else:
             materialize_rotary_embeddings(child)
+
+
+@torch.no_grad()
+def restore_norm_offsets(model: torch.nn.Module) -> None:
+    """The tensor cache holds the ``1 + w`` Gemma's and Qwen3.5's norms multiply by, and Transformers'
+    layers add the 1 themselves (all but Qwen3.5's linear-attention output norm)."""
+    for name, module in model.named_modules():
+        if module.__class__.__name__.endswith("RMSNorm") and not name.endswith("linear_attn.norm"):
+            offset = module.weight - 1
+            if not torch.equal(offset + 1, module.weight):
+                raise ValueError(f"{name}'s weight does not survive its offset")
+            module.weight.copy_(offset)
 
 
 def replace_rms_norms(module: torch.nn.Module) -> None:

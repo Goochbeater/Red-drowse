@@ -37,7 +37,7 @@ def prepare(
     output_directory: Path,
 ) -> dict[str, Any]:
     """The SAE release corpus (``sae-corpus.json``) and its manifest from an approved source.
-    Hosted R and S lenses are drowse's native fits on their own pinned corpus
+    Hosted R and S lenses are fitted on their own pinned corpus
     (``browser-runtime/release-corpus/native-lens-corpus.json``), so this corpus feeds only the
     offline SAE builder."""
     manifest_bytes = manifest_path.read_bytes()

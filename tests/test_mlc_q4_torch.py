@@ -296,6 +296,21 @@ def test_build_transformers_model_binds_exact_special_token_ids(
     assert model.lm_head.output_dtype == torch.float32
 
 
+def assert_transformers_modules(model: torch.nn.Module, reference: torch.nn.Module, input_ids: torch.Tensor) -> None:
+    """``kernels=False``: every module is Transformers' own class, holds the source's weights in fp32
+    and computes the same logits."""
+    assert {name: type(module) for name, module in model.named_modules()} == {
+        name: type(module) for name, module in reference.named_modules()
+    }
+    weights, expected = model.state_dict(), reference.state_dict()
+    assert weights.keys() == expected.keys()
+    for name, value in weights.items():
+        assert value.dtype == torch.float32, name
+        torch.testing.assert_close(value, expected[name], rtol=0, atol=1.2e-7, msg=name)
+    with torch.inference_mode():
+        torch.testing.assert_close(model(input_ids).logits, reference(input_ids).logits, rtol=1e-5, atol=1e-6)
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 @pytest.mark.parametrize("scaling", [None, {"rope_type": "linear", "factor": 8.0}])
 @pytest.mark.parametrize("quantization", ["q4f32_1", "q0f32"])
@@ -316,6 +331,10 @@ def test_gemma_reference_preserves_local_geometry_and_materializes_rope(tmp_path
         rope_parameters={"full_attention": global_rope, "sliding_attention": {"rope_type": "default", "rope_theta": 10_000}},
     )).eval()
     reference.config._attn_implementation = "eager"
+    with torch.no_grad():
+        for name, parameter in reference.named_parameters():
+            if "norm" in name:
+                parameter.add_(torch.randn_like(parameter) * 0.05)
     state = reference.state_dict()
 
     class Cache:
@@ -353,6 +372,7 @@ def test_gemma_reference_preserves_local_geometry_and_materializes_rope(tmp_path
     input_ids = torch.tensor([[2, 3, 4, 5, 6, 8, 9, 10]])
     with torch.inference_mode():
         torch.testing.assert_close(model(input_ids).logits, reference(input_ids).logits, rtol=1e-5, atol=1e-6)
+    assert_transformers_modules(_MODULE.build_transformers_model(tmp_path, kernels=False), reference, input_ids)
 
 
 @pytest.mark.parametrize("tied", [True, False])
@@ -424,6 +444,7 @@ def test_qwen35_reference_matches_transformers_on_mlc_tensors(
     input_ids = torch.tensor([[2, 3, 4, 5, 6, 8, 9, 10, 11]])
     with torch.inference_mode():
         torch.testing.assert_close(model(input_ids).logits, reference(input_ids).logits, rtol=1e-5, atol=1e-6)
+    assert_transformers_modules(_MODULE.build_transformers_model(tmp_path, kernels=False), reference, input_ids)
 
 
 def test_q4_reference_refuses_an_architecture_it_does_not_model(

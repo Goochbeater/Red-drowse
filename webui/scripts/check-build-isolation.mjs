@@ -66,6 +66,7 @@ for (const marker of [
   "drowse lens fit",
   "train_hosted_sae.py",
   "build_hosted_packs.py",
+  "fit_lens.py",
 ]) {
   if (source.includes(marker)) {
     throw new Error(`Python-only instrument authoring leaked into hosted build: ${marker}`);

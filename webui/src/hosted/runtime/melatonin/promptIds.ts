@@ -12,7 +12,7 @@ import type { Prompt, Scene, TurnGrammar } from "@stdlogits/drowse-core";
 import {
   type GenerationInput,
 } from "../generationPlan";
-import type { GenerationPlan } from "../generationPlan";
+import type { GenerationPlan, PreparedCaptureRow } from "../generationPlan";
 
 export type PromptPlan = Pick<GenerationPlan, "input" | "thinking" | "generationSeat" | "generationRoleName">;
 
@@ -29,6 +29,35 @@ export interface PromptTokenizer {
   tokenId(content: string): number | null;
   /** The id the tokenizer's post-processor prepends (`addSpecialTokens`), if any. */
   readonly bosTokenId: number | null;
+}
+
+/** What a capture row's rendering takes besides: its pooled position is found in the text. */
+export interface CaptureTokenizer extends PromptTokenizer {
+  decode(ids: number[]): string;
+  /** Every special and added token: what `lastContentIndex` walks back past. */
+  readonly contentSkipIds: ReadonlySet<number>;
+  /** The token an empty row reads as. */
+  readonly emptyRowId: number;
+}
+
+/** A loaded tokenizer with what a model's files say of its tokens (`tokenizerSettings`). */
+export function captureTokenizer(
+  tokenizer: Pick<CaptureTokenizer, "encode" | "decode">,
+  settings: {
+    bosTokenId: number | null;
+    eosTokenIds: readonly number[];
+    specialTokenIds: readonly number[];
+    addedTokens: ReadonlyMap<string, number>;
+  },
+): CaptureTokenizer {
+  return {
+    encode: (text) => tokenizer.encode(text),
+    decode: (ids) => tokenizer.decode(ids),
+    tokenId: (content) => settings.addedTokens.get(content) ?? null,
+    bosTokenId: settings.bosTokenId,
+    contentSkipIds: new Set([...settings.specialTokenIds, ...settings.addedTokens.values()]),
+    emptyRowId: settings.bosTokenId ?? settings.eosTokenIds[0] ?? 0,
+  };
 }
 
 export interface RenderedPrompt {
@@ -135,7 +164,7 @@ export interface CaptureRowInput {
   messages: readonly { role: "system" | "user" | "assistant"; content: string; roleName?: string }[];
 }
 
-/** A capture row's closed transcript (native `drowse.fit.capture._render_capture_text`): the
+/** A capture row's closed transcript (native `_render_capture_text`): the
  *  system turn, the history, the response as the last assistant turn, no generation prompt and
  *  thinking off. */
 export function captureScene(row: CaptureRowInput): Scene {
@@ -158,6 +187,23 @@ export function captureScene(row: CaptureRowInput): Scene {
   };
 }
 
+/** A capture row's ids and the position it is pooled at (native `_render_capture_text`, then
+ *  `last_content_index`): a closed transcript in the family's `grammar` with thinking off, or for a
+ *  model without one its directive, history and response one per line. */
+export function prepareCaptureRow(
+  row: CaptureRowInput,
+  grammar: TurnGrammar | null,
+  renderer: Pick<PromptRenderer, "renderPrompt">,
+  tokenizer: CaptureTokenizer,
+): PreparedCaptureRow {
+  const scene = captureScene(row);
+  let inputIds = grammar === null
+    ? plainCaptureIds(row, tokenizer)
+    : segmentIds(renderer.renderPrompt(grammar, scene), tokenizer).ids;
+  if (inputIds.length === 0) inputIds = [tokenizer.emptyRowId];
+  return { inputIds, position: lastContentIndex(inputIds, tokenizer.contentSkipIds, (id) => tokenizer.decode([id])) };
+}
+
 /** A template-less model's capture text: directive, history and response, one per line. */
 export function plainCaptureText(row: CaptureRowInput): string {
   const history = row.messages.slice(0, -1).map((message) => message.content).join("\n");
@@ -165,7 +211,7 @@ export function plainCaptureText(row: CaptureRowInput): string {
 }
 
 /** A template-less model's capture row as the model reads it in generation (native
- *  `drowse.fit.capture.encode_capture_text`): the plain text with the tokenizer's own special
+ *  `encode_capture_text`): the plain text with the tokenizer's own special
  *  tokens, so its post-processor's BOS comes first when it has one (Gemma's `<bos>`; GPT-2's,
  *  Pythia's and Qwen's add none). */
 export function plainCaptureIds(
@@ -176,7 +222,7 @@ export function plainCaptureIds(
   return tokenizer.bosTokenId === null ? ids : [tokenizer.bosTokenId, ...ids];
 }
 
-/** The last token of the assistant's content (native `drowse.model.tokens.last_content_index`):
+/** The last token of the assistant's content (native `last_content_index`):
  *  whitespace the template appends after a closing id is trimmed, then structural ids (`skip`:
  *  every special and added token) are walked back over. Floors at 0. */
 export function lastContentIndex(

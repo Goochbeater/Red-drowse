@@ -68,7 +68,7 @@ export function targetRepository(model, kind) {
 
 /** The validator a pack must pass before upload: the core validator, or the instrument
  *  validator, under the release policy (`--release`: full depth, the pinned corpus and its
- *  attribution) for the lens and units packs drowse fits natively or a provider's R lens. */
+ *  attribution) for the lens and units packs fitted here or a provider's R lens. */
 export function semanticValidationArguments(
   modelId, kind, directory, companions = [], coreStatistics = null, runtimeLock = null,
 ) {
