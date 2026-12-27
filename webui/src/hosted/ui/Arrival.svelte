@@ -10,6 +10,7 @@
   import { along, bed } from "@stdlogits/drowse/webui/lib/simple/explore";
   import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
   import { glazed, stir } from "@stdlogits/drowse/webui/lib/river/panes";
+  import { look } from "@stdlogits/drowse/webui/lib/look.svelte";
   import { caretAt } from "@stdlogits/drowse/webui/lib/simple/caret";
   import { formatBytes } from "../../lib/format/bytes";
   import { topicPage } from "@stdlogits/drowse/webui/lib/standardLogits";
@@ -108,11 +109,13 @@
   onMount(() => () => cancelAnimationFrame(frame));
   // While it opens, light goes through it, as it will at each word.
   $effect(() => { if (step !== "opening" || !live) return; pictures.beat(); const beats = setInterval(() => pictures.beat(), 1500); return () => clearInterval(beats); });
-  const course = $derived(bed({ left: -70, right: w + 70, top: top + high * 0.16, bottom: top + high * 0.84 }, clamp(high * 0.13, 11, 62)));
+  // (In light it runs out of the page at both sides. In plain lines every layer stands on it.)
+  const out = $derived(look.plain ? 0 : 70), reached = $derived((out + lit * w) / (w + 2 * out));
+  const course = $derived(bed({ left: -out, right: w + out, top: top + high * 0.16, bottom: top + high * 0.84 }, clamp(high * 0.13, 11, 62)));
   /** What has come is lit as it will be; the rest is only there to be seen where it goes. */
-  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = (70 + lit * w) / (w + 140) - 0.12 * clamp(1 - lit * 40, 0, 1) + 0.11 * lit ** 3; for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * smooth((edge - i / (n - 1)) * 11 + 0.5); return own; });
+  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = reached - 0.12 * clamp(1 - lit * 40, 0, 1) + 0.11 * lit ** 3; for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * smooth((edge - i / (n - 1)) * 11 + 0.5); return own; });
   // (In a small window as many lights stand in less room: each is dimmer, or together they would only be white.)
-  const courses = $derived([{ key: "river", units: true, lights: 0, light: clamp(((w * high) / 860_000) ** 1.4, 0.26, 1), sway: clamp(high * 0.02, 2, 9), gather: 1, at }]);
+  const courses = $derived([{ key: "river", units: true, lights: 0, light: clamp(((w * high) / 860_000) ** 1.4, 0.26, 1), sway: clamp(high * 0.02, 2, 9), gather: 1, come: lit, at }]);
   let laid: Scene | null = null, size = "";
   $effect(() => {
     if (!scene || high < 30) return;
@@ -122,9 +125,9 @@
     scene.floor = slot && slot.offsetTop > top ? slot.offsetTop + 44 : null;
     if (laid !== scene || size !== own) { laid = scene; size = own; scene.lay(courses); } else scene.shift(courses);
   });
-  const crest = $derived(along(course, (70 + lit * w) / (w + 140), 1) - along(course, (70 + lit * w) / (w + 140), 2));
+  const crest = $derived(along(course, reached, 1) - along(course, reached, 2));
   /** How much is here stands at the light's front, where there is room for it. */
-  const marked = $derived(lit > 0.002 && lit < 0.999 && high > 60 && step !== "opening");
+  const partly = $derived(lit > 0.002 && lit < 0.999 && step !== "opening"), marked = $derived(partly && high > 60);
 </script>
 
 <section class="arrival" class:base class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title">
@@ -168,7 +171,7 @@
     {/if}
     {#if writes}
       <div class="state" in:fadeIn>
-        <span class="left">{#if !marked && lit > 0.002 && lit < 0.999}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status}</span>
+        <span class="left">{#if partly && !marked}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status}</span>
         {#if door.queued && step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}
         {#if step === "coming" || step === "asking" || step === "stopping"}<button type="button" class="dw-quiet" disabled={step !== "coming"} onclick={() => door.pause()}>Pause</button>
         {:else if step === "paused" || step === "failed"}<button type="button" class="dw-button" onclick={() => void door.get(true)}>Go on</button>{/if}
