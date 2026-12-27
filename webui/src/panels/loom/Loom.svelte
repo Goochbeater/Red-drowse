@@ -275,7 +275,9 @@
     const fits = (room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left);
     frame(laid.box, { most: 1, past: run === "across" && fits < 0.7 ? 120 : 0 });
   }
-  export function find(): void { if (bench) bench.find(); else finding = !finding; }
+  export function find(): void { if (bench) bench.find(); else if (finding) finding = false; else seek(); }
+  /** (What was open at a word is put away first.) */
+  function seek(): void { asking = false; from = null; finding = true; }
   /** Go to a passage: the one of an answer that has a piece of text in it, or its last. */
   export function go(id: string, text = ""): void {
     const own = tree.all.filter(({ knots }) => knots.includes(id)), at = text.trim().toLowerCase(), one = (at ? own.find((some) => some.text.toLowerCase().includes(at)) : null) ?? tree.byKnot.get(id) ?? own.at(-1);
@@ -709,7 +711,7 @@
       return;
     }
     if (to) { event.preventDefault(); choose(to); spoken = called(to); return; }
-    if (k === "/") { event.preventDefault(); if (bench) bench.find(); else finding = true; }
+    if (k === "/") { event.preventDefault(); if (bench) bench.find(); else seek(); }
     else if (bench && one && (k === "ContextMenu" || (k === "F10" && event.shiftKey))) { event.preventDefault(); menuOf(one); }
     else if (k === "0" || k === "f") { event.preventDefault(); all(); }
     else if (k === "+" || k === "=") { event.preventDefault(); nearer(1.3); }

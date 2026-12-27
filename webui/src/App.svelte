@@ -710,7 +710,7 @@
   .dialog.narrow { width: min(520px, calc(100vw - var(--s5) * 2)); }
   .dialog:focus { outline: none; }
   /* Whatever tool is in it, its name is set one way. */
-  .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { font: 600 24px/32px var(--display); letter-spacing: -0.02em; }
+  .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { color: var(--ink); font: 600 24px/32px var(--display); letter-spacing: -0.02em; }
   .boot { display: grid; gap: var(--s4); justify-items: start; max-width: 640px; margin: 0 auto; padding: var(--s9) var(--s6); }
   .boot p { color: var(--ink2); overflow-wrap: anywhere; }
   @media (prefers-reduced-transparency: reduce) { .scrim { background: var(--paper); opacity: 0.9; } }

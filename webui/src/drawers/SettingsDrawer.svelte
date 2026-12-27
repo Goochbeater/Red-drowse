@@ -27,7 +27,7 @@
 <style>
   .settings-drawer { display: flex; flex-direction: column; min-height: 0; }
   .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: 20px 20px 8px 28px; }
-  .body { padding: 10px 28px 28px; overflow-y: auto; overscroll-behavior: contain; }
+  .body { padding: 10px 28px 28px; overflow-y: auto; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(transparent, #000 10px calc(100% - 20px), transparent); mask-image: linear-gradient(transparent, #000 10px calc(100% - 20px), transparent); }
   .told { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  @media (max-width: 720px) { .dlg-head { padding: 16px 14px 6px 20px; } .body { padding: 8px 20px max(24px, env(safe-area-inset-bottom)); } }
+  @media (max-width: 720px) { .dlg-head { padding: 16px 14px 6px 20px; } .body { padding: 10px 20px max(24px, env(safe-area-inset-bottom)); } }
 </style>
