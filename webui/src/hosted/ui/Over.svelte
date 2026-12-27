@@ -38,6 +38,8 @@
   @media (max-width: 720px), (max-height: 520px) {
     .narrow { --side: 20px; }
     .over { width: 100%; height: auto; max-height: none; inset: max(12px, env(safe-area-inset-top)) 0 0; margin: 0; border-radius: 28px 28px 0 0; }
+    /* (A list is as tall as it is long.) */
+    .narrow { inset: auto 0 0; width: 100%; max-height: calc(100dvh - max(12px, env(safe-area-inset-top))); }
     header { padding-top: 22px; }
     h2 { font-size: 24px; line-height: 32px; }
     p { font-size: 16px; line-height: 26px; }

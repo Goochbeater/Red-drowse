@@ -151,7 +151,7 @@ test("each chat whose model is missing says so, and fetching one leaves the othe
   const model = arrival(page, 3);
   await model.getByRole("button", { name: /^Download 100/ }).click();
   await model.getByRole("button", { name: "Pause", exact: true }).click();
-  await expect(model).toContainText("Paused. What has come is kept.");
+  await expect(model).toContainText("Paused. Nothing is lost.");
   await model.getByRole("button", { name: "Go on", exact: true }).click();
   await expect.poll(async () => (await calls(page)).map((call: any) => call.id)).toEqual(["model-3", "model-3"]);
   await page.evaluate(() => (window as any).__recovery.finish());

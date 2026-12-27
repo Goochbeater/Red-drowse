@@ -303,7 +303,7 @@ test("hosted onboarding uses truthful download actions", async ({ page }) => {
   await updateSnapshot(page, {
     download: { ...initialSnapshot.download, phase: "paused" },
   });
-  await expect(first).toContainText("Paused. What has come is kept.");
+  await expect(first).toContainText("Paused. Nothing is lost.");
   await expect(first.getByRole("button", { name: "Go on", exact: true })).toBeVisible();
 
   await updateSnapshot(page, {

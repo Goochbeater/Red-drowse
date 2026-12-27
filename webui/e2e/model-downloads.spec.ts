@@ -115,7 +115,7 @@ test("pause, resume, retry, and reopening the page retain download state", async
   await expect(progress(page, "Gemma 3 4B")).toHaveAttribute("aria-valuenow", "25");
   const chosen = arrival(page, "Gemma 3 4B");
   await chosen.getByRole("button", { name: "Pause", exact: true }).click();
-  await expect(chosen).toContainText("Paused. What has come is kept.");
+  await expect(chosen).toContainText("Paused. Nothing is lost.");
   await chosen.getByRole("button", { name: "Go on", exact: true }).click();
   await page.evaluate(() => (window as any).downloads.fail());
   await expect(chosen.getByRole("alert").filter({ hasText: "Connection lost." })).toHaveText("Connection lost. Try again.");

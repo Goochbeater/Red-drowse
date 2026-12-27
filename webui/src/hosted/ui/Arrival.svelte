@@ -50,7 +50,7 @@
     : "A language model that runs in this browser. What you write stays on this device.",
   );
   const short = $derived(model ? door.short(model) : 0), asked = $derived(model && door.asking?.id === model.id ? door.asking.what : null);
-  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. What has come is kept." : step === "failed" ? "It stopped." : step === "opening" ? "" : door.queued && door.wait ? `It answers in about ${door.wait}` : door.left);
+  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. Nothing is lost." : step === "failed" ? "It stopped." : step === "opening" ? "" : door.queued && door.wait ? `It answers in about ${door.wait}` : door.left);
 
   // ---- the field ----------------------------------------------------------------------------------------------
 
@@ -117,12 +117,14 @@
     if (!scene || high < 30) return;
     const own = `${w}:${Math.round(top)}:${Math.round(high)}`;
     scene.ceiling = top + 16;
+    // (Where the field stands under it, the light ends behind the field: no word below it has a light in it.)
+    scene.floor = slot && slot.offsetTop > top ? slot.offsetTop + 44 : null;
     if (laid !== scene || size !== own) { laid = scene; size = own; scene.lay(courses); } else scene.shift(courses);
   });
   const crest = $derived(along(course, (70 + lit * w) / (w + 140), 1) - along(course, (70 + lit * w) / (w + 140), 2));
 </script>
 
-<section class="arrival" bind:clientWidth={w} aria-labelledby="models-title">
+<section class="arrival" class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title">
   {#if live}<River bind:scene />{/if}
   <div class="who">
     <h1 id="models-title" tabindex="-1" aria-label={title}><span use:sheet.says={title}></span></h1>
@@ -235,5 +237,8 @@
   @media (max-width: 559px) and (max-height: 700px) { h1 { font-size: 36px; } .who { padding-top: 6px; } }
   /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
   @media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
-  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down > * { height: 40px; } .room { min-height: 60px; } }
+  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down > * { height: 40px; } .room { min-height: 60px; } .failed .note { margin-top: 4px; } }
+  @media (max-height: 400px) { .failed .line { display: none; } }
+  /* (Standing still it says where else to go, and no more than fits in one line.) */
+  .halted .down a { display: none; }
 </style>
