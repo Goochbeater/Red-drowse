@@ -6,6 +6,8 @@ export const HEAD = 4;
 /** What a light that runs in no course is told: it goes out where it is. */
 export const NOWHERE = 65535;
 export const BEATS = 8;
+/** How many rings of touched light go out at once. */
+export const RINGS = 8;
 /** How many words a braid tells apart, and how many layers it can go through. */
 export const LANES = 8;
 export const DEPTHS = 128;
@@ -39,6 +41,7 @@ layout(location=2) in vec4 k;
 layout(location=3) in uint course;
 uniform highp sampler2D ways, lanes;
 uniform float u, time, layers, lively, swerve, depths, pour, paper;
+uniform vec4 rings[${RINGS}];
 uniform vec2 shift;
 uniform mat3 view;
 uniform float zoom;
@@ -181,6 +184,13 @@ void main() {
     // (On its way it is a light, and draws out again when it is there.)
     float was = floor(tone0.w/8.)*.5;
     if (v < .5) { along = mod(tone0.w, 8.) - PI; long_ = was*(1. - smoothstep(0., .2, v)); } else long_ *= smoothstep(.8, 1., v);
+  }
+  // Something was done near it: a ring goes out from there, and what it passes swells and gives way a little.
+  for (int i = 0; i < ${RINGS}; i += 1) {
+    vec4 r = rings[i];
+    if (r.w <= 0.) continue;
+    vec2 d = pos - r.xy; float far_ = length(d), e = (far_ - r.z)/(16. + .085*r.z), w = r.w*exp(-e*e);
+    light *= 1. + 3.4*w; size += .4*w; pos += d/max(far_, 1.)*9.*w;
   }
   place = vec4(pos, size, light);
   // (How long its thread is, in half px, and which way it lies.)
@@ -507,4 +517,61 @@ void main() {
   vec3 c = clamp(encode(clamp(seen, 0., 1.)) + (hash(gl_FragCoord.xy + noise) - .5)/255., 0., 1.);
   if (dark > .5) { float a = max(c.r, max(c.g, c.b)); a = a < .004 ? 0. : a; o = vec4(c*step(.0001, a), a); }
   else { float least = min(c.r, min(c.g, c.b)); if (least > .996) { o = vec4(0.); return; } o = vec4(c - least, 1. - least); }
+}`;
+
+// A pane of glass over the picture. Its rounded edge is a mirror of what is beside it: the nearer to the rim, the farther
+// away what it shows, so that a river under a pane lies along its lower edge, soft, and gone before the words. What is
+// behind it shines through, blurred. It is read off the same light, so it moves when that does.
+export const SLABS = `#version 300 es
+precision highp float;
+uniform vec2 res;
+uniform vec4 box;
+out vec2 p;
+void main() { p = box.xy - 2. + vec2(gl_VertexID & 1, gl_VertexID >> 1)*(box.zw + 4.); gl_Position = vec4(p/res*vec2(2., -2.) + vec2(-1., 1.), 0., 1.); }`;
+export const SLAB = `#version 300 es
+precision highp float;
+in vec2 p;
+uniform vec2 res;
+uniform vec4 box, edge, room;
+uniform vec3 ground;
+uniform float bend, dpr, dark, much, near, reach;
+uniform sampler2D glow, far, wide;
+out vec4 o;
+float outside(vec2 q, vec2 h) { vec2 d = abs(q) - h + bend; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - bend; }
+vec3 encode(vec3 v) { return mix(12.92*v, 1.055*pow(max(v, vec3(1e-6)), vec3(1./2.4)) - .055, step(.0031308, v)); }
+// The light at a place, as far as the picture shows any there.
+vec4 of(sampler2D from, vec2 at) {
+  vec4 out_ = clamp(vec4(room.xy - at, at - room.zw)/max(edge, vec4(.5)), 0., 1.);
+  out_ = 1. - out_*out_*(3. - 2.*out_);
+  return texture(from, vec2(at.x/res.x, 1. - at.y/res.y))*(out_.x*out_.y*out_.z*out_.w);
+}
+// Its color, and how much of it there is.
+vec4 seen(vec4 g, float by) {
+  if (dark < .5) return vec4(g.rgb/max(g.a, 1e-4), 1. - exp(-g.a*by));
+  vec3 c = encode(1. - exp(-g.rgb*by));
+  float a = max(c.r, max(c.g, c.b));
+  return vec4(c/max(a, 1e-4), a);
+}
+vec3 with(vec3 on, vec4 light, float by) { float a = clamp(light.a*by, 0., 1.); return dark > .5 ? 1. - (1. - on)*(1. - light.rgb*a) : mix(on, light.rgb, a); }
+void main() {
+  vec2 h = box.zw*.5, q = p - box.xy - h;
+  float s = outside(q, h), here = clamp(.5 - s*dpr, 0., 1.);
+  if (here <= 0.) { o = vec4(0.); return; }
+  float deep = min(h.y*1.05, 50.), k = clamp(1. + s/deep, 0., 1.);
+  // (Its corners look up and down more than to the sides, where a wide picture has little to show.)
+  vec2 e = vec2(outside(q + vec2(1.5, 0.), h) - outside(q - vec2(1.5, 0.), h), outside(q + vec2(0., 1.5), h) - outside(q - vec2(0., 1.5), h))/3., side = vec2(-e.y, e.x);
+  e.x *= .4;
+  vec2 from = vec2(room.x + edge.x + 6., -1e4), to = vec2(room.z - edge.z - 6., 1e5);
+  vec3 c = ground;
+  // What is behind it, soft in its body and drawn together toward the rim.
+  c = with(c, seen(of(far, p - e*18.*k*k*k), dark > .5 ? .055 : .1), mix(.62, .3, dark < .5 ? 1. : 0.)*(1. - .35*k));
+  // What it mirrors: near the words what is close by, along the rim what is farther away.
+  vec4 g = vec4(0.); float all = 0.;
+  for (int i = -3; i <= 3; i += 1) { float w = exp(-.2*float(i*i)); g += w*of(wide, clamp(p + e*(10. + reach*k*(.45 + .55*k) + 15.*k*float((i*5 + 21) % 7 - 3)) + side*float(i)*(8. + 26.*k), from, to)); all += w; }
+  float fall = pow(k, 1.7), bright = 1. + .35*near;
+  c = with(c, seen(g/all, dark > .5 ? .42 : .6), fall*mix(.42, .6, dark)*bright);
+  // Along the very rim it is a little more of a mirror.
+  vec4 rim = seen(of(wide, clamp(p + e*reach*.6, from, to)), dark > .5 ? .5 : .7);
+  c = with(c, rim, smoothstep(1.8, .3, abs(s + .8))*mix(.36, .6, dark)*bright);
+  o = vec4(c, 1.)*here*much;
 }`;

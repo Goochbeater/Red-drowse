@@ -10,6 +10,8 @@
   import { sessionState } from "../../lib/stores/session.svelte";
   import { removeSteerEntry, steerRack } from "../../lib/stores/steering.svelte";
   import { simpleUi } from "../../lib/stores/mode.svelte";
+  import { glazed, stir } from "../../lib/river/panes";
+  import { caretAt } from "../../lib/simple/caret";
 
   let { value = $bindable(""), over, ask = null, from = null, onfrom, onsend, onstop, oneditlast }: {
     value?: string;
@@ -39,6 +41,12 @@
     field.style.height = `${Math.min(176, field.scrollHeight)}px`;
   }
   $effect(() => { void value; void tick().then(fit); });
+  /** What is typed goes out into the light the field stands in, from where it was typed. */
+  function typed(event: Event): void {
+    fit();
+    const at = caretAt(field), much = (event as InputEvent).inputType?.startsWith("delete") ? 0.3 : 0.55;
+    stir(field, at.x, at.y, much);
+  }
   export function focus(): void { field?.focus({ preventScroll: true }); }
 
   function send(event?: Event): void {
@@ -46,6 +54,8 @@
     if (genStatus.active) { onstop(); return; }
     const text = value.trim();
     if (!text) return;
+    const box = field.getBoundingClientRect();
+    stir(field, box.left + box.width / 2, box.bottom, 1.5);
     value = "";
     onsend(text);
   }
@@ -62,7 +72,7 @@
   function steer(): void { simpleUi.steerOpen = !simpleUi.steerOpen; if (simpleUi.steerOpen) simpleUi.chatsOpen = false; }
 </script>
 
-<Pane as="form" field radius="28px" pad="8px" class="composer" onsubmit={send}>
+<Pane as="form" field radius="28px" pad="8px" class="composer" onsubmit={send} {@attach glazed(28)}>
   {@render over?.()}
   {#if from}
     <div class="from" transition:expand={{ duration: 200 }}><span>Going on from “{from}”</span>{#if onfrom}<button type="button" aria-label="Go on from the end instead" onclick={onfrom}><Icon name="close" size={13} /></button>{/if}</div>
@@ -78,7 +88,7 @@
       {#if steerRack.readOnlyRecipe}<span class="chip"><button type="button" class="name" onclick={steer}>{steerRack.readOnlyRecipe}</button></span>{/if}
     </div>
   {/if}
-  <textarea bind:this={field} bind:value rows="1" placeholder={base ? (begun ? "Add to the text" : "Write the beginning of something") : ask ?? "Ask anything"} aria-label={base ? (begun ? "More of the text" : "The beginning of a text") : "Message"} onkeydown={key} oninput={fit}></textarea>
+  <textarea bind:this={field} bind:value rows="1" placeholder={base ? (begun ? "Add to the text" : "Write the beginning of something") : ask ?? "Ask anything"} aria-label={base ? (begun ? "More of the text" : "The beginning of a text") : "Message"} onkeydown={key} oninput={typed}></textarea>
   <div class="row">
     <button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} onclick={steer}><Icon name="sliders" size={16} /><span>Steer</span>{#if steering}<b>{steering}</b>{/if}</button>
     {#if thinks}<button type="button" class="tool" class:on={thinking} aria-pressed={thinking} data-tip={thinking ? undefined : "The model thinks before it answers"} onclick={think}><span>Think first</span></button>{/if}
@@ -90,9 +100,13 @@
 
 <style>
   :global(form.composer) { display: grid; padding: 8px; }
-  :global(form.composer.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
+  :global(form.composer.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); transition: background-color 0.24s var(--ease), box-shadow 0.4s var(--ease); }
+  /* (The picture behind it draws the glass: lib/river/panes.) */
+  :global(form.composer.pane-field[data-lit]::before) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--lit-shadow), inset 0 0 0 1px var(--pane-edge); }
   /* On a phone it stands on the window's edge, where a wide shadow would be cut. */
   @media (max-width: 720px), (max-height: 520px) { :global(form.composer.pane-field) { --float: 0 1px 9px rgb(20 22 60 / 0.13); } }
+  /* The words the model is writing over it light its upper edge (lib/river/panes, shine). */
+  :global(form.composer::after) { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: radial-gradient(230px 1.6px at var(--shine-x) 0.8px, color-mix(in oklab, var(--shine-c, var(--tint)) 92%, var(--ink)), transparent), radial-gradient(280px 40% at var(--shine-x) 0, color-mix(in oklab, var(--shine-c, var(--tint)) 40%, transparent), transparent); opacity: var(--shine, 0); pointer-events: none; transition: opacity 0.7s var(--ease), --shine-x 0.3s ease-out; }
   textarea { display: block; width: 100%; max-height: 176px; padding: 9px 12px 5px 14px; border: 0; outline: 0; background: none; color: var(--ink); font: 400 17px/1.5 var(--text); resize: none; scrollbar-width: none; }
   textarea::placeholder { color: var(--ink3); opacity: 1; }
   .row { display: flex; align-items: center; gap: 4px; }

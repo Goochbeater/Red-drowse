@@ -13,6 +13,7 @@
   import River from "../../lib/river/River.svelte";
   import { clamp } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
+  import { unlit } from "../../lib/river/panes";
   import { bed } from "../../lib/simple/explore";
   import { Holding } from "../../lib/simple/holding.svelte";
   import { runtimeClient } from "../../lib/runtime/client";
@@ -41,8 +42,10 @@
   // ---- the model at rest, and what is under a finger ----------------------------------------------------------
 
   let scene = $state<Scene | null>(null);
-  const at = $derived(bed({ left: -70, right: w + 70, top: band.top + band.high * 0.14, bottom: band.top + band.high * 0.86 }, clamp(band.high * 0.13, 11, 62)));
-  $effect(() => { if (scene && band.high > 30) { scene.ceiling = band.top + (middle ? 22 : 40); scene.lay([{ key: "river", units: true, lights: 0, sway: clamp(band.high * 0.02, 2, 9), gather: 1, at }]); } });
+  /** The river comes up to the field, which lies in the edge of its light. */
+  const crest = $derived(middle && slot !== null ? slot + foot - 14 : band.top);
+  const at = $derived(bed({ left: -70, right: w + 70, top: crest + (band.top + band.high - crest) * 0.14, bottom: band.top + band.high * 0.86 + (middle ? 0 : foot * 0.62) }, clamp(band.high * 0.13, 11, 62)));
+  $effect(() => { if (scene && band.high > 30) { scene.ceiling = middle ? crest - foot * 0.45 : band.top + 40; scene.lay([{ key: "river", units: true, lights: 0, sway: clamp(band.high * 0.02, 2, 9), gather: 1, at }]); } });
   const hold = new Holding(unitsAvailable());
   const r = $derived(clamp(band.high * 0.27, 44, 98));
   $effect(() => { hold.lies(at, layers, each, r); });
@@ -65,7 +68,7 @@
   </div>
 {/snippet}
 
-<section bind:this={host} bind:clientWidth={w} bind:clientHeight={h} class="home" class:narrow={place.narrow} class:middle style:--x="{x}px" style:--own="{place.own}px" style:right={beside ? `${Math.max(0, place.w - place.read.left + 8)}px` : undefined} style:bottom="{middle ? 0 : foot}px" in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
+<section bind:this={host} bind:clientWidth={w} bind:clientHeight={h} class="home" class:narrow={place.narrow} class:middle style:--x="{x}px" style:--own="{place.own}px" style:right={beside ? `${Math.max(0, place.w - place.read.left + 8)}px` : undefined} style:padding-bottom="{middle ? 0 : foot}px" onoutrostart={unlit} in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
   <River bind:scene edge={{ left: 0, top: 0, right: beside ? 90 : 0, bottom: 0 }} />
   <div class="who" bind:clientHeight={high} in:rise={{ duration: 420, y: 14 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>

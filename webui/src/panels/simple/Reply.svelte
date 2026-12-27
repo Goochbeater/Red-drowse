@@ -6,6 +6,7 @@
   import { fadeIn, fadeOut } from "@stdlogits/logprob";
   import type { TokenScore } from "../../lib/types";
   import { sheet, type Taken } from "../../lib/ink/change";
+  import { shine } from "../../lib/river/panes";
   import { split, typeset, type Piece } from "../../lib/simple/typeset";
 
   let { tokens = null, text = "", node = null, writing = false, pressed = null, parts = null, quiet = false, onpress }: {
@@ -55,6 +56,7 @@
     newest = token;
     const own = shown?.[token]?.logprob;
     sheet.set(el, { host, sure: own == null ? 1 : Math.exp(own) });
+    if (sheet.lively) { const box = el.getBoundingClientRect(); shine(box.right, box.bottom); }
   }
 
   // It turns by itself whenever this is another reply than a moment ago: what both say stays, and only the rest changes.

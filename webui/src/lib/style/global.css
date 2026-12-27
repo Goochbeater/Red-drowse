@@ -145,3 +145,9 @@ input[type="range"],
 
 /* While the window changes its size (theme.ts). */
 html[data-resized] :is(*, *::before, *::after) { transition-duration: 0s !important; transition-delay: 0s !important; }
+
+/* Where light falls on a pane of glass: it glides (lib/river/panes). */
+@property --shine-x { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* What is under such a pane is lit: it throws less of a shadow there. */
+:root { --lit-shadow: 0 10px 34px rgb(30 34 90 / 0.09); }
+:root[data-theme="dark"] { --lit-shadow: 0 4px 22px rgb(0 0 0 / 0.22); }

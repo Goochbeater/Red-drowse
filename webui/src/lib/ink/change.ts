@@ -4,6 +4,7 @@
 // drawn here it is only see-through. With less motion asked for, or nothing to draw with, everything simply is as it is.
 import { night, onNight } from "../night";
 import { look } from "../look.svelte";
+import { cssColor as color, forgetColors } from "../cssColor";
 import { reducedMotion } from "@stdlogits/logprob";
 import { ramp } from "./colour";
 import { drop, measured, type Face } from "./field";
@@ -13,24 +14,6 @@ import { STOPS } from "./shaders";
 /** A word as it stands on the page. */
 interface Stood { text: string; face: Face; color: Color; box: { x: number; y: number; w: number; h: number }; /** From the corner of its element to where its letters begin, and to its baseline; and from there up to the top of its box. */ in: { x: number; base: number; over: number } }
 interface Carried { host: HTMLElement; x: number; y: number; carrier: Carrier; clip: HTMLElement | null }
-
-const colors = new Map<string, Color>();
-let probe: CanvasRenderingContext2D | null = null;
-/** A computed color as four numbers from 0 to 1. */
-function color(css: string): Color {
-  let own = colors.get(css);
-  if (own) return own;
-  const plain = /^rgba?\(([\d.]+),? ([\d.]+),? ([\d.]+)(?:[,/ ]+([\d.]+))?\)$/.exec(css);
-  if (plain) own = [Number(plain[1]) / 255, Number(plain[2]) / 255, Number(plain[3]) / 255, plain[4] === undefined ? 1 : Number(plain[4])];
-  else {
-    probe ??= Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true })!;
-    probe.clearRect(0, 0, 1, 1); probe.fillStyle = css; probe.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
-    own = a ? [r / 255, g / 255, b / 255, a / 255] : [0, 0, 0, 0];
-  }
-  colors.set(css, own);
-  return own;
-}
 
 /** What shows a word of the page again, and which one. */
 interface Done { (): void; of?: HTMLElement }
@@ -72,7 +55,7 @@ class Sheet {
     // (As large as the canvas is, which on a phone goes on behind the browser's own bars: a word would land lower than it stands.)
     const size = () => ink.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, Math.min(3, devicePixelRatio || 1)), sized = new ResizeObserver(size);
     sized.observe(canvas);
-    const theme = () => { const dark = night(); ink.dark = dark; colors.clear(); ink.colors(Array.from({ length: STOPS }, (_, i) => ramp(i / (STOPS - 1), dark))); };
+    const theme = () => { const dark = night(); ink.dark = dark; forgetColors(); ink.colors(Array.from({ length: STOPS }, (_, i) => ramp(i / (STOPS - 1), dark))); };
     const themed = onNight(theme), leave = () => { if (document.hidden) ink.finish(); };
     addEventListener("resize", size);
     document.addEventListener("visibilitychange", leave);

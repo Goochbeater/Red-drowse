@@ -8,7 +8,7 @@
 // are drawn as light, with no upper end, and only then made into what a screen can show (`SEEN`).
 import { palette, STOPS } from "./colour";
 import { hardware } from "./context";
-import { BEATS, BED, BEDS, DEPTHS, DOWN, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, SAMPLES, SEEN, THREAD, THREADS, UP, WHOLE } from "./shaders";
+import { BEATS, BED, BEDS, DEPTHS, DOWN, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, RINGS, SAMPLES, SEEN, SLAB, SLABS, THREAD, THREADS, UP, WHOLE } from "./shaders";
 
 export { LANES, SAMPLES };
 
@@ -58,6 +58,8 @@ export interface Glass { x: number; y: number; r: number; strength: number; clea
 /** A unit that is looked at by itself. Kinds: 0 a dot, 1 a square, 2 a diamond, 3 a bar. */
 export interface Mark { x: number; y: number; size: number; kind: 0 | 1 | 2 | 3; depth: number; second?: boolean; light?: number; pale?: number; /** Where in the stream it came from, and how strong the trail from there is. */ stem?: readonly [x: number, y: number, light: number] }
 
+/** A pane of glass over the picture, in px of the canvas: how round it is, how much of it is there, and how near somebody is to using it. */
+export interface Slab { x: number; y: number; w: number; h: number; round: number; much: number; near: number; /** How far off its edge still sees. */ reach: number }
 interface Kept { course: Course; row: number; from: Float32Array | null; now: Float32Array; run: number; bed: number; bed0: number; going: boolean; len: number; count: number }
 interface Pane { texture: WebGLTexture; frame: WebGLFramebuffer; w: number; h: number }
 
@@ -96,7 +98,7 @@ export function lengthOf(at: Float32Array): number {
   return sum;
 }
 
-type Name = "places" | "lights" | "threads" | "beds" | "marks" | "down" | "up" | "seen";
+type Name = "places" | "lights" | "threads" | "beds" | "marks" | "down" | "up" | "seen" | "slabs";
 
 export class River {
   readonly canvas: HTMLCanvasElement;
@@ -110,6 +112,9 @@ export class River {
   pace = 1;
   glass: Glass = { x: 0, y: 0, r: 80, strength: 0 };
   marks: readonly Mark[] = [];
+  /** Panes of glass over the picture, and what they are made of. */
+  slabs: readonly Slab[] = [];
+  ground: readonly [number, number, number] = [0, 0, 0];
   /** How far what is near slides over what is far, in px: where one is looking from. */
   lean: [number, number] = [0, 0];
   /** How much the stream steps back, but for what is under the glass. */
@@ -162,6 +167,7 @@ export class River {
   private lively = 0;
   private livelier = 0;
   private beats: number[] = [];
+  private rings: { x: number; y: number; much: number; age: number }[] = [];
   private dark = true;
   private pal: { stops: Float32Array; gray: [number, number, number] } = { stops: new Float32Array(6 * STOPS), gray: [0, 0, 0] };
   private size = { w: 1, h: 1, dpr: 1 };
@@ -184,7 +190,7 @@ export class River {
     this.spots.clear();
     this.sharp = null; this.glows = [];
     try {
-      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), threads: compile(gl, [THREADS, THREAD]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]) };
+      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), threads: compile(gl, [THREADS, THREAD]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]), slabs: compile(gl, [SLABS, SLAB]) };
     } catch (error) { console.warn("[river] could not start", error); this.programs = null; return false; }
     const float = gl.getExtension("EXT_color_buffer_float"), half = gl.getExtension("EXT_color_buffer_half_float");
     this.format = float || half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
@@ -382,6 +388,9 @@ export class River {
   /** A pass through the model: a word is being written. */
   beat(): void { if (this.beats.length < BEATS) this.beats.push(-0.25); }
 
+  /** A ring of light goes out from here through all that is near. */
+  stir(x: number, y: number, much: number): void { this.rings = [...this.rings.slice(1 - RINGS), { x, y, much, age: 0 }]; }
+
   /** How strongly each unit fired, by its layer and kind, from 0 to 1; null puts the river back as it was. */
   fire(act: ((layer: number, kind: number, index: number) => number) | null): void {
     this.livelier = act ? 1 : 0;
@@ -400,7 +409,7 @@ export class River {
   }
 
   /** Something is on its way somewhere. */
-  get busy(): boolean { return this.u < 1 || this.beats.length > 0 || Math.abs(this.lively - this.livelier) > 0.004 || this.fresh; }
+  get busy(): boolean { return this.u < 1 || this.beats.length > 0 || this.rings.length > 0 || Math.abs(this.lively - this.livelier) > 0.004 || this.fresh; }
   get empty(): boolean { return this.kept.size === 0; }
 
   /** Put the courses in the texture. */
@@ -464,6 +473,9 @@ export class River {
     gl.uniform1f(this.at(program, "pour"), this.pour ? 1 : 0);
     gl.uniform1f(this.at(program, "paper"), this.dark ? 0 : 1);
     gl.uniform2f(this.at(program, "shift"), ...this.shift);
+    const rings = new Float32Array(4 * RINGS);
+    this.rings.forEach(({ x, y, much, age }, i) => rings.set([x, y, 20 + 620 * age, much * Math.min(1, age * 14) * Math.exp(-age * 1.9) * Math.min(1, (1.9 - age) * 2)], 4 * i));
+    gl.uniform4fv(this.at(program, "rings"), rings);
     gl.uniformMatrix3fv(this.at(program, "view"), false, this.view);
     gl.uniform1f(this.at(program, "zoom"), this.zoom);
     gl.bindVertexArray(this.vaos[this.from]);
@@ -485,6 +497,8 @@ export class River {
     for (const one of this.kept.values()) if (!one.course.units) one.run = (one.run + (dt * this.pace * (one.course.speed ?? 26)) / Math.max(1, one.len)) % 1000;
     if (this.u < 1) this.u = Math.min(1, this.u + dt / this.lasts);
     this.beats = this.beats.map((at) => at + dt * 1.9).filter((at) => at < 1.35);
+    for (const ring of this.rings) ring.age += dt;
+    this.rings = this.rings.filter(({ age }) => age < 1.9);
     const airy = [...this.kept.values()].some(({ course, going }) => (course.units || course.braid) && !going) ? 1 : 0;
     this.airy = this.airy < 0 ? airy : this.airy + (airy - this.airy) * (1 - Math.exp(-dt / 0.35));
     this.lively += (this.livelier - this.lively) * (1 - Math.exp(-dt / 0.22));
@@ -615,6 +629,30 @@ export class River {
     gl.uniform4f(this.at(seen, "room"), ...(this.room ?? ([-1e4, -1e4, 1e5, 1e5] as const)));
     this.lens(seen);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.slabs.length && glows.length > 3) {
+      const slab = this.use("slabs");
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindTexture(gl.TEXTURE_2D, glows[3].texture);
+      gl.uniform1i(this.at(slab, "wide"), 0);
+      gl.uniform1i(this.at(slab, "glow"), 1);
+      gl.uniform1i(this.at(slab, "far"), 2);
+      gl.uniform2f(this.at(slab, "res"), w, h);
+      gl.uniform1f(this.at(slab, "dpr"), dpr);
+      gl.uniform1f(this.at(slab, "dark"), this.dark ? 1 : 0);
+      gl.uniform3f(this.at(slab, "ground"), ...this.ground);
+      gl.uniform4f(this.at(slab, "edge"), ...this.edge);
+      gl.uniform4f(this.at(slab, "room"), ...(this.room ?? ([-1e4, -1e4, 1e5, 1e5] as const)));
+      for (const one of this.slabs) {
+        gl.uniform4f(this.at(slab, "box"), one.x, one.y, one.w, one.h);
+        gl.uniform1f(this.at(slab, "bend"), Math.min(one.round, one.w / 2, one.h / 2));
+        gl.uniform1f(this.at(slab, "much"), one.much);
+        gl.uniform1f(this.at(slab, "near"), one.near);
+        gl.uniform1f(this.at(slab, "reach"), one.reach);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      gl.disable(gl.BLEND);
+    }
     gl.bindVertexArray(null);
   }
 

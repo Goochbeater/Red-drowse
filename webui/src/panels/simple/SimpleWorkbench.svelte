@@ -23,6 +23,7 @@
   import Explorer from "./Explorer.svelte";
   import SimpleChat from "./SimpleChat.svelte";
   import SimpleComposer from "./SimpleComposer.svelte";
+  import { unlit } from "../../lib/river/panes";
   import Steer from "./Steer.svelte";
   import Share from "./Share.svelte";
   import Chats from "./Chats.svelte";
@@ -205,7 +206,7 @@
       </div>
     {/if}
   {:else if loomed}
-    <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut><Loom bind:this={loom} {place} foot={unfolded} round={viewMode.surface === "immersive"} beside={reading || simpleUi.steerOpen} /></div>
+    <div class="layer" inert={covered} onoutrostart={unlit} in:fadeIn={{ delay: 90 }} out:fadeOut><Loom bind:this={loom} {place} foot={unfolded} round={viewMode.surface === "immersive"} beside={reading || simpleUi.steerOpen} /></div>
   {:else if viewMode.surface === "neurons"}
     <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut><Explorer {place} ontry={() => void tryIt()} /></div>
   {/if}

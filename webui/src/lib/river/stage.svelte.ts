@@ -9,6 +9,8 @@ import { River, type Course, type Mark, type Model } from "./engine";
 import { plain } from "./plain";
 import { look } from "../look.svelte";
 import { night, onNight } from "../night";
+import { cssColor } from "../cssColor";
+import { panes } from "./panes";
 
 export type { Course, Model };
 export interface Edge { left: number; top: number; right: number; bottom: number }
@@ -159,6 +161,7 @@ export class Stage {
     this.scenes = this.scenes.filter((one) => one !== scene);
     scene.still?.remove();
     if (!was) return;
+    this.dull();
     this.canvas?.remove();
     this.stop?.();
     this.stop = null;
@@ -171,6 +174,7 @@ export class Stage {
   private leave(scene: Scene): void {
     this.stop?.();
     this.stop = null;
+    this.dull();
     if (!this.canvas || !scene.host.isConnected) return;
     this.river?.draw(0);
     const still = document.createElement("canvas");
@@ -249,6 +253,7 @@ export class Stage {
   /** With light from now on, or with lines. */
   private renew(): void {
     const scene = this.top;
+    this.dull();
     this.stop?.();
     this.stop = null;
     cancelAnimationFrame(this.frame);
@@ -262,6 +267,7 @@ export class Stage {
   /** What was drawn with has been taken away, as a phone does with a page it has put to sleep: a new one, when someone looks. */
   private again(): void {
     const scene = this.top;
+    this.dull();
     this.stop?.();
     this.stop = null;
     cancelAnimationFrame(this.frame);
@@ -284,6 +290,40 @@ export class Stage {
   moved(scene: Scene): void { if (scene === this.top) { this.slid = true; this.wake(scene); } }
   settled(scene: Scene): void { if (scene === this.top) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); } }
   fired(scene: Scene): void { if (scene === this.top) { this.river?.fire(scene.act); this.wake(scene); } }
+  /** Something was done at this place of the window: a ring of light goes out from it. */
+  stir(x: number, y: number, much: number): void {
+    if (!this.river || !this.canvas || !this.top || this.hidden || reducedMotion()) return;
+    const at = this.canvas.getBoundingClientRect();
+    this.river.stir(x - at.left, y - at.top, much);
+    this.touched = performance.now();
+    this.wake(this.top);
+  }
+  /** The panes of glass that stand over this picture, and whether any of them is still coming or going. */
+  private glaze(scene: Scene, now: number, dt: number): boolean {
+    const { river, canvas } = this;
+    if (!river || !canvas || !panes.size) return false;
+    const all = canvas.getBoundingClientRect(), slabs = [], middle = all.top + (this.room ? (this.room[1] + this.room[3]) / 2 : all.height / 2);
+    let on = false;
+    for (const pane of panes) {
+      const box = pane.el.getBoundingClientRect(), mine = pane.not !== scene && box.width > 1 && box.left > all.left - 1 && box.right < all.right + 1 && box.top > all.top - 1 && box.bottom < all.bottom + 1;
+      if (mine && pane.scene !== scene) Object.assign(pane, { by: this, scene, much: 0, since: now });
+      if (pane.scene !== scene) continue;
+      const to = mine ? 1 : 0, near = pane.el.matches(":focus-within, :hover") ? 1 : 0, step = (from: number, aim: number, slow: number) => (Math.abs(aim - from) < 0.01 ? aim : from + (aim - from) * (1 - Math.exp(-dt / slow)));
+      pane.much = step(pane.much, to, 0.07);
+      pane.near = step(pane.near, near, 0.16);
+      if (pane.much !== to || pane.near !== near || (mine && now - pane.since < 500)) on = true;
+      // (The page's own pane goes once this one is there: whatever the picture stands in may still be fading in.)
+      if (mine && pane.much > 0.98 && now - pane.since > 420) pane.el.dataset.lit = ""; else if (!mine) delete pane.el.dataset.lit;
+      if (pane.much > 0.004) slabs.push({ x: box.left - all.left, y: box.top - all.top, w: box.width, h: box.height, round: pane.round, much: pane.much, near: pane.near, reach: Math.max(210, Math.min(420, Math.abs(middle - box.top - box.height / 2) * 1.05)) });
+      else if (!mine) Object.assign(pane, { by: null, scene: null });
+    }
+    if (slabs.length) { const own = getComputedStyle(document.documentElement), [paper, wash] = ["--paper", "--wash"].map((name) => cssColor(own.getPropertyValue(name).trim())), much = night() ? 0.8 : 0; river.ground = [0, 1, 2].map((i) => paper[i] + (wash[i] - paper[i]) * much) as [number, number, number]; }
+    river.slabs = slabs;
+    return on;
+  }
+  /** What stood in this picture's light is the page's again. */
+  private dull(): void { for (const pane of panes) if ((pane.by as unknown) === this) { delete pane.el.dataset.lit; Object.assign(pane, { by: null, scene: null, much: 0 }); } }
+
   /** A pass goes through the model: a word is being written. */
   beat(): void { if (this.river && !reducedMotion()) { this.river.beat(); this.touched = performance.now(); if (this.top) this.wake(this.top); } }
 
@@ -376,8 +416,8 @@ export class Stage {
     // Where there is more room for the light than there was it has it at once. Where there is less, what still stands there goes out first.
     const wanted = [left, top + (scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null ? this.box.h - bottom : top + scene.floor] as [number, number, number, number], was = this.room ?? wanted, narrowing = 1 - Math.exp(-Math.min(200, now - this.last) / 170);
     this.room = wanted.map((to, i) => ((i < 2 ? to <= was[i] : to >= was[i]) || still || Math.abs(to - was[i]) < 0.7 ? to : was[i] + (to - was[i]) * narrowing)) as [number, number, number, number];
-    const closing = this.room.some((at, i) => at !== wanted[i]);
-    const hurried = river.busy || this.slid || this.turn !== null || leaping || sliding || closing || this.stale;
+    const closing = this.room.some((at, i) => at !== wanted[i]), glazing = this.glaze(scene, now, dt);
+    const hurried = river.busy || this.slid || this.turn !== null || leaping || sliding || closing || glazing || this.stale;
     const every = this.busy ? 32 : hurried ? 1000 / GRADES[this.grade].rate - 4 : 28;
     if (now - this.seen >= every) {
       const at = scene.host.getBoundingClientRect(), from = this.corner;
@@ -403,7 +443,7 @@ export class Stage {
       this.seen = now;
     }
     this.last = now;
-    if (river.busy || this.pace > 0.01 || this.stale || this.turn || this.slid || leaping || sliding || closing || typeof scene.lens === "function") this.frame = requestAnimationFrame(this.step);
+    if (river.busy || this.pace > 0.01 || this.stale || this.turn || this.slid || leaping || sliding || closing || glazing || typeof scene.lens === "function") this.frame = requestAnimationFrame(this.step);
   };
 }
 
