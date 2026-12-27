@@ -84,7 +84,7 @@
 </script>
 
 {#snippet checks(again: boolean)}
-  <Expander label={step === "checking" ? "Checking this device" : `${passed} of ${door.snapshot.checks.length} checks passed`} open={failed && again}>
+  <Expander label={step === "checking" || !door.snapshot.checks.length ? "Checking this device" : `${passed} of ${door.snapshot.checks.length} checks passed`} open={failed && again}>
     <ul class="checks">{#each door.snapshot.checks as check (check.id)}<li class:bad={check.state === "fail"}><span><b>{check.label}</b><small>{check.detail}</small></span><em>{CHECKED[check.state]}</em></li>{/each}</ul>
     {#if again}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void controller.check()}>Check again</button>{/if}
   </Expander>
@@ -126,7 +126,7 @@
             <div class="facts">
               {#if door.snapshot.storage}
                 <div class="fact"><span><b>Room</b><small>{door.snapshot.storage.availableBytes == null ? "This browser doesn't say how much there is." : `${formatBytes(door.snapshot.storage.availableBytes)} free for models and chats`}</small></span></div>
-                <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats when it runs low on room. Keep a backup of your chats." : asks ? "The browser may clear models and chats when it runs low on room." : "The browser may clear models and chats if it runs low on room, so keep a backup of your chats." : "Protected. The browser won't clear it by itself."}{door.apple && door.loose ? " Adding Drowse to the Home Screen of an iPhone or iPad helps. Chats and models don't move there, so back up first." : ""}</small></span>
+                <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats when it runs low on room. Keep a backup of your chats." : asks ? "The browser may clear models and chats when it runs low on room." : "The browser may clear models and chats when it runs low on room, so keep a backup of your chats." : "Protected. The browser won't clear it by itself."}{door.apple && door.loose ? " Adding Drowse to the Home Screen of an iPhone or iPad helps. Chats and models don't move there, so back up first." : ""}</small></span>
                   {#if door.loose && asks && !door.refused}<button type="button" class="dw-quiet" disabled={door.busy} onclick={() => void door.protect()}>Protect it</button>{/if}</div>
               {/if}
               {@render checks(true)}

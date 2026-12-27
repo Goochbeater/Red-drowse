@@ -61,7 +61,7 @@
       </span>
       <button type="button" class="turn" tabindex="-1" aria-hidden="true" onclick={() => { opened = wide ? null : model.id; }}><Icon name="down" size={18} /></button>
     </div>
-    {#if own}<div class="bar" transition:expand={{ duration: 260 }}><LightBar {share} label="How much of {model.name} has come" high={20} /></div>{/if}
+    {#if own}<div class="bar" transition:expand={{ duration: 260 }}><LightBar {share} label="How much of {model.name} has come" says={`${percent}% of ${sizeOf(model)}`} high={20} /></div>{/if}
     {#if wide}
       <div class="more" transition:expand={{ duration: 260 }}><div class="in">
         {#if model.fit === "uncertain" || model.fit === "blocked"}<p class="warn">{model.reason}</p>{/if}

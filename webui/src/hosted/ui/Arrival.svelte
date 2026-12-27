@@ -46,6 +46,7 @@
     : step === "here" ? "It's already on this device."
     : step === "opening" ? (door.queued ? "Opening it. Your message is the first thing it reads." : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
+    : step === "get" && model?.installed ? "It's already on this device. Its tools are missing."
     : writes ? (door.queued ? "It answers as soon as it's here." : base ? "Write the beginning of something. It goes on from there as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
     : "A language model that runs in this browser. What you write stays on this device.",
   );
@@ -122,9 +123,11 @@
     if (laid !== scene || size !== own) { laid = scene; size = own; scene.lay(courses); } else scene.shift(courses);
   });
   const crest = $derived(along(course, (70 + lit * w) / (w + 140), 1) - along(course, (70 + lit * w) / (w + 140), 2));
+  /** How much is here stands at the light's front, where there is room for it. */
+  const marked = $derived(lit > 0.002 && lit < 0.999 && high > 60 && step !== "opening");
 </script>
 
-<section class="arrival" class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title">
+<section class="arrival" class:base class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title">
   {#if live}<River bind:scene />{/if}
   <div class="who">
     <h1 id="models-title" tabindex="-1" aria-label={title}><span use:sheet.says={title}></span></h1>
@@ -165,7 +168,7 @@
     {/if}
     {#if writes}
       <div class="state" in:fadeIn>
-        <span class="left">{status}</span>
+        <span class="left">{#if !marked && lit > 0.002 && lit < 0.999}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status}</span>
         {#if door.queued && step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}
         {#if step === "coming" || step === "asking" || step === "stopping"}<button type="button" class="dw-quiet" disabled={step !== "coming"} onclick={() => door.pause()}>Pause</button>
         {:else if step === "paused" || step === "failed"}<button type="button" class="dw-button" onclick={() => void door.get(true)}>Go on</button>{/if}
@@ -175,8 +178,8 @@
     {#if door.error}<p class="note" role="alert" transition:expand>{door.error}</p>{/if}
   </div>
 
-  <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined}></div>
-  {#if lit > 0.002 && lit < 0.999 && high > 60 && step !== "opening"}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
+  <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(door.share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
+  {#if marked}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
   {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
 </section>
 
@@ -214,12 +217,13 @@
   .said p { max-width: min(86%, 34em); padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 16.5px/25px var(--text); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: wrap; }
   .state { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 40px; margin-top: 16px; color: var(--ink2); font: 500 15px/22px var(--text); font-variant-numeric: tabular-nums; }
   .left { flex: 1; min-width: 0; padding-left: 22px; }
+  .left b { margin-right: 6px; color: var(--ink); font-weight: 600; }
   .room { flex: 1; align-self: stretch; min-height: clamp(150px, 26vh, 300px); }
   .front { position: absolute; z-index: 1; translate: -50% -100%; padding: 3px 12px; border-radius: 17px; background: color-mix(in oklab, var(--paper) 78%, transparent); color: var(--ink); font: 600 20px/28px var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
   .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
   /* (The light steps back behind the words, without an edge of its own.) */
   .down > * { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 20px; border: 0; background: none; color: var(--ink2); font: 500 15px/22px var(--text); text-decoration: none; cursor: pointer; }
-  .down > *::before { content: ""; position: absolute; z-index: -1; inset: -10px -18px; background: radial-gradient(closest-side, color-mix(in oklab, var(--paper) 86%, transparent), color-mix(in oklab, var(--paper) 58%, transparent) 50%, transparent); }
+  .down > *::before { content: ""; position: absolute; z-index: -1; inset: -10px -18px -8px; background: radial-gradient(closest-side, color-mix(in oklab, var(--paper) 86%, transparent), color-mix(in oklab, var(--paper) 58%, transparent) 50%, transparent); }
   @media (hover: hover) { .down > *:hover { color: var(--ink); } }
   @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(100svh - 64px); } .line { font-size: 16px; line-height: 24px; } }
   /* (Where the app has its field at the foot of the page, so has this one: lib/simple/place and panels/simple/Home.) */
@@ -238,7 +242,9 @@
   /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
   @media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
   @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down > * { height: 40px; } .room { min-height: 60px; } .failed .note { margin-top: 4px; } }
-  @media (max-height: 400px) { .failed .line { display: none; } }
+  @media (max-height: 400px) { .failed .line, .base .line { display: none; } }
+  /* (A phone on its side: its name and what is said under it share a line.) */
+  @media (max-height: 360px) { .who { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 18px; } .line { margin: 0; } .room { min-height: 48px; } .failed .room { min-height: 30px; } }
   /* (Standing still it says where else to go, and no more than fits in one line.) */
   .halted .down a { display: none; }
 </style>
