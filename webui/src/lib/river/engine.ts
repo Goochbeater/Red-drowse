@@ -20,6 +20,8 @@ export interface Course {
   lights: number;
   /** Its lights are the model's units, each by its layer's place. Otherwise they are only so much light, going by. */
   units?: boolean;
+  /** How much of the model is here, from 0 to 1. (Told to the plain lines: in light every sample above has its own share.) */
+  come?: number;
   /** The depth its color stands for at its beginning and at its end. */
   from?: number;
   to?: number;

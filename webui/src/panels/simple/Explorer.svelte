@@ -148,7 +148,7 @@
 
   let scene = $state<Scene | null>(null), map: HTMLElement | null = $state(null), over = $state<string | null>(null);
   $effect(() => { if (scene) { scene.ceiling = 46; scene.floor = mh - foot - 24; } });
-  $effect(() => { scene?.lay([{ key: "river", units: true, lights: 0, sway: clamp(mh * 0.008, 1, 5), gather: 1, fade: 0.012, at }]); });
+  $effect(() => { scene?.lay([{ key: "river", units: true, lights: 0, sway: clamp(mh * 0.008, 1, 5), gather: 1, fade: 0.012, come: 1, at }]); });
   const hold = new Holding(true, 0);
   $effect(() => { hold.lies(at, layers, each, r); });
   onDestroy(() => { hold.stop(); finder.stop(); });

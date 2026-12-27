@@ -33,14 +33,14 @@ export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], mar
     c.fill();
   };
   // (What matters less is drawn first, under what matters more.)
-  for (const { at, from = 0, to = 1, second, pale = 0, light = 1, braid, units } of [...courses].sort((a, b) => (b.pale ?? 0) - (a.pale ?? 0) || (a.light ?? 1) - (b.light ?? 1))) {
+  for (const { at, from = 0, to = 1, second, pale = 0, light = 1, braid, units, come } of [...courses].sort((a, b) => (b.pale ?? 0) - (a.pale ?? 0) || (a.light ?? 1) - (b.light ?? 1))) {
     if (units) {
-      // (Where only some of its lights are lit, a layer's line is thick or only just there.)
-      const partly = at.some((_, i) => i % 4 === 3 && at[i] < 0.5);
+      // (A layer that is here has its depth's color, one still to come is thin and gray. With units picked out, all step back.)
+      const told = come !== undefined && !marks.length && !lens;
       for (let layer = 0; layer < layers; layer += 1) {
         const f = ((layer + 0.5) / layers) * (SAMPLES - 1), i = Math.min(SAMPLES - 2, Math.floor(f)), u = f - i, value = (k: number) => at[4 * i + k] + (at[4 * i + 4 + k] - at[4 * i + k]) * u;
-        const lit = !partly || value(3) > 0.5, wide = partly && lit ? 4 : 2;
-        c.fillStyle = partly && lit ? css(ramp(layer / Math.max(1, layers - 1), dark)) : css(faint, lit ? 1 : 0.8);
+        const here = told && (layer + 0.5) / layers <= come, wide = here ? 3 : 2;
+        c.fillStyle = here ? css(ramp(layer / Math.max(1, layers - 1), dark)) : css(faint, told ? 0.8 : 1);
         c.fillRect(Math.round((value(0) - wide / 2) * dpr) / dpr, value(1) - value(2), wide, 2 * value(2));
       }
       continue;
