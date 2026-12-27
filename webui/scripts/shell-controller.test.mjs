@@ -350,10 +350,10 @@ try {
     assert.equal(option.modelType, "base");
     assert.match(option.context, /Text completion/);
     assert.deepEqual(option.firstRunPacks.map((pack) => [pack.kind, pack.requiredForSetup, pack.selected]),
-      [["jlens", false, false], ["sae", true, true]]);
+      [["jlens", false, true], ["sae", true, true]]);
     await shell.download(variant.id);
     assert.ok(calls.includes(`download-pack:${variant.id}:base-sae`));
-    assert.ok(!calls.includes(`download-pack:${variant.id}:smollm2-jlens`));
+    assert.ok(calls.includes(`download-pack:${variant.id}:smollm2-jlens`), "what it is read with comes along on a phone too");
     assert.equal(shell.current().models[0].setupComplete, true);
 
     variant.packs = variant.packs.filter((pack) => pack.kind !== "sae");
@@ -369,7 +369,7 @@ try {
     assert.equal(generationOnly.current().models[0].setupComplete, true);
   });
 
-  test("choosing units on a base model chooses the R and S packs it reads through", async () => {
+  test("a base model comes with its neurons, and choosing them chooses the R and S packs they are read through", async () => {
     const document = catalogFixture();
     document.models[0].modelType = "base";
     const variant = document.models[0].variants[0];
@@ -382,9 +382,7 @@ try {
     const selection = () => Object.fromEntries(
       shell.current().models[0].firstRunPacks.map((pack) => [pack.kind, pack.selected]),
     );
-    assert.deepEqual(selection(), { jlens: false, slens: false, units: false }, "a base model chooses no lens by default");
-    shell.setOptionalPackSelected(variant.id, "base-units", true);
-    assert.deepEqual(selection(), { jlens: true, slens: true, units: true });
+    assert.deepEqual(selection(), { jlens: true, slens: true, units: true }, "what it is read with comes by default");
     const lens = shell.current().models[0].firstRunPacks.find((pack) => pack.kind === "jlens");
     shell.setOptionalPackSelected(variant.id, lens.id, false);
     assert.deepEqual(selection(), { jlens: false, slens: true, units: false }, "dropping the R pack drops units");
@@ -417,11 +415,13 @@ try {
     const selection = () => Object.fromEntries(
       shell.current().models[0].firstRunPacks.map((pack) => [pack.kind, pack.selected]),
     );
-    assert.deepEqual(selection(), { jlens: false, slens: false, units: false });
+    assert.deepEqual(selection(), { jlens: true, slens: true, units: false }, "what doesn't fit beside the rest stays out");
     assert.throws(() => shell.setOptionalPackSelected(variant.id, "big-units", true), /graphics memory/);
-    assert.deepEqual(selection(), { jlens: false, slens: false, units: false }, "nothing was chosen");
-    shell.setOptionalPackSelected(variant.id, "big-slens", true);
-    assert.deepEqual(selection(), { jlens: false, slens: true, units: false }, "the S pack alone fits");
+    assert.deepEqual(selection(), { jlens: true, slens: true, units: false }, "nothing changed");
+    shell.setOptionalPackSelected(variant.id, "big-slens", false);
+    assert.deepEqual(selection(), { jlens: true, slens: false, units: false });
+    assert.throws(() => shell.setOptionalPackSelected(variant.id, "big-units", true), /graphics memory/);
+    assert.deepEqual(selection(), { jlens: true, slens: false, units: false }, "nothing was chosen");
     shell.dispose();
   });
 
@@ -1395,7 +1395,7 @@ try {
     assert.equal(lowSignalBlock.code, "OPTIONAL_PACK_RESIDENT_BUDGET_EXCEEDED");
     assert.ok(lowSignalBlock.requiredBytes > lowSignalBlock.limitBytes);
     assert.deepEqual(lowSignalBlock.packIds, [largeJlens.id, largeSae.id]);
-    assert.match(lowSignalBlock.message, /Remove one installed tool/u);
+    assert.match(lowSignalBlock.message, /Remove one of the installed tools/u);
     assert.equal(
       optionalPackHardwareBlock(
         alternateLargeJlens,

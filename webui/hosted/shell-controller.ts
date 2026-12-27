@@ -1134,7 +1134,9 @@ function modelFromRecommendation(
       ? Number(installedPackIds.includes(right.id)) - Number(installedPackIds.includes(left.id))
       : 0)
   );
-  const firstRunPacks = orderedPacks.flatMap((pack) => {
+  // What a setup can't do without has the first claim on the graphics memory: for a chat model its R lens, and an SAE.
+  const firstClaim = ({ kind }: CatalogInstrumentPack) => kind === "jlens" && !baseModel ? 0 : kind === "sae" ? 1 : 2;
+  const chosenPacks = new Map([...orderedPacks].sort((left, right) => firstClaim(left) - firstClaim(right)).flatMap((pack) => {
     if (
       optionalPackHardwareBlock(
         pack,
@@ -1161,7 +1163,7 @@ function modelFromRecommendation(
       ) === null
     );
     if (selected) selectedPackManifests.push(pack);
-    return [{
+    return [[pack.id, {
       id: pack.id,
       kind: pack.kind,
       name: pack.displayName,
@@ -1170,8 +1172,9 @@ function modelFromRecommendation(
       requiredForSetup,
       selected,
       installed,
-    }];
-  });
+    }] as const];
+  }));
+  const firstRunPacks = orderedPacks.flatMap(({ id }) => chosenPacks.get(id) ?? []);
   const readingBytes = selectedPackManifests.reduce((sum, pack) => packReadingFiles(pack, variant).reduce((own, file) => own + file.bytes, sum), 0);
   const manualOnly = new Set([
     "CALIBRATION_BELOW_PROFILE",
