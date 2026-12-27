@@ -43,7 +43,7 @@
   import { manifoldSelectorOptions, selectedManifoldOption } from "../../lib/manifolds/selectors";
   import { pushConcept, pushFeature, pushLensToken, pushPosition, pushUnit, silenceUnit } from "../../lib/steerActions";
   import { labelText, parseQuery, signedValue, unitTitle, type UnitKind, type UnitRef } from "../../lib/units";
-  import { UNIT_NOUNS, canPush, isTapped } from "../../lib/unitTerms";
+  import { UNIT_NOUNS, canPush, canSilence } from "../../lib/unitTerms";
   import type { UnitLabelJSON, Variant } from "../../lib/types";
 
   let { onpicked }: { onpicked: () => void } = $props();
@@ -307,7 +307,7 @@
                 {#if canPush(u.kind)}
                   <button type="button" class="dw-text" onclick={() => picked(pushUnit(u.id, u.pole))}>Push{u.pole === "-" ? " −" : ""}</button>
                 {/if}
-                {#if isTapped(u.kind)}
+                {#if canSilence(u.kind)}
                   <button type="button" class="dw-text" onclick={() => picked(silenceUnit(u.id))}>Silence</button>
                 {/if}
               </span>

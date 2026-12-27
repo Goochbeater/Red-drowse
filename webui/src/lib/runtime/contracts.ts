@@ -1,3 +1,4 @@
+import type { AttentionActivity, AttentionKind, FittedReadJSON, TokenAttention, TokenAttentionOptions } from "../attention";
 import type {
   CorrelationData,
   CreateDiscoverManifoldRequest,
@@ -283,7 +284,7 @@ export interface ModelThinkingProfile {
 
 export interface CatalogInstrumentPack {
   id: string;
-  kind: "core" | "jlens" | "slens" | "units" | "sae";
+  kind: "core" | "jlens" | "slens" | "units" | "attention" | "sae";
   displayName: string;
   license: string;
   sourceRepository: string;
@@ -647,6 +648,18 @@ export interface RuntimeInstrumentsService {
     onProgress?: (event: RuntimeProgressEvent) => void,
   ): Promise<{ measurements: MeasurementsEnvelopeJSON }>;
   /**
+   * Which earlier words one loom token looked at, and through which neurons:
+   * the replay envelope's `attention` (lib/attention.ts). Optional, as
+   * `tokenAnatomy`; `onProgress` as there.
+   */
+  tokenAttention?(
+    nodeId: string,
+    rawIndex: number,
+    options?: TokenAttentionOptions,
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<{ measurements: MeasurementsEnvelopeJSON & { attention: TokenAttention } }>;
+  /**
    * Every neuron's and head's activity over a loom node's tokens: the top
    * units by peak, traces of the requested units and one token's packed
    * population. Optional, as `tokenAnatomy`.
@@ -655,7 +668,7 @@ export interface RuntimeInstrumentsService {
     nodeId: string,
     options?: UnitActivityOptions,
     id?: string,
-  ): Promise<UnitActivityJSON>;
+  ): Promise<UnitActivityJSON & { attention?: AttentionActivity }>;
   /**
    * The lens at every layer of a run of positions: the grid a J-space is read as.
    * Columns are positions of the node's own forward (its prompt, then its
@@ -692,7 +705,7 @@ export interface RuntimeInstrumentsService {
     options?: { k?: number; hideHubs?: boolean },
     id?: string,
     onProgress?: (event: RuntimeProgressEvent) => void,
-  ): Promise<UnitReadJSON>;
+  ): Promise<UnitReadJSON | FittedReadJSON>;
   /** Neuron poles that write (`by: "writes"`) or fire on (`"fires"`) a token. */
   unitTop?(token: string, options?: { by?: "writes" | "fires"; layers?: string; k?: number }, id?: string): Promise<UnitTopJSON>;
   /** A direction (a selector, or a vector at a layer) split over each layer's neuron writes. */
@@ -763,6 +776,8 @@ export interface UnitActivityOptions {
   rawIndex?: number;
   /** The population's layers (a layer selector; default every layer). */
   layers?: string;
+  /** The attention neurons at work as well, of one kind: at `rawIndex`, else each at its peak. Only where `tokenAttention` is. */
+  attention?: AttentionKind;
   steered?: boolean;
   raw?: boolean;
 }
@@ -770,6 +785,7 @@ export interface UnitActivityOptions {
 /** Which node-replay reads a runtime's instruments service offers. */
 export interface RuntimeReplayCapabilities {
   tokenAnatomy: boolean;
+  tokenAttention: boolean;
   unitActivity: boolean;
   lensGrid: boolean;
   headPattern: boolean;
@@ -780,6 +796,7 @@ export function replayCapabilities(
 ): RuntimeReplayCapabilities {
   return {
     tokenAnatomy: typeof instruments.tokenAnatomy === "function",
+    tokenAttention: typeof instruments.tokenAttention === "function",
     unitActivity: typeof instruments.unitActivity === "function",
     lensGrid: typeof instruments.lensGrid === "function",
     headPattern: typeof instruments.headPattern === "function",
@@ -917,6 +934,7 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
     validateSaeFeature: true,
     saeFeaturesMetadata: true,
     tokenAnatomy: true,
+    tokenAttention: true,
     unitActivity: true,
     lensGrid: true,
     headPattern: true,

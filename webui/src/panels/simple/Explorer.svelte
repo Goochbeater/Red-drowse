@@ -10,20 +10,22 @@
   import { openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
-  import { latestReply, nodeActivity, requestNodeActivity, requestUnitRead, retryUnits, unitActivityAvailable, unitRead, unitsState } from "../../lib/stores/units.svelte";
+  import { fitsAttention, latestReply, nodeActivity, requestNodeActivity, requestUnitRead, retryUnits, unitActivityAvailable, unitRead, unitsState } from "../../lib/stores/units.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { replayIndex } from "../../lib/tokenRows";
-  import { canPush, isPoled, isTapped, UNIT_PUSH_MAX, type UnitKind } from "../../lib/unitTerms";
-  import { absentUnit, parseUnit, peakPole, unitTitle } from "../../lib/units";
-  import { about, along, bed, capital, firings, near, stands, telling } from "../../lib/simple/explore";
+  import { canPush, canSilence, isPoled, UNIT_PUSH_MAX, type UnitKind } from "../../lib/unitTerms";
+  import { absentUnit, isFitted, parseUnit, peakPole, unitTitle } from "../../lib/units";
+  import { about, along, bed, capital, firings, MARK, near, stands, telling } from "../../lib/simple/explore";
   import { Finder } from "../../lib/simple/finder.svelte";
-  import { Named } from "../../lib/simple/named.svelte";
+  import { Named, NOUN } from "../../lib/simple/named.svelte";
   import { Holding } from "../../lib/simple/holding.svelte";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import type { Place } from "../../lib/simple/place";
   import { look } from "../../lib/look.svelte";
   import River from "../../lib/river/River.svelte";
   import Waits from "../../lib/ui/Waits.svelte";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
+  import WhyGold from "../../lib/ui/WhyGold.svelte";
   import { pictures, type Scene, type Spot } from "../../lib/river/stage.svelte";
   import { clamp } from "../../lib/river/courses";
   import { sheet } from "../../lib/ink/change";
@@ -36,7 +38,8 @@
 
   const shape = $derived(sessionState.info?.architecture ?? null), layers = $derived(shape?.layers ?? 24), each = $derived(shape?.neurons_per_layer ?? 4096);
   const depth = (layer: number) => layer / Math.max(1, layers - 1);
-  const tintOf = (kind: UnitKind, layer: number) => (kind === "ov" || kind === "qk" ? depthTint2 : depthTint)(depth(layer)) ?? "var(--tint)";
+  const fits = fitsAttention(), made = (kind: UnitKind, layer: number) => isFitted({ kind, layer }, shape);
+  const tintOf = (kind: UnitKind, layer: number) => (made(kind, layer) ? depthTint2 : depthTint)(depth(layer)) ?? "var(--tint)";
   const labels = new UnitLabels();
   const finder = new Finder(labels, ["writes", "fires"], 6);
   const named = new Named(() => labels, () => (ref ? [] : (finder.word ? listed : turned.map(({ id }) => id)).flatMap((id) => { const unit = parseUnit(id); return unit ? [{ unit: id, kind: unit.kind }] : []; })));
@@ -45,20 +48,22 @@
   // ---- the one that is open -------------------------------------------------------------------------------------
 
   const ref = $derived(simpleUi.unit ? parseUnit(simpleUi.unit.id) : null);
-  const inside = $derived(ref !== null && absentUnit(ref, shape) === null);
+  const inside = $derived(ref !== null && absentUnit(ref, shape, fits) === null), gold = $derived(ref !== null && inside && made(ref.kind, ref.layer));
   const poled = $derived(ref ? isPoled(ref.kind) : false);
   let side = $state<"+" | "-">("+");
   const pole = $derived(poled ? side : null);
   const loaded = $derived(ref && inside ? unitRead(ref.id, true) : null), read = $derived(loaded?.value ?? null);
   const label = $derived(ref ? labels.label(ref.id, ref.kind, pole) : null), row = $derived(ref ? labels.rawRow(ref.id, ref.kind, pole) : null);
   const groups = $derived(read ? about(read, side) : []);
+  /** What it is called: its label, or for one that was made for the model the words it was seen with. */
+  const title = $derived.by(() => { if (!ref) return ""; const own = label ? capital(label.text) : gold && read ? named.of(ref.id, ref.kind, pole) : null; return own === null ? `${NOUN[ref.kind]} ${ref.index}` : typeof own === "string" ? own : own.text; });
   $effect(() => { if (ref && inside && !genStatus.active) requestUnitRead(ref.id, true); });
   $effect(() => { if (ref && inside) labels.want([{ unit: ref.id }]); });
 
   // ---- what it did in this chat -----------------------------------------------------------------------------------
 
   const reply = $derived(unitActivityAvailable() ? latestReply() : null), turnIdx = $derived(reply ? chatLog.turns.findIndex(({ nodeId }) => nodeId === reply.nodeId) : -1);
-  const traced = $derived(reply && ref && inside && (ref.kind === "mlp" || ref.kind === "head") ? { units: [ref.id], top: 1 } : null);
+  const traced = $derived(reply && ref && inside && (ref.kind === "mlp" || ref.kind === "head" || (fits && ref.kind !== "qk")) ? { units: [ref.id], top: 1 } : null);
   $effect(() => { if (reply && !genStatus.active) { if (traced) requestNodeActivity(reply.nodeId, traced); else requestNodeActivity(reply.nodeId, { top: 24 }); } });
   const active = $derived(reply && traced ? nodeActivity(reply.nodeId, traced) : null), trace = $derived(ref && active?.value ? active.value.traces[ref.id] ?? null : null);
   /** Where a line about it begins: late enough for the word it is about to be on it. */
@@ -128,9 +133,7 @@
   $effect(() => { hold.lies(at, layers, each, r); });
   onDestroy(() => { hold.stop(); finder.stop(); });
 
-  const NOUN: Record<UnitKind, string> = { mlp: "Neuron", ov: "Attention neuron", qk: "Attention neuron", head: "Attention head", expert: "Expert" };
-  const KIND = { mlp: 0, ov: 1, qk: 2, head: 3, expert: 0 } as const;
-  const spot = (id: string, size: number, light: number): Spot | null => { const unit = parseUnit(id); return unit && unit.layer < layers ? { key: id, ...stands(at, layers, unit.layer, unit.index), size, kind: KIND[unit.kind], depth: depth(unit.layer), second: unit.kind === "ov" || unit.kind === "qk", light } : null; };
+  const spot = (id: string, size: number, light: number): Spot | null => { const unit = parseUnit(id); return unit && unit.layer < layers ? { key: id, ...stands(at, layers, unit.layer, unit.index), size, kind: MARK[unit.kind], depth: depth(unit.layer), second: made(unit.kind, unit.layer), light } : null; };
   /** What is in the list beside it stands out in the stream, too. */
   const listed = $derived(ref ? [] : finder.word ? finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)) : [...turned.map(({ id }) => id), ...(loudest?.list ?? []).map(({ unit }) => unit)]);
   const spots = $derived([...new Set([...(ref && inside ? [ref.id] : []), ...listed])].map((id) => spot(id, id === ref?.id ? clamp(r * 0.1, 4, 8) : id === over ? 7 : narrow ? 4 : 5, id === ref?.id || id === over ? 2.4 : 1.9)).filter((one): one is Spot => one !== null));
@@ -163,7 +166,7 @@
   {@const unit = parseUnit(id)}
   {#if unit}
     {@const name = on !== null && labels.without(id, unit.kind) ? { text: `Fired hardest on “${on}”`, sure: true } : named.of(id, unit.kind, own, writes)}
-    <UnitRow unit={id} kind={unit.kind} text={name.text} sure={name.sure} tint={tintOf(unit.kind, unit.layer)} {share} {told} amount={by} over={over === id} onover={(on) => { over = on ? id : over === id ? null : over; }} onclick={() => open(id, own)} />
+    <UnitRow unit={id} kind={unit.kind} fitted={made(unit.kind, unit.layer)} late={(unit.index % 7) * 0.7} text={name.text} sure={name.sure} tint={tintOf(unit.kind, unit.layer)} {share} {told} amount={by} over={over === id} onover={(on) => { over = on ? id : over === id ? null : over; }} onclick={() => open(id, own)} />
   {/if}
 {/snippet}
 
@@ -184,11 +187,11 @@
     {/if}
     <div class="body">
       {#if ref && inside}
-        <article class:gold={ref.kind === "ov" || ref.kind === "qk"} style:--own={tintOf(ref.kind, ref.layer)}>
+        <article class:gold style:--own={tintOf(ref.kind, ref.layer)}>
           <header>
             {#if label}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : "Fires on"}{row?.weak ? ", at a guess" : ""}</small>{/if}
-            <h2 aria-label={label ? capital(label.text) : `${NOUN[ref.kind]} ${ref.index}`}><span use:sheet.says={label ? capital(label.text) : `${NOUN[ref.kind]} ${ref.index}`}></span></h2>
-            <p>{NOUN[ref.kind]} {ref.index} in layer {ref.layer}{poled ? (side === "+" ? ", positive side" : ", negative side") : ""}</p>
+            <h2 aria-label={title}><span use:sheet.says={title}></span></h2>
+            <p><UnitMark kind={ref.kind} tint={tintOf(ref.kind, ref.layer)} fitted={gold} size={10} />{title === `${NOUN[ref.kind]} ${ref.index}` ? "In" : `${NOUN[ref.kind]} ${ref.index} in`} layer {ref.layer}{poled ? (side === "+" ? ", positive side" : ", negative side") : ""}</p>
           </header>
 
           {#if reply && traced && (trace || active?.status === "loading")}
@@ -199,7 +202,7 @@
               {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(begins(one), one.to) as { token }, i (i)}{@const flat = token.replace(/\n+/g, " ").replace(/\*\*|^#+ /g, "")}{#if begins(one) + i === one.at}{flat.startsWith(" ") ? " " : ""}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{flat.trim() || flat}</mark>{:else}{flat}{/if}{/each}</span></button>{/each}{/if}
             </div>
           {/if}
-          {#if isTapped(ref.kind)}
+          {#if canSilence(ref.kind)}
             <div class="hand">
               {#if canPush(ref.kind) && !entry?.ablate}
                 <Dial snug value={toward * (entry?.alpha ?? 0)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={amount(entry?.alpha ?? 0)} tint={tintOf(ref.kind, ref.layer)} onset={(value) => setUnitTerm(ref.id, value === 0 ? null : { ablate: false, alpha: toward * value })} />
@@ -213,8 +216,8 @@
 
           {#if read}
             {#if groups.every(({ absent }) => absent)}<div class="group" in:fadeIn><p>What it fires on and the words it writes can't be read in this model.</p></div>
-            {:else}{#each groups as { title, words, absent } (title)}
-              <div class="group" in:fadeIn><h3>{title}</h3>{#if words.length}<ul>{#each words as word, i (`${i}:${word}`)}<li>{word}</li>{/each}</ul>{:else}<p>{absent ? "This can't be read in this model." : "Nothing stands out."}</p>{/if}</div>
+            {:else}{#each groups as { title, words, absent, loose } (title)}
+              <div class="group" in:fadeIn><h3>{title}{#if loose && words.length > 1}<small>, with little in common</small>{/if}</h3>{#if words.length}<ul class:loose>{#each words as word, i (`${i}:${word}`)}<li>{word}</li>{/each}</ul>{:else}<p>{absent ? "This can't be read in this model." : "Nothing stands out."}</p>{/if}</div>
             {/each}{/if}
           {:else if loaded?.status === "error"}
             <div class="group"><p>{loaded.error}</p>{#if !loaded.never}<button type="button" class="again" onclick={retryUnits}>Try again</button>{/if}</div>
@@ -222,6 +225,7 @@
             <div class="group wait" in:fadeIn={{ delay: 200 }}><h3>Reading its weights</h3><ul aria-hidden="true">{#each [54, 72, 46, 64, 80, 52] as wide, i (i)}<li style:width="{wide}px">&nbsp;</li>{/each}</ul></div>
           {/if}
 
+          {#if gold}<WhyGold one />{/if}
           <div class="more">
             {#if poled}<button type="button" onclick={() => { side = side === "+" ? "-" : "+"; }}>See its other side</button>{/if}
             {#if row?.url}<a href={row.url} target="_blank" rel="noopener">Open in Neuron Lens<Icon name="external" size={14} /></a>{/if}
@@ -230,7 +234,7 @@
         </article>
       {:else if ref || (finder.asked.mode === "id" && finder.asked.ref)}
         {@const asked = (ref ?? (finder.asked.mode === "id" ? finder.asked.ref : null))!}
-        {@const none = absentUnit(asked, shape)}
+        {@const none = absentUnit(asked, shape, fits)}
         {#if none}<p class="note">{none}</p>{:else}<div class="rows">{@render line(asked.id, null, null, undefined, null)}</div>{/if}
       {:else if finder.word}
         {#each finder.hits as { by, list }, n (by)}
@@ -238,7 +242,7 @@
         {/each}
         {#if finder.looking}<div class="note"><Waits what="Looking for “{finder.word}”" /></div>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
       {:else}
-        <p class="lead">{unitsState.unread ? "Neurons and heads can't be read in this model yet" : look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}.{unitsState.unread ? "" : " Drag over them, or look for a word."}</p>
+        <p class="lead">{unitsState.unread ? "Neurons can't be read in this model yet" : look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}.{unitsState.unread ? "" : " Drag over them, or look for a word."}</p>
         {#if turned.length}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
         {#if loudest?.list.length}
           {@const most = Math.max(...loudest.list.map(({ peak }) => Math.abs(peak)))}
@@ -267,7 +271,7 @@
   header { display: grid; gap: 5px; }
   small { color: var(--ink2); font: 500 15px/20px var(--text); }
   h2 { margin: 0; color: var(--ink); font: 600 26px/32px var(--display); letter-spacing: -0.012em; text-wrap: pretty; }
-  header p { margin: 4px 0 0; color: var(--ink2); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
+  header p { display: flex; align-items: center; gap: 9px; margin: 4px 0 0; color: var(--ink2); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
   .more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .more button, .more a { display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--wash); color: var(--ink); font: var(--type-control); text-decoration: none; cursor: pointer; }
   .more p { width: 100%; margin: 6px 0 0; color: var(--ink3); font: var(--type-small); }
@@ -283,6 +287,8 @@
   .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
   h3 { margin: 0; color: var(--ink2); font: 600 14px/20px var(--text); }
   ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  h3 small { color: var(--ink3); font: inherit; font-weight: 500; }
+  .loose li { background: var(--wash); color: var(--ink2); }
   li { max-width: 100%; padding: 0 10px; overflow: hidden; border-radius: 9px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: 500 15px/32px var(--text); white-space: nowrap; text-overflow: ellipsis; }
   .group p, .note, .lead { margin: 0; color: var(--ink2); font: 400 16px/24px var(--text); text-wrap: pretty; }
   .group p, .note, .lead { line-height: 26px; }

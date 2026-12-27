@@ -128,7 +128,7 @@ export const RUNTIME_SERVICE_CATALOGUE = {
     validateLensToken: exposed("drowse_validate_lens_token"), validateSaeFeature: exposed("drowse_validate_sae_feature"),
     saeFeaturesMetadata: exposed("drowse_sae_feature_metadata"),
     tokenAnatomy: exposed("drowse_token_anatomy"), unitActivity: exposed("drowse_unit_activity"),
-    lensGrid: exposed("drowse_lens_grid"), headPattern: exposed("drowse_head_pattern"),
+    tokenAttention: exposed("drowse_token_attention"), lensGrid: exposed("drowse_lens_grid"), headPattern: exposed("drowse_head_pattern"),
     unitRead: internal("The unit view reads a unit when one is opened; no agent tool yet."),
     unitTop: internal("The Units room ranks the writers of a token; no agent tool yet."),
     unitFind: internal("The Units room splits a direction over neurons; no agent tool yet."),

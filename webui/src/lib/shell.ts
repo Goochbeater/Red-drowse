@@ -31,7 +31,7 @@ export interface HostedModelOption {
   remainingDownloadBytes: number;
   firstRunPacks: Array<{
     id: string;
-    kind: "jlens" | "slens" | "units" | "sae";
+    kind: "jlens" | "slens" | "units" | "attention" | "sae";
     name: string;
     bytes: number;
     requiredForSetup: boolean;

@@ -4,10 +4,14 @@
   import type { Snippet } from "svelte";
   import type { UnitKind } from "../../lib/unitTerms";
   import { unitShort } from "../../drawers/token/anatomy";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
 
-  let { unit, kind, text, sure = true, tint, share = null, told = undefined, amount = null, over = false, held = null, onover, onclick, children }: {
+  let { unit, kind, fitted = false, late = 0, text, sure = true, tint, share = null, told = undefined, amount = null, over = false, held = null, onover, onclick, children }: {
     unit: string;
     kind: UnitKind;
+    /** It was made for the model. */
+    fitted?: boolean;
+    late?: number;
     text: string;
     /** It has a name of its own, and one that can be relied on. */
     sure?: boolean;
@@ -28,7 +32,7 @@
 </script>
 
 <button type="button" class="unit" class:over class:held data-unit={unit} style:--own={tint} aria-expanded={held ?? undefined} onpointerenter={(event) => { if (event.pointerType !== "touch") onover?.(true); }} onpointerleave={() => onover?.(false)} {onclick}>
-  <i class="mark {kind}" aria-hidden="true"></i>
+  <span class="mark"><UnitMark {kind} {tint} {fitted} {late} /></span>
   <span class="what" class:quiet={!sure}>{text}</span>
   <span class="which">{unitShort(unit)}{#if amount}<b>{amount}</b>{/if}</span>
   {#if share !== null}<span class="bar" role="img" aria-label={told}><i style:width="{Math.max(4, share * 100)}%"></i></span>{/if}
@@ -38,10 +42,7 @@
 <style>
   .unit { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .over { background: color-mix(in oklab, var(--own) 13%, transparent); }
-  .mark { justify-self: center; width: 11px; height: 11px; border-radius: 50%; background: var(--own); }
-  .mark.ov { border-radius: 3px; }
-  .mark.qk { border-radius: 1px; rotate: 45deg; scale: 0.86; }
-  .mark.head { width: 16px; height: 6px; border-radius: 3px; }
+  .mark { display: grid; justify-self: center; }
   .what { overflow: hidden; font: 600 16px/22px var(--text); white-space: nowrap; text-overflow: ellipsis; }
   .held .what { white-space: normal; }
   .quiet { color: var(--ink2); font-weight: 500; }

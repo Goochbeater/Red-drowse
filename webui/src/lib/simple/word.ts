@@ -4,7 +4,7 @@
 import type { AnatomyLayer, AnatomyPattern, AnatomyUnit, TokenAnatomy, TokenScore } from "../types";
 
 export type Kind = "mlp" | "ov" | "head";
-export type Unit = Omit<AnatomyUnit, "kind"> & { kind: Kind };
+export type Unit = Omit<AnatomyUnit, "kind"> & { kind: Kind; /** It was made for the model, and isn't one of its own. */ fitted?: boolean };
 export type Layer = AnatomyLayer & { mixer?: "attention" | "deltanet"; gated_mixer?: boolean; ov?: Unit[] };
 export type Anatomy = Omit<TokenAnatomy, "layers" | "units"> & { layers: Layer[]; units: Unit[] };
 
@@ -62,17 +62,17 @@ export function stretches(rows: readonly Rung[], word: string): { early: number;
   return { early, read: [...seen].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([text]) => text), list, settled };
 }
 
-export interface Push { unit: string; kind: Kind; layer: number; index: number; by: number; pole: "+" | "-" | null }
+export interface Push { unit: string; kind: Kind; layer: number; index: number; by: number; pole: "+" | "-" | null; fitted: boolean }
 /** The units that pushed hardest for the word or against it. */
 export function pushes(anatomy: Anatomy, most: number, kinds: readonly Kind[] = ["mlp", "ov", "head"]): Push[] {
   const units = new Map(anatomy.units.map((unit) => [unit.unit, unit]));
   for (const layer of anatomy.layers) for (const unit of layer.ov ?? []) if (!units.has(unit.unit)) units.set(unit.unit, unit);
-  // (A gated layer's channels are its neurons; its heads are the same writes added up, so one or the other is told.)
-  const gated = [...units.values()].some(({ kind }) => kind === "ov");
-  return [...units.values()].filter(({ kind }) => kinds.includes(kind) && !(gated && kind === "head")).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, most).map(({ unit, kind, layer, index, contribution, activation }) => {
+  // (Where a layer's attention has neurons, its heads are the same writes added up: one or the other is told.)
+  const apart = new Set(anatomy.layers.filter(({ ov }) => ov?.length).map(({ layer }) => layer));
+  return [...units.values()].filter(({ kind, layer }) => kinds.includes(kind) && !(kind === "head" && apart.has(layer))).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, most).map(({ unit, kind, layer, index, contribution, activation, fitted }) => {
     const row = anatomy.layers.find((one) => one.layer === layer), own = (kind === "mlp" ? row?.neurons : kind === "ov" ? row?.ov : row?.heads)?.find((one) => one.unit === unit);
     const value = activation ?? own?.activation ?? null;
-    return { unit, kind, layer, index, by: contribution, pole: kind === "head" ? null : (value ?? contribution) >= 0 ? "+" : "-" };
+    return { unit, kind, layer, index, by: contribution, fitted: fitted === true, pole: kind === "head" ? null : (value ?? contribution) >= 0 ? "+" : "-" };
   });
 }
 

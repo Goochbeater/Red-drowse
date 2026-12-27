@@ -18,7 +18,7 @@
   // stop: the arrows move along a column and across the layers (lib/units.ts::atlasStep).
   import { tick } from "svelte";
   import { hideTip, showTip } from "@stdlogits/logprob";
-  import { depthTint } from "../../lib/charts/depth";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import {
     SHADES,
     atlasStep,
@@ -44,6 +44,7 @@
     field = null,
     hits = [],
     pin = null,
+    gold = false,
     label,
   }: {
     columns: AtlasBar[][];
@@ -61,11 +62,13 @@
     hits?: readonly { layer: number; index: number }[];
     /** All mode: the selected neuron, pinned by an ink bar. */
     pin?: { layer: number; index: number } | null;
+    /** Its units were fitted to the model. */
+    gold?: boolean;
     label: string;
   } = $props();
 
   const count = $derived(columns.length);
-  const depth = (L: number) => depthTint(count > 1 ? L / (count - 1) : 0) ?? "var(--tint)";
+  const depth = (L: number) => (gold ? depthTint2 : depthTint)(count > 1 ? L / (count - 1) : 0) ?? "var(--tint)";
 
   let plot: HTMLDivElement | null = $state(null);
   let canvas: HTMLCanvasElement | null = $state(null);

@@ -71,7 +71,7 @@
   .up { bottom: 20px; background: var(--tint); }
   .down { top: 94px; background: var(--ink3); }
   .down.lit { opacity: 0.6; }
-  .lab { position: absolute; left: 50%; translate: -50% 0; color: var(--ink2); font: var(--type-meta); white-space: nowrap; pointer-events: none; animation: rise var(--in) var(--ease) backwards; }
+  .lab { position: absolute; z-index: 1; left: 50%; translate: -50% 0; padding: 0 5px; border-radius: 6px; background: color-mix(in oklab, var(--ground, var(--paper)) 88%, transparent); color: var(--ink2); font: var(--type-meta); white-space: nowrap; pointer-events: none; animation: rise var(--in) var(--ease) backwards; }
   .lab.start { left: 0; translate: 0 0; }
   .lab.end { left: auto; right: 0; translate: 0 0; }
   .lab b { color: var(--ink); font-weight: 600; }

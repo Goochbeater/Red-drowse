@@ -34,12 +34,14 @@
   } from "./anatomy";
   import type { UnitLabels } from "./labels.svelte";
 
-  let { readout, tokenText, labels = null }: {
+  let { readout, tokenText, labels = null, told = false }: {
     readout: ReplayReadout<TokenAnatomy>;
     /** The inspected token's text, for the heads. */
     tokenText: string;
     /** The catalog's labels, when the runtime reads them. */
     labels?: UnitLabels | null;
+    /** Where it looked is told by itself (TokenAttention.svelte), look by look. */
+    told?: boolean;
   } = $props();
 
   const data = $derived(readout.data);
@@ -190,7 +192,7 @@
     </section>
   {/if}
 
-  {#if heads.length > 0}
+  {#if heads.length > 0 && !told}
     <section class="dw-sec" aria-label="Where the top heads read from">
       <div class="dw-sec-head"><span class="head">Heads read from</span></div>
       <div class="heat">

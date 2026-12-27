@@ -64,6 +64,7 @@
   import { replayCapabilities } from "../lib/runtime/contracts";
   import { getRuntimeClient } from "../lib/runtime/registry";
   import TokenAnatomy from "./token/TokenAnatomy.svelte";
+  import TokenAttention from "./token/TokenAttention.svelte";
   import { UnitLabels } from "./token/labels.svelte";
   import { branchAfter, clampCursor, jumpTurn, segmentTokens, segmentsOf, stepCursor, type SegmentKind, type TokenCursor } from "./token/cursor";
   import { moveCursor, turnNodeId } from "../lib/stores/tokenCursor.svelte";
@@ -371,7 +372,7 @@
   const geometryReadout = new ReplayReadout<GeometryTokenReadout>();
   /** The token layer by layer (the node replay): one request in place of the lens readout, where
    *  the runtime has it (drowse.ai does not, and keeps the lens readout). */
-  const anatomyAvailable = replayCapabilities(getRuntimeClient().instruments).tokenAnatomy;
+  const anatomyAvailable = replayCapabilities(getRuntimeClient().instruments).tokenAnatomy, attentionAvailable = replayCapabilities(getRuntimeClient().instruments).tokenAttention;
   const anatomyReadout = new ReplayReadout<TokenAnatomyRecord>();
   $effect(() => { if (active) void checkReadingData(); });
   const unitLabels = typeof getRuntimeClient().instruments.unitLabels === "function" ? new UnitLabels() : null;
@@ -776,13 +777,16 @@
       {#if anatomyShown && readingDataMissing()}
         <ReadingData />
       {:else if anatomyShown}
-        <TokenAnatomy readout={anatomyReadout} tokenText={token.text} labels={unitLabels} />
+        <TokenAnatomy readout={anatomyReadout} tokenText={token.text} labels={unitLabels} told={attentionAvailable} />
       {:else}
         <!-- The capture, or why there is none: no lens ready, or no replay record. -->
         <LensReading readout={lensReadout} tokenText={token.text} jlensFitted={lensGate.ready} {hasReplayContext}
           modelId={sessionState.info?.model_id ?? null} replayAvailable={lensReplayAvailable} />
       {/if}
     </div>
+    {#if attentionAvailable && loomNodeId && replayAt != null && readingData.state !== "unknown" && !readingDataMissing()}
+      <div class="part"><TokenAttention nodeId={loomNodeId} rawIndex={replayAt} steered={lensSteered} raw={effectiveRawMode()} labels={unitLabels} /></div>
+    {/if}
     <div class="part" use:sectionRef={"geometry"}>
       <ProbeReadings readout={geometryReadout} {pinned} {hasGeometryProbes} {hasReplayContext}
         replayAvailable={geometryTokenReplayAvailable}

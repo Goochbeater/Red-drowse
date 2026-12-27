@@ -49,7 +49,7 @@ export function across({ left, top, right, bottom }: RiverBox, half: number, tri
   return told((s) => [lerp(left, right, s), mid - rise * mark(lerp(trim, 1 - trim, s)), half, 1]);
 }
 
-export interface Branch { key: string; /** Its share of the light, of 1. */ share: number; /** Where it comes out, or in. */ to: Point; pale?: number; light?: number; second?: boolean }
+export interface Branch { key: string; /** Its share of the light, of 1. */ share: number; /** Where it comes out, or in. */ to: Point; pale?: number; light?: number; second?: boolean; /** How deep in the model it runs, where that isn't the same for all of them. */ depth?: number }
 
 /** Points at an even pace along a line, `n` of them. */
 export function evenly(points: readonly Point[], n: number): Point[] {
@@ -106,10 +106,10 @@ export interface Confluence { key: string; /** Where all of it has come together
 /** Streams from where each `branches` stands that come together in one: each as wide, all the way, as its share. */
 export function confluence({ key, to, wide, branches, lights, depth, speed = 58 }: Confluence): Course[] {
   const own = lanes(branches, wide);
-  return branches.map(({ key: name, share, to: from, light = 1, pale = 0 }, i) => {
+  return branches.map(({ key: name, share, to: from, light = 1, pale = 0, depth: deep = depth }, i) => {
     const { width, off } = own[i], y = to[1] + off, run = to[0] - from[0];
     return {
-      key: `${key}:${name}`, from: depth, to: depth, pale, light, loose: 0, bed: 0.13 * light, speed, grain: 0.62, gather: 1, fade: 0.1, lights: Math.max(24, lights * share),
+      key: `${key}:${name}`, from: deep, to: deep, pale, light, loose: 0, bed: 0.13 * light, speed, grain: 0.62, gather: 1, fade: 0.1, lights: Math.max(24, lights * share),
       at: along(bezier([from[0], from[1]], [from[0] + run * 0.5, from[1]], [to[0] - run * 0.52, y], [to[0], y], 44), () => width / 2),
     };
   });

@@ -2,7 +2,7 @@
 import { apiInstruments } from "../runtime/services";
 import { userFacingError } from "../runtime/userFacingError";
 import { sessionState } from "../stores/session.svelte";
-import { noteUnread } from "../stores/units.svelte";
+import { fitsAttention, noteUnread } from "../stores/units.svelte";
 import { absentUnit, parseQuery } from "../units";
 import type { UnitTopHitJSON } from "../types";
 import type { UnitLabels } from "../../drawers/token/labels.svelte";
@@ -14,7 +14,7 @@ export class Finder {
   nothing: string | null = $state(null);
   readonly asked = $derived(parseQuery(this.query));
   /** The address names nothing this model has: why. */
-  readonly missing = $derived(this.asked.mode === "id" && this.asked.ref ? absentUnit(this.asked.ref, sessionState.info?.architecture) : null);
+  readonly missing = $derived(this.asked.mode === "id" && this.asked.ref ? absentUnit(this.asked.ref, sessionState.info?.architecture, fitsAttention()) : null);
   readonly word = $derived(this.query.trim() && this.asked.mode === "word" ? this.query.trim() : null);
   #timer: ReturnType<typeof setTimeout> | null = null;
   #serial = 0;

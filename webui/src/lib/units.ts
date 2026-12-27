@@ -9,6 +9,7 @@
 // catalog's, the same without its stroke: ``L31n4410``, ``L28Q12``.
 import { formatValue, stem } from "@stdlogits/logprob";
 import { UNIT_TOKENS, type UnitKind } from "./unitTerms";
+import type { FittedReadJSON } from "./attention";
 import type {
   ModelArchitectureJSON,
   ActivityPeak,
@@ -39,7 +40,7 @@ export interface UnitRef {
   id: string;
 }
 
-const TOKEN_OF: Record<UnitKind, string> = { mlp: "n", ov: "ov", qk: "qk", head: "Q", expert: "N" };
+const TOKEN_OF: Record<UnitKind, string> = { mlp: "n", ov: "ov", qk: "qk", q: "q", k: "k", head: "Q", expert: "N" };
 
 /** A unit's reference from what a person types or a route names: its name (``L31/n4410``,
  *  ``L28/Q12``), the views' ID (``L31n4410``, ``L28Q12``), anything between (``l31 n4410``), or a
@@ -47,7 +48,7 @@ const TOKEN_OF: Record<UnitKind, string> = { mlp: "n", ov: "ov", qk: "qk", head:
  *  name's is (``n`` a neuron, ``N`` an expert); the ones before it (``mlp``, ``MLP``) are read, too.
  *  Null when it names no unit. */
 export function parseUnit(text: string): UnitRef | null {
-  const own = text.trim(), m = /^[Ll]\s*(\d{1,3})\s*\/?\s*(n|ov|qk|Q|V|N|mlp|MLP)\s*(\d{1,6})$/.exec(own) ?? /^(\d{1,3})(n)(\d{1,6})$/.exec(own) ?? /^[Ll](\d{1,3})( )(\d{1,6})$/.exec(own);
+  const own = text.trim(), m = /^[Ll]\s*(\d{1,3})\s*\/?\s*(n|ov|qk|q|k|Q|V|N|mlp|MLP)\s*(\d{1,6})$/.exec(own) ?? /^(\d{1,3})(n)(\d{1,6})$/.exec(own) ?? /^[Ll](\d{1,3})( )(\d{1,6})$/.exec(own);
   if (!m) return null;
   const layer = Number(m[1]), index = Number(m[3]), kind = UNIT_TOKENS[m[2]] ?? "mlp";
   return { kind, layer, index, id: `L${layer}/${kind === "head" ? m[2] : TOKEN_OF[kind]}${index}` };
@@ -59,14 +60,24 @@ export function unitTitle(id: string): string {
   return parseUnit(id)?.id.replace("/", "") ?? id;
 }
 
-/** What a model of this shape has none of, in a sentence; null where it has the unit, or where its shape doesn't tell. */
-export function absentUnit(ref: UnitRef, shape: ModelArchitectureJSON | null | undefined): string | null {
+/** Whether a neuron was fitted to the model's attention afterwards, and isn't one of its own. (A gate in a layer's attention
+ *  makes neurons of what that layer carries; what a word looks for and is found by has none anywhere.) */
+export function isFitted(ref: Pick<UnitRef, "kind" | "layer">, shape: ModelArchitectureJSON | null | undefined): boolean {
+  return ref.kind === "q" || ref.kind === "k" || (ref.kind === "ov" && !shape?.attention_neurons?.[ref.layer]);
+}
+
+/** What a model of this shape has none of, in a sentence; null where it has the unit, or where its shape doesn't tell.
+ *  `fits`: this runtime has neurons that were fitted to the layers without any. */
+export function absentUnit(ref: UnitRef, shape: ModelArchitectureJSON | null | undefined, fits = false): string | null {
   if (!shape) return null;
   const count = (n: number) => n.toLocaleString("en-US"), no = `There is no ${unitTitle(ref.id)} in this model.`;
   if (ref.layer >= shape.layers) return `${no} It has ${shape.layers} layers, 0 to ${shape.layers - 1}.`;
   const each = (n: number | null | undefined, noun: string) => (n != null && ref.index >= n ? `${no} A layer has ${count(n)} ${noun}, 0 to ${count(n - 1)}.` : null);
   if (ref.kind === "mlp") return each(shape.neurons_per_layer, "neurons");
   if (ref.kind === "head") return each(shape.heads_per_layer, "attention heads");
+  // (How many were fitted to a layer the runtime knows: it says so when one is read.)
+  if (fits && isFitted(ref, shape)) return null;
+  if (ref.kind === "q" || ref.kind === "k") return `This model has no ${ref.kind === "q" ? "query" : "key"} neurons. Its attention is read head by head, like L${ref.layer}Q0.`;
   if (ref.kind === "ov" || ref.kind === "qk") {
     if (!shape.attention_neurons) return `This model has no ${ref.kind.toUpperCase()} neurons. Its attention is read head by head, like L${ref.layer}Q0.`;
     const own = shape.attention_neurons[ref.layer] ?? 0;
@@ -127,6 +138,11 @@ export function withAgreement(groups: readonly (readonly UnitTokenJSON[])[]): Re
   const seen = new Map<string, number>();
   for (const group of merged) for (const key of new Set(group.map(t => t.key))) seen.set(key, (seen.get(key) ?? 0) + 1);
   return merged.map(group => group.map(({ token, count, value, key }) => ({ token, count, value, agree: (seen.get(key) ?? 0) > 1 })));
+}
+
+/** Whether a read is of a neuron that was fitted afterwards: told by the words it was seen with, not from the model's weights. */
+export function isFittedRead(read: UnitReadJSON | FittedReadJSON): read is FittedReadJSON {
+  return "fitted" in read;
 }
 
 /** Whether a read has two poles (an MLP, OV or QK neuron). */

@@ -1,4 +1,5 @@
 import type { RuntimeProgressEvent, TokenAnatomyOptions } from "./contracts";
+import type { TokenAttention, TokenAttentionOptions } from "../attention";
 import { apiInstruments } from "./services";
 import type { InstrumentFamily, MeasurementsEnvelopeJSON } from "../types";
 
@@ -84,6 +85,24 @@ export function cachedTokenAnatomy(
     return value;
   };
   return queued(key, "lens", nodeId, rawIndex, {}, call, onProgress, priority);
+}
+
+/** Which earlier words one token looked at, and through which neurons: the same queue, as it replays the model too. */
+export async function cachedTokenAttention(
+  nodeId: string,
+  rawIndex: number,
+  options: TokenAttentionOptions,
+  priority: TokenReadoutPriority = "interactive",
+): Promise<TokenAttention> {
+  const fixed = { ...options }, key = JSON.stringify(["attention", epochs.lens, nodeId, rawIndex, fixed.words ?? null, fixed.looks ?? null, fixed.steered ?? true, fixed.raw ?? false]);
+  const call = async (entry: CacheEntry): Promise<TokenReadoutResponse> => {
+    const read = apiInstruments.tokenAttention;
+    if (!read) throw new Error("This runtime has no token attention.");
+    return await read.call(apiInstruments, entry.nodeId, entry.rawIndex, fixed, undefined, (event) => notify(entry, event));
+  };
+  const { attention } = (await queued(key, "lens", nodeId, rawIndex, {}, call, undefined, priority)).measurements as { attention?: TokenAttention };
+  if (!attention) throw new Error("No attention came back for this token. Select it again to retry.");
+  return attention;
 }
 
 function queued(

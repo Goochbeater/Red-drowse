@@ -1,8 +1,9 @@
 // The reading of one word, asked of the runtime. The last word's stays up until the next one's has come, so stepping along
 // a line never shows an empty page.
-import { cachedTokenAnatomy, cachedTokenReadout } from "../runtime/tokenReadoutCache";
+import type { TokenAttention } from "../attention";
+import { cachedTokenAnatomy, cachedTokenAttention, cachedTokenReadout } from "../runtime/tokenReadoutCache";
 import { runtimeClient } from "../runtime/client";
-import { unitReadsAvailable } from "../runtime/contracts";
+import { replayCapabilities, unitReadsAvailable } from "../runtime/contracts";
 import { apiInstruments } from "../runtime/services";
 import { userFacingError } from "../runtime/userFacingError";
 import { UnitLabels } from "../../drawers/token/labels.svelte";
@@ -22,6 +23,13 @@ export class WordData {
   /** How strongly each unit fired on the word, by layer: neurons then attention neurons. */
   fired: { of: string; layers: { neurons: Float32Array; ov: Float32Array | null }[] } | null = $state.raw(null);
   readonly units = unitReadsAvailable(runtimeClient);
+  /** The earlier words it drew on, and which word that is of. It is read by itself, and needs no lens. */
+  attention: TokenAttention | null = $state.raw(null);
+  attentionOf: string | null = $state(null);
+  attending = $state(false);
+  attentionError: string | null = $state(null);
+  readonly attends = replayCapabilities(runtimeClient.instruments).tokenAttention;
+  #heed = 0;
   #serial = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #last = 0;
@@ -61,6 +69,27 @@ export class WordData {
     if (serial === this.#serial) this.loading = false;
   }
 
+  async attend(node: string, rawIndex: number, raw: boolean): Promise<void> {
+    const key = `${node}:${rawIndex}`;
+    if (this.attentionOf === key && !this.attentionError) { this.#heed += 1; this.attending = false; return; }
+    const serial = ++this.#heed, now = performance.now(), quick = now - this.#last < 260;
+    this.#last = now;
+    this.attending = true;
+    if (quick) await new Promise((done) => setTimeout(done, 140));
+    if (serial !== this.#heed) return;
+    this.attentionError = null;
+    try {
+      const read = await cachedTokenAttention(node, rawIndex, { words: 16, looks: 3, steered: true, raw });
+      if (serial !== this.#heed) return;
+      this.attention = read;
+      this.attentionOf = key;
+    } catch (error) {
+      if (serial !== this.#heed) return;
+      this.attentionError = userFacingError(error, "This word can't be read right now.");
+    }
+    if (serial === this.#heed) this.attending = false;
+  }
+
   /** How strongly every unit fired on this word: what the river is lit by. */
   async light(node: string, rawIndex: number): Promise<void> {
     const key = `${node}:${rawIndex}`;
@@ -73,5 +102,5 @@ export class WordData {
   }
 
   #cancel(): void { if (this.#timer !== null) clearTimeout(this.#timer); this.#timer = null; }
-  stop(): void { this.#serial += 1; this.#cancel(); }
+  stop(): void { this.#serial += 1; this.#heed += 1; this.#cancel(); }
 }

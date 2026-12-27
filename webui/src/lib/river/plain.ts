@@ -62,6 +62,7 @@ export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], mar
     if (kind === 0) c.arc(x, y, size, 0, 7);
     else if (kind === 3) c.roundRect(x - size * 1.5, y - size * 0.56, size * 3, size * 1.12, size * 0.5);
     else if (kind === 1) c.roundRect(x - size, y - size, size * 2, size * 2, size * 0.4);
+    else if (kind > 3) { const up = kind === 5 ? -1 : 1; c.moveTo(x - size * 1.6, y - up * size * 0.8); c.lineTo(x + size * 1.6, y - up * size * 0.8); c.lineTo(x, y + up * size * 0.8); }
     else { c.moveTo(x, y - size * 1.3); c.lineTo(x + size * 1.3, y); c.lineTo(x, y + size * 1.3); c.lineTo(x - size * 1.3, y); }
     c.fill();
   }

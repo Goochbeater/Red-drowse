@@ -1,9 +1,14 @@
 // The model as a stream, and the neuron at a place of it: how far along is its layer, how far across is itself.
 import { across, clamp, type RiverBox } from "../river/courses";
-import { FIRES_AT, mergedTokens, orderedHalves, poleOf } from "../units";
+import { FIRES_AT, isFittedRead, mergedTokens, orderedHalves, poleOf } from "../units";
+import type { FittedReadJSON } from "../attention";
+import type { UnitKind } from "../unitTerms";
+import { ALIKE, known } from "./looks";
 import type { UnitLabels } from "../../drawers/token/labels.svelte";
 import type { UnitPlaceJSON, UnitReadJSON } from "../types";
 
+/** The river's mark for each kind of unit (lib/river/engine.ts). */
+export const MARK: Record<UnitKind, 0 | 1 | 2 | 3 | 4 | 5> = { mlp: 0, ov: 1, qk: 2, head: 3, q: 4, k: 5, expert: 0 };
 const GOLDEN = 0.6180339887;
 /** Where a neuron lies across the stream, from -1 to 1. */
 export const lies = (index: number): number => 2 * ((index * GOLDEN) % 1) - 1;
@@ -50,14 +55,22 @@ export function telling(labels: UnitLabels, layer: number, list: readonly number
   return best;
 }
 
-export interface Told { title: string; words: string[]; absent: string | null }
+export interface Told { title: string; words: string[]; absent: string | null; /** Its words have little in common. */ loose?: boolean }
 const wordsOf = (place: UnitPlaceJSON, most: number): { words: string[]; absent: string | null } => {
   const { primary } = orderedHalves(place);
   return { words: primary.absent ? [] : mergedTokens(primary.tokens).map(({ token }) => token.trim() || token).filter((text, i, all) => all.indexOf(text) === i).slice(0, most), absent: primary.absent };
 };
-/** What a unit is about, from its weights, in plain words: for a neuron, on one of its sides. */
-export function about(read: UnitReadJSON, pole: "+" | "-", most = 8): Told[] {
+/** What a unit is about, from its weights, in plain words: for a neuron, on one of its sides. One that was fitted is told
+ *  by the words it was seen with. */
+export function about(read: UnitReadJSON | FittedReadJSON, pole: "+" | "-", most = 8): Told[] {
   const told = (title: string, place: UnitPlaceJSON): Told => ({ title, ...wordsOf(place, most) });
+  if (isFittedRead(read)) {
+    const side = read.poles.find((own) => own.pole === pole);
+    if (!side) return [];
+    const met = (title: string, list: "fires" | "ends"): Told => ({ title, words: known(side[list].map(({ token }) => token), most), absent: null, loose: side[`${list}_alike`] < ALIKE });
+    return read.kind === "q" ? [met("Looks for", "ends"), met("Looks from", "fires")] : read.kind === "k" ? [met("Marks", "fires"), met("Read by", "ends")]
+      : [met("Carries", "ends"), met("Carries it to", "fires"), ...(side.writes ? [told("Words it writes", side.writes)] : [])];
+  }
   switch (read.kind) {
     case "mlp": { const side = poleOf(read, pole); return side ? [told("Words it fires on", side.fires_on), told("Words it writes", side.writes)] : []; }
     case "ov": { const side = poleOf(read, pole); return side ? [told("Carries", side.value), told("Opens on", read.gate), told("Words it writes", side.writes)] : []; }

@@ -1,96 +1,222 @@
 <script lang="ts">
-  // Which earlier words it looked at. The mirror of what else it could have written: from each word a head looked at runs
-  // as much light as attention it had, and all of it comes together in the word that was being written. In the chat the
-  // same words are lit. The heads that did the most stand over it, one of them at a time.
+  // The earlier words it drew on. The mirror of what else it could have written: from each of them runs as much light as it
+  // did for the word, and all of it comes together there. Choose one, and what attention did there is done again before
+  // one's eyes: the word sends out what it looks for, that meets what the earlier word is found by, and what was in it is
+  // brought back. Under it, the neurons that were each of the three.
   import { fadeIn, rise, stagger } from "@stdlogits/logprob";
-  import { looks, percent, type Anatomy, type Look } from "../../lib/simple/word";
-  import type { WordData } from "../../lib/simple/reading.svelte";
+  import type { AttentionLook, AttentionPart, TokenAttention } from "../../lib/attention";
+  import { naming, seen, type Seen } from "../../lib/simple/looks";
+  import { Named } from "../../lib/simple/named.svelte";
+  import { percent, type Look } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { clamp, confluence } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
-  import { depthTint } from "../../lib/charts/depth";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { look as drawn } from "../../lib/look.svelte";
+  import { openNeuron } from "../../lib/stores/mode.svelte";
   import { unitShort } from "../../drawers/token/anatomy";
+  import type { UnitLabels } from "../../drawers/token/labels.svelte";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
+  import { textWidth } from "../../lib/ui/textWidth.svelte";
   import Waits from "../../lib/ui/Waits.svelte";
+  import WhyGold from "../../lib/ui/WhyGold.svelte";
 
-  let { w, h, narrow, scene, data, anatomy, word, onlook }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; word: string; /** The words that are being looked at, for the chat to light. */ onlook?: (list: readonly Look[] | null, depth: number) => void } = $props();
+  let { w, h, narrow, scene, read, said, loading, error, word, labels, onlook }: {
+    w: number; h: number; narrow: boolean; scene: Scene | null;
+    read: TokenAttention | null;
+    /** Which rows of its context somebody said. */
+    said: readonly boolean[];
+    loading: boolean;
+    error: string | null;
+    word: string;
+    /** What is known of the neurons that are the model's own. */
+    labels: UnitLabels;
+    /** The words it drew on, for the chat to light. */
+    onlook?: (list: readonly Look[] | null, depth: number) => void;
+  } = $props();
 
-  let chosen = $state<string | null>(null), over = $state<number | null>(null), top = $state(96);
-  const heads = $derived((anatomy?.patterns ?? []).slice().sort((a, b) => Math.abs(b.contribution ?? 0) - Math.abs(a.contribution ?? 0)));
-  /** The first to be shown is the strongest that looked at anything: one that only looked at the first word says nothing. */
-  const head = $derived(heads.find(({ unit }) => unit === chosen) ?? heads.find((one) => looks(one, anatomy?.context ?? [], 1).list[0]?.weight >= 0.12) ?? heads[0] ?? null);
-  /** As many of them as stand in one line, sharing it out between them; the one that is shown always among them. */
-  const many = $derived(Math.min(heads.length, clamp(Math.floor((w + 6) / (narrow ? 78 : 102)), 2, 6)));
-  const shown = $derived.by(() => { const list = heads.slice(0, many); return head && !list.includes(head) ? [...list.slice(0, -1), head] : list; });
-  const seen = $derived(head && anatomy?.context ? looks(head, anatomy.context, clamp(Math.floor((h - top - 40) / 40), 3, narrow ? 6 : 9)) : null);
-  const deep = (layer: number) => layer / Math.max(1, (anatomy?.layers.length ?? 2) - 1);
-  const depth = $derived(head ? deep(head.layer) : 0.5);
-  $effect(() => { onlook?.(seen?.list ?? null, depth); return () => onlook?.(null, 0); });
+  /** On a phone lying on its side the picture and what it says stand next to each other. */
+  const beside = $derived(narrow && h < 300 && w > 520), low = $derived(h < 400), pw = $derived(beside ? Math.round(w * 0.5) : w);
+  const high = $derived(beside ? h - 10 : clamp(h * (narrow ? 0.42 : 0.44), low ? 128 : 164, 320));
+  const list = $derived(read ? seen(read, said, narrow || low ? clamp(Math.floor(high / 41), 3, 4) : clamp(Math.floor(high / 48), 4, 6)) : []);
+  let chosen = $state.raw<{ of: TokenAttention; row: number; look: number | null } | null>(null), over = $state<number | null>(null), lit = $state<"q" | "k" | "ov" | null>(null), down = $state(false);
+  const own = $derived(chosen && chosen.of === read ? chosen : null);
+  const one = $derived<Seen | null>(list.find(({ row }) => row === own?.row) ?? list[0] ?? null);
+  const says = (look: AttentionLook) => [look.asked, look.found, look.brought].filter((parts) => naming(parts) || parts.some(({ fitted }) => !fitted)).length;
+  /** The heads that looked at it, the strongest first: in each layer the one that says the most. A few of them are told, beginning with one that says something. */
+  const looks = $derived.by(() => {
+    const out: Seen["looks"] = [];
+    for (const look of one?.looks ?? []) { const at = out.findIndex(({ layer }) => layer === look.layer); if (at < 0) out.push(look); else if (says(look) > says(out[at])) out[at] = look; }
+    return out.slice(0, 3);
+  });
+  const look = $derived(own?.row === one?.row && own?.look != null ? looks[Math.min(own.look, looks.length - 1)] : looks.find((each) => says(each) > 1) ?? looks[0] ?? null);
+  const deep = (layer: number) => layer / Math.max(1, (read?.layers ?? 2) - 1), depth = $derived(look ? deep(look.layer) : 0.5);
+  const plainly = (token: string) => formatTokenDisplay(token).trim() || formatTokenDisplay(token), text = (own: Seen) => plainly(own.text);
+  /** The word all this is told of: the last one's, for as long as its reading still stands here. */
+  const self = $derived(read ? plainly(read.token.token) : word);
+  const told = $derived(read && one && look ? `${read.token.raw_index}/${one.row}/${look.layer}.${look.head}.${look.row}` : "");
+  $effect(() => { onlook?.(read && list.length ? list.map(({ row, text, share }) => ({ row, text, weight: share })) : null, depth); return () => onlook?.(null, 0); });
 
+  /** (Too little room for the word itself where they end: it is the title of all this.) */
+  const tight = $derived(narrow || w < 460);
+  const all = $derived(list.reduce((sum, { share }) => sum + share, 0) || 1);
   const rows = $derived.by(() => {
-    const list = seen?.list ?? [], room = h - top - 34, wide = clamp(h * 0.2, 40, narrow ? 80 : 108);
-    let least = narrow ? 42 : clamp((room * 0.72) / Math.max(1, list.length), 42, 66);
-    const high = () => list.map(({ weight }) => Math.max(least, weight * wide + 14));
-    let sum = high().reduce((a, b) => a + b, 0);
-    while (sum > room && least > 26) { least -= 1; sum = high().reduce((a, b) => a + b, 0); }
+    const least = Math.min(narrow ? 41 : 46, (high - 6) / Math.max(1, list.length)), spare = Math.max(0, Math.min(high - 6 - least * list.length, high * 0.4));
     let y = 0;
-    return { wide, high: sum, all: high().map((height, i) => { const row = { ...list[i], top: y, height, size: Math.max(15, Math.min(clamp(15.5 + 12 * Math.sqrt(list[i].weight), 16, 26), (w * (narrow ? 0.6 : 0.42) - 62) / Math.max(1, list[i].text.trim().length * 0.58))) }; y += height; return row; }) };
+    const out = list.map((own) => { const height = least + (spare * own.share) / all, row = { own, top: y, height, size: Math.min(clamp(15.5 + 13 * Math.sqrt(own.share), 16, 27), (pw * (tight ? 0.56 : 0.4) - 58) / textWidth(text(own), 1)) }; y += height; return row; });
+    return { high: y, all: out.map((row) => ({ ...row, top: row.top + (high - y) / 2 })) };
   });
   /** Where the words end and the streams begin, and where they have come together. */
-  const starts = $derived(clamp(Math.max(0, ...rows.all.map(({ text, size }) => text.trim().length * size * 0.58)) + 62, 124, w * (narrow ? 0.6 : 0.42))), ends = $derived(narrow ? w + 26 : w - clamp(word.length * 12.5 + 16, 60, w * 0.3));
-  const joins = $derived(top + rows.all.reduce((sum, { weight, top: y, height }) => sum + weight * (y + height / 2), 0) / (rows.all.reduce((sum, { weight }) => sum + weight, 0) || 1));
+  const starts = $derived(clamp(Math.max(0, ...rows.all.map(({ own, size }) => textWidth(text(own), size))) + 58, 108, pw * (tight ? 0.56 : 0.4))), most = $derived(textWidth(self, 24)), ends = $derived(beside || (tight && !narrow) ? pw - 8 : narrow ? w + 26 : w - clamp(most + 14, 62, w * 0.3));
+  const joins = $derived(rows.all.reduce((sum, { own, top, height }) => sum + own.share * (top + height / 2), 0) / all);
 
-  const courses = $derived(confluence({ key: "looks", to: [ends, joins], wide: rows.wide, depth, lights: narrow ? 16_000 : 44_000, branches: rows.all.map(({ row, weight, top: y, height }) => ({ key: `${row}`, share: weight, to: [starts + 10, top + y + height / 2] as const, light: over === null ? 1 : over === row ? 1.3 : 0.4 })) }));
+  const courses = $derived(confluence({ key: "drew", to: [ends, joins], wide: clamp(high * 0.3, 40, 92), depth, lights: narrow ? 16_000 : 44_000, branches: rows.all.map(({ own, top, height }) => ({ key: `${own.row}`, share: own.share / all, to: [starts + 8, top + height / 2] as const, depth: deep(own.looks[0].layer), pale: own.push < 0 ? 0.55 : 0, light: (over ?? one?.row) === own.row ? 1.3 : 0.55 })) }));
   let was = "";
   $effect(() => {
     if (!scene) return;
-    const now = `${head?.unit}|${courses.map(({ key }) => key).join()}`;
+    const now = `${read?.token.raw_index}|${courses.map(({ key }) => key).join()}`;
     scene.floor = null; scene.mark([]); scene.glass(null); scene.fire(null);
     scene.lay(courses, now === was ? { seconds: 0.3, swerve: 0 } : { seconds: 1.05 });
     was = now;
   });
+
+  /** The way between the two words, along the middle of their stream: as long as there is room for the marks at its ends. */
+  const way = $derived.by(() => {
+    const at = courses.find(({ key }) => key === `drew:${one?.row}`)?.at;
+    if (!at) return null;
+    const from = starts + 26, to = narrow && !beside ? w - 14 : ends - 18, points: [number, number][] = [];
+    for (let i = 0; i < at.length; i += 4) if (at[i] >= from && at[i] <= to) points.push([at[i], at[i + 1]]);
+    return points.length > 2 ? { d: `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`, from: points[0] } : null;
+  });
+  const tint = (part: Pick<AttentionPart, "layer" | "fitted">) => (part.fitted ? depthTint2 : depthTint)(deep(part.layer)) ?? "var(--tint)";
+  /** Whose mark it is: one half of a neuron that is both is that half. */
+  const half = (kind: AttentionPart["kind"], side: "q" | "k") => (kind === "qk" ? side : kind);
+
+  const names = new Named(() => labels, () => looks.flatMap(({ asked, found, brought }) => [asked, found, brought].flatMap((parts) => parts.slice(0, 1).filter(({ fitted }) => !fitted))));
+  const SHORT = { q: "Looked for", k: "Marked as", ov: "Brought back" };
+  interface Line { side: "q" | "k" | "ov"; caption: string; name: string | null; part: AttentionPart; much: string; tip: string }
+  const lines = $derived.by((): Line[] => {
+    if (!look) return [];
+    const row = (side: Line["side"], caption: string, parts: readonly AttentionPart[]): Line[] => {
+      const named = naming(parts), part = named?.part ?? parts[0];
+      if (!part) return [];
+      const much = side === "ov" ? `${percent(Math.abs(part.share))} of it` : part.without === null ? "" : `${percent(part.without)} without it`;
+      const own = part.fitted ? null : names.of(part.unit, part.kind, part.pole, side === "ov");
+      return [{ side, caption, name: named?.words.join(", ") ?? (own?.sure ? own.text : null), part, much, tip: side === "ov" ? "Its part of everything this head brought back" : "The attention this word would have had without the neuron" }];
+    };
+    return [...row("q", "It looked for words like", look.asked), ...row("k", "It was marked as one like", look.found), ...row("ov", "And brought back", look.brought)];
+  });
+  const gold = $derived(lines.some(({ part }) => part.fitted)), real = $derived(lines.some(({ part }) => !part.fitted));
 </script>
 
 <div class="attention" style:--own={depthTint(depth)}>
-  {#if head && seen}
-    {@const row = data.labels.rawRow(head.unit, "head", null)}
-    <div class="over" bind:clientHeight={top}>
-      <div class="heads" role="group" aria-label="Attention heads, the strongest first" style:--n={many}>
-        {#each shown as one (one.unit)}<button type="button" aria-pressed={one.unit === head.unit} style:--own={depthTint(deep(one.layer))} onclick={() => { chosen = one.unit; }}>{#if !narrow}<i></i>{/if}{unitShort(one.unit)}</button>{/each}
-      </div>
-      {#key head.unit}<div class="says" class:roomy={h > 420} in:fadeIn>
-        {#if row?.attends}<p><b>{(row.attends_conf ?? 0) >= 40 ? "Usually looks at" : "May look at"}</b> {row.attends}</p>{/if}
-        {#if head.contribution && h > 300}<p>{head.contribution > 0 ? "It pushed for" : "It pushed against"} “{word}”.</p>{/if}
-      </div>{/key}
-    </div>
-    {#key head.unit}
-      <ul>
-        {#each rows.all as { row, text, weight, top: y, height, size }, i (row)}
-          <li style:top="{top + y}px" style:height="{height}px" style:width="{starts}px" in:rise={{ delay: 60 + stagger(i) * 1.4 }} onpointerenter={() => { over = row; }} onpointerleave={() => { over = null; }}><span class="word" style:font-size="{size}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span><span class="p">{percent(weight)}</span></li>
+  {#if read && one && look}
+    {#key read}
+      <ul aria-label="The earlier words it drew on, the strongest first">
+        {#each rows.all as { own, top, height, size }, i (own.row)}
+          <li style:top="{top}px" style:height="{height}px" style:width="{starts}px" in:rise={{ delay: 60 + stagger(i) * 1.4 }}>
+            <button type="button" aria-pressed={own.row === one.row} aria-label="“{text(own)}”, {percent(own.share)}{own.push < 0 ? ', against it' : ''}" onpointerenter={(event) => { if (event.pointerType === "mouse") over = own.row; }} onpointerleave={() => { over = null; }} onclick={() => { chosen = { of: read, row: own.row, look: null }; }}><span class="word" style:font-size="{size}px">{text(own)}</span><span class="p">{percent(own.share)}{#if own.push < 0}<small>against</small>{/if}</span></button>
+          </li>
         {/each}
       </ul>
-      {#if !narrow}<p class="own" style:left="{ends + 8}px" style:top="{joins}px" style:font-size="{Math.min(24, (w - ends - 8) / Math.max(1, word.length * 0.6))}px" in:rise={{ delay: 420 }}>{word}</p>{/if}
-      {#if seen.sink > 0.02 && top + rows.high + (narrow ? 56 : 40) < h}<p class="sink" style:top="{top + rows.high + 14}px" in:fadeIn={{ delay: 400 }}>{percent(seen.sink)} went to the very first token, where a head leaves what it has no use for.</p>{/if}
+      {#if !tight}<p class="self" style:left="{ends + 10}px" style:top="{joins}px" style:font-size="{Math.min(24, 24 * (w - ends - 11) / Math.max(1, most))}px" in:rise={{ delay: 420 }}>{self}</p>{/if}
     {/key}
-  {:else if data.loading}<Waits what="Finding where it looked" />{:else}<p class="wait" in:rise>{data.error ?? (anatomy ? "The lens in use doesn't reach into this model's attention." : "This model's attention can't be read here.")}</p>{/if}
+
+    {#if way && lines.length}
+      {@const [q, k, ov] = (["q", "k", "ov"] as const).map((side) => lines.find((own) => own.side === side))}
+      {#key told}
+        <div class="play" class:plain={drawn.plain} style:--way='path("{way.d}")' style:--gold={tint((q ?? ov ?? lines[0]).part)} style:--back={tint((ov ?? lines[0]).part)} aria-hidden="true">
+          <svg width={w} height={high}><path class="out" d={way.d} pathLength="1" /><path class="back" d={way.d} pathLength="1" /></svg>
+          <i class="meets" style:left="{way.from[0]}px" style:top="{way.from[1]}px"></i>
+          {#if k}<span class="rider found" class:lit={lit === "k"}><UnitMark kind={half(k.part.kind, "k")} tint={tint(k.part)} fitted={k.part.fitted} size={15} /></span>{/if}
+          {#if q}<span class="rider asks" class:lit={lit === "q"}><UnitMark kind={half(q.part.kind, "q")} tint={tint(q.part)} fitted={q.part.fitted} size={15} /></span>{/if}
+          {#if ov}<span class="rider brings" class:lit={lit === "ov"}><UnitMark kind="ov" tint={tint(ov.part)} fitted={ov.part.fitted} size={16} /></span>{/if}
+        </div>
+      {/key}
+    {/if}
+
+    <div class="tells" class:low class:down onscroll={(event) => { down = event.currentTarget.scrollTop > 4; }} style:top="{beside ? 0 : high + (narrow || low ? 6 : 14)}px" style:left="{beside ? pw + 6 : -10}px">
+      {#if looks.length > 1}
+        <div class="heads" role="group" aria-label="The heads that looked at it, the strongest first">
+          {#each looks as each, i (`${each.layer}.${each.head}.${each.row}`)}<button type="button" aria-pressed={each === look} style:--own={depthTint(deep(each.layer))} onclick={() => { chosen = { of: read, row: one.row, look: i }; }}><i></i>Layer {each.layer}</button>{/each}
+        </div>
+      {/if}
+      {#key told}
+        <p class="how" in:fadeIn>In layer {look.layer}, a head gave “{text(one)}” <b>{percent(look.weight)}</b> of its attention{(look.made?.place ?? 0) >= 0.6 ? ", mostly because of where it stands" : ""}.</p>
+        {#each lines as { side, caption, name, part, much, tip }, i (side)}
+          <button type="button" class="row" style:--own={tint(part)} in:rise={{ delay: 80 + 190 * i }} onpointerenter={() => { lit = side; }} onpointerleave={() => { lit = null; }} onclick={() => openNeuron(part.unit, part.pole)}>
+            <span class="mark"><UnitMark kind={side === "ov" ? "ov" : half(part.kind, side)} tint={tint(part)} fitted={part.fitted} size={13} late={i * 0.5} /></span>
+            <span class="what"><small><span class="whole">{caption}</span><span class="short" aria-hidden="true">{SHORT[side]}</span></small><b class:quiet={name === null}>{name ?? "Something without a name"}</b></span>
+            <span class="which"><span>{unitShort(part.unit)}</span><span data-tip={tip}>{much}</span></span>
+          </button>
+        {/each}
+        {#if !lines.length}<p class="none">{read.fitted ? "What this head looked for can't be told apart yet." : "The neurons of this model's attention aren't here yet."}</p>{/if}
+      {/key}
+      {#if gold}<div class="why"><WhyGold some={real} /></div>{/if}
+    </div>
+  {:else if loading}<Waits what="Finding the words it drew on" />{:else}<p class="wait" in:rise>{error ?? (read ? "It drew on nothing that was said here." : "This model's attention can't be read here.")}</p>{/if}
 </div>
 
 <style>
   .attention { position: absolute; inset: 0; }
-  .over { padding-bottom: 26px; }
-  .heads { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 128px)); gap: 6px; }
-  .heads button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink2); font: var(--type-control); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { position: absolute; left: 0; }
+  li button { display: flex; align-items: center; justify-content: flex-end; gap: 10px; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: var(--ink2); cursor: pointer; }
+  .word { min-width: 0; overflow: hidden; font-family: var(--display); font-weight: 500; line-height: 1.25; white-space: pre; text-overflow: ellipsis; transition: color var(--fast) var(--ease); }
+  button[aria-pressed="true"] .word { color: var(--ink); font-weight: 650; }
+  .p { display: grid; flex: none; width: 44px; color: var(--ink3); font: 500 14px/18px var(--text); font-variant-numeric: tabular-nums; text-align: left; }
+  .p small { font: 500 11.5px/13px var(--text); }
+  @media (hover: hover) { li button:hover .word { color: var(--ink); } }
+  .self { position: absolute; right: 0; margin: 0; translate: 0 -50%; overflow: hidden; color: var(--ink); font: 600 24px/1.25 var(--display); white-space: pre; text-overflow: ellipsis; }
+
+  /* What attention does, once: out to the other word, a meeting there, and back. */
+  .play { position: absolute; inset: 0 0 auto; pointer-events: none; }
+  .play svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .play path { fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.16 2; opacity: 0; filter: blur(0.6px) drop-shadow(0 0 5px var(--gold)); }
+  .play path.back { stroke: var(--back); filter: blur(0.6px) drop-shadow(0 0 5px var(--back)); }
+  .out { animation: out-trail 0.62s cubic-bezier(0.5, 0, 0.25, 1) 0.14s; }
+  .back { animation: back-trail 0.68s cubic-bezier(0.42, 0, 0.2, 1) 0.86s; }
+  @keyframes out-trail { from { stroke-dashoffset: -1; opacity: 0; } 18%, 74% { opacity: 0.9; } to { stroke-dashoffset: 0; opacity: 0; } }
+  @keyframes back-trail { from { stroke-dashoffset: 0.16; opacity: 0; } 18%, 74% { opacity: 0.9; } to { stroke-dashoffset: -0.84; opacity: 0; } }
+  .rider { position: absolute; left: 0; top: 0; display: grid; offset-path: var(--way); offset-rotate: 0deg; transition: scale var(--fast) var(--ease); }
+  .rider.lit { scale: 1.35; }
+  .asks { offset-distance: 0%; offset-anchor: 50% 0; animation: asks 0.62s cubic-bezier(0.5, 0, 0.25, 1) 0.14s backwards; transform-origin: 50% 0; }
+  .found { offset-distance: 0%; offset-anchor: 50% 100%; animation: there 0.34s var(--ease) 0.3s backwards; transform-origin: 50% 100%; }
+  .brings { offset-distance: 100%; animation: brings 0.68s cubic-bezier(0.42, 0, 0.2, 1) 0.86s backwards; }
+  @keyframes asks { from { offset-distance: 100%; opacity: 0; } 14% { opacity: 1; } }
+  @keyframes there { from { scale: 0.4; opacity: 0; } }
+  @keyframes brings { from { offset-distance: 0%; opacity: 0; scale: 0.5; } 20% { opacity: 1; scale: 1; } }
+  .meets { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gold), white 45%), color-mix(in oklab, var(--gold) 55%, transparent) 34%, transparent); opacity: 0; animation: meets 0.6s ease-out 0.72s; }
+  @keyframes meets { from { scale: 0.2; opacity: 0; } 26% { opacity: 0.95; } to { scale: 1.25; opacity: 0; } }
+  .plain :is(.rider, .meets, path) { animation: none; }
+  .plain .rider { filter: drop-shadow(0 0 1px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
+  @media (prefers-reduced-motion: reduce) { .rider, .meets, .play path { animation: none; } }
+
+  .tells { position: absolute; right: -10px; bottom: 0; display: flex; flex-direction: column; padding: 0 10px 28px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; --above: #000; -webkit-mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); container-type: inline-size; }
+  .down { --above: transparent; }
+  .tells > * { flex: none; }
+  /* (Where there is little room, what was found comes before the other heads that looked.) */
+  .low .heads { order: 1; margin: 12px 0 0; }
+  .low .why { order: 2; }
+  .heads { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .heads button { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink2); font: var(--type-control); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .heads i { width: 12px; height: 5px; border-radius: 2px; background: var(--own); }
   .heads button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 30%, var(--paper)); color: var(--ink); }
-  .says { display: grid; align-content: start; gap: 6px; max-width: 36em; margin-top: 20px; color: var(--ink2); font: 400 16px/24px var(--text); }
-  /* (Its label may come a moment later: the words under it are where they will be already.) */
-  .roomy { min-height: 78px; }
-  .says p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; text-wrap: pretty; }
-  .says b { color: var(--ink); font-weight: 600; }
-  ul { margin: 0; padding: 0; list-style: none; }
-  li { position: absolute; left: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; cursor: default; }
-  .word { min-width: 0; overflow: hidden; color: var(--ink); font-family: var(--display); font-weight: 600; line-height: 1.25; white-space: pre; text-overflow: ellipsis; }
-  .p { flex: none; width: 42px; color: var(--ink3); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
-  .own { position: absolute; right: 0; margin: 0; translate: 0 -50%; overflow: hidden; color: var(--ink); font: 600 24px/1.25 var(--display); letter-spacing: -0.01em; white-space: pre; text-overflow: ellipsis; }
-  .sink { position: absolute; left: 0; right: 0; margin: 0; color: var(--ink3); font: var(--type-small); }
+  .how { margin: 0 0 8px; color: var(--ink2); font: 400 15.5px/24px var(--text); text-wrap: pretty; }
+  .how b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; min-height: 58px; margin: 0 -10px; padding: 7px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  @media (hover: hover) { .row:hover { background: color-mix(in oklab, var(--own) 13%, transparent); } }
+  .mark { display: grid; place-items: center; }
+  .what { display: grid; gap: 1px; min-width: 0; }
+  .what small { color: var(--ink3); font: 500 13.5px/18px var(--text); }
+  .what b { overflow: hidden; font: 600 16px/22px var(--text); text-overflow: ellipsis; white-space: nowrap; }
+  .what .quiet { color: var(--ink2); font-weight: 500; }
+  .which { display: grid; justify-items: end; gap: 1px; color: var(--ink3); font: 500 13.5px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .which span + span { color: var(--ink2); line-height: 22px; }
+  .none { margin: 4px 0 0; color: var(--ink3); font: var(--type-body); }
+  .why { margin: 10px 0 0 4px; }
   .wait { margin: 0; color: var(--ink3); font: var(--type-body); }
+  .short { display: none; }
+  @container (max-width: 320px) { .whole { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .short { display: inline; } }
+  @container (max-width: 380px) { .what b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } }
 </style>

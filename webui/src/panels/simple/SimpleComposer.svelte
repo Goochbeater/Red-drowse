@@ -31,7 +31,7 @@
   const base = $derived(effectiveRawMode()), begun = $derived(chatLog.turns.length > 0);
   const thinks = $derived(Boolean(sessionState.info?.supports_thinking && sessionState.info.thinking_is_optional && !base));
   const thinking = $derived(Boolean(samplingState.thinking));
-  const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture?.layers ?? 24));
+  const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture ?? null));
   const steering = $derived(chips.length + (steerRack.readOnlyRecipe ? 1 : 0));
   const ready = $derived(value.trim().length > 0);
 

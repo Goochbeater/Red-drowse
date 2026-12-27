@@ -6,7 +6,7 @@
   import { IconButton, Segmented, fadeIn } from "@stdlogits/logprob";
   import type { ChatTurn, TokenScore } from "../../lib/types";
   import { replayIndex } from "../../lib/tokenRows";
-  import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { closeWordReading, openWordReading, setAppMode, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
@@ -14,6 +14,7 @@
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { WordData } from "../../lib/simple/reading.svelte";
   import { options, percent, stretches, type Look, type Option } from "../../lib/simple/word";
+  import { spoken } from "../../lib/simple/looks";
   import type { Place } from "../../lib/simple/place";
   import { sheet } from "../../lib/ink/change";
   import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
@@ -25,6 +26,7 @@
   import Layers from "./Layers.svelte";
   import Neurons from "./Neurons.svelte";
   import Attention from "./Attention.svelte";
+  import AttentionHeads from "./AttentionHeads.svelte";
 
   let { turn, turnIdx, tokenIdx, channel = "response", place, stands, onpick, onwrite, onover, onlook, ontry }: {
     turn: ChatTurn;
@@ -70,8 +72,12 @@
   const lensless = $derived(data.rungs.length > 0 && !data.rungs.some(({ top, read }) => top.length > 0 || read.length > 0));
   /** The reading goes through a lens, and this model has none here: neither its layers nor what pushed for the word can be shown. */
   const unfitted = $derived(own !== null && own.binding.sources.R === null && own.binding.sources.S === null);
-  /** A lens that reads only the ends of the layers says nothing about the attention inside them. */
-  const shallow = $derived(own !== null && own.patterns === null);
+  /** Attention told neuron by neuron needs no lens. Where it is told head by head, a lens that reads only the ends of the layers says nothing about it. */
+  const heeds = $derived(data.attends), shallow = $derived(!heeds && own !== null && own.patterns === null);
+  const attended = $derived(data.attentionOf === key ? data.attention : null), heard = $derived(attended ?? data.attention);
+  const uttered = $derived(heard ? spoken(heard.context, heard.token.prompt_length ?? 0, chatLog.turns.slice(0, turnIdx).map(({ text }) => text)) : []);
+  /** Without a lens, this tab has nothing to show. */
+  const blind = $derived(tab !== "instead" && !(tab === "attention" && heeds) && unfitted);
   const settled = $derived(data.rungs.length && !lensless ? stretches(data.rungs, token?.text ?? "").settled : null);
 
   /** What was written up to this word. */
@@ -84,10 +90,11 @@
   const edge = $derived(place.narrow ? { left: 18, top: 14, right: 18, bottom: 14 } : { left: 30, top: 24, right: 26, bottom: 20 });
 
   /** Which picture there is. Without one (its files are still to come, or no lens reaches there) nothing is left standing of the last. */
-  const drawn = $derived(tab === "instead" ? (odds ? tab : null) : needs || unfitted || (tab === "attention" && shallow) ? null : tab);
+  const drawn = $derived(tab === "instead" ? (odds ? tab : null) : needs || blind || (tab === "attention" && (shallow || (heeds && !heard))) ? null : tab);
   $effect(() => { if (scene && drawn === null) scene.clear(); });
   $effect(() => {
     if (!turn.nodeId || raw === null || genStatus.active || readingData.state === "unknown" || needs) return;
+    if (tab === "attention" && heeds) { void data.attend(turn.nodeId, raw, effectiveRawMode()); return; }
     // (Only the odds that were kept with the word are needed for "Instead"; the rest is read when it is asked for, or while someone looks.)
     if (tab !== "instead" || !token?.odds?.length) data.want(turn.nodeId, raw, effectiveRawMode(), token?.tokenId ?? null);
   });
@@ -104,12 +111,12 @@
   /** One line on the smallest phone, too: nothing under it moves from one view to the next. */
   const said = $derived.by(() => {
     if (tab === "attention" && shallow && !unfitted) return "The lens in use doesn't reach the attention.";
-    if (tab !== "instead" && unfitted) return "There is no lens for this model here yet.";
+    if (blind) return "There is no lens for this model here yet.";
     if (tab === "layers" && lensless) return "There is no lens to read this model's layers with yet.";
-    if (tab === "neurons" && own && !own.units.length) return "Neurons and heads can't be read in this model yet.";
+    if (tab === "neurons" && own && !own.units.length) return "Neurons can't be read in this model yet.";
     if (tab === "layers") return settled !== null ? `It settled on this at layer ${settled}.` : data.rungs.length ? "Undecided up to the last layer." : "Where it settled on this word.";
     if (tab === "neurons") return "What pushed for it, and against it.";
-    if (tab === "attention") return "Which earlier words it looked at.";
+    if (tab === "attention") return heeds ? "The earlier words it drew on." : "Which earlier words it looked at.";
     if (!chosen) return "What else could have stood here.";
     return "Press another word to go that way.";
   });
@@ -133,14 +140,16 @@
       {#key choice}<div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {wait} {onpick} {onwrite} {onover} /></div>{/key}
     {:else if tab !== "instead" && needs}
       <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
-    {:else if (tab !== "instead" && unfitted) || (tab === "attention" && shallow)}
+    {:else if blind || (tab === "attention" && shallow)}
       <div class="view need" in:fadeIn={{ duration: 160 }}><div class="get"><p>{unfitted ? "A lens turns what a layer holds into words. Looking inside a word goes through one." : "It reads what each layer ends with. Attention is read halfway through a layer, which only some lenses cover."}</p>{#if runtimeClient.mode === "http"}<button type="button" class="dw-button" onclick={() => { closeWordReading(); setAppMode("technical"); goto("artifacts", "lenses"); }}>{unfitted ? "Get a lens" : "Choose a lens"}</button>{/if}</div></div>
     {:else if tab === "layers"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Neurons {w} {h} narrow={place.narrow} {scene} {data} anatomy={data.anatomy} layers={sessionState.info?.architecture?.layers ?? 24} word={word.trim()} onlit={() => { if (turn.nodeId && raw !== null) void data.light(turn.nodeId, raw); }} {ontry} /></div>
+    {:else if tab === "attention" && heeds}
+      <div class="view" in:fadeIn={{ duration: 160 }}><Attention {w} {h} narrow={place.narrow} {scene} read={heard} said={uttered} loading={data.attending || !heard} error={data.attentionError} word={word.trim() || word} labels={data.labels} onlook={(list, depth) => onlook?.(list && heard ? { list, depth, context: heard.context, before: heard.token.prompt_length ?? 0 } : null)} /></div>
     {:else if tab === "attention"}
-      <div class="view" in:fadeIn={{ duration: 160 }}><Attention {w} {h} narrow={place.narrow} {scene} {data} anatomy={own ?? data.anatomy} word={word.trim() || word} onlook={(list, depth) => { const from = own ?? data.anatomy; onlook?.(list && from ? { list, depth, context: from.context ?? [], before: from.token.prompt_length ?? 0 } : null); }} /></div>
+      <div class="view" in:fadeIn={{ duration: 160 }}><AttentionHeads {w} {h} narrow={place.narrow} {scene} {data} anatomy={own ?? data.anatomy} word={word.trim() || word} onlook={(list, depth) => { const from = own ?? data.anatomy; onlook?.(list && from ? { list, depth, context: from.context ?? [], before: from.token.prompt_length ?? 0 } : null); }} /></div>
     {/if}
   {/snippet}
 </Beside>

@@ -16,8 +16,8 @@
   import { addJLensToRack, addManifoldToRack, addSubspaceToRack, applyRecipe, patchSteerEntry, refreshManifoldList, removeSteerEntry, setSteerAlong, setSteerLabel, setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
   import { placeOf } from "../../lib/steering/termLayers.svelte";
   import { openNeuron, simpleUi } from "../../lib/stores/mode.svelte";
-  import { canPush, isPoled, isTapped, UNIT_PUSH_MAX } from "../../lib/unitTerms";
-  import { parseUnit } from "../../lib/units";
+  import { canPush, canSilence, isPoled, UNIT_PUSH_MAX } from "../../lib/unitTerms";
+  import { isFitted, parseUnit } from "../../lib/units";
   import { capital } from "../../lib/simple/explore";
   import { Named } from "../../lib/simple/named.svelte";
   import { Finder } from "../../lib/simple/finder.svelte";
@@ -145,7 +145,7 @@
     const all = at.share.reduce((sum, share) => sum + share, 0) || 1;
     return at.fitted.reduce((sum, layer, i) => sum + layer * at.share[i], 0) / all;
   }
-  const tintOf = (key: string) => { const at = middle(key), unit = parseUnit(key); return (at === null ? null : (unit?.kind === "ov" ? depthTint2 : depthTint)(depthOf(at))) ?? "var(--tint)"; };
+  const tintOf = (key: string) => { const at = middle(key), unit = parseUnit(key); return (at === null ? null : (unit && isFitted(unit, sessionState.info?.architecture) ? depthTint2 : depthTint)(depthOf(at))) ?? "var(--tint)"; };
   onMount(() => { if (!steerRack.catalog.length && !steerRack.loading) void refreshManifoldList(); if (active.length) labels.want(active.flatMap(([key]) => { const unit = parseUnit(key); return unit ? [{ unit: unit.id, kind: unit.kind, layer: unit.layer, index: unit.index }] : []; }) as never); });
   onDestroy(() => finder.stop());
 </script>
@@ -181,8 +181,8 @@
                 {@const side = isPoled(unit.kind) ? row.pole : null}
                 {@const name = named.of(row.key, unit.kind, side, true)}
                 {@const toward = side === "-" ? -1 : 1}
-                <UnitRow unit={row.key} kind={unit.kind} text={name.text} sure={name.sure} tint={tintOf(row.key)} amount={silenced(row.key) ? "silenced" : alphaOf(row.key) ? signed(alphaOf(row.key), 1) : null} onclick={() => { simpleUi.steerOpen = false; openNeuron(row.key, side); }} />
-                {#if isTapped(unit.kind)}<div class="hand">
+                <UnitRow unit={row.key} kind={unit.kind} fitted={isFitted(unit, sessionState.info?.architecture)} text={name.text} sure={name.sure} tint={tintOf(row.key)} amount={silenced(row.key) ? "silenced" : alphaOf(row.key) ? signed(alphaOf(row.key), 1) : null} onclick={() => { simpleUi.steerOpen = false; openNeuron(row.key, side); }} />
+                {#if canSilence(unit.kind)}<div class="hand">
                   {#if canPush(unit.kind) && !silenced(row.key)}<Dial snug written value={toward * alphaOf(row.key)} min={-UNIT_PUSH_MAX} max={UNIT_PUSH_MAX} step={0.5} start={3} ends={["Less", "More"]} name="Less or more of this" amount={signed(alphaOf(row.key), 1)} tint={tintOf(row.key)} onset={(value) => setUnitTerm(row.key, value === 0 ? null : { ablate: false, alpha: toward * value })} />{/if}
                   <button type="button" aria-pressed={silenced(row.key)} onclick={() => setUnitTerm(row.key, silenced(row.key) ? null : { ablate: true, alpha: 1 })}>{silenced(row.key) ? "Silenced" : "Silence it"}</button>
                 </div>{/if}

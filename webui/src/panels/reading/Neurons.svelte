@@ -4,6 +4,7 @@
   // one in hand and the next answer changes.
   import { expand, fadeIn, rise, stagger } from "@stdlogits/logprob";
   import { looks, pushes, type Anatomy, type Push } from "../../lib/simple/word";
+  import { MARK } from "../../lib/simple/explore";
   import type { WordData } from "../../lib/simple/reading.svelte";
   import { clamp, told } from "../../lib/river/courses";
   import type { Scene, Spot } from "../../lib/river/stage.svelte";
@@ -31,7 +32,7 @@
   const spots = $derived.by((): Spot[] => {
     const out = list.map((one, i) => {
       const reach = Math.sqrt(Math.abs(one.by) / peak), x = X(one.layer) + ((one.index % 7) / 6 - 0.5) * ((w - 2 * pad) / n) * 0.8;
-      return { key: one.unit, x, y: one.by > 0 ? mid - half * 0.5 - reach * (mid - half * 0.5 - 14) : mid + half * 0.5 + reach * (high - mid - half * 0.5 - 12), size: (narrow ? 3 : 3.6) + 3.4 * reach, kind: (one.kind === "head" ? 3 : one.kind === "ov" ? 1 : 0) as 0 | 1 | 3, depth: depth(one.layer), second: one.kind === "ov", light: 1.5, foot: [x, mid] as const, i };
+      return { key: one.unit, x, y: one.by > 0 ? mid - half * 0.5 - reach * (mid - half * 0.5 - 14) : mid + half * 0.5 + reach * (high - mid - half * 0.5 - 12), size: (narrow ? 3 : 3.6) + 3.4 * reach, kind: MARK[one.kind], depth: depth(one.layer), second: one.fitted, light: 1.5, foot: [x, mid] as const, i };
     });
     for (let round = 0; round < 24; round += 1) for (const a of out) for (const b of out) {
       if (a.i >= b.i) continue;
@@ -65,7 +66,7 @@
   }
   const term = (unit: string) => { const entry = steerRack.entries.get(unit); return entry?.mode === "unit" && entry.enabled ? entry : null; };
   function set(unit: string, alpha: number): void { setUnitTerm(unit, Math.abs(alpha) < 0.25 ? null : { ablate: false, alpha }); }
-  const tint = (one: Push) => (one.kind === "ov" ? depthTint2 : depthTint)(depth(one.layer)) ?? "var(--tint)";
+  const tint = (one: Push) => (one.fitted ? depthTint2 : depthTint)(depth(one.layer)) ?? "var(--tint)";
   const amount = (alpha: number) => `${alpha > 0 ? "+" : "−"}${Math.abs(alpha).toFixed(1)}`;
 
   function near(event: MouseEvent): string | null {
@@ -91,7 +92,7 @@
       {@const toward = one.pole === "-" ? -1 : 1}
       {#if one.by < 0 && (i === 0 || list[i - 1].by > 0)}<h4 in:fadeIn={{ delay: 300 }}>Against it</h4>{/if}
       <div class="row" class:dim={held !== null && held !== one.unit} style:--own={tint(one)} in:rise={{ delay: 120 + stagger(i) * 1.5, duration: 260 }}>
-        <UnitRow unit={one.unit} kind={one.kind} text={what.text} sure={what.sure} tint={tint(one)} share={Math.abs(one.by) / peak} told="{Math.round((Math.abs(one.by) / peak) * 100)}% of the hardest push{one.by < 0 ? ', against it' : ''}" amount={now ? (now.ablate ? "silenced" : amount(now.alpha)) : null}
+        <UnitRow unit={one.unit} kind={one.kind} fitted={one.fitted} late={i * 0.6} text={what.text} sure={what.sure} tint={tint(one)} share={Math.abs(one.by) / peak} told="{Math.round((Math.abs(one.by) / peak) * 100)}% of the hardest push{one.by < 0 ? ', against it' : ''}" amount={now ? (now.ablate ? "silenced" : amount(now.alpha)) : null}
           over={over === one.unit} held={held === one.unit} onover={(on) => { over = on ? one.unit : over === one.unit ? null : over; }} onclick={() => { held = held === one.unit ? null : one.unit; }} />
         {#if held === one.unit}
           <div class="hand" transition:expand>

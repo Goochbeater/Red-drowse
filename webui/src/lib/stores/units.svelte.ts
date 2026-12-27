@@ -11,7 +11,7 @@
 import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
 import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
-import { unitReadsAvailable } from "../runtime/contracts";
+import { replayCapabilities, unitReadsAvailable } from "../runtime/contracts";
 import { UNITS_UNAVAILABLE, unreadable, userFacingError } from "../runtime/userFacingError";
 import type {
   TokenScore,
@@ -25,11 +25,12 @@ import { sessionState } from "./session.svelte";
 import { attachProbe, detachProbe, probeRack } from "./probes.svelte";
 import { patchSteerEntry, steerRack } from "./steering.svelte";
 import { pushToast } from "./toasts.svelte";
-import { isPoledRead, labelText, parseUnit } from "../units";
+import type { AttentionActivity, AttentionKind, FittedReadJSON } from "../attention";
+import { isFittedRead, isPoledRead, labelText, parseUnit } from "../units";
 import { patternOf, type HeadPattern } from "../headPattern";
 import { type UnitTerm, UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA } from "../unitTerms";
 
-export type UnitRead = UnitReadJSON;
+export type UnitRead = UnitReadJSON | FittedReadJSON;
 
 export interface Loaded<T> {
   status: "loading" | "ready" | "error";
@@ -51,6 +52,11 @@ export function unitActivityAvailable(): boolean {
   return typeof runtimeClient.instruments.unitActivity === "function";
 }
 
+/** Whether this runtime has neurons that were fitted to attention without any of its own. */
+export function fitsAttention(): boolean {
+  return replayCapabilities(runtimeClient.instruments).tokenAttention;
+}
+
 /** ``unread``: this model's units turned out to be unreadable (it has no statistics for them). */
 export const unitsState: { catalog: UnitCatalogJSON | null; catalogRead: boolean; fetching: boolean; unread: boolean } = $state({
   catalog: null,
@@ -61,7 +67,7 @@ export const unitsState: { catalog: UnitCatalogJSON | null; catalogRead: boolean
 
 const LIMIT = 48;
 const reads = new SvelteMap<string, Loaded<UnitRead>>();
-const activity = new SvelteMap<string, Loaded<UnitActivityJSON>>();
+const activity = new SvelteMap<string, Loaded<UnitActivityJSON & { attention?: AttentionActivity }>>();
 const tops = new SvelteMap<string, Loaded<UnitTopJSON>>();
 const patterns = new SvelteMap<string, Loaded<HeadPattern>>();
 const entries = new SvelteMap<string, UnitCatalogEntryJSON | null>();
@@ -141,6 +147,7 @@ export function requestUnitRead(id: string, hideHubs: boolean): void {
   const read = runtimeClient.instruments.unitRead;
   if (!read) return;
   load(reads, readKey(id, hideHubs), (onProgress) => read(id, { k: 10, hideHubs }, undefined, onProgress), (value) => {
+    if (isFittedRead(value)) return;
     if (!isPoledRead(value)) {
       const label = labelText(value.label);
       if (label) labels.set(labelKey(id, "+"), label);
@@ -196,15 +203,17 @@ export interface ActivityRequest {
   units?: readonly string[];
   rawIndex?: number | null;
   top?: number;
+  /** The attention neurons at work as well (`fitsAttention`). */
+  attention?: AttentionKind;
 }
 
 function activityKey(nodeId: string, req: ActivityRequest): string {
-  return `${nodeId}|${req.top ?? 32}|${[...(req.units ?? [])].sort().join(",")}|${req.rawIndex ?? ""}`;
+  return `${nodeId}|${req.top ?? 32}|${[...(req.units ?? [])].sort().join(",")}|${req.rawIndex ?? ""}${req.attention ? `|${req.attention}` : ""}`;
 }
 
 /** A loom node's unit activity, as far as it has come: its top units, the traces of ``units`` and,
  *  with ``rawIndex``, that token's population. */
-export function nodeActivity(nodeId: string, req: ActivityRequest = {}): Loaded<UnitActivityJSON> | null {
+export function nodeActivity(nodeId: string, req: ActivityRequest = {}): Loaded<UnitActivityJSON & { attention?: AttentionActivity }> | null {
   return activity.get(activityKey(nodeId, req)) ?? null;
 }
 
@@ -215,6 +224,7 @@ export function requestNodeActivity(nodeId: string, req: ActivityRequest = {}): 
     top: req.top ?? 32,
     units: req.units && req.units.length > 0 ? [...req.units] : undefined,
     rawIndex: req.rawIndex ?? undefined,
+    ...(req.attention ? { attention: req.attention } : {}),
   }));
 }
 

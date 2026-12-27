@@ -6,14 +6,16 @@ import { genStatus } from "../stores/chat.svelte";
 import { checkReadingData, readingData } from "../stores/readingData.svelte";
 import { requestUnitRead, unitRead } from "../stores/units.svelte";
 import { isPoled, type UnitKind } from "../unitTerms";
-import { parseUnit } from "../units";
+import { isFittedRead, parseUnit } from "../units";
 import { about, capital } from "./explore";
+import { poleWords } from "./looks";
 import type { UnitLabels } from "../../drawers/token/labels.svelte";
 
 export interface Unnamed { unit: string; kind: UnitKind }
 type Pole = "+" | "-" | null;
 /** What the groups of `about` say of it, begun as a sentence. (What an attention neuron's gate opens on names it poorly.) */
-const DOES: Record<UnitKind, (string | null)[]> = { mlp: ["Fires on", "Writes"], ov: ["Carries", null, "Writes"], qk: ["Looks from", "Looks for"], head: ["Copies", "Holds back"], expert: [] };
+const DOES: Record<UnitKind, (string | null)[]> = { mlp: ["Fires on", "Writes"], ov: ["Carries", null, "Writes"], qk: ["Looks from", "Looks for"], q: ["Looks for"], k: ["Marks"], head: ["Copies", "Holds back"], expert: [] };
+export const NOUN: Record<UnitKind, string> = { mlp: "Neuron", ov: "Attention neuron", qk: "Attention neuron", q: "Query neuron", k: "Key neuron", head: "Attention head", expert: "Expert" };
 
 export class Named {
   /** `wanted`: the units on screen that nothing else tells apart. */
@@ -36,11 +38,14 @@ export class Named {
     const side = isPoled(kind) ? pole ?? "+" : null, labels = this.from(), label = labels.label(unit, kind, side);
     if (label) return { text: capital(label.text), sure: labels.rawRow(unit, kind, side)?.weak !== true };
     const read = labels.without(unit, kind) ? unitRead(unit, true)?.value : null;
-    if (read) {
+    if (read && isFittedRead(read)) {
+      const at = read.poles.find((own) => own.pole === (side ?? "+")), words = at && poleWords(kind, at);
+      if (words) return { text: `${DOES[kind][0]} ${words.join(", ")}`, sure: true };
+    } else if (read) {
       const does = about(read, side ?? "+", 3).map(({ words }, i) => ({ words, what: DOES[kind][i] }));
       const found = (writes ? does.toReversed() : does).find(({ words, what }) => what && words.length);
       if (found) return { text: `${found.what} ${found.words.join(", ")}`, sure: false };
     }
-    return { text: `${kind === "head" ? "Head" : kind === "ov" || kind === "qk" ? "Attention neuron" : kind === "expert" ? "Expert" : "Neuron"} ${parseUnit(unit)?.index ?? ""}`, sure: false };
+    return { text: `${kind === "head" ? "Head" : NOUN[kind]} ${parseUnit(unit)?.index ?? ""}`, sure: false };
   }
 }

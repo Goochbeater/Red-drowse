@@ -26,7 +26,7 @@ import { sessionState } from "./stores/session.svelte";
 import { measuredStrength } from "./simple/strengths";
 import type { Variant } from "./types";
 import { parseUnit } from "./units";
-import { UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA, canPush, isTapped } from "./unitTerms";
+import { UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA, canPush, canSilence } from "./unitTerms";
 
 /** What a lens token's strengths may add up to over its layers, to begin with. Measured on Qwen3 1.7B (2026-12-26, four
  *  words, two questions, greedy): at 1.2 (0.15 at the R lens's 8 layers, 0.04 at the S lens's 27) every reply kept its
@@ -68,7 +68,7 @@ export function pushUnit(id: string, pole: "+" | "-" = "+"): string | null {
  *  answer is null. */
 export function silenceUnit(id: string): string | null {
   const ref = parseUnit(id);
-  if (!ref || !isTapped(ref.kind)) return null;
+  if (!ref || !canSilence(ref.kind)) return null;
   const name = setUnitTerm(ref.id, (held) => (held?.ablate ? held : { ablate: true, alpha: UNIT_ABLATE_ALPHA }));
   if (name !== null) openTerm(name);
   return name;

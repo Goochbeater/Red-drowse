@@ -76,7 +76,7 @@ function instrumentAvailability(feature: InstrumentFeature, selected?: Instrumen
   };
 }
 
-type ReplayMethod = "tokenAnatomy" | "unitActivity" | "lensGrid" | "headPattern";
+type ReplayMethod = "tokenAnatomy" | "tokenAttention" | "unitActivity" | "lensGrid" | "headPattern";
 
 function replayAvailability(method: ReplayMethod): AppTool["available"] {
   return (context) => {
@@ -474,9 +474,13 @@ function instrumentTools(): AppTool[] {
       description: "Replay a committed token and read it layer by layer: what the residual reads as through the lenses, what attention and the MLP added, the neurons and heads that pushed the token, and where the top heads looked. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
       inputSchema: objectSchema({ node_id: name, raw_index: integer(), k: integer(1, 256), units: integer(1, 64), patterns: integer(0, 16), steered: flag, raw: flag }, ["node_id", "raw_index"]),
       execute: async (input, context) => { const call = replayMethod(context, "tokenAnatomy"); return job(context, "token-anatomy", input, () => call(input.node_id as string, input.raw_index as number, request(input, ["node_id", "raw_index"]))); } }),
+    tool({ name: "drowse_token_attention", group: "analysis", services: ["instruments.tokenAttention"], surfaces: ["token_drilldown"], readOnly: true, available: replayAvailability("tokenAttention"),
+      description: "Replay a committed token and read which earlier words it looked at: how much each pushed for the token (logits), and its strongest looks, each with the head's weight, the query neuron that looked, the key neuron it found, the weight without that match, and the output neurons that carried something back. Neurons marked fitted were made for a model whose attention has none of its own. words is how many earlier words, looks how many heads each. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
+      inputSchema: objectSchema({ node_id: name, raw_index: integer(), words: integer(1, 64), looks: integer(1, 16), steered: flag, raw: flag }, ["node_id", "raw_index"]),
+      execute: async (input, context) => { const call = replayMethod(context, "tokenAttention"); return job(context, "token-attention", input, (progress) => call(input.node_id as string, input.raw_index as number, request(input, ["node_id", "raw_index"]), undefined, progress)); } }),
     tool({ name: "drowse_unit_activity", group: "analysis", services: ["instruments.unitActivity"], surfaces: ["token_drilldown"], readOnly: true, available: replayAvailability("unitActivity"),
-      description: "Replay a committed node and read every neuron's and head's activity over its tokens: the strongest units with their peak token, per-token traces of named units (L8/n344, L20/Q3), and one token's whole population. Returns a job; replay is not capture.",
-      inputSchema: objectSchema({ node_id: name, top: integer(1, 1024), units: { type: "array", items: text("A unit name such as L8/n344 or L20/Q3.", 64), maxItems: 64 }, rawIndex: integer(), layers: text("Population layers: comma-separated indices, ranges or workspace/all.", 1000), steered: flag, raw: flag }, ["node_id"]),
+      description: "Replay a committed node and read every neuron's and head's activity over its tokens: the strongest units with their peak token, per-token traces of named units (L8/n344, L20/Q3), and one token's whole population. attention=q, k or ov adds the strongest attention neurons of that kind in every layer, at rawIndex or each at its peak, with the words they were seen with; they are synthetic where the model has none of its own (fitted=true). Returns a job; replay is not capture.",
+      inputSchema: objectSchema({ node_id: name, top: integer(1, 1024), units: { type: "array", items: text("A unit name such as L8/n344 or L20/Q3.", 64), maxItems: 64 }, rawIndex: integer(), attention: choices("q", "k", "ov"), layers: text("Population layers: comma-separated indices, ranges or workspace/all.", 1000), steered: flag, raw: flag }, ["node_id"]),
       execute: async (input, context) => { const call = replayMethod(context, "unitActivity"); return job(context, "unit-activity", input, () => call(input.node_id as string, request(input, ["node_id"]))); } }),
     tool({ name: "drowse_lens_grid", group: "analysis", services: ["instruments.lensGrid"], surfaces: ["token_drilldown"], readOnly: true, available: replayAvailability("lensGrid"),
       description: "Replay a committed node and read a lens at every layer of a run of positions: the top tokens of each cell, and the value and rank of the token that came next and of any watched vocabulary ids. family R is what the state is disposed to say, S what it has read. Positions count the node's prompt first, then its tokens; at most 64 a call. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
