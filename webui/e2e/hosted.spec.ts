@@ -256,7 +256,7 @@ async function openFixtureWorkbench(page: Page, extraQuery = ""): Promise<void> 
 
 async function openInstalledFixtureWorkbench(page: Page): Promise<void> {
   await page.goto(`${devUrl}/app?fixture=1&reopen=1`);
-  await expect(page.locator(".shell")).toBeVisible();
+  await arrived(page);
   await expect(page.getByRole("heading", { name: "This device is ready" })).toHaveCount(0);
 }
 

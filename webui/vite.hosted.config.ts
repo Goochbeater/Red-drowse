@@ -237,6 +237,17 @@ const sitePagesPlugin: Plugin = {
   },
 };
 
+/** The preview answers the app's address as the site does (public-hosted/_redirects): with the app's own page. The homepage's would show first. */
+const previewAppPage: Plugin = {
+  name: "drowse-preview-app-page",
+  configurePreviewServer(server) {
+    server.middlewares.use((request, _, next) => {
+      request.url = request.url?.replace(/^\/app\/?(?=$|\?)/, "/app-shell.html");
+      next();
+    });
+  },
+};
+
 const notFoundPage: Plugin = {
   name: "drowse-hosted-not-found-page",
   enforce: "post",
@@ -309,6 +320,7 @@ export default defineConfig({
     sitePublication(siteOrigin, { lastmod: sourceDate }),
     projectLicenseAsset,
     sitePagesPlugin,
+    previewAppPage,
     notFoundPage,
     offlineRuntimeAssets,
     dashboardSourcePlugin(),
