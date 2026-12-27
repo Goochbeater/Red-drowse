@@ -28,9 +28,9 @@
     return [model.fit === "recommended" ? "Suits this device" : good, pace].filter(Boolean).join(" · ");
   }
   const tools = $derived<Record<HostedModelOption["firstRunPacks"][number]["kind"], [name: string, tells: string]>>(technical ? {
-    jlens: ["R lens", "What each layer would have said"], slens: ["S lens", "What the early layers have read"], units: ["Units", "Search, read, push and silence them"], sae: ["SAE", "Learned features to read and steer by"],
+    jlens: ["R lens", "What each layer would have said"], slens: ["S lens", "What the early layers have read"], units: ["Units", "Search, read, push and silence them"], attention: ["Attention bases", "Query, key and output neurons for every head"], sae: ["SAE", "Learned features to read and steer by"],
   } : {
-    jlens: ["Layers", "What each layer would have said"], slens: ["Early layers", "What the first layers have read"], units: ["Neurons", "Find them, read them, turn them up or off"], sae: ["Features", "Learned features to read and steer by"],
+    jlens: ["Layers", "What each layer would have said"], slens: ["Early layers", "What the first layers have read"], units: ["Neurons", "Find them, read them, turn them up or off"], attention: ["Attention neurons", "What a word looks for, and what it finds"], sae: ["Features", "Learned features to read and steer by"],
   });
   /** What comes with it and is told by itself. (Lenses and neurons are one download: its neurons.) */
   const others = (model: HostedModelOption) => model.reading ? model.firstRunPacks.filter(({ kind }) => kind === "sae") : model.firstRunPacks;

@@ -241,13 +241,13 @@ export function createShellController(
 
   /** The additions somebody has turned off here. */
   const declined = new Set<string>();
-  /** What a first setup that was cut off, or one from before there was such a pack, has left out: the early layers' lens and
-   *  the units, a few megabytes without which no neuron can be read. An open model can't take them in, so they come before
+  /** What a first setup that was cut off, or one from before there was such a pack, has left out: the early layers' lens,
+   *  the units and the attention's neurons, a few megabytes without which none can be read. An open model can't take them in, so they come before
    *  it is opened. It opens without them where they don't come soon. */
   const fetchLeftOut = async (model: HostedModelOption): Promise<void> => {
     if (navigator.onLine === false) return;
     const packs = model.firstRunPacks.filter((pack) =>
-      (pack.kind === "slens" || pack.kind === "units") && !pack.installed && !declined.has(pack.id) &&
+      ["slens", "units", "attention"].includes(pack.kind) && !pack.installed && !declined.has(pack.id) &&
       pack.bytes <= LEFT_OUT_BYTES);
     if (packs.length === 0) return;
     let late = false;

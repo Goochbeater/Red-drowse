@@ -8,9 +8,9 @@
     type CatalogInstrumentAvailability,
   } from "@stdlogits/drowse/webui/lib/runtime/instrumentAvailability";
 
-  let { kind }: { kind: "jlens" | "slens" | "units" | "sae" } = $props();
+  let { kind }: { kind: "jlens" | "slens" | "units" | "attention" | "sae" } = $props();
   let availability = $state<CatalogInstrumentAvailability>("unknown");
-  const name = $derived({ jlens: "R lens", slens: "S lens", units: "units", sae: "SAE" }[kind]);
+  const name = $derived({ jlens: "R lens", slens: "S lens", units: "units", attention: "attention neurons", sae: "SAE" }[kind]);
   const message = $derived(
     availability === "unavailable"
       ? `No compatible ${name} pack is published for this model.`

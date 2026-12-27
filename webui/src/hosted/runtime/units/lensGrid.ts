@@ -194,9 +194,11 @@ export async function headPattern(
   unit: string,
   node: () => Promise<{ forward: GridForward; program: ReplayProgram | null; canThink: boolean }>,
 ) {
-  const ref = parseUnit(unit, spec, context.nLayers);
-  if (ref.kind !== "head") throw badRequest(`${unitName(ref)} is not a head (L20/Q17)`);
-  if (layerSpec(spec, ref.layer).deltanet) {
+  const ref = parseUnit(unit, spec, context.nLayers), ls = layerSpec(spec, ref.layer);
+  // (A neuron fitted to a head looks where its head does; a key head's, where the first of the heads that read it does.)
+  if (ref.kind !== "head" && !ref.fitted) throw badRequest(`${unitName(ref)} is not a head (L20/Q17)`);
+  const head = ref.kind === "head" ? ref.index : Math.floor(ref.index / ls.headDim) * (ref.kind === "k" ? ls.nHeads / ls.nKvHeads : 1);
+  if (ls.deltanet) {
     throw new UnsupportedBlockError(
       `${unitName({ ...ref, deltanet: true })} is a Gated DeltaNet head: its layer is linear attention, which mixes through a ` +
       "recurrent state and forms no attention pattern over positions",
@@ -210,14 +212,14 @@ export async function headPattern(
   }
   const replay = await driveReplay(
     backend,
-    { program, anatomyPosition: null, activity: null, patternLayers: null, headPattern: { layer: ref.layer, head: ref.index } },
+    { program, anatomyPosition: null, activity: null, patternLayers: null, headPattern: { layer: ref.layer, head } },
     forward,
     { canThink },
   );
   return {
     unit: unitName(ref),
     layer: ref.layer,
-    head: ref.index,
+    head,
     total,
     prompt_length: forward.promptLength,
     columns: await columns(context, forward, 0, total),

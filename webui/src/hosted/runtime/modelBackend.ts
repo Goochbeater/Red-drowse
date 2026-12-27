@@ -335,6 +335,9 @@ export function validateReplayRequest(capabilities: BlockSitesCapabilities, requ
     residuals.start >= 0 && residuals.start < residuals.stop && residuals.stop <= tokenCount)) {
     throw new RangeError("The residual positions are outside the replay");
   }
+  if (request.sites?.some(({ layer, start, stop }) => !(layer >= 0 && layer < capabilities.layerCount && start >= 0 && start < stop && stop <= tokenCount))) {
+    throw new RangeError("An attention read is outside the replay");
+  }
   const layers = request.patternLayers;
   if (layers !== null) {
     if (layers.length === 0 || layers.length > limits.maxPatternLayers) {
@@ -411,6 +414,14 @@ export interface BlockSitesActivityRequest {
 }
 
 /** What a replay captures; its segments are fed one by one through `BrowserBlockSitesReplay`. */
+/** Values of one of a layer's attention sites (`attn.<name>`) at positions `[start, stop)`. */
+export interface BlockSitesSiteRead {
+  readonly layer: number;
+  readonly name: "q" | "k" | "v" | "o" | "z" | "gate" | "beta" | "decay";
+  readonly start: number;
+  readonly stop: number;
+}
+
 export interface BlockSitesReplayRequest {
   /** The program the node ran under, as the loom compiled it; null replays unsteered. */
   readonly program: ReplayProgram | null;
@@ -435,6 +446,8 @@ export interface BlockSitesReplayRequest {
     readonly start: number;
     readonly stop: number;
   } | null;
+  /** What a layer's attention compares and passes on, as the replay computes it. */
+  readonly sites?: readonly BlockSitesSiteRead[] | null;
   /** One attention head's whole pattern over the positions the replay feeds. */
   readonly headPattern?: { readonly layer: number; readonly head: number } | null;
 }
@@ -444,6 +457,8 @@ export interface BlockSitesReplayResult {
   readonly residuals?: F32Tensor | null;
   /** `headPattern`'s lower triangle row by row, or null. */
   readonly headPattern?: F32Tensor | null;
+  /** `sites` in their order, `[stop − start, width]` each, or null. */
+  readonly sites?: readonly F32Tensor[] | null;
   /** `[L, ANATOMY_STRIDE]` at `anatomyPosition` (`anatomyTapLayout`), or null. */
   readonly anatomyTaps: F32Tensor | null;
   readonly activity: {

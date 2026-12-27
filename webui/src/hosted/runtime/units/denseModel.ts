@@ -120,6 +120,10 @@ export interface DenseBlockCapture {
   /** Post-RoPE keys `[T, KV·hd]`, and queries `[T, H·hd]`, of this forward's rows. */
   readonly keys: Float32Array;
   readonly queries: Float32Array;
+  /** The same before they are turned (`attn.k`, `attn.q`), and what is passed on `[T, KV·hd]`. */
+  readonly k: Float32Array;
+  readonly q: Float32Array;
+  readonly v: Float32Array;
 }
 
 /** A KV-continuing sequence: keys (post-RoPE) and values per layer. */
@@ -164,6 +168,7 @@ export class DenseSequence {
       const local = isLocalAttentionLayer(spec, layer);
       const theta = local && spec.ropeLocalTheta !== null ? spec.ropeLocalTheta : spec.ropeTheta;
       const scale = local ? 1 : spec.ropeGlobalScale;
+      const qAt = q.slice(), kAt = k.slice();
       rope(q, T, H, hd, positions, theta, scale);
       rope(k, T, KV, hd, positions, theta, scale);
       this.keys[layer].set(k, this.length * KV * hd);
@@ -217,7 +222,7 @@ export class DenseSequence {
       const outPre = new Float32Array(T * d);
       for (let i = 0; i < T * d; i += 1) outPre[i] = mid[i] + mlpWrite[i];
       const out = sites.postBlock ? sites.postBlock(layer, outPre, positions) : outPre;
-      sites.capture?.(layer, { blockIn, z, attnO, mid, act, mlpO, outPre, out, keys: k, queries: q });
+      sites.capture?.(layer, { blockIn, z, attnO, mid, act, mlpO, outPre, out, keys: k, queries: q, k: kAt, q: qAt, v });
       h = out;
     });
     this.length += T;

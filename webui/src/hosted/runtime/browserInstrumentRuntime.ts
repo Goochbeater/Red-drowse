@@ -105,7 +105,7 @@ export class BrowserInstrumentRuntime {
     this.saeLive = readouts?.sae === true && descriptor.sae !== null;
   }
 
-  /** The units members (`tokenAnatomy`, `unitActivity`, `unitRead`, `unitTop`, `unitFind`,
+  /** The units members (`tokenAnatomy`, `tokenAttention`, `unitActivity`, `unitRead`, `unitTop`, `unitFind`,
    *  `unitCatalog`, `unitLabels`, `unitCatalogEntry`, `lensGrid`, `headPattern`) over the loaded library's block sites, and the compiler's unit
    *  source (unit atoms, `L8/n344` and `L20/Q17`, and `slens/` atoms, unit probes and gates) from the same service;
    *  without a service every member answers native's 422 for a library that has none. */

@@ -47,13 +47,16 @@ export function lensReadoutLayers(layerMap: readonly number[], hiddenSize: numbe
 
 export type PackLayerShard =
   | { readonly kind: "lens"; readonly site: "out" | "mid"; readonly layer: number }
-  | { readonly kind: "units"; readonly part: "reads" | "contrast"; readonly layer: number };
+  | { readonly kind: "units"; readonly part: "reads" | "contrast"; readonly layer: number }
+  | { readonly kind: "attention"; readonly layer: number };
 
 const LENS_SHARD = /^(out|mid)\.layer-(0|[1-9]\d{0,4})\.safetensors$/u;
 const UNITS_SHARD = /^(reads|contrast)\.layer-(0|[1-9]\d{0,4})\.safetensors$/u;
+const ATTENTION_SHARD = /^layer-(0|[1-9]\d{0,4})\.safetensors$/u;
 
-/** The per-layer shard a pack file is, by its path: a lens pack's `<kind>/<site>.layer-<L>` or a
- *  units pack's `units/<part>.layer-<L>` (`null` for every other file and kind). */
+/** The per-layer shard a pack file is, by its path: a lens pack's `<kind>/<site>.layer-<L>`, a units
+ *  pack's `units/<part>.layer-<L>` or an attention pack's `attention/layer-<L>` (`null` for every
+ *  other file and kind). */
 export function packLayerShard(
   pack: Pick<CatalogInstrumentPack, "kind">,
   path: string,
@@ -71,6 +74,10 @@ export function packLayerShard(
     return match === null
       ? null
       : { kind: "units", part: match[1] as "reads" | "contrast", layer: Number(match[2]) };
+  }
+  if (pack.kind === "attention") {
+    const match = ATTENTION_SHARD.exec(name);
+    return match === null ? null : { kind: "attention", layer: Number(match[1]) };
   }
   return null;
 }
@@ -97,8 +104,8 @@ export function packInstallFiles(
   return pack.files.filter((file) => packFileResidency(pack, variant, file.path) === "install");
 }
 
-/** The files an install leaves for later that looking inside a word goes through: every lens and unit layer. (What the
- *  atlas alone reads, a unit layer's contrast, comes when it is asked for.) */
+/** The files an install leaves for later that looking inside a word goes through: every layer of the lenses, the units
+ *  and the attention. (What the atlas alone reads, a unit layer's contrast, comes when it is asked for.) */
 export function packReadingFiles(
   pack: Pick<CatalogInstrumentPack, "kind" | "files">,
   variant: Pick<ModelVariant, "runtimeIdentity">,
@@ -220,6 +227,7 @@ function conservativeResidentBytes(
       variant.runtimeIdentity.model.hiddenSize * variant.runtimeIdentity.model.hiddenSize * FP32_BYTES;
     return installBytes(pack, variant) + oneMatrixBytes;
   }
+  if (pack.kind === "attention") return pack.bytes;
   if (pack.kind === "units") {
     const largestLayer = pack.files
       .filter((file) => packLayerShard(pack, file.path) !== null)

@@ -98,6 +98,7 @@ export const RUNTIME_SERVICE_ROUTES = Object.freeze({
     validateSaeFeature: "model",
     saeFeaturesMetadata: "model",
     tokenAnatomy: "model",
+    tokenAttention: "model",
     unitActivity: "model",
     lensGrid: "model",
     headPattern: "model",

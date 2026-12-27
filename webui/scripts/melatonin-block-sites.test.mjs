@@ -355,7 +355,7 @@ try {
       dFF: F, nHeads: H, nKvHeads: KV, headDim: HD, sandwich: true, centred: false, parallel: false, gated: true,
       normOffset: 1, activation: "gelu_tanh",
       embedScale: 2, rmsEps: 1e-6, qkNorm: true, attnScaling: 0.25, attnLogitSoftcap: null, finalLogitSoftcap: null,
-      ropeTheta: 1000000, ropeLocalTheta: 10000, ropeGlobalScale: 1, ropeInGraph: true, slidingWindow: 3, slidingPattern: 2,
+      ropeTheta: 1000000, ropeLocalTheta: 10000, ropeGlobalScale: 1, ropePartial: 1, ropeInGraph: true, slidingWindow: 3, slidingPattern: 2,
     },
   );
   // Untied embeddings read (the footprint ranks the input embedding itself); Qwen3.5's hybrid
@@ -396,9 +396,9 @@ try {
     ropeInGraph: false, slidingWindow: null, slidingPattern: null, ...overrides,
   });
   const gpt2 = await blockSites.melatoninBlockSpec(new BlockModel({ modelType: "gpt2" }), { activation_function: "gelu_new" });
-  assert.deepEqual([{ ...gpt2.spec }, gpt2.refusal], [lnSpec("gpt2", {}), null]);
+  assert.deepEqual([{ ...gpt2.spec }, gpt2.refusal], [lnSpec("gpt2", { ropePartial: 0 }), null]);
   const neox = await blockSites.melatoninBlockSpec(new BlockModel({ modelType: "gpt_neox" }), { hidden_act: "gelu", rotary_emb_base: 10000, use_parallel_residual: true });
-  assert.deepEqual([{ ...neox.spec }, neox.refusal], [lnSpec("gpt_neox", { parallel: true, activation: "gelu" }), null]);
+  assert.deepEqual([{ ...neox.spec }, neox.refusal], [lnSpec("gpt_neox", { parallel: true, activation: "gelu", ropePartial: 0.25 }), null]);
 
   const surface = (options = {}) => blockSites.melatoninBlockSitesBackend({
     model, context, spec, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core, ...options,

@@ -2,6 +2,8 @@
 // small arithmetic the surface's layouts share. Engine-neutral: the engine that serves block
 // sites builds a `BlockSpec` from the model it loaded.
 
+import type { Rotary } from "./attentionBasis";
+
 export type BlockActivation = "silu" | "gelu_tanh" | "gelu";
 
 export type MixerKind = "attention" | "deltanet";
@@ -60,6 +62,9 @@ export interface BlockSpec {
   readonly ropeLocalTheta: number | null;
   /** 1 / the global layers' rope scaling factor (1 when unscaled). */
   readonly ropeGlobalScale: number;
+  /** How much of a head's width turns with the position: all of it (1, or absent), a quarter in GPT-NeoX and
+   *  Qwen3.5, none in GPT-2. */
+  readonly ropePartial?: number;
   /** Gemma rotates q/k in the graph; Qwen3 rotates them as its KV cache stores them. */
   readonly ropeInGraph: boolean;
   /** Local layers attend to `i − W < j ≤ i`. */
@@ -144,6 +149,16 @@ export function attnScaleLayerOffset(
 export function isLocalAttentionLayer(spec: BlockSpec, layer: number): boolean {
   return spec.slidingPattern !== null && (layer + 1) % spec.slidingPattern !== 0;
 }
+
+/** How a softmax layer turns its queries and keys: the frequencies of its first `2 * freqs.length` coordinates. */
+export function rotaryOf(spec: BlockSpec, layer: number): Rotary {
+  const local = isLocalAttentionLayer(spec, layer), width = 2 * Math.floor(Math.trunc(layerSpec(spec, layer).headDim * (spec.ropePartial ?? 1)) / 2);
+  const theta = local && spec.ropeLocalTheta !== null ? spec.ropeLocalTheta : spec.ropeTheta, scale = local ? 1 : spec.ropeGlobalScale;
+  return { freqs: Float64Array.from({ length: width / 2 }, (_, i) => scale / theta ** ((2 * i) / width)) };
+}
+
+/** What a softmax layer's scores are scaled by. */
+export const scoreScale = (spec: BlockSpec, layer: number): number => spec.layers ? layerSpec(spec, layer).headDim ** -0.5 : spec.attnScaling;
 
 /** `∏ factors`, refusing a non-integer factor or a product past safe integer arithmetic. */
 export function checkedProduct(label: string, ...factors: number[]): number {

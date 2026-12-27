@@ -1,4 +1,4 @@
-// The worker side of drowse 6.0's units members (`instruments.tokenAnatomy`, `unitActivity`,
+// The worker side of drowse 6.0's units members (`instruments.tokenAnatomy`, `tokenAttention`, `unitActivity`,
 // `unitRead`, `unitTop`, `unitFind`, `unitCatalog`, `unitLabels`, `unitCatalogEntry`, `lensGrid`, `headPattern`): request parsing as native's
 // routes do it, the host ports over the loaded model's block-sites backend, B6's packs, and
 // the loom's node replays. A model without unit sites answers native's 422 refusal.
@@ -17,7 +17,9 @@ import {
 import { layerSpec, type BlockSpec } from "./blockSpec";
 import type { ReplayProgram } from "./replayProgram";
 import { checkAnatomyOptions, tokenAnatomy, warmAnatomy, type AnatomyForward } from "./anatomy";
-import { DEFAULT_LENS_BAND, LENS_CHUNK, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
+import { checkAttentionOptions, tokenAttention, type AttentionFits, type HeldKeys } from "./attention";
+import { requireFitted, siteTraces, tracedBy, writeOf, type FittedUnit, type SiteUnit } from "./fittedUnits";
+import { DEFAULT_LENS_BAND, LENS_CHUNK, round6, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
 import { checkGridKnobs, headPattern, lensGrid, type LensGridKnobs } from "./lensGrid";
 import { checkActivityOptions, readOn, unitActivity, type HeldActivity, type NodeReplayForward } from "./nodeReplay";
 import { noLensText } from "./referenceContext";
@@ -26,15 +28,17 @@ import { parseLayerSelector, resolveModelLayers, type LayerSelector } from "../s
 import { slensAtomDirections } from "./slens";
 import { centreDigest } from "./probeDigest";
 import { lensProbeReadings, slensReadings, UNIT_MEAN_FOOTPRINT_Z, type LensProbe } from "./replayProbes";
-import type { BrowserUnitProgramSource } from "./unitProgram";
+import { unitTapScale, type BrowserUnitProgramSource } from "./unitProgram";
 import {
   layerRequest,
+  namesFittableUnit,
   namesPushableUnit,
   parseUnit,
   unitCatalogStatus,
   unitName,
   UnitReader,
   UnitRequestError,
+  type OwnUnitRef,
   type UnitLayerArtifacts,
 } from "./unitReader";
 import { fetchNeuronLensLabels } from "./neuronLensLabels";
@@ -42,6 +46,7 @@ import { fetchUnitCatalogEntry } from "./neuronLensEntry";
 
 export const UNITS_SERVICE_METHODS = Object.freeze([
   "tokenAnatomy",
+  "tokenAttention",
   "unitActivity",
   "unitRead",
   "unitTop",
@@ -111,6 +116,8 @@ export interface UnitsPackSource {
   }>;
   /** One layer's `reads` or `contrast` artifacts (the contrast only `hide_hubs` reads). */
   layerArtifacts(layer: number, part: "reads" | "contrast"): Promise<UnitLayerArtifacts>;
+  /** The neurons fitted to the model's attention (absent: a source without any). */
+  readonly attention?: AttentionFits;
   /** `‖Nᵀ w‖²` over the null basis. */
   nullProjection(w: Float32Array): Promise<number>;
   headKeptIds(): Promise<Int32Array>;
@@ -298,6 +305,8 @@ export class BrowserUnitsService {
     reader: UnitReader;
     spec: BlockSpec;
     scales: UnitScales | null;
+    /** The neurons fitted to the model's attention. */
+    fits: AttentionFits;
     sources: Record<LensFamilyName, string | null>;
     /** Every resident this session uploaded (lens matrices, embedding statistics). */
     residents: Set<Promise<BlockSitesResident>>;
@@ -305,6 +314,8 @@ export class BrowserUnitsService {
     ahead: (() => Promise<unknown>)[];
     kept: number;
     activity: HeldActivity;
+    /** The keys and values of the reply a word's attention was last read in. */
+    keys: HeldKeys;
     /** The whole reply a word was last read in. */
     reading: (() => Promise<UnitsNodeReplay>) | null;
   } | null = null;
@@ -411,9 +422,11 @@ export class BrowserUnitsService {
       const ahead = [context.r, context.s].flatMap((lens) => !lens?.stays ? [] : lens.sites.flatMap((site) =>
         lens.layers(site).map((layer) => (): Promise<unknown> => lens.matrix(site, layer))));
       if (context.s?.stays) ahead.push(() => context.embeddings());
+      const fits: AttentionFits = packs.attention ?? { source: null, layers: () => [], layer: async () => null };
       const reader = new UnitReader({
         context,
         spec,
+        fits,
         artifacts: {
           statistics,
           statisticsAbsent: absent,
@@ -433,11 +446,13 @@ export class BrowserUnitsService {
         reader,
         spec,
         scales,
+        fits,
         sources: { R: packs.lens("R")?.source ?? null, S: packs.lens("S")?.source ?? null },
         residents,
         ahead,
         kept: ahead.length,
         activity: { of: null },
+        keys: { of: null },
         reading: null,
       };
       return this.session;
@@ -527,6 +542,7 @@ export class BrowserUnitsService {
     const session = await this.open();
     const writes = new Map<string, Float32Array>();
     const ovWrites = new Map<string, Float32Array>();
+    const fitted = new Map<string, FittedUnit>();
     const atoms = new Map<string, { tokenId: number; directions: ReadonlyMap<number, Float32Array> }>();
     let identity: { lens: string; mask: string; means: Float32Array } | null = null;
     const { statistics } = await session.packs.statistics();
@@ -552,6 +568,7 @@ export class BrowserUnitsService {
       scales: session.scales,
       neuronWrite: (layer, index) => writes.get(`${layer}:${index}`) ?? null,
       ovWrite: (layer, index) => ovWrites.get(`${layer}:${index}`) ?? null,
+      fittedUnit: (ref) => fitted.get(unitName(ref)) ?? null,
       slensAtom: (word) => atoms.get(word) ?? null,
       slensIdentity: (layers) => identity === null
         ? null
@@ -560,10 +577,16 @@ export class BrowserUnitsService {
         for (const term of parsed.terms) {
           for (const atom of [term.selector.base, term.selector.onto]) {
             if (atom === null) continue;
-            if (namesPushableUnit(atom) && !term.ablation) {
+            if (namesFittableUnit(atom) || (namesPushableUnit(atom) && !term.ablation)) {
               const ref = parseUnit(`${atom.namespace}/${atom.concept}`, session.spec, session.context.nLayers);
               const key = `${ref.layer}:${ref.index}`;
-              if (ref.kind === "ov") {
+              if (ref.fitted) {
+                const name = unitName(ref), unit = fitted.get(name) ?? await requireFitted(session.fits, ref, name);
+                fitted.set(name, unit);
+                if (ref.kind === "ov" && !term.ablation && !ovWrites.has(key)) ovWrites.set(key, await writeOf(session.backend, unit));
+              } else if (term.ablation) {
+                continue;
+              } else if (ref.kind === "ov") {
                 if (!ovWrites.has(key)) {
                   const rows = await session.backend.unitWeightRows("ov_write", [{ kind: "ov", layer: ref.layer, index: ref.index }]);
                   ovWrites.set(key, Float32Array.from(rows.data));
@@ -626,6 +649,8 @@ export class BrowserUnitsService {
         return this.find(args[0]);
       case "tokenAnatomy":
         return this.anatomy(args[0], args[1], args[2], context.lensProbes ?? [], context.onProgress);
+      case "tokenAttention":
+        return this.attention(args[0], args[1], args[2], context.onProgress);
       case "unitActivity":
         return this.activity(args[0], args[1]);
       case "lensGrid":
@@ -705,7 +730,7 @@ export class BrowserUnitsService {
       event: "progress",
       data: anatomyProgress(nodeId, index, "loading", completed, total),
     }));
-    const { anatomy, out } = await tokenAnatomy(session.context, { spec: session.spec, scales: session.scales, backend: session.backend }, node.forward, node.program, knobs, {
+    const { anatomy, out } = await tokenAnatomy(session.context, { spec: session.spec, scales: session.scales, backend: session.backend, fits: session.fits }, node.forward, node.program, knobs, {
       sources: session.sources,
       steering: node.steering,
     }, { canThink: node.canThink });
@@ -730,6 +755,29 @@ export class BrowserUnitsService {
         anatomy,
       },
     };
+  }
+
+  /** Which earlier words the token looked at, through which neurons. */
+  private async attention(
+    nodeId: unknown,
+    rawIndex: unknown,
+    value: unknown,
+    onProgress: (event: RuntimeProgressEvent) => void = () => undefined,
+  ): Promise<unknown> {
+    const options = optionalRecord(value, "token attention options");
+    const knobs = { words: integer(options.words, 8, "words"), looks: integer(options.looks, 3, "looks") };
+    checkAttentionOptions(knobs);
+    const index = integer(rawIndex, -1, "rawIndex");
+    if (index < 0) throw badRequest("raw_index must be a non-negative integer");
+    const session = await this.open();
+    const replayOptions = { steered: bool(options.steered, true, "steered"), raw: bool(options.raw, false, "raw"), label: "session.token_attention" };
+    const id = text(nodeId, "node id");
+    const node = await this.replay().nodeForward(id, index, { ...replayOptions, produced: true });
+    if (session.context.r !== null) await this.prepare(Infinity, (completed, total) => onProgress({ event: "progress", data: anatomyProgress(nodeId, index, "loading", completed, total) }));
+    const whole = () => this.replay().nodeForward(id, null, { ...replayOptions, produced: false });
+    const attention = await tokenAttention(session.context, { spec: session.spec, backend: session.backend, fits: session.fits, held: session.keys, scarce: scarceMemory() }, node.forward, node.program, whole, knobs, { canThink: node.canThink });
+    session.reading = whole;
+    return { measurements: { version: 2, scope: "replay", provenance: "replayed", instruments: {}, attention: { ...attention, steering: node.steering } } };
   }
 
   private async grid(
@@ -812,9 +860,19 @@ export class BrowserUnitsService {
     if (rawIndex !== null && !(rawIndex >= 0 && rawIndex < node.forward.rawIds.length)) {
       throw badRequest(`raw_index ${rawIndex} is outside node ${String(nodeId)}'s ${node.forward.rawIds.length} tokens`);
     }
-    const result = await unitActivity(session.backend, { nLayers: session.context.nLayers, spec: session.spec }, session.scales, node.forward, node.program, {
-      top, units, rawIndex, layers,
+    const { scales, spec } = session, reduced = units.filter((unit): unit is OwnUnitRef => !unit.fitted && unit.kind !== "ov"), read = units.filter((unit) => unit.kind === "ov" || unit.fitted);
+    const result = await unitActivity(session.backend, { nLayers: session.context.nLayers, spec }, scales, node.forward, node.program, {
+      top, units: reduced, rawIndex, layers,
     }, this.options.tokenTexts, { canThink: node.canThink }, session.activity);
+    if (read.length > 0) {
+      const sites = await Promise.all(read.map(async (ref): Promise<SiteUnit> => {
+        if (ref.fitted) return tracedBy(await requireFitted(session.fits, ref, unitName(ref)));
+        const [plus, minus] = unitTapScale(scales, spec, ref).value as [number, number];
+        return { layer: ref.layer, name: "z", value: (data, at) => { const value = data[at + ref.index]; return value / (value >= 0 ? plus : minus); } };
+      }));
+      const traces = await siteTraces(session.backend, sites, node.forward, node.program, { canThink: node.canThink });
+      read.forEach((ref, i) => { (result.traces as Record<string, number[]>)[unitName(ref)] = Array.from(traces[i], round6); });
+    }
     session.reading = async () => node;
     return { ...result, node_id: nodeId, steering: node.steering };
   }

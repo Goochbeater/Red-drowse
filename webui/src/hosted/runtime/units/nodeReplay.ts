@@ -19,7 +19,7 @@ import { round6 } from "./lensReads";
 import { topIndices } from "./linalg";
 import { alwaysFires, followsThinkingPhase, gatedOnDecode, type ReplayProgram } from "./replayProgram";
 import { activityScaleTable, type UnitScales } from "./scales";
-import { UnitRequestError, unitName, type UnitRef } from "./unitReader";
+import { UnitRequestError, unitName, type OwnUnitRef, type UnitRef } from "./unitReader";
 
 export const UNIT_ACTIVITY_UNIT = "activation_over_scale";
 export const POPULATION_ENCODING = "float16-le-base64";
@@ -244,7 +244,7 @@ export async function readOn(
 
 export interface UnitActivityOptions {
   readonly top: number;
-  readonly units: readonly UnitRef[];
+  readonly units: readonly OwnUnitRef[];
   /** The token row whose population to return, or null. */
   readonly rawIndex: number | null;
   /** The population's layers, resolved (`resolveModelLayers`: sorted, distinct); every layer
@@ -302,7 +302,7 @@ export function encodePopulation(values: ArrayLike<number>): string {
 
 /** Native `unit_activity`'s argument checks (400s, verbatim); `layers` is the selector as the
  *  route parsed it (resolved against the model afterwards, `resolveModelLayers`). */
-export function checkActivityOptions(options: Omit<UnitActivityOptions, "layers"> & { readonly layers: LayerSelector }): void {
+export function checkActivityOptions(options: Omit<UnitActivityOptions, "layers" | "units"> & { readonly units: readonly UnitRef[]; readonly layers: LayerSelector }): void {
   if (!(Number.isSafeInteger(options.top) && options.top >= 1 && options.top <= MAX_ACTIVITY_TOP)) {
     throw new UnitRequestError("RequestError", "top must be in [1, 1024]");
   }
@@ -311,9 +311,6 @@ export function checkActivityOptions(options: Omit<UnitActivityOptions, "layers"
   }
   const names = options.units.map(unitName);
   if (new Set(names).size !== names.length) throw new UnitRequestError("RequestError", "units names a unit twice");
-  // The reducers trace neurons and heads. A channel asked for would come back as zeros, which reads as "never fired".
-  const untraced = options.units.find((unit) => unit.kind !== "mlp" && unit.kind !== "head");
-  if (untraced) throw new UnitRequestError("RequestError", `${unitName(untraced)} can't be traced over a reply in the browser yet`);
 }
 
 /** The last node's reduction. Its peaks and traces are the same whichever row's population is asked
@@ -342,6 +339,10 @@ export async function unitActivity(
   held: HeldActivity = { of: null },
 ): Promise<Record<string, unknown>> {
   checkActivityOptions(options);
+  // The reducers trace neurons and heads. An attention neuron asked for would come back as zeros, which reads as "never
+  // fired": those are traced from their sites (`fittedUnits.ts`, `siteTraces`).
+  const untraced = options.units.find(({ kind }) => kind === "ov");
+  if (untraced) throw new Error(`${unitName(untraced)} isn't traced by the activity reducers`);
   const { nLayers, spec } = model;
   const F = spec.dFF;
   const maxH = maxHeadCount(spec);

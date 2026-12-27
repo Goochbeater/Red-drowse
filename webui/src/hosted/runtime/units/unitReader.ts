@@ -29,6 +29,8 @@ import {
   type UnitsReadContext,
 } from "./lensReads";
 import type { UnitScales, UnitStatistics } from "./scales";
+import type { AttentionFits } from "./attention";
+import { requireFitted, writeOf } from "./fittedUnits";
 
 export const MAX_UNIT_K = 256;
 const R_STD_FLOOR = 1e-4;
@@ -120,19 +122,34 @@ export interface UnitsArtifacts {
   whitener(layer: number): Promise<SerializedMahalanobisWhitener | null>;
 }
 
-/** A unit the browser runtime serves: MLP neurons, attention Q/V heads, and OV attention
- *  neurons on channel-gated layers (Qwen3.5, DeltaNet). */
-export interface UnitRef {
-  readonly kind: "mlp" | "head" | "ov";
+interface UnitAt {
   readonly layer: number;
   readonly index: number;
-  readonly deltanet?: boolean;
 }
 
-/** Each kind's id token in a unit's name (`L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`, `L24/N17`). */
-const UNIT_TOKENS: Readonly<Record<UnitKind, string>> = { mlp: "n", head: "Q", ov: "ov", qk: "qk", expert: "N" };
+/** One of the model's own units: MLP neurons, attention Q/V heads, and OV attention neurons on
+ *  channel-gated layers (Qwen3.5, DeltaNet). */
+export interface OwnUnitRef extends UnitAt {
+  readonly kind: "mlp" | "head" | "ov";
+  readonly deltanet?: boolean;
+  readonly fitted?: undefined;
+}
 
-/** Narrow any parsed `UnitKind` to a browser-served `UnitRef` (`mlp`, `head`, `ov`). */
+/** One fitted to the model's attention (`fittedUnits.ts`): every query and key neuron, and the OV
+ *  neurons of a layer whose output no gate takes channel by channel. */
+export interface FittedUnitRef extends UnitAt {
+  readonly kind: "q" | "k" | "ov";
+  readonly deltanet?: undefined;
+  readonly fitted: true;
+}
+
+/** A unit the browser runtime serves. */
+export type UnitRef = OwnUnitRef | FittedUnitRef;
+
+/** Each kind's id token in a unit's name (`L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`, `L24/N17`). */
+const UNIT_TOKENS: Readonly<Record<UnitKind, string>> = { mlp: "n", head: "Q", ov: "ov", qk: "qk", q: "q", k: "k", expert: "N" };
+
+/** Narrow any parsed `UnitKind` to a browser-served `UnitRef` (all but `qk` and `expert`). */
 export function servedUnit(ref: {
   readonly kind: UnitKind;
   readonly layer: number;
@@ -140,13 +157,14 @@ export function servedUnit(ref: {
   readonly deltanet?: boolean;
 }): UnitRef {
   if (ref.kind === "mlp" || ref.kind === "ov") return { kind: ref.kind, layer: ref.layer, index: ref.index };
+  if (ref.kind === "q" || ref.kind === "k") return { kind: ref.kind, layer: ref.layer, index: ref.index, fitted: true };
   if (ref.kind === "head") {
     return ref.deltanet ? { kind: "head", layer: ref.layer, index: ref.index, deltanet: true } : { kind: "head", layer: ref.layer, index: ref.index };
   }
   throw Object.assign(
     new Error(
       `L${ref.layer}/${UNIT_TOKENS[ref.kind]}${ref.index}: the browser runtime reads and steers MLP ` +
-        `neurons, OV attention neurons and attention heads; ${UNIT_NOUNS[ref.kind]}s are read-only or unavailable here`,
+        `neurons, attention neurons and attention heads; ${UNIT_NOUNS[ref.kind]}s are read-only or unavailable here`,
     ),
     { name: "UnitsUnavailableError", code: "UnitsUnavailableError", status: 422, recoverable: true },
   );
@@ -158,7 +176,8 @@ export function unitName(ref: Pick<UnitRef, "layer" | "index" | "deltanet"> & { 
   return `L${ref.layer}/${token}${ref.index}`;
 }
 
-/** Native `UnitReader._parse`: `parse_unit_ref` validated against each layer's mixer kind and gating. */
+/** Native `UnitReader._parse`: `parse_unit_ref` validated against each layer's mixer kind and gating. (An
+ *  OV neuron of an ungated layer, which native refuses, is a fitted one here.) */
 export function parseUnit(
   unit: string,
   spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "nKvHeads" | "layers" | "hasGatedMixer">>,
@@ -187,13 +206,21 @@ export function parseUnit(
       );
     }
   }
-  if (ref.kind === "ov" && !ls.mixerGated) {
+  if ((ref.kind === "q" || ref.kind === "k") && ls.deltanet) {
     throw new UnitRequestError(
       "UnitIndexError",
-      `${parsed.name}: layer ${ref.layer}'s attention output is not gated channel by channel; steer heads instead`,
+      `${parsed.name}: layer ${ref.layer} is a Gated DeltaNet layer, whose queries meet its keys in neurons of its own (L${ref.layer}/qk${ref.index})`,
     );
   }
-  return ref;
+  return ref.kind === "ov" && !ls.mixerGated ? { kind: "ov", layer: ref.layer, index: ref.index, fitted: true } : ref;
+}
+
+/** What a unit fitted to the attention can't do: a probe and a gate read one coordinate of the model, and it is none. */
+export function fittedRefusal(ref: UnitRef, what: string): Error {
+  return Object.assign(
+    new Error(`${what} reads the model's own units. ${unitName(ref)} was fitted to its attention: it can be ${ref.kind === "ov" ? "pushed or silenced" : "silenced"}, and read word by word.`),
+    { name: "UnitsUnavailableError", code: "UnitsUnavailableError", status: 422, recoverable: true },
+  );
 }
 
 /** Whether a steering atom names a pushable unit (`L8/n344` or `L3/ov165`), whose push needs
@@ -202,13 +229,19 @@ export function namesPushableUnit(atom: { readonly namespace: string | null; rea
   return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^(?:n|ov)[0-9]+$/u.test(atom.concept);
 }
 
+/** Whether a steering atom may name a neuron fitted to the attention: what it reads and writes is prepared before the compile,
+ *  to silence it as well. */
+export function namesFittableUnit(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
+  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^(?:q|k|ov)[0-9]+$/u.test(atom.concept);
+}
+
 /** Alias retained for callers checking MLP or OV neuron push atoms. */
 export function namesMlpNeuron(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
   return namesPushableUnit(atom);
 }
 
 /** Native `_NOUNS`: what `runtime.check` calls a served kind. */
-const CHECK_NOUNS: Readonly<Record<UnitRef["kind"], string>> = { mlp: "MLP neuron", head: "head", ov: "OV neuron" };
+const CHECK_NOUNS: Readonly<Record<UnitRef["kind"], string>> = { mlp: "MLP neuron", head: "head", ov: "OV neuron", q: "query neuron", k: "key neuron" };
 
 export function checkUnit(
   ref: UnitRef,
@@ -219,7 +252,7 @@ export function checkUnit(
     throw new UnitRequestError("UnitIndexError", `layer ${ref.layer} is outside the model (${nLayers} blocks, 0..${nLayers - 1})`);
   }
   const ls = layerSpec(spec, ref.layer);
-  const count = ref.kind === "mlp" ? ls.dFF : ref.kind === "ov" ? ls.nHeads * ls.headDim : ls.nHeads;
+  const count = ref.kind === "mlp" ? ls.dFF : ref.kind === "head" ? ls.nHeads : (ref.kind === "k" ? ls.nKvHeads : ls.nHeads) * ls.headDim;
   const noun = CHECK_NOUNS[ref.kind];
   if (!(ref.index >= 0 && ref.index < count)) {
     throw new UnitRequestError("UnitIndexError", `${noun} ${ref.index} is outside block ${ref.layer} (${count} ${noun}s, 0..${count - 1})`);
@@ -292,6 +325,8 @@ export interface UnitReaderOptions {
   readonly context: UnitsReadContext;
   readonly artifacts: UnitsArtifacts;
   readonly spec: BlockSpec;
+  /** The neurons fitted to the model's attention (absent: none). */
+  readonly fits?: AttentionFits;
   /** Resolve a steerable selector to its per-layer directions (`find`'s selector target). */
   readonly resolveSelector?: (selector: string) => Promise<ReadonlyMap<number, Float32Array>>;
   /** A single-token word (or `#<id>`) to its id, for `top` (S family, the input embedding). */
@@ -492,7 +527,7 @@ export class UnitReader {
   }
 
   // ----------------------------------------------------------------- neurons
-  async neuron(ref: UnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
+  async neuron(ref: OwnUnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
     k = this.checkK(k);
     checkUnit(ref, this.spec, this.nLayers);
     const d = this.d;
@@ -657,7 +692,7 @@ export class UnitReader {
    *  `drowse/units/reads.py::UnitReader.attn`: per pole its write at `mid` and its `±value` row
    *  at `L − 1` out (or token embeddings at L0), plus its `gate` row with the head's shared gate
    *  direction projected out. */
-  async ov(ref: UnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
+  async ov(ref: OwnUnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
     k = this.checkK(k);
     checkUnit(ref, this.spec, this.nLayers);
     const ls = layerSpec(this.spec, ref.layer);
@@ -744,6 +779,47 @@ export class UnitReader {
         label: pole === "+" ? labels.plus : labels.minus,
       })),
       catalog: this.catalogBlock(ref),
+    };
+  }
+
+  /** A neuron fitted to the attention (`L12/ov372`, `L15/q679`, `L15/k122`): what it was measured to do on ordinary
+   *  text at either pole and, of an output neuron, the words it writes through the lens. */
+  private async fitted(ref: FittedUnitRef, k: number): Promise<Record<string, unknown>> {
+    k = this.checkK(k);
+    const { layer, index, kind } = ref, unit = await requireFitted(this.options.fits, ref, unitName(ref)), { "+": plus, "-": minus } = unit.facts;
+    let writes: PlaceReadJSON[] | null = null, norm: number | null = null;
+    if (kind === "ov") {
+      const w = await writeOf(this.context.backend, unit), rows = new Float32Array(2 * this.d);
+      rows.set(w, 0);
+      rows.set(w.map((x) => -x), this.d);
+      norm = Math.sqrt(w.reduce((sum, x) => sum + x * x, 0));
+      const [reads] = await readVectors(this.context, [{ rows, layer, site: "mid", of: "direction" }], k);
+      writes = reads.map(place);
+    }
+    const ids = [...plus.fires, ...plus.ends, ...minus.fires, ...minus.ends], texts = await this.context.tokenTexts(ids);
+    let at = 0;
+    const words = (tokens: readonly number[]) => tokens.map((token_id) => ({ token_id, token: texts[at++] }));
+    return {
+      unit: unitName(ref),
+      kind,
+      layer,
+      index,
+      fitted: true,
+      head: unit.head,
+      heads: unit.heads,
+      depth: round6(layerDepth(layer, this.nLayers)),
+      source: this.options.fits!.source,
+      scalars: { w_norm: norm === null ? null : round6(norm), steady: round6(plus.steady), tails: round6(plus.tails) },
+      poles: [plus, minus].map((facts, i) => ({
+        pole: i === 0 ? "+" : "-",
+        fires: words(facts.fires),
+        ends: words(facts.ends),
+        focus: round6(facts.focus),
+        aim: round6(facts.aim),
+        top: round6(facts.top),
+        often: round6(facts.often),
+        writes: writes?.[i] ?? null,
+      })),
     };
   }
 
@@ -1016,7 +1092,7 @@ export class UnitReader {
     return { z, bta };
   }
 
-  async head(ref: UnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
+  async head(ref: OwnUnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
     k = this.checkK(k);
     checkUnit(ref, this.spec, this.nLayers);
     const { layer } = ref;
@@ -1269,6 +1345,7 @@ export class UnitReader {
   // -------------------------------------------------------------------- read
   async read(unit: string, k = 8, hideHubs = false): Promise<Record<string, unknown>> {
     const ref = parseUnit(unit, this.spec, this.nLayers);
+    if (ref.fitted) return this.fitted(ref, k);
     if (ref.kind === "mlp") return this.neuron(ref, k, hideHubs);
     if (ref.kind === "ov") return this.ov(ref, k, hideHubs);
     return this.head(ref, k, hideHubs);

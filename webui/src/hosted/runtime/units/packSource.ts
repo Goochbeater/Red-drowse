@@ -14,6 +14,7 @@ import type { UnitStatistics } from "./scales";
 import { pythonRepr } from "./probeDigest";
 import { pythonStrip } from "../steeringExpression";
 import { InvalidTokenIdError } from "./slens";
+import type { AttentionFits } from "./attention";
 import type { UnitLayerArtifacts } from "./unitReader";
 import type { UnitsPackLens, UnitsPackSource } from "./unitsService";
 import type { LensSite } from "../modelBackend";
@@ -103,8 +104,14 @@ export function compilerUnitsPackSource(
     }
     return descriptor;
   };
+  const attention: AttentionFits = {
+    get source() { return registry().attentionSource(); },
+    layers: () => registry().attentionPackLayers(),
+    layer: (layer) => registry().attentionLayer(layer, signal),
+  };
   return {
     band,
+    attention,
     async statistics() {
       const stats = await neutral();
       if (stats === null) {

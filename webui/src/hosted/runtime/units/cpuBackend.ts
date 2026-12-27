@@ -250,6 +250,8 @@ export function cpuBlockSitesBackend(
     const columns = residuals === null ? 0 : residuals.stop - residuals.start;
     const grid = residuals === null ? null : new Float32Array(residuals.layers.length * columns * d);
     const whole = request.headPattern ?? null;
+    const reads = request.sites ?? [];
+    const readRows = reads.map(({ name, start, stop }) => new Float32Array((stop - start) * (name === "q" || name === "z" ? H : KV) * hd));
     const wholeKeys = whole === null ? null : new Float32Array(tokenCount * KV * hd);
     const wholeQueries = whole === null ? null : new Float32Array(tokenCount * H * hd);
     let open = true;
@@ -293,6 +295,12 @@ export function cpuBlockSitesBackend(
               const taken = residuals!.site === "mid" ? site.mid : site.out;
               grid!.set(taken.subarray(t * d, (t + 1) * d), (at * columns + position - residuals!.start) * d);
             }
+            reads.forEach(({ layer: of, name, start, stop }, i) => {
+              if (of !== layer || position < start || position >= stop) return;
+              if (name !== "q" && name !== "k" && name !== "v" && name !== "z") throw new TypeError(`the reference model has no attn.${name}`);
+              const width = readRows[i].length / (stop - start);
+              readRows[i].set(site[name].subarray(t * width, (t + 1) * width), (position - start) * width);
+            });
             if (whole !== null && whole.layer === layer) {
               wholeKeys!.set(site.keys.subarray(t * KV * hd, (t + 1) * KV * hd), position * KV * hd);
               wholeQueries!.set(site.queries.subarray(t * H * hd, (t + 1) * H * hd), position * H * hd);
@@ -370,6 +378,7 @@ export function cpuBlockSitesBackend(
         return {
           residuals: grid === null ? null : f32Tensor(grid, [residuals!.layers.length, columns, d]),
           headPattern: triangle === null ? null : f32Tensor(triangle, [triangle.length]),
+          sites: request.sites ? readRows.map((rows, i) => f32Tensor(rows, [reads[i].stop - reads[i].start, rows.length / (reads[i].stop - reads[i].start)])) : null,
           anatomyTaps: anatomy ? f32Tensor(anatomy, [L, layout.stride]) : null,
           activity: activity && state
             ? {
@@ -530,6 +539,15 @@ export function cpuBlockSitesBackend(
         }
       }
       return f32Tensor(out, [c, H]);
+    },
+    async ovContributions(g, z, attnO, layers) {
+      requireUnits();
+      const out = new Float32Array(layers.length * H * hd);
+      layers.forEach((layer, l) => {
+        const b = block(layer), r = spec.sandwich ? rmsScale(attnO.data, l * d, d, spec.rmsEps) : 1;
+        for (let col = 0; col < H * hd; col += 1) out[l * H * hd + col] = r * z.data[l * H * hd + col] * sum(d, (i) => g.data[l * d + i] * (b.attnOutNorm ? b.attnOutNorm[i] : 1) * b.o[i * H * hd + col]);
+      });
+      return f32Tensor(out, [layers.length, H * hd]);
     },
     async headWriteNorms(z, attnO, layers) {
       requireUnits();

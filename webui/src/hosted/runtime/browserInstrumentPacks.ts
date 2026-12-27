@@ -16,6 +16,7 @@ import type {
 import { verifiedSaeDescriptionSource, type SaeDescriptionSource } from "@stdlogits/drowse/webui/lib/saeDescriptions";
 import type { CatalogFile, CatalogInstrumentPack } from "@stdlogits/drowse/webui/lib/runtime/contracts";
 import { packFileResidency, packInstallFiles } from "./optionalPackCompatibility";
+import { readAttentionLayer, type AttentionLayer } from "./units/attentionBasis";
 
 const LOCAL_SAE_V1_KEYS = [
   "activation", "batch_size", "corpus_sha256", "corpus_spec", "d_model", "d_sae",
@@ -50,8 +51,11 @@ const JLENS_DIRECTION_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const LENS_LAYER_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 /** Decoded units layer files (reads and contrast statistics) kept in memory. */
 const UNITS_LAYER_CACHE_MAX_BYTES = 96 * 1024 * 1024;
+/** Attention layer files kept in memory, as they are stored: every layer of every model but the largest. */
+const ATTENTION_CACHE_MAX_BYTES = 128 * 1024 * 1024;
 const S_EMBEDDING_STATISTICS_FORMAT = "drowse-s-embedding-statistics-v1";
 const UNITS_PACK_FORMAT = "drowse-units-pack-v1";
+const ATTENTION_PACK_FORMAT = "drowse-attention-v1";
 
 export type BrowserLensFamily = "R" | "S";
 export type BrowserLensSite = "out" | "mid";
@@ -309,6 +313,13 @@ interface BrowserUnits {
   nullBasis: Promise<Float32Array> | null;
 }
 
+/** An attention pack: the layers it holds neurons for, one file each. */
+interface BrowserAttention {
+  readonly source: string;
+  readonly files: PackFiles;
+  readonly layers: ReadonlyMap<number, { readonly path: string; readonly heads: number; readonly keyHeads: number; readonly headDim: number }>;
+}
+
 /** A pack's files by path: an install file from its artifacts, an on-demand layer file through
  *  the worker's fetcher (downloaded into the install and verified on first use). */
 class PackFiles {
@@ -449,6 +460,7 @@ class DecodedCache<T> {
 export class BrowserInstrumentRegistry {
   private readonly lensLayers = new DecodedCache<Float32Array>(LENS_LAYER_CACHE_MAX_BYTES);
   private readonly unitsLayers = new DecodedCache<BrowserUnitsLayer>(UNITS_LAYER_CACHE_MAX_BYTES);
+  private readonly attentionLayers = new DecodedCache<AttentionLayer>(ATTENTION_CACHE_MAX_BYTES);
 
   private constructor(
     private readonly sae: BrowserSae | null,
@@ -458,6 +470,7 @@ export class BrowserInstrumentRegistry {
     private jlens: BrowserJlens | null,
     private readonly slens: BrowserSlens | null,
     private readonly units: BrowserUnits | null,
+    private readonly attention: BrowserAttention | null,
   ) {}
 
   static async load(request: BrowserModelLoadRequest): Promise<BrowserInstrumentRegistry> {
@@ -474,7 +487,8 @@ export class BrowserInstrumentRegistry {
     const jlensPacks = optionalPacks.filter(({ pack }) => pack.kind === "jlens");
     const slensPacks = optionalPacks.filter(({ pack }) => pack.kind === "slens");
     const unitsPacks = optionalPacks.filter(({ pack }) => pack.kind === "units");
-    for (const [packs, label] of [[saePacks, "SAE"], [slensPacks, "S-lens"], [unitsPacks, "units"]] as const) {
+    const attentionPacks = optionalPacks.filter(({ pack }) => pack.kind === "attention");
+    for (const [packs, label] of [[saePacks, "SAE"], [slensPacks, "S-lens"], [unitsPacks, "units"], [attentionPacks, "attention"]] as const) {
       if (packs.length > 1) {
         throw instrumentError(
           "INSTRUMENT_PACK_AMBIGUOUS",
@@ -504,6 +518,7 @@ export class BrowserInstrumentRegistry {
       initialJlens,
       slens,
       unitsPacks.length === 1 ? await loadUnits(unitsPacks[0], request) : null,
+      attentionPacks.length === 1 ? await loadAttention(attentionPacks[0], request) : null,
     );
   }
 
@@ -704,6 +719,31 @@ export class BrowserInstrumentRegistry {
         bytes += data.byteLength;
       }
       return { value: tensors, bytes };
+    });
+  }
+
+  // ---------------------------------------------------------------- attention ---
+
+  /** The layers whose attention has fitted neurons here (empty without the pack: a layer of real ones needs none). */
+  attentionPackLayers(): readonly number[] {
+    return [...this.attention?.layers.keys() ?? []];
+  }
+
+  /** The attention pack's id, or null. */
+  attentionSource(): string | null {
+    return this.attention?.source ?? null;
+  }
+
+  /** One layer's fitted keys, queries and outputs, fetched and checked on first use; null for a layer without them. */
+  async attentionLayer(layer: number, signal: AbortSignal): Promise<AttentionLayer | null> {
+    const { attention } = this;
+    const entry = attention?.layers.get(layer);
+    if (attention === null || entry === undefined) return null;
+    return this.attentionLayers.get(`${layer}`, signal, async (shared) => {
+      const artifact = await attention.files.file(entry.path, shared);
+      const bytes = await artifact.file.arrayBuffer();
+      shared.throwIfAborted();
+      return { value: readAttentionLayer(bytes, layer, entry), bytes: bytes.byteLength };
     });
   }
 
@@ -1826,6 +1866,41 @@ async function loadUnits(
     layers,
     nullBasis: null,
   };
+}
+
+async function loadAttention(
+  pack: BrowserInstrumentPackArtifacts,
+  request: BrowserModelLoadRequest,
+): Promise<BrowserAttention> {
+  assertArtifactClosure(pack, request);
+  const recordArtifact = uniqueArtifact(pack.artifacts, (artifact) =>
+    artifact.manifest.path.endsWith("/attention/attention.json"), "Attention record");
+  const record = jsonObject(recordArtifact, await textArtifact(recordArtifact, request.signal));
+  const identity = request.variant.runtimeIdentity.model;
+  const invalid = (detail: string): never => {
+    throw instrumentError("ATTENTION_PACK_INVALID", `The attention pack is invalid for this runtime: ${detail}`);
+  };
+  const entries = isRecord(record.layers) ? record.layers : invalid("no layers");
+  if (
+    record.format !== ATTENTION_PACK_FORMAT || !boundToModel(record.runtime_identity_sha256, request) ||
+    record.model_layer_count !== identity.layerMap.length || record.d_model !== identity.hiddenSize
+  ) invalid("its record");
+  const files = new PackFiles(pack);
+  const layers = new Map<number, { path: string; heads: number; keyHeads: number; headDim: number }>();
+  for (const [name, value] of Object.entries(entries)) {
+    const layer = Number(name);
+    if (
+      !identity.layerMap.includes(layer) || !isRecord(value) || value.file !== `layer-${layer}.safetensors` ||
+      !positiveInteger(value.heads) || !positiveInteger(value.key_heads) || !positiveInteger(value.head_dim) ||
+      value.heads % value.key_heads !== 0
+    ) invalid(`layer ${name}`);
+    const entry = value as { file: string; sha256: unknown; heads: number; key_heads: number; head_dim: number };
+    const path = siblingPath(recordArtifact.manifest.path, entry.file);
+    if (files.sha256(path) !== entry.sha256) invalid(`layer ${layer} digest`);
+    layers.set(layer, { path, heads: entry.heads, keyHeads: entry.key_heads, headDim: entry.head_dim });
+  }
+  if (layers.size === 0) invalid("no layers");
+  return { source: pack.pack.id, files, layers: new Map([...layers].sort(([a], [b]) => a - b)) };
 }
 
 function jlensDirectionsByteLength(

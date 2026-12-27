@@ -391,6 +391,8 @@ export async function fetchNeuronLensLabels(
         { unit: r.unit, pole: "+", label: row ? poleLabel(entry, ref, row, "+") : null },
         { unit: r.unit, pole: "-", label: row ? poleLabel(entry, ref, row, "-") : null },
       );
+    } else if (r.kind === "q" || r.kind === "k") {
+      labels.push({ unit: r.unit, pole: "+", label: null }, { unit: r.unit, pole: "-", label: null });
     } else {
       labels.push({ unit: r.unit, pole: null, label: null });
     }

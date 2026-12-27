@@ -136,6 +136,8 @@ export async function melatoninUnitSource(
           }
           if (!namesMlpNeuron(atom) || term.ablation || dims === null || refusal !== null) continue;
           const ref = parseUnit(`${atom.namespace}/${atom.concept}`, dims, layerCount);
+          // (What is fitted to the attention needs the model's unit sites, and the units service's source over them.)
+          if (ref.fitted) continue;
           const key = `${ref.layer}:${ref.index}`;
           if (ref.kind === "ov") {
             if (!ovWrites.has(key)) ovWrites.set(key, await writeOv(ref.layer, ref.index));

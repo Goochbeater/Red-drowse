@@ -226,6 +226,7 @@ export async function melatoninBlockSpec(
     ropeTheta: numberOr(c.rope_theta ?? c.position_embedding_base ?? c.rotary_emb_base, 10000)!,
     ropeLocalTheta: gemma ? numberOr(c.rope_local_base_freq, null) : null,
     ropeGlobalScale: 1 / numberOr((c.rope_scaling as { factor?: unknown } | null)?.factor, 1)!,
+    ropePartial: family === "gpt2" ? 0 : family === "gpt_neox" ? numberOr(c.rotary_pct, 0.25)! : qwen35 ? numberOr(c.partial_rotary_factor ?? (c.rope_parameters as { partial_rotary_factor?: unknown } | null)?.partial_rotary_factor, 0.25)! : 1,
     ropeInGraph: gemma,
     slidingWindow: gemma && windowSize !== null && windowSize > 0 ? windowSize : null,
     slidingPattern: gemma && windowSize !== null && windowSize > 0 ? pattern : null,
@@ -817,6 +818,11 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
         }
       });
     }
+    const sites = request.sites ?? [];
+    sites.forEach(({ layer, name, start: from, stop }, i) => actions.push({
+      op: "read", site: site(layer, `attn.${name}`), tag: `site.${i}`,
+      positions: from === 0 && stop === tokenCount ? all : { kind: "absolute", indices: Array.from({ length: stop - from }, (_, j) => from + j) },
+    }));
     const whole = request.headPattern ?? null;
     const wholeDirect = whole !== null && siteNames.has(site(whole.layer, "attn.pattern"));
     if (whole !== null) {
@@ -904,6 +910,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
         const read = Math.min(
           p ?? tokenCount - 1,
           ...(residuals === null ? [] : [residuals.start]),
+          ...sites.map(({ start: from }) => from),
           ...(whole === null ? [] : [0]),
           ...(request.activity?.spans.map((span) => Math.max(0, span.firstPosition)) ?? []),
           ...(patternLayers.some((layer) => !directPatternLayers.has(layer) && !layerSpec(s, layer).deltanet) ? [0] : []),
@@ -927,6 +934,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     const queries = new Map<number, Float32Array>();
     const columns = residuals === null ? 0 : residuals.stop - residuals.start;
     const grid = residuals === null ? null : new Float32Array(residuals.layers.length * columns * d);
+    const siteRows: (Float32Array | null)[] = sites.map(() => null);
     const triangle = whole === null ? null : new Float32Array((tokenCount * (tokenCount + 1)) / 2);
     const wholeKeys = whole === null || wholeDirect ? null : new Float32Array(tokenCount * layerSpec(s, whole.layer).nKvHeads * layerSpec(s, whole.layer).headDim);
     const wholeQueries = wholeKeys === null ? null : new Float32Array(tokenCount * layerSpec(s, whole!.layer).nHeads * layerSpec(s, whole!.layer).headDim);
@@ -1009,6 +1017,13 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           });
         }
       }
+      sites.forEach(({ start: from, stop }, i) => {
+        const low = Math.max(first, from), rows = Math.min(first + count, stop) - low;
+        if (rows <= 0) return;
+        const read = reads[`site.${i}`], width = read === undefined ? 0 : read.data.length / rows;
+        if (!Number.isSafeInteger(width) || width < 1) throw new Error(`melatonin returned no ${sites[i].name} at layer ${sites[i].layer}`);
+        (siteRows[i] ??= new Float32Array((stop - from) * width)).set(read!.data, (low - from) * width);
+      });
       if (whole !== null) {
         const ls = layerSpec(s, whole.layer);
         if (wholeDirect) {
@@ -1098,6 +1113,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           return {
             residuals: grid === null ? null : f32Tensor(grid, [residuals!.layers.length, columns, d]),
             headPattern: triangle === null ? null : f32Tensor(triangle, [triangle.length]),
+            sites: request.sites ? siteRows.map((rows, i) => f32Tensor(rows!, [sites[i].stop - sites[i].start, rows!.length / (sites[i].stop - sites[i].start)])) : null,
             anatomyTaps: anatomy === null ? null : f32Tensor(anatomy, [L, layout.stride]),
             activity: activity === null || request.activity === null
               ? null

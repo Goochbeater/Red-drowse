@@ -1487,7 +1487,7 @@ try {
 
     // The unit and anatomy reads route to the loaded model (its load wires BrowserUnitsService),
     // so the client the UI holds offers them and its capability checks see them.
-    const unitMembers = ["tokenAnatomy", "unitActivity", "unitRead", "unitTop", "unitFind", "unitCatalog", "unitLabels", "unitCatalogEntry", "lensGrid", "headPattern"];
+    const unitMembers = ["tokenAnatomy", "tokenAttention", "unitActivity", "unitRead", "unitTop", "unitFind", "unitCatalog", "unitLabels", "unitCatalogEntry", "lensGrid", "headPattern"];
     for (const method of unitMembers) {
       assert.equal(
         operationPolicyModule.runtimeServiceRoute({ service: "instruments", method, args: [] }),
@@ -1497,6 +1497,7 @@ try {
     }
     assert.deepEqual(contracts.replayCapabilities(client.instruments), {
       tokenAnatomy: true,
+      tokenAttention: true,
       unitActivity: true,
       lensGrid: true,
       headPattern: true,

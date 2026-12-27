@@ -5,6 +5,7 @@ import { UnsupportedBlockError } from "../modelBackend";
 import { attnScaleLayerOffset, headLayerOffset, headMeanLayerOffset, layerSpec, type BlockSpec } from "./blockSpec";
 import type { UnitScales, UnitStatistics } from "./scales";
 import type { SteeringExpression } from "../steeringExpression";
+import type { FittedUnit } from "./fittedUnits";
 import { UnitRequestError, checkUnit, parseUnit, type UnitRef } from "./unitReader";
 
 /** What a steering compiler needs to resolve unit atoms, read off the loaded model's block sites
@@ -27,6 +28,8 @@ export interface BrowserUnitProgramSource {
   neuronWrite(layer: number, index: number): Float32Array | null;
   /** `γ_ao ⊙ W_O[:, n]` of a prepared OV attention neuron, else null. */
   ovWrite?(layer: number, index: number): Float32Array | null;
+  /** A prepared neuron of those fitted to the attention, else null (an output neuron's write is `ovWrite`'s). */
+  fittedUnit?(ref: UnitRef): FittedUnit | null;
   /** `{L: K^{out}_L ẽ_v}` of a prepared `slens/<word>`, else null. */
   slensAtom(word: string): { readonly tokenId: number; readonly directions: ReadonlyMap<number, Float32Array> } | null;
   /** What an attached `slens/` probe's digest binds besides its word (native

@@ -58,7 +58,8 @@ import {
 } from "./units/unitProgram";
 import { slensProbeDigest, unitProbeDigest } from "./units/probeDigest";
 import { attnScaleLayerOffset, headLayerOffset, layerSpec } from "./units/blockSpec";
-import { servedUnit, unitName, type UnitRef } from "./units/unitReader";
+import { FITTED_SITES } from "./units/fittedUnits";
+import { fittedRefusal, servedUnit, unitName, type UnitRef } from "./units/unitReader";
 import type {
   Control as CoreControl,
   GeometryProbe as CoreGeometryProbe,
@@ -760,6 +761,7 @@ export class BrowserFeasibilityCorePackCompiler {
       const namespace = unitNamespaceOf(selector)!;
       if (this.unitSource === null) throw instrumentAtomUnavailable(namespace);
       const unit = resolveUnitAtom(this.unitSource, namespace, selector.slice(namespace.length + 1));
+      if (unit.fitted) throw fittedRefusal(unit, "A probe");
       probe = {
         family: "units",
         name,
@@ -1282,6 +1284,7 @@ export class BrowserFeasibilityCorePackCompiler {
         const unit = attached?.family === "units"
           ? servedUnit(attached)
           : resolveUnitAtom(source, namespace!, name.slice(namespace!.length + 1));
+        if (unit.fitted) throw fittedRefusal(unit, "A gate");
         const value = unitTapScale(source.scales, source.spec, unit).value;
         unitGates.set(name, { unit, scale: typeof value === "number" ? [value] : [...value] });
         continue;
@@ -1425,10 +1428,19 @@ export class BrowserFeasibilityCorePackCompiler {
 
   /** A unit's ablation site (native `UnitsRuntime.site`): one neuron of `mlp.act`, one OV neuron
    *  of `attn.z` (width 1 on gated layers), or one head's `head_dim` coordinates of `attn.z`,
-   *  blended toward its neutral mean. */
+   *  blended toward its neutral mean. A neuron fitted to the attention lies along no coordinate: what it reads of
+   *  its head's vector is blended to what it reads of the mean one, and the rest of the head stays as it is. */
   private melatoninUnitSpec(unit: UnitRef): CoreUnitSpec {
     const source = this.unitSource;
     if (source === null || source.spec === null) throw instrumentAtomUnavailable(unit.kind);
+    if (unit.fitted) {
+      const own = source.fittedUnit?.(unit) ?? null;
+      if (own === null) throw coreError("UNIT_UNPREPARED", `${unitName(unit)} was not resolved before compiling`);
+      return {
+        layer: unit.layer, point: FITTED_SITES[own.kind], start: own.start, stop: own.start + own.headDim, width: own.width,
+        mean: [own.mean], axis: { read: own.read, write: own.write },
+      };
+    }
     const mean = unitMean(source, unit);
     const spec = source.spec;
     const ls = layerSpec(spec, unit.layer);

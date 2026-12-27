@@ -416,10 +416,10 @@ export class HostedRuntimeWorker {
       }
       if (
         request.command === "request" && this.lensFilesMissing && this.snapshot.lifecycle === "ready" &&
-        request.payload.service === "instruments" && (request.payload.method === "tokenAnatomy" || request.payload.method === "lensGrid")
+        request.payload.service === "instruments" && ["tokenAnatomy", "tokenAttention", "lensGrid"].includes(request.payload.method)
       ) {
         const [nodeId, rawIndex] = request.payload.args;
-        void this.enqueueWithLensFiles(request, nodeId, request.payload.method === "tokenAnatomy" ? rawIndex : null);
+        void this.enqueueWithLensFiles(request, nodeId, request.payload.method === "lensGrid" ? null : rawIndex);
         return;
       }
       if (
@@ -659,17 +659,19 @@ export class HostedRuntimeWorker {
         if (shard === null || held.has(file.sha256)) return [];
         const wanted = shard.kind === "units"
           ? shard.layer === ref.layer && (shard.part === "reads" || hideHubs)
-          : shard.layer === ref.layer || (ref.kind !== "mlp" && shard.site === "out" && shard.layer === ref.layer - 1);
+          : shard.kind === "attention"
+            ? shard.layer === ref.layer && ref.kind !== "mlp"
+            : shard.layer === ref.layer || (ref.kind !== "mlp" && shard.site === "out" && shard.layer === ref.layer - 1);
         return wanted ? [{ pack, file }] : [];
       });
     });
   }
 
   /** The layer files of the loaded model's packs that reading a word and its units goes through,
-   *  the lenses' first, and which of them no install holds yet. */
+   *  the lenses' first and the attention's after them, and which of them no install holds yet. */
   private readingFiles(installs: readonly InstalledContentRecord[]): LensFiles {
     const packs = this.loadedSelection?.optionalPacks.map(({ pack }) => pack) ?? [];
-    const files = (["jlens", "slens", "units"] as const).flatMap((kind) =>
+    const files = (["jlens", "slens", "attention", "units"] as const).flatMap((kind) =>
       packs.filter((pack) => pack.kind === kind).flatMap((pack) => {
         const held = new Set(installs.find((install) => install.kind === "pack" && install.id === pack.id)?.objectHashes);
         return pack.files.flatMap((file) => {
@@ -1756,7 +1758,7 @@ export class HostedRuntimeWorker {
       await this.persistSession();
     }
     this.success(requestId, result);
-    if (request.service === "instruments" && (request.method === "tokenAnatomy" || request.method === "unitActivity")) {
+    if (request.service === "instruments" && ["tokenAnatomy", "tokenAttention", "unitActivity"].includes(request.method)) {
       this.readOnWhileIdle();
     }
   }

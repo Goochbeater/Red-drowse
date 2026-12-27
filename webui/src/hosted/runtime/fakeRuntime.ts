@@ -278,6 +278,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       // The units members run the real host ports over the tiny fixture model on the CPU
       // reference backend (units/fixtureUnits.ts): drowse-shaped, deterministic answers.
       tokenAnatomy: async (...args: unknown[]) => this.units().request("tokenAnatomy", args) as never,
+      tokenAttention: async (...args: unknown[]) => this.units().request("tokenAttention", args) as never,
       unitActivity: async (...args: unknown[]) => this.units().request("unitActivity", args) as never,
       lensGrid: async (...args: unknown[]) => this.units().request("lensGrid", args) as never,
       headPattern: async (...args: unknown[]) => this.units().request("headPattern", args) as never,
