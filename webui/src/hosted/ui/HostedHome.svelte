@@ -78,6 +78,8 @@
   const leaving = new SvelteSet<string>();
   const shown = $derived(chats.filter(({ id }) => !leaving.has(id)));
   const models = $derived([...new Map(shown.map((chat) => [chat.modelId, nameOf(chat)]))].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)));
+  /** A handful is found by looking: a search and an order come with the sixth (or stay while either is in use). */
+  const many = $derived(shown.length > 5 || query !== "" || only !== "all" || sort !== "recent");
   const found = $derived.by(() => {
     const q = query.trim().normalize("NFC").toLocaleLowerCase(), rows = shown.filter((chat) => (only === "all" || chat.modelId === only) && (!q || chat.name.normalize("NFC").toLocaleLowerCase().includes(q)));
     if (sort === "name") return rows.toSorted((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
@@ -243,7 +245,10 @@
 <div class="home-shell" use:tips>
   <DoorHeader {controller} current="chats" onChats={onChats ?? (() => document.getElementById("home-title")?.focus())} onModels={() => onChooseModels()} />
   <main>
-    <h1 id="home-title" tabindex="-1">{opening !== null && !workbenchError ? `Opening ${opening === "new" ? model?.name ?? "it" : "your chat"}` : "Chats"}</h1>
+    <div class="top">
+      <h1 id="home-title" tabindex="-1">{opening !== null && !workbenchError ? `Opening ${opening === "new" ? model?.name ?? "it" : "your chat"}` : "Chats"}</h1>
+      {#if shown.length || unreadable.length}<HeaderMenu groups={pageGroups} label="More for all chats" icon="more" />{/if}
+    </div>
 
     {#if workbenchError}
       <div class="say" role="alert" in:rise><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
@@ -259,6 +264,8 @@
           {:else}<button type="submit" class="dw-quiet" disabled={!model || opening !== null}>New chat</button>{/if}
         </div>
       </Pane>
+    {:else if way}
+      <div class="say" in:rise><span>{way.name} is downloading.<small>Ask it something now and it answers as soon as it's here.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>Ask now</button></div>
     {:else}
       <div class="say" in:rise><span>There is no model on this device.<small>A chat needs one to answer. Your chats are kept either way.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels()}>Choose a model</button></div>
     {/if}
@@ -278,12 +285,11 @@
     {/if}
 
     <section id="saved-chats" aria-label="Your chats">
-      {#if shown.length || unreadable.length}
-        <div class="find">
+      {#if many}
+        <div class="find" class:two={models.length > 1} transition:expand>
           <label><Icon name="search" size={16} /><input type="search" bind:value={query} placeholder="Find a chat" aria-label="Find a chat by its name" autocomplete="off" spellcheck="false" />{#if query}<button type="button" class="clear" aria-label="Clear the search" onclick={(event) => { const field = event.currentTarget.parentElement?.querySelector("input"); query = ""; field?.focus(); }}><Icon name="close" size={16} /></button>{/if}</label>
           <Select value={sort} ariaLabel="Order" options={[{ value: "recent", label: "Latest" }, { value: "name", label: "By name" }, { value: "created", label: "Newest" }]} onchange={(next: Sort) => { sort = next; keep(SORT, next); }} />
           {#if models.length > 1}<Select bind:value={only} ariaLabel="Which model's chats" options={[{ value: "all", label: "Every model" }, ...models]} />{/if}
-          <HeaderMenu groups={pageGroups} label="More for all chats" icon="more" />
         </div>
       {/if}
       <input bind:this={file} type="file" multiple accept=".drowsechat,.json,.zip,application/json,application/zip" hidden aria-label="Chat files to import" onchange={bring} />
@@ -306,7 +312,7 @@
               {:else if coloring === chat.id}
                 <div use:takes class="ask colors" role="group" aria-label="A color for this chat" in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => void color(chat, accent)}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { coloring = null; }}>Done</button></div>
               {:else}
-                <button type="button" class="open" disabled={checking || opening !== null} onclick={() => void open(chat)}><i aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{[nameOf(chat), ways(chat), missing ? own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}</small><time datetime={new Date(chat.updatedAt).toISOString()}>{when(sort === "created" ? chat.createdAt : chat.updatedAt)}</time></button>
+                <button type="button" class="open" disabled={checking || opening !== null} onclick={() => void open(chat)}><i aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{[nameOf(chat), ways(chat), missing ? way?.id === chat.modelId ? "downloading" : own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}</small><time datetime={new Date(chat.updatedAt).toISOString()}>{when(sort === "created" ? chat.createdAt : chat.updatedAt)}</time></button>
                 <span class="ends"><HeaderMenu groups={chatGroups(chat)} label="More for “{chat.name}”" icon="more" bare /></span>
               {/if}
             </li>
@@ -337,7 +343,8 @@
   .skip-link:focus { translate: 0; }
   .home-shell { min-height: 100dvh; }
   main { box-sizing: border-box; width: min(100%, calc(880px + 2 * var(--gutter))); margin: 0 auto; padding: clamp(20px, 6vh, 60px) var(--gutter) 112px; }
-  h1 { margin: 0 0 24px; color: var(--ink); font: 600 clamp(32px, 3.6vw, 46px)/1.12 var(--display); letter-spacing: -0.018em; outline: 0; }
+  .top { display: flex; align-items: center; gap: 16px; margin: 0 0 24px; }
+  h1 { flex: 1; min-width: 0; margin: 0; color: var(--ink); font: 600 clamp(32px, 3.6vw, 46px)/1.12 var(--display); letter-spacing: -0.018em; outline: 0; }
   main :global(form.new-chat) { display: grid; padding: 8px; }
   main :global(form.new-chat.pane-field::before) { background: var(--pane-bg); }
   main :global(form.new-chat .dw-quiet) { background: var(--wash2); }
@@ -395,11 +402,9 @@
   @media (hover: hover) { li:hover { background: var(--wash); } .send:hover { opacity: 0.88; } }
   @media (max-width: 345px) { .find :global(.sk-select-trigger) { gap: 4px; padding: 0 8px 0 12px; font-size: 14px; } }
   @media (max-width: 560px) {
-    .find { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; }
-    .find label { grid-area: 1 / 1 / 2 / 3; height: 44px; border-radius: 22px; }
-    .find :global(.menu-host) { grid-area: 1 / 3; }
-    .find :global(.sk-select) { grid-row: 2; }
-    .find :global(.sk-select:last-of-type) { grid-column: 2 / 4; }
+    .find.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .find.two label { grid-column: 1 / 3; }
+    .find label { height: 44px; border-radius: 22px; }
     .find :global(.sk-select-trigger) { min-height: 44px; border-radius: 22px; }
     .open { column-gap: 12px; }
     .ask > span { flex-basis: 100%; }

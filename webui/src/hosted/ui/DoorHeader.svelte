@@ -46,7 +46,7 @@
   /* (The app's own, to the px.) */
   .mode :global(.seg) { padding: 3px; background: color-mix(in oklab, var(--wash2) 72%, transparent); }
   .mode :global(.seg button) { height: 28px; padding: 0 var(--s3); font: var(--type-meta); }
-  @media (max-width: 720px), (max-height: 520px) { .door-top { height: 64px; padding: 10px clamp(12px, 4vw, 20px); gap: 8px; } }
+  @media (max-width: 720px), (max-height: 520px) { .door-top { height: 64px; padding: 10px max(clamp(12px, 4vw, 20px), var(--shore)); gap: 8px; } }
   @media (pointer: coarse) { nav a { height: 38px; } }
   @media (max-width: 360px) { nav a { padding: 0 14px; } }
 </style>

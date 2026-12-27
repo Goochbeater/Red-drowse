@@ -28,7 +28,7 @@
 
 <style>
   .behind { position: fixed; inset: 0; z-index: 60; background: color-mix(in oklab, var(--paper) 78%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-  .over { --side: clamp(20px, 3.4vw, 48px); position: fixed; inset: 0; z-index: 61; display: flex; flex-direction: column; width: min(1120px, 100vw - 48px); height: fit-content; max-height: min(880px, 100dvh - 48px); margin: auto; border-radius: 32px; background: var(--paper); box-shadow: 0 0 0 1px var(--pane-edge), 0 40px 120px -40px rgb(0 0 0 / 0.5); outline: 0; }
+  .over { --side: max(clamp(20px, 3.4vw, 48px), var(--shore)); position: fixed; inset: 0; z-index: 61; display: flex; flex-direction: column; width: min(1120px, 100vw - 48px); height: fit-content; max-height: min(880px, 100dvh - 48px); margin: auto; border-radius: 32px; background: var(--paper); box-shadow: 0 0 0 1px var(--pane-edge), 0 40px 120px -40px rgb(0 0 0 / 0.5); outline: 0; }
   header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 28px var(--side) 0; }
   h2 { margin: 0; color: var(--ink); font: 600 28px/36px var(--display); letter-spacing: -0.012em; }
   p { max-width: 38em; margin: 8px 0 0; color: var(--ink2); font: 400 17px/28px var(--text); text-wrap: pretty; }
@@ -36,7 +36,7 @@
   .narrow { --side: 32px; width: min(560px, 100vw - 48px); }
   .narrow .body { padding-top: 20px; }
   @media (max-width: 720px), (max-height: 520px) {
-    .narrow { --side: 20px; }
+    .narrow { --side: max(20px, var(--shore)); }
     .over { width: 100%; height: auto; max-height: none; inset: max(12px, env(safe-area-inset-top)) 0 0; margin: 0; border-radius: 28px 28px 0 0; }
     /* (A list is as tall as it is long.) */
     .narrow { inset: auto 0 0; width: 100%; max-height: calc(100dvh - max(12px, env(safe-area-inset-top))); }
