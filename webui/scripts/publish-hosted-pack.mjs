@@ -15,7 +15,7 @@ const coreValidatorUrl = new URL("./validate-hosted-core-pack.mjs", import.meta.
 const instrumentValidatorUrl = new URL("./validate-hosted-instrument-pack.mjs", import.meta.url);
 
 const USAGE =
-  "usage: node publish-hosted-pack.mjs MODEL_ID core|sae|jlens|slens|units DIRECTORY " +
+  "usage: node publish-hosted-pack.mjs MODEL_ID core|sae|jlens|slens|units|attention DIRECTORY " +
   "[--with PACK_DIR]... [--core-statistics DIR] [--runtime-lock CANDIDATE.json] [--upload]\n" +
   "  a units pack is validated through the R and S packs it binds (--with) and the core pack's " +
   "neutral statistics (--core-statistics)";
@@ -42,7 +42,7 @@ export function parseArguments(args) {
       values.push(argument);
     }
   }
-  if (values.length !== 3 || !["core", "sae", "jlens", "slens", "units"].includes(values[1])) {
+  if (values.length !== 3 || !["core", "sae", "jlens", "slens", "units", "attention"].includes(values[1])) {
     throw new Error(USAGE);
   }
   if ((values[1] === "units") !== (companions.length > 0 || coreStatistics !== null)) {
@@ -68,7 +68,8 @@ export function targetRepository(model, kind) {
 
 /** The validator a pack must pass before upload: the core validator, or the instrument
  *  validator, under the release policy (`--release`: full depth, the pinned corpus and its
- *  attribution) for the lens and units packs drowse fits natively or a provider's R lens. */
+ *  attribution) for the lens and units packs drowse fits natively, a provider's R lens, or the
+ *  attention neurons. */
 export function semanticValidationArguments(
   modelId, kind, directory, companions = [], coreStatistics = null, runtimeLock = null,
 ) {

@@ -22,6 +22,7 @@
     "provision:hosted:create": "node ./scripts/provision-hosted-repositories.mjs --create",
     "publish:hosted:model": "node ./scripts/publish-hosted-model.mjs",
     "publish:hosted:pack": "node ./scripts/publish-hosted-pack.mjs",
+    "add:hosted:pack": "node ./scripts/add-hosted-pack.mjs",
     "build:hosted:release": "node ./scripts/check-runtime-lock.mjs --release && vite build --config vite.hosted.config.ts && node ./scripts/prepare-hosted-release.mjs && node ./scripts/check-build-isolation.mjs ./dist-hosted && node ./scripts/check-hosted-build.mjs --release",
     "preview:hosted": "vite preview --config vite.hosted.config.ts",
     "verify:hosted:deployment": "node ./scripts/verify-hosted-deployment.mjs",

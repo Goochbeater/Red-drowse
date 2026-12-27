@@ -143,7 +143,7 @@ async function prepareModel(entry, runtimeLock, specDirectory, semanticValidator
     const compatible = (kind) => packs.filter((pack) =>
       pack.kind === kind && pack.compatibleContextBindingSha256.includes(profile.bindingSha256)
     );
-    for (const [kind, label] of [["sae", "SAE"], ["slens", "S-lens"], ["units", "units"]]) {
+    for (const [kind, label] of [["sae", "SAE"], ["slens", "S-lens"], ["units", "units"], ["attention", "attention"]]) {
       if (compatible(kind).length > 1) {
         throw new Error(
           `${lock.id} context ${profile.contextTokens} has multiple compatible ${label} packs`,
@@ -226,7 +226,8 @@ function prepareContextProfiles(value, lock, modelIdentitySha256) {
   return profiles;
 }
 
-async function preparePack(
+/** One pack's entry: its files read and digested, and the pack validated. */
+export async function preparePack(
   entry,
   specDirectory,
   lock,
@@ -240,7 +241,7 @@ async function preparePack(
     "id", "kind", "displayName", "license", "directory", "sourceRepository",
     "sourceRevision", "required", "compatibleContextTokens",
   ], `${lock.id} pack`);
-  if (!["core", "jlens", "slens", "units", "sae"].includes(entry.kind)) {
+  if (!["core", "jlens", "slens", "units", "attention", "sae"].includes(entry.kind)) {
     throw new Error(`${lock.id} pack kind is invalid`);
   }
   if (typeof entry.required !== "boolean" || (entry.kind === "core") !== entry.required) {

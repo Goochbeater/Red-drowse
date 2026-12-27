@@ -102,9 +102,12 @@ dedicated GPU. On dual-GPU laptops, copy
 restart Chrome, and run the device check again. Confirm that the selected adapter
 is the dedicated GPU. This changes GPU routing, not the GPU's memory capacity.
 
-The browser cannot read, push, silence or probe QK neurons, and cannot trace an
-OV neuron over a finished reply. Qwen3.5 2B Base has no units until a core pack
-with neutral statistics is published.
+The browser reads attention neurons word by word over a finished reply. It pushes
+or silences an output neuron and silences a query, key or QK neuron. It has no
+live probe or gate for QK neurons, or for the synthetic neurons fitted to softmax
+attention. Those come in an `attention` pack for each model, and none is published
+yet. Qwen3.5 2B Base has no units until a core pack with neutral statistics is
+published.
 
 The hosted edition keeps prompts, conversations, activations, and
 fitted artifacts on the device. WebGPU is mandatory for inference; it does not

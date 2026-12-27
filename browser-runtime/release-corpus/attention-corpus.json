@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "purpose": "The text every attention pack is fitted on (browser-runtime/attention/fit.py): 1,200 passages of 256 tokens from four datasets, in the shares given here. No passage is redistributed; the packs carry directions, single tokens and counts.",
+  "datasets": [
+    {
+      "name": "dclm",
+      "repository": "HuggingFaceFW/dclm_100BT-shuffled",
+      "config": null,
+      "split": "train",
+      "revision": "2fa015e4044ec442a0734e89658cdcc538d10dd4",
+      "first": 1000,
+      "rows": 1800,
+      "share": 0.56,
+      "license": "ODC-By-1.0",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/dclm_100BT-shuffled"
+    },
+    {
+      "name": "zh",
+      "repository": "HuggingFaceFW/fineweb-2",
+      "config": "cmn_Hani",
+      "split": "train",
+      "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+      "first": 0,
+      "rows": 320,
+      "share": 0.08,
+      "license": "ODC-By-1.0",
+      "url": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2"
+    },
+    {
+      "name": "code",
+      "repository": "codeparrot/codeparrot-clean",
+      "config": null,
+      "split": "train",
+      "revision": "35a59fb025bc0a102f7d96eac09d145b896d487b",
+      "first": 0,
+      "rows": 420,
+      "share": 0.14,
+      "license": "each file under its own repository's license",
+      "url": "https://huggingface.co/datasets/codeparrot/codeparrot-clean"
+    },
+    {
+      "name": "chat",
+      "repository": "HuggingFaceH4/ultrachat_200k",
+      "config": null,
+      "split": "test_sft",
+      "revision": "8049631c405ae6576f93f445c6b8166f76f5505a",
+      "first": 0,
+      "rows": 620,
+      "share": 0.22,
+      "license": "MIT",
+      "url": "https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k"
+    }
+  ],
+  "minimums": {
+    "documents": 1200,
+    "tokens": 256
+  },
+  "attributionApproval": null
+}

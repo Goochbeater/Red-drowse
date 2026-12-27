@@ -343,6 +343,43 @@ for (const kind of ["slens", "units"]) {
   );
 }
 
+// The attention neurons: every layer is covered, by fitted ones or by the model's own, over the pinned text, whose
+// attribution someone approved.
+const attentionCorpus = JSON.parse(await readFile(new URL("../../browser-runtime/release-corpus/attention-corpus.json", import.meta.url), "utf8"));
+const approvedAttention = { ...attentionCorpus, attributionApproval: { ...approval, attribution: "Four datasets, each under its own license." } };
+const attentionRecord = {
+  format: "drowse-attention-v1", model_layer_count: depth, d_model: modelLock.hiddenSize, text: { documents: 1200, tokens: 256 },
+  layers: Object.fromEntries(Array.from({ length: depth }, (_, layer) => [layer, { file: `layer-${layer}.safetensors` }])),
+};
+const attentionAt = join(root, "attention");
+await mkdir(join(attentionAt, "packs/attention"), { recursive: true });
+const attentionNote = [
+  approvedAttention.attributionApproval.attribution,
+  ...attentionCorpus.datasets.map(({ url, revision, license }) => `- ${url} at ${revision} (${license})`),
+].join("\n");
+await writeFile(join(attentionAt, "packs/attention/ATTRIBUTION.md"), attentionNote);
+const attention = (record = attentionRecord, corpus = approvedAttention) => validateReleaseInstrumentPack({
+  directory: attentionAt, kind: "attention", instrumentManifest: record, runtimeLock, modelLock, attentionCorpus: corpus,
+});
+assert.deepEqual(await attention(), {
+  source: "fitted", layers: { fitted: depth, own: 0 }, documents: 1200, tokens: 256, attributionApproval: approvedAttention.attributionApproval,
+});
+const { 0: first, ...later } = attentionRecord.layers;
+assert.deepEqual((await attention({ ...attentionRecord, layers: later, matches: { 0: first } })).layers, { fitted: depth - 1, own: 1 });
+for (const [label, record, refusal] of [
+  ["a missing layer", { ...attentionRecord, layers: later }, /does not cover every layer/],
+  ["a layer told twice", { ...attentionRecord, matches: { 0: first } }, /does not cover every layer/],
+  ["another width", { ...attentionRecord, d_model: 1 }, /does not cover every layer/],
+  ["too little text", { ...attentionRecord, text: { documents: 100, tokens: 256 } }, /at least 1200 passages of 256 tokens/],
+]) await assert.rejects(attention(record), refusal, label);
+await assert.rejects(attention(attentionRecord, { ...attentionCorpus, attributionApproval: null }), /attention corpus's attribution review is not approved/);
+await assert.rejects(
+  attention(attentionRecord, { ...approvedAttention, datasets: [{ ...attentionCorpus.datasets[0], revision: "main" }] }),
+  /attention corpus is not immutably identified/,
+);
+await writeFile(join(attentionAt, "packs/attention/ATTRIBUTION.md"), attentionNote.replace(attentionCorpus.datasets[2].url, ""));
+await assert.rejects(attention(), /attention pack's ATTRIBUTION\.md does not carry the approved corpus attribution/);
+
 // A release corpus that still names the retired lens outputs or words is refused.
 for (const [label, edit] of [
   ["a lens output", (value) => { value.outputs.jlens = value.outputs.sae; }],
@@ -362,7 +399,7 @@ for (const [label, edit] of [
   );
 }
 
-console.log("Hosted instrument release-policy checks passed: the SAE release corpus, malformed closures, native full-depth lenses and units with their attribution, and provider packs");
+console.log("Hosted instrument release-policy checks passed: the SAE release corpus, malformed closures, native full-depth lenses and units with their attribution, attention neurons, and provider packs");
 
 function output(path, bytes, documents) {
   return {

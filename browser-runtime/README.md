@@ -34,12 +34,14 @@ unbounded, periodic or spherical domains of up to four intrinsic dimensions. `jl
 and `slens/` atoms steer with directions read from their packs on the CPU (a `jlens/` word's
 direction is its unembedding row, read from melatonin, through each fitted layer's R lens).
 The browser reads and steers MLP neurons (`L8/n344`), OV attention neurons (`L3/ov165`) and
-heads (`L20/Q17`, `L21/V19`). QK neurons (`L7/qk440`) and experts (`L24/N17`) parse, and the
-browser refuses them as unavailable (`UnitsUnavailableError`): a QK neuron cannot be read,
-pushed, silenced or probed here, though its name and label can be looked up. An OV neuron can
-be probed live; a finished reply's trace covers MLP neurons and heads only. Every published pack passes the semantic validator
-(`validate-hosted-core-pack.mjs`, `validate-hosted-instrument-pack.mjs`) before catalog
-inclusion.
+heads (`L20/Q17`, `L21/V19`), and probes them live. A QK neuron (`L7/qk440`, one key channel of
+a Gated DeltaNet layer) can be read over a finished reply and silenced. An ordinary softmax head
+has no neurons, so an `attention` pack brings ones that were fitted to its queries, keys and
+output (`L4/q123`, `L4/k123`, `L4/ov123`): they are read over a finished reply and silenced, and
+an output neuron can be pushed. Probes and gates refuse QK and fitted neurons, and experts
+(`L24/N17`) parse and are refused everywhere (`UnitsUnavailableError`). Every published pack
+passes the semantic validator (`validate-hosted-core-pack.mjs`,
+`validate-hosted-instrument-pack.mjs`) before catalog inclusion.
 
 Optional instrument packs are checked against the catalog closure, schema, tensor keys, fp32
 shapes, layer map and digests when they load. An SAE v1 fp32 pack provides `W_dec[id]`
@@ -168,7 +170,10 @@ npm run validate:hosted:core-pack -- MODEL_ID CORE_DIR
 npm run assemble:hosted:pack -- PACK_DIR
 npm run validate:hosted:instrument-pack -- MODEL_ID sae|jlens|slens PACK_DIR
 npm run validate:hosted:instrument-pack -- MODEL_ID units UNITS_DIR --with JLENS_DIR --with SLENS_DIR
-npm run publish:hosted:pack -- MODEL_ID core|sae|jlens|slens|units PACK_DIR
+ATTENTION_HOME=FITS_HOME ../browser-runtime/attention/fit.sh MODEL_ID    # attention neurons
+npm run validate:hosted:instrument-pack -- MODEL_ID attention FITS_HOME/web/MODEL_ID
+npm run publish:hosted:pack -- MODEL_ID core|sae|jlens|slens|units|attention PACK_DIR
+npm run add:hosted:pack -- MODEL_ID KIND PACK_DIR REVISION               # list a published pack
 ```
 
 Instrument builders can optionally record a corpus closure produced by
@@ -333,6 +338,22 @@ so a rebind takes seconds.
   write norms' whitener, and the core pack's, are built from them). `build_hosted_packs.py`
   refuses a layer without `neurons.write_norms`. Rank-3 tensors are stored
   `[prod(shape[:-1]), shape[-1]]` with their logical shapes recorded.
+- **`attention`**: the neurons fitted to softmax attention (`browser-runtime/attention/`,
+  `drowse-attention-v1`). A head compares a query with a key and passes a value on, and all three
+  can be turned any way without changing what it computes, so none of their directions is a unit
+  by itself. `fit.py` runs independent component analysis on each head's keys, queries and output
+  over 1,200 passages of 256 tokens (`release-corpus/attention-corpus.json`), as Neuron Lens does.
+  With filters `W` and their inverse `A`, `x = mu + A W (x - mu)` for every `x`, so a head's
+  neurons add up to exactly what it computes whatever the fit is worth. Per layer,
+  `layer-<L>.safetensors` holds the filters in units of each coordinate's spread (fp16), the
+  output's inverse, and per neuron and pole the tokens it fires hardest on, the tokens at the
+  other end, how alike the words of each list are (`alike.py`), how surely a fit on the other
+  half of the text finds it again, and how strongly and how often it fires. A gated output has
+  neurons of its own, so Qwen3.5's softmax layers ship keys and queries only, and for its Gated
+  DeltaNet layers `match-<L>.safetensors` says which tokens their own QK neurons fired on
+  (`match.py`). The validator reads every layer back through the browser registry and checks that
+  each head's neurons add up to it. Publication waits for `attributionApproval` in the corpus
+  record, as the lenses' does.
 - **core statistics**: `core/neutral-statistics.*` (unit statistics, `out` and `mid`
   means, stacked over layers) and `core/neutral-rows.safetensors` (the neutral pass's
   rows, a build input that does not ship), added to the core pack by the whitener
@@ -382,6 +403,10 @@ committed file. A model the lock still has pending fails the build.
 ```bash
 npm run build:hosted:catalog -- RELEASE_SPEC.json
 ```
+
+`add:hosted:pack` lists one published pack for a model that is already in the catalog, without the
+other models' files: it digests and validates the pack as the builder does, puts it in the place
+of the pack with its id, and replaces the file once `parseCatalog` has read the whole document.
 
 The document is `{"models": [...]}`. Each model has its `id`, `modelType` (base models
 only), `displayName`, `description`, `sourceUrl`, `license`, `languages` and `variants`; each

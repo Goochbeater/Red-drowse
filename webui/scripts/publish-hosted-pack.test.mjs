@@ -70,6 +70,12 @@ assert.deepEqual(
   semanticValidationArguments("fixture", "sae", "/tmp/sae").slice(1),
   ["fixture", "sae", "/tmp/sae"],
 );
+assert.equal(parseArguments(["qwen3-0.6b", "attention", "./attention"]).kind, "attention");
+assert.throws(() => parseArguments(["qwen3-0.6b", "attention", "./attention", "--with", "./jlens"]), /belong to a units pack/);
+assert.deepEqual(
+  semanticValidationArguments("fixture", "attention", "/tmp/attention").slice(1),
+  ["fixture", "attention", "/tmp/attention", "--release"],
+);
 assert.deepEqual(
   semanticValidationArguments("fixture", "units", "/tmp/units", ["/tmp/jlens", "/tmp/slens"], "/tmp/core").slice(1),
   ["fixture", "units", "/tmp/units", "--release", "--with", "/tmp/jlens", "--with", "/tmp/slens", "--core-statistics", "/tmp/core"],

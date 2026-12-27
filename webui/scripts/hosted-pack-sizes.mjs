@@ -26,7 +26,7 @@ const MiB = 1024 * 1024;
 try {
   const { packFileResidency, packLayerShard } = await server.ssrLoadModule("/src/hosted/runtime/optionalPackCompatibility.ts");
   const rows = {};
-  for (const kind of ["jlens", "slens", "units"]) {
+  for (const kind of ["jlens", "slens", "units", "attention"]) {
     let manifest;
     try {
       manifest = JSON.parse(await readFile(resolve(input, kind, "hosted-pack-artifacts.json"), "utf8"));

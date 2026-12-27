@@ -15,10 +15,15 @@ const NATIVE_LENS_CORPUS = JSON.parse(await readFile(
   resolve(repositoryRoot, "browser-runtime/release-corpus/native-lens-corpus.json"),
   "utf8",
 ));
+const ATTENTION_CORPUS = JSON.parse(await readFile(
+  resolve(repositoryRoot, "browser-runtime/release-corpus/attention-corpus.json"),
+  "utf8",
+));
 
 /** Instrument kinds whose publication and catalog admission run this policy (`--release`): the
- *  lenses and units drowse fits natively, and a provider R lens for a model it cannot fit. */
-export const RELEASE_POLICY_KINDS = Object.freeze(["jlens", "slens", "units"]);
+ *  lenses and units drowse fits natively, a provider R lens for a model it cannot fit, and the
+ *  attention neurons fitted for every model (browser-runtime/attention). */
+export const RELEASE_POLICY_KINDS = Object.freeze(["jlens", "slens", "units", "attention"]);
 
 export async function validateReleaseInstrumentPack({
   directory,
@@ -28,7 +33,16 @@ export async function validateReleaseInstrumentPack({
   runtimeLock,
   modelLock,
   nativeLensCorpus = NATIVE_LENS_CORPUS,
+  attentionCorpus = ATTENTION_CORPUS,
 }) {
+  if (kind === "attention") {
+    const corpus = validateAttentionCorpus(attentionCorpus);
+    await validateCorpusAttribution(directory, kind, [
+      corpus.attributionApproval.attribution,
+      ...attentionCorpus.datasets.flatMap(({ url, revision, license }) => [url, revision, license]),
+    ]);
+    return validateAttention(instrumentManifest, modelLock, corpus);
+  }
   // A model drowse fits natively ships its own R and S lenses and units; a provider R lens is
   // only for the models it cannot fit (GPT-2, Pythia), and S and units only for those it can.
   if (kind === "jlens" && providerInstrument(kind, instrumentManifest) && nativeLensModel(modelLock)) {
@@ -50,7 +64,12 @@ export async function validateReleaseInstrumentPack({
   // Their release closure is the pinned corpus and its approved attribution review.
   if (kind === "jlens" || kind === "slens" || kind === "units") {
     const corpus = validateNativeLensCorpus(nativeLensCorpus);
-    await validateCorpusAttribution(directory, kind, nativeLensCorpus);
+    await validateCorpusAttribution(directory, kind, [
+      nativeLensCorpus.attributionApproval.attribution,
+      nativeLensCorpus.dataset.url,
+      nativeLensCorpus.dataset.license,
+      nativeLensCorpus.corpusSpec,
+    ]);
     return kind === "units"
       ? validateNativeUnits(instrumentManifest, modelLock, corpus)
       : validateNativeLens(kind, instrumentManifest, vocabularyManifest, modelLock, corpus);
@@ -278,20 +297,15 @@ function validateSae(manifest, release, modelLock) {
 }
 
 
-/** Every published native lens and units pack carries the approved corpus attribution beside
- *  its record (`packs/<kind>/ATTRIBUTION.md`, written by build_hosted_packs.py): the review's text,
- *  the dataset's URL and its license, so the notice travels with the pack to Hugging Face. */
-async function validateCorpusAttribution(directory, kind, record) {
+/** Every published native lens, units and attention pack carries the approved corpus attribution beside
+ *  its record (`packs/<kind>/ATTRIBUTION.md`, written by build_hosted_packs.py or attention/pack.py): the
+ *  review's text, each dataset's URL and its license, so the notice travels with the pack to Hugging Face. */
+async function validateCorpusAttribution(directory, kind, lines) {
   const text = (await readRequired(
     resolve(directory, "packs", kind, "ATTRIBUTION.md"),
     `${kind} pack corpus attribution`,
   )).toString("utf8");
-  for (const required of [
-    record.attributionApproval.attribution,
-    record.dataset.url,
-    record.dataset.license,
-    record.corpusSpec,
-  ]) {
+  for (const required of lines) {
     if (!text.includes(required)) {
       throw new Error(`the ${kind} pack's ATTRIBUTION.md does not carry the approved corpus attribution`);
     }
@@ -316,16 +330,40 @@ function validateNativeLensCorpus(record) {
     !nonempty(dataset.license) || !/^https:\/\//.test(dataset.url ?? "") ||
     !positiveInteger(record.minimums?.prompts) || !positiveInteger(record.minimums?.sequenceLength)
   ) throw new Error("the native lens corpus is not immutably identified");
-  const approval = record.attributionApproval;
+  return {
+    corpusSpec: record.corpusSpec,
+    minimums: record.minimums,
+    attributionApproval: approvedReview(record.attributionApproval, "native lens corpus"),
+  };
+}
+
+/** A person's approval of what a corpus' attribution says. */
+function approvedReview(approval, label) {
   if (approval === null || typeof approval !== "object") {
-    throw new Error("the native lens corpus's attribution review is not approved (attributionApproval is null)");
+    throw new Error(`the ${label}'s attribution review is not approved (attributionApproval is null)`);
   }
-  exactKeys(approval, ["reviewStatus", "reviewedBy", "reviewedAt", "attribution"], "native lens corpus attribution review");
+  exactKeys(approval, ["reviewStatus", "reviewedBy", "reviewedAt", "attribution"], `${label} attribution review`);
   if (
     approval.reviewStatus !== "approved" || !nonempty(approval.reviewedBy) ||
     !Number.isFinite(Date.parse(approval.reviewedAt)) || !nonempty(approval.attribution)
-  ) throw new Error("the native lens corpus's attribution review is incomplete");
-  return { corpusSpec: record.corpusSpec, minimums: record.minimums, attributionApproval: approval };
+  ) throw new Error(`the ${label}'s attribution review is incomplete`);
+  return approval;
+}
+
+/** The pinned text the attention neurons are fitted and named on: four datasets at immutable revisions. */
+function validateAttentionCorpus(record) {
+  exactKeys(record, ["schemaVersion", "purpose", "datasets", "minimums", "attributionApproval"], "attention corpus");
+  for (const dataset of Array.isArray(record.datasets) ? record.datasets : []) {
+    exactKeys(dataset, ["name", "repository", "config", "split", "revision", "first", "rows", "share", "license", "url"],
+      "attention corpus dataset");
+  }
+  if (
+    record.schemaVersion !== 1 || !Array.isArray(record.datasets) || record.datasets.length === 0 ||
+    record.datasets.some(({ repository, revision, license, url }) =>
+      !COMMIT.test(revision ?? "") || !nonempty(license) || url !== `https://huggingface.co/datasets/${repository}`) ||
+    !positiveInteger(record.minimums?.documents) || !positiveInteger(record.minimums?.tokens)
+  ) throw new Error("the attention corpus is not immutably identified");
+  return { minimums: record.minimums, attributionApproval: approvedReview(record.attributionApproval, "attention corpus") };
 }
 
 function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
@@ -388,6 +426,28 @@ function validateNativeUnits(record, modelLock, corpus) {
   }
   return {
     source: "native", layers: modelLock.layerMap.length, nullRank: record.null?.rank,
+    attributionApproval: corpus.attributionApproval,
+  };
+}
+
+/** An attention pack covers every layer: fitted neurons where attention has none of its own, and
+ *  what its own were seen with where it has (a Gated DeltaNet layer's QK neurons). */
+function validateAttention(record, modelLock, corpus) {
+  const fitted = Object.keys(record?.layers ?? {});
+  const own = Object.keys(record?.matches ?? {});
+  if (
+    record?.format !== "drowse-attention-v1" || record.model_layer_count !== modelLock.layerMap.length ||
+    record.d_model !== modelLock.hiddenSize ||
+    canonical([...fitted, ...own].map(Number).sort((a, b) => a - b)) !== canonical(modelLock.layerMap.map((_, index) => index))
+  ) throw new Error("the release attention pack does not cover every layer");
+  const { documents, tokens } = record.text ?? {};
+  if (!(documents >= corpus.minimums.documents) || !(tokens >= corpus.minimums.tokens)) {
+    throw new Error(
+      `a release attention pack is fitted on at least ${corpus.minimums.documents} passages of ${corpus.minimums.tokens} tokens`,
+    );
+  }
+  return {
+    source: "fitted", layers: { fitted: fitted.length, own: own.length }, documents, tokens,
     attributionApproval: corpus.attributionApproval,
   };
 }

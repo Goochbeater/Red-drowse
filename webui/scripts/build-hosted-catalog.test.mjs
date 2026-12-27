@@ -14,6 +14,7 @@ import {
   validatePackDirectory,
   validatePackSemantics,
 } from "./build-hosted-catalog.mjs";
+import { parseArguments as parsePackArguments, withPack } from "./add-hosted-pack.mjs";
 import { FIXTURE_ENGINE } from "./catalog-fixture.mjs";
 import {
   catalogRuntimeLock,
@@ -179,6 +180,7 @@ try {
     jlens: [["packs/jlens/manifest.json", "jlens manifest"], ["packs/jlens/layer-1.safetensors", "jlens tensors"]],
     slens: [["packs/slens/manifest.json", "slens manifest"], ["packs/slens/out.layer-0.safetensors", "slens tensors"]],
     units: [["packs/units/units.json", "units record"], ["packs/units/reads.layer-0.safetensors", "units tensors"]],
+    attention: [["packs/attention/attention.json", "attention record"], ["packs/attention/layer-0.safetensors", "attention tensors"]],
     sae: [["packs/sae/manifest.json", "sae manifest"], ["packs/sae/layer-1.safetensors", "sae tensors"]],
     "gpt2-core": [["packs/core.drowse", "gpt2 core pack"]],
   })) {
@@ -225,6 +227,7 @@ try {
         pack(qwen, "jlens", "jlens", [2048, 4096]),
         pack(qwen, "slens", "slens", [2048, 4096]),
         pack(qwen, "units", "units", [2048, 4096]),
+        pack(qwen, "attention", "attention", [2048, 4096]),
         pack(qwen, "sae", "sae", [2048]),
       ],
     }, {
@@ -344,6 +347,7 @@ try {
         jlens: [binding(2048), binding(4096)],
         slens: [binding(2048), binding(4096)],
         units: [binding(2048), binding(4096)],
+        attention: [binding(2048), binding(4096)],
         sae: [binding(2048)],
       },
     );
@@ -412,6 +416,7 @@ try {
       [qwen.id, "jlens", packDirectories.jlens, undefined, [], null],
       [qwen.id, "slens", packDirectories.slens, undefined, [], null],
       [qwen.id, "units", packDirectories.units, undefined, [packDirectories.jlens, packDirectories.slens], packDirectories.core],
+      [qwen.id, "attention", packDirectories.attention, undefined, [], null],
       [qwen.id, "sae", packDirectories.sae, undefined, [], null],
       [gpt2.id, "core", packDirectories["gpt2-core"], undefined, [], null],
     ]);
@@ -454,8 +459,8 @@ try {
     const twoLenses = await build(withPacks(0, (list) => [...list, { ...list[1], id: `${qwen.id}-jlens-2` }]));
     assert.equal(twoLenses.models[0].variants[0].packs.filter((entry) => entry.kind === "jlens").length, 2);
     assert.doesNotThrow(() => browser.parseCatalog(twoLenses, catalogRuntimeLock(runtimeLock)));
-    // At most one SAE, S lens and units pack per context.
-    for (const [kind, label] of [["sae", "SAE"], ["slens", "S-lens"], ["units", "units"]]) {
+    // At most one SAE, S lens, units and attention pack per context.
+    for (const [kind, label] of [["sae", "SAE"], ["slens", "S-lens"], ["units", "units"], ["attention", "attention"]]) {
       await assert.rejects(
         () => build(withPacks(0, (list) => [...list, { ...list.find((entry) => entry.kind === kind), id: `${qwen.id}-${kind}-2` }])),
         new RegExp(`qwen3-fixture context 2048 has multiple compatible ${label} packs`),
@@ -484,6 +489,33 @@ try {
       () => build(withPacks(0, (list) => list.filter((entry) => !["jlens", "units"].includes(entry.kind)))),
       /qwen3-fixture must include an existing compatible R-lens pack/,
     );
+  });
+
+  await check("a pack joins or replaces its own in a catalog already built", async () => {
+    const calls = [];
+    const add = (extra = {}) => withPack(extra.catalog ?? catalog, runtimeLock, {
+      ...parsePackArguments([extra.model ?? gpt2.id, extra.kind ?? "attention", packDirectories.attention, extra.revision ?? "e".repeat(40)]),
+    }, async (...args) => calls.push(args));
+    const grown = await add();
+    assert.deepEqual(calls, [[gpt2.id, "attention", packDirectories.attention, undefined, [], null]]);
+    const added = grown.models[1].variants[0].packs.at(-1);
+    assert.deepEqual(
+      [added.id, added.kind, added.displayName, added.license, added.sourceRepository, added.required, added.compatibleContextBindingSha256],
+      ["gpt2-fixture-attention", "attention", "Attention neurons", "NOASSERTION", `${gpt2.convertedRepository}-instruments`, false,
+        [contextBindingSha256(gpt2Variant.modelIdentitySha256, 1024)]],
+    );
+    assert.equal(added.files[0].url, `https://huggingface.co/${gpt2.convertedRepository}-instruments/resolve/${"e".repeat(40)}/${added.files[0].path}`);
+    assert.deepEqual(grown.models[0], catalog.models[0], "the other models stay as they were");
+    assert.equal(gpt2Variant.packs.length, 1, "the catalog it was given is not changed");
+    assert.doesNotThrow(() => browser.parseCatalog(grown, catalogRuntimeLock(runtimeLock)));
+    // The same pack again, at another revision, takes the first one's place.
+    const again = await add({ catalog: grown, revision: "f".repeat(40) });
+    assert.deepEqual(again.models[1].variants[0].packs.map(({ id, sourceRevision }) => [id, sourceRevision[0]]), [["gpt2-fixture-core", "d"], ["gpt2-fixture-attention", "f"]]);
+    await assert.rejects(() => add({ model: "missing" }), /the catalog has no model missing/);
+    await assert.rejects(() => add({ revision: "main" }), /pack has no immutable source revision/);
+    assert.equal(parsePackArguments(["m", "jlens", "./jlens", "r"]).name, "R lens");
+    assert.deepEqual([parsePackArguments(["m", "sae", "./sae", "r", "--name", "Gemma Scope features", "--license", "CC-BY-4.0"])].map(({ name, license }) => [name, license]), [["Gemma Scope features", "CC-BY-4.0"]]);
+    for (const args of [["m", "core", "./core", "r"], ["m", "sae", "./sae"], ["m", "sae", "./sae", "r", "--force"]]) assert.throws(() => parsePackArguments(args), /usage/);
   });
 
   await check("model refusals: pending, unknown, model type, weights and tokenizer drift", async () => {
