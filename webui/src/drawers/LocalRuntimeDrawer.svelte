@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Expander, IconButton, MorphText } from "@stdlogits/logprob";
-  import RollingNumber from "@stdlogits/drowse/webui/lib/ui/RollingNumber.svelte";
+  import Loading from "@stdlogits/drowse/webui/lib/ui/Loading.svelte";
   import ResetSettings from "@stdlogits/drowse/webui/lib/ui/ResetSettings.svelte";
   import { onMount } from "svelte";
   import {
@@ -117,11 +117,6 @@
     if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
     return `${Math.round(bytes / 1_000_000)} MB`;
   };
-
-  const formatPercent = (progress: DownloadProgress) =>
-    progress.bytesTotal === 0
-      ? 0
-      : Math.min(100, Math.round(progress.bytesReceived / progress.bytesTotal * 100));
 
   const formatEta = (progress: DownloadProgress) => {
     if (progress.stalled) return "stalled";
@@ -444,16 +439,7 @@
                 <span class:installed={installed}>{installed ? "Ready" : "Required file missing"}</span>
               {:else if downloading}
                 <div class="pack-download" aria-live="polite">
-                  {#if packProgress}
-                    <progress
-                      value={packProgress.bytesReceived}
-                      max={packProgress.bytesTotal}
-                      aria-label={`${pack.displayName} download progress`}
-                    ></progress>
-                    <span><RollingNumber value={formatPercent(packProgress)} />% · <MorphText text={formatEta(packProgress)} /></span>
-                  {:else}
-                    <span>Preparing verified download…</span>
-                  {/if}
+                  <Loading small what="Downloading" share={packProgress && packProgress.bytesTotal > 0 ? packProgress.bytesReceived / packProgress.bytesTotal : null} much={packProgress ? formatEta(packProgress) : "Starting"} />
                   <button
                     type="button"
                     disabled={cancellingPack}
@@ -637,10 +623,6 @@
   .pack-list li > span.installed, .installed { color: var(--ink); font: var(--type-meta); }
   .pack-list li button, .models li button:not(.danger) { background: var(--wash); }
   .pack-download { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); flex: 1 1 100%; color: var(--ink3); font: var(--type-meta); }
-  progress { flex: 1 1 120px; height: 4px; border: 0; border-radius: 2px; background: var(--wash); overflow: hidden; appearance: none; }
-  progress::-webkit-progress-bar { border-radius: 2px; background: var(--wash); }
-  progress::-webkit-progress-value { border-radius: 2px; background: var(--ink); transition: width var(--glide) var(--ease); }
-  progress::-moz-progress-bar { border-radius: 2px; background: var(--ink); }
 
   .disclosure-stack { display: grid; gap: var(--s3); padding-top: var(--s3); }
   .subsection { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-row); background: var(--wash); }

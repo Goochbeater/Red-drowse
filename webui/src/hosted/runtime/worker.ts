@@ -4,6 +4,7 @@ import type {
   CatalogModel,
   DeviceLoadRecord,
   DownloadWorkerResult,
+  ModelHoldings,
   PackDownloadWorkerResult,
   RuntimeCapabilities,
   RuntimeCapabilityOperation,
@@ -85,9 +86,11 @@ import {
 import { BrowserDrowseArchiveService } from "../artifacts/service";
 import {
   optionalPackHardwareBlock,
+  packFileResidency,
   packInstallCovers,
   packInstallFiles,
   packLayerShard,
+  packReadingFiles,
 } from "./optionalPackCompatibility";
 import { clearOwnedRuntimeStorage } from "./legacyRuntimeStorage";
 import {
@@ -242,7 +245,8 @@ export class HostedRuntimeWorker {
       const { variant } = this.loadedSelection!;
       await Promise.all(files.map((file) => this.enqueuePackFileBatch(variant.id, pack, file, signal, onBytes)));
     },
-    readAhead: () => this.modelBackend.readAhead?.() ?? null,
+    // (On a phone the graphics memory a model leaves is for the reading itself, when there is one.)
+    readAhead: () => this.checkedCapabilities?.signals.appleMobile === true ? null : this.modelBackend.readAhead?.() ?? null,
     turn: (signal, work) => this.turn(signal, work),
     busy: () => this.snapshot.lifecycle !== "ready" || this.admittedGenerationRequestId !== null ||
       this.admittedFittingRequestId !== null || this.admittedDownloadRequestId !== null ||
@@ -429,6 +433,10 @@ export class HostedRuntimeWorker {
         void this.answerReadingFiles(request.requestId);
         return;
       }
+      if (request.command === "holdings") {
+        void this.answerHoldings(request.requestId);
+        return;
+      }
       if (
         isSteeringValidationRequest(request) && this.loadedSelection !== null &&
         (this.admittedGenerationRequestId !== null || this.admittedFittingRequestId !== null)
@@ -553,6 +561,50 @@ export class HostedRuntimeWorker {
     } catch (error) {
       this.error(requestId, asFailure(error));
     }
+  }
+
+  /** `holdings`: what each installed model keeps on this device. Answered now, as reading it holds nothing up. */
+  private async answerHoldings(requestId: string): Promise<void> {
+    try {
+      await this.ensureContentStore();
+      const installs = await this.contentStore.listInstalls();
+      const packs = new Map(installs.filter(({ kind }) => kind === "pack").map(({ id, objectHashes }) => [id, new Set(objectHashes)]));
+      const result: ModelHoldings[] = this.catalog.models.flatMap((model) => model.variants).flatMap((variant) => {
+        if (!installs.some(({ kind, id }) => kind === "model" && id === variant.id)) return [];
+        let bytes = variant.downloadBytes + variant.requiredCorePackBytes, held = 0, total = 0;
+        for (const pack of variant.packs) {
+          if (pack.required || pack.kind === "core") continue;
+          const later = new Set(packReadingFiles(pack, variant));
+          for (const file of pack.files) {
+            const here = packs.get(pack.id)?.has(file.sha256) === true, inside = packFileResidency(pack, variant, file.path) === "on_demand";
+            if (here && !inside) bytes += file.bytes;
+            if (here && inside) held += file.bytes;
+            if (later.has(file) || (here && inside)) total += file.bytes;
+          }
+        }
+        return [{ modelVariantId: variant.id, bytes, reading: { held, total } }];
+      });
+      this.success(requestId, result);
+    } catch (error) {
+      this.error(requestId, asFailure(error));
+    }
+  }
+
+  /** Give back the room the lens and unit files of a model take: its packs keep what installs with
+   *  them, as before their first read. An open model goes on, and fetches a file again if it is asked
+   *  to read through it. */
+  private async deleteReadingFiles(modelVariantId: string): Promise<void> {
+    await this.lensPreparation.stop();
+    const variant = this.catalog.models.flatMap((model) => model.variants).find(({ id }) => id === modelVariantId);
+    const installs = await this.contentStore.listInstalls();
+    for (const pack of variant?.packs ?? []) {
+      const install = installs.find(({ kind, id }) => kind === "pack" && id === pack.id);
+      if (install === undefined) continue;
+      const kept = new Set(packInstallFiles(pack, variant!).map(({ sha256 }) => sha256));
+      const objectHashes = install.objectHashes.filter((hash) => kept.has(hash));
+      if (objectHashes.length < install.objectHashes.length) await this.contentStore.registerInstall({ ...install, objectHashes });
+    }
+    this.lensFilesMissing = true;
   }
 
   /** A unit whose layer's files are not on the device yet waits for them outside the queue and
@@ -800,6 +852,12 @@ export class HostedRuntimeWorker {
             }
           }
           await this.ensureContentStore();
+          if (request.payload.kind === "reading") {
+            await this.deleteReadingFiles(request.payload.id);
+            await this.contentStore.collectGarbage();
+            this.success(request.requestId, undefined);
+            return;
+          }
           await this.contentStore.removeInstall(request.payload.id, request.payload.kind);
           // Removing a model must also purge its unshared installed packs (core, jlens, slens,
           // units, sae) so OPFS storage is genuinely reclaimed rather than leaked permanently.
@@ -3301,6 +3359,7 @@ function validRequest(value: unknown): value is WorkerRequest {
     case "clear":
     case "persist":
     case "storage":
+    case "holdings":
     case "unload":
     case "takeover":
       return payload === undefined;
@@ -3330,7 +3389,7 @@ function validRequest(value: unknown): value is WorkerRequest {
         nonemptyString(payload.packId);
     case "delete":
       return isRecord(payload) &&
-        (payload.kind === "model" || payload.kind === "pack") &&
+        (payload.kind === "model" || payload.kind === "pack" || payload.kind === "reading") &&
         nonemptyString(payload.id);
     case "load":
       return isRecord(payload) &&
@@ -3366,7 +3425,7 @@ function requestIdFrom(value: unknown): string | null {
 
 const COMMANDS = new Set([
   "check", "catalog", "download", "download_pack", "cancel", "cancel_fitting", "delete", "clear", "persist",
-  "storage", "load", "unload", "takeover", "request", "submit", "generate",
+  "storage", "holdings", "load", "unload", "takeover", "request", "submit", "generate",
   "stop",
 ]);
 const SERVICES = new Set<RuntimeServiceRequest["service"]>([

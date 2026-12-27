@@ -233,7 +233,7 @@
 
 <a class="skip-link" href="#saved-chats">Skip to your chats</a>
 <div class="home-shell" use:tips>
-  <DoorHeader current="chats" onChats={onChats ?? (() => document.getElementById("home-title")?.focus())} onModels={() => onChooseModels()} />
+  <DoorHeader {controller} current="chats" onChats={onChats ?? (() => document.getElementById("home-title")?.focus())} onModels={() => onChooseModels()} />
   <main>
     <h1 id="home-title" tabindex="-1">{opening !== null && !workbenchError ? `Opening ${opening === "new" ? model?.name ?? "it" : "your chat"}` : "Chats"}</h1>
 

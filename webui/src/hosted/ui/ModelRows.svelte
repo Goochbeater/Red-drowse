@@ -26,10 +26,12 @@
     return [model.fit === "recommended" ? "Suits this device" : good, pace].filter(Boolean).join(" · ");
   }
   const tools = $derived<Record<HostedModelOption["firstRunPacks"][number]["kind"], [name: string, tells: string]>>(technical ? {
-    jlens: ["R lens", "What each layer would have said"], slens: ["S lens", "What the early layers have read"], units: ["Units", "Neurons and heads: search, read, push, silence"], sae: ["SAE", "Learned features to read and steer by"],
+    jlens: ["R lens", "What each layer would have said"], slens: ["S lens", "What the early layers have read"], units: ["Units", "Search, read, push and silence them"], sae: ["SAE", "Learned features to read and steer by"],
   } : {
-    jlens: ["Layers", "What each layer would have said (R lens)"], slens: ["Early layers", "What the first layers have read (S lens)"], units: ["Neurons and heads", "Find them, read them, turn them up or off"], sae: ["Features", "Learned features to read and steer by (SAE)"],
+    jlens: ["Layers", "What each layer would have said"], slens: ["Early layers", "What the first layers have read"], units: ["Neurons", "Find them, read them, turn them up or off"], sae: ["Features", "Learned features to read and steer by"],
   });
+  /** What comes with it and is told by itself. (Lenses and neurons are one download: its neurons.) */
+  const others = (model: HostedModelOption) => model.reading ? model.firstRunPacks.filter(({ kind }) => kind === "sae") : model.firstRunPacks;
   const facts = (model: HostedModelOption): [string, string][] => { const { layers, each } = shapeOf(model.modelId); return [["Layers", `${layers}`], ["Neurons", (layers * each).toLocaleString("en-US")], ["Reads at most", `${model.contextTokens.toLocaleString("en-US")} tokens`], ["Languages", model.language], ["Speed here", model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond)} tokens a second` : "Measured at its first reply"], ["Precision", /f16/.test(model.id) ? "16-bit" : "4-bit"]]; };
 </script>
 
@@ -61,9 +63,10 @@
         {#if model.fit === "uncertain" || model.fit === "blocked"}<p class="warn">{model.reason}</p>{/if}
         {#if model.modelType === "base"}<p>A base model goes on with a text. It wasn't taught to answer questions, and can write unpleasant things.</p>{/if}
         <dl>{#each facts(model) as [what, value] (what)}<div><dt>{what}</dt><dd>{value}</dd></div>{/each}</dl>
-        {#if model.firstRunPacks.length}
+        {#if model.reading || others(model).length}
           <div class="tools">
-            {#each model.firstRunPacks as pack (pack.id)}
+            {#if model.reading}<div class="tool"><span><b>{technical ? "Lenses and units" : "Its neurons"}</b><small>{technical ? "R lens, S lens, neurons and attention" : "To see what pushed for each word, and to turn it up or off"}</small></span><span class="much">{model.reading.held >= model.reading.total * 0.999 ? "Here" : formatBytes(model.reading.total - model.reading.held)}</span>{#if model.reading.held >= model.reading.total * 0.999}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={model.reading.wanted} aria-label="Download its neurons with it" disabled={door.loading} onclick={() => door.controller.setReadingWanted(model.id, !model.reading!.wanted)}></button>{/if}</div>{/if}
+            {#each others(model) as pack (pack.id)}
               <div class="tool"><span><b>{tools[pack.kind][0]}</b><small>{model.firstRunPacks.find(({ kind }) => kind === pack.kind) === pack ? tools[pack.kind][1] : pack.name}</small></span><span class="much">{pack.installed ? "Here" : formatBytes(pack.bytes)}</span>{#if pack.requiredForSetup || pack.installed}<span class="with"><Icon name="check" size={16} /></span>{:else}<button type="button" class="switch" role="switch" aria-checked={pack.selected} aria-label="Download {technical ? tools[pack.kind][0] : tools[pack.kind][0].toLowerCase()} with it" disabled={door.loading} onclick={() => door.pack(model.id, pack.id, !pack.selected)}></button>{/if}</div>
             {/each}
           </div>

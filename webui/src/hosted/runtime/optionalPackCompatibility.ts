@@ -97,6 +97,18 @@ export function packInstallFiles(
   return pack.files.filter((file) => packFileResidency(pack, variant, file.path) === "install");
 }
 
+/** The files an install leaves for later that looking inside a word goes through: every lens and unit layer. (What the
+ *  atlas alone reads, a unit layer's contrast, comes when it is asked for.) */
+export function packReadingFiles(
+  pack: Pick<CatalogInstrumentPack, "kind" | "files">,
+  variant: Pick<ModelVariant, "runtimeIdentity">,
+): CatalogFile[] {
+  return pack.files.filter((file) => {
+    const shard = packLayerShard(pack, file.path);
+    return packFileResidency(pack, variant, file.path) === "on_demand" && !(shard?.kind === "units" && shard.part !== "reads");
+  });
+}
+
 /** Whether an install record holds a pack: every install file, and nothing outside the closure
  *  (fetched layer files join the record as reads need them). */
 export function packInstallCovers(

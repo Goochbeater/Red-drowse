@@ -565,7 +565,7 @@
     </div>
   {:else if entryView === "resolving" || shellSnapshot === null}
     <div class="entry-loading">
-      <DoorHeader places={false} />
+      <DoorHeader controller={appController} places={false} />
       <main aria-busy="true" aria-live="polite"><h1>{loadingStatus}</h1></main>
     </div>
   {:else if entryView === "home"}

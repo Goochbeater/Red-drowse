@@ -3,18 +3,17 @@
   // a river with a light for every neuron, lit as far as its files have come. It can be written to meanwhile: what is said
   // waits, and is the first thing it reads. When it opens, its name and its river are where they were.
   import { onMount, tick, untrack, type Snippet } from "svelte";
-  import { Icon, Pane, Soft, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
+  import { Icon, Pane, Soft, expand, fadeIn, fadeOut, reducedMotion, rise } from "@stdlogits/logprob";
   import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
   import { pictures, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
   import { clamp } from "@stdlogits/drowse/webui/lib/river/courses";
   import { along, bed } from "@stdlogits/drowse/webui/lib/simple/explore";
   import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
-  import { BASE_OPENING_PROMPTS, OPENING_PROMPTS } from "@stdlogits/drowse/webui/lib/simple/wordReplace";
   import { formatBytes } from "../../lib/format/bytes";
   import { shapeOf } from "./modelShapes";
-  import { sizeOf, type Door } from "./door.svelte";
+  import { neuronsToCome, sizeOf, type Door } from "./door.svelte";
 
-  let { door, chat = null, live, guidance, missing, onothers, onread, onlook }: {
+  let { door, chat = null, live, guidance, missing, onothers, onread }: {
     door: Door;
     /** The name of a chat that waits for it. */
     chat?: string | null;
@@ -25,9 +24,8 @@
     /** What this device lacks, said where it can't run it. */
     missing: Snippet;
     onothers: () => void;
-    /** To pass the time while it comes in: read a recorded reply, or say how the app is to look. */
+    /** To pass the time while it comes in: read a recorded reply. */
     onread: () => void;
-    onlook: () => void;
   } = $props();
 
   const { step, model } = $derived(door), base = $derived(model?.modelType === "base"), name = $derived(model?.name ?? "");
@@ -108,9 +106,6 @@
             <textarea bind:this={field} value={door.message} rows="1" placeholder={base ? "Write the beginning of something" : "Ask anything"} aria-label={base ? "The beginning of a text" : "First message"} oninput={(event) => door.write(event.currentTarget.value)} onkeydown={key}></textarea>
             <button type="submit" class="send" disabled={!door.message.trim()} aria-label="Send it as soon as the model is here"><Icon name="arrowUp" size={18} /></button>
           </Pane>
-          <div class="open">
-            {#each base ? BASE_OPENING_PROMPTS : OPENING_PROMPTS as text, i (text)}<button type="button" class="opening" in:rise={{ delay: 80 + stagger(i) * 2, duration: 300, y: 10 }} onclick={() => { door.write(text); door.send(); }}>{text}</button>{/each}
-          </div>
         </div>
       {/if}
     {:else if writes}<span></span>
@@ -121,7 +116,7 @@
         <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={() => void door.get()}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
         <button type="button" class="dw-quiet" onclick={onothers}>Other models</button>
       </div>
-      <p class="note">{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? "Once. After that it works without a connection." : door.snapshot.download.reason}</p>
+      <p class="note">{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `You can chat after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
     {:else if step === "here" || step === "stuck"}
       <div class="row" in:rise>
         <button type="button" class="dw-button go" disabled={door.loading} onclick={() => void door.open()}>{step === "stuck" ? "Try again" : "Open"}</button>
@@ -146,7 +141,7 @@
 
   <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `${name}, as much as has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined}></div>
   {#if lit > 0.002 && lit < 0.999 && high > 60}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{crest - 12}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
-  {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a reply</button><button type="button" onclick={onlook}>How it looks</button></div>{/if}
+  {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button></div>{/if}
 </section>
 
 <style>
@@ -175,9 +170,6 @@
   .send { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); cursor: pointer; transition: background-color var(--glide) var(--ease), scale var(--fast) var(--ease); }
   .send:active:not(:disabled) { scale: 0.93; }
   .send:disabled { background: color-mix(in oklab, var(--ink3) 20%, transparent); color: var(--ink3); cursor: default; }
-  .open { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
-  .opening { min-height: 44px; padding: 10px 18px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--tint) var(--much), var(--wash)); color: var(--ink); font: 500 15px/22px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
-  .opening:active { scale: 0.98; }
   .said { display: grid; justify-items: end; gap: 6px; width: 100%; }
   .said p { max-width: 86%; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 17px/26px var(--text); text-wrap: pretty; overflow-wrap: anywhere; }
   .state { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; min-height: 40px; margin-top: 16px; color: var(--ink2); font: 500 15px/22px var(--text); font-variant-numeric: tabular-nums; }
@@ -186,7 +178,7 @@
   .front { position: absolute; z-index: 1; translate: -50% -100%; padding: 3px 12px; border-radius: 17px; background: color-mix(in oklab, var(--paper) 78%, transparent); color: var(--ink); font: 600 20px/28px var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
   .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
   .down button { height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--paper) 72%, transparent); color: var(--ink2); font: 500 15px/22px var(--text); cursor: pointer; }
-  @media (hover: hover) { .opening:hover { background: var(--wash2); } .down button:hover { color: var(--ink); } }
+  @media (hover: hover) { .down button:hover { color: var(--ink); } }
   @media (max-width: 720px), (max-height: 520px) {
     .arrival { min-height: calc(100svh - 64px); }
     .who { padding-top: clamp(10px, 4vh, 40px); }
@@ -195,12 +187,11 @@
     .slot { order: 2; margin-top: 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
     .down { order: 3; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   }
-  @media (max-width: 480px) { .down button { padding: 0 14px; } .open { grid-template-columns: minmax(0, 1fr); } .open .opening:nth-child(n + 4) { display: none; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
+  @media (max-width: 480px) { .down button { padding: 0 14px; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
   @media (max-width: 345px) { .go { gap: 8px; padding-inline: 16px; font-size: 14.5px; white-space: nowrap; } }
-  @media (max-width: 720px) and (max-height: 760px) { .open .opening:nth-child(n + 3) { display: none; } .down button { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
-  @media (max-width: 720px) and (max-height: 620px) { .open .opening:nth-child(n + 2) { display: none; } .slot { padding-bottom: 6px; } }
+  @media (max-width: 720px) and (max-height: 760px) { .down button { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
+  @media (max-width: 720px) and (max-height: 620px) { .slot { padding-bottom: 6px; } }
   /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
   @media (min-width: 721px) and (min-height: 521px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
-  @media (min-width: 721px) and (min-height: 521px) and (max-height: 600px) { .open .opening:nth-child(n + 3) { display: none; } }
-  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down button { height: 40px; } h1 { font-size: 30px; } .open { display: none; } .room { min-height: 60px; } }
+  @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down button { height: 40px; } h1 { font-size: 30px; } .room { min-height: 60px; } }
 </style>

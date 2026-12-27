@@ -26,10 +26,12 @@ import { formatBytes } from "../src/lib/format/bytes";
 import {
   optionalPackHardwareBlock,
   packInstallFiles,
+  packReadingFiles,
 } from "../src/hosted/runtime/optionalPackCompatibility";
 
 type FirstRunPack = HostedModelOption["firstRunPacks"][number];
 import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
+import { neuronsWanted, wantNeurons } from "@stdlogits/drowse/webui/lib/neuronFiles";
 
 const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" &&
   __DROWSE_HOSTED_RELEASE__;
@@ -243,7 +245,7 @@ export function createShellController(
    *  the units, a few megabytes without which no neuron can be read. An open model can't take them in, so they come before
    *  it is opened. It opens without them where they don't come soon. */
   const fetchLeftOut = async (model: HostedModelOption): Promise<void> => {
-    if (model.modelType === "base" || navigator.onLine === false) return;
+    if (navigator.onLine === false) return;
     const packs = model.firstRunPacks.filter((pack) =>
       (pack.kind === "slens" || pack.kind === "units") && !pack.installed && !declined.has(pack.id) &&
       pack.bytes <= LEFT_OUT_BYTES);
@@ -253,6 +255,18 @@ export function createShellController(
     try {
       for (const pack of packs) if (late || !(await runtime.downloadPack(model.id, pack.id)).installed) return;
     } catch { /* The model page offers them. */ } finally { clearTimeout(timer); }
+  };
+
+  /** How much of what looking inside a word goes through is here, for the models that are. */
+  const refreshHoldings = async () => {
+    if (!snapshot.models.some(({ installed }) => installed)) return;
+    try {
+      const own = new Map((await runtime.holdings()).map((one) => [one.modelVariantId, one.reading]));
+      publish({
+        ...snapshot,
+        models: snapshot.models.map((model) => model.reading ? { ...model, reading: { ...model.reading, ...own.get(model.id) } } : model),
+      });
+    } catch { /* (Then only the models' own sizes are told.) */ }
   };
 
   const refreshStorageEstimate = async () => {
@@ -485,6 +499,7 @@ export function createShellController(
           storage: storageSnapshot(capabilities.storage),
         });
         await refreshPartialDownloads();
+        await refreshHoldings();
       } catch (error) {
         publish({
           ...snapshot,
@@ -497,6 +512,13 @@ export function createShellController(
           runtime: lockedRuntime,
         });
       }
+    },
+    setReadingWanted(modelVariantId, wanted) {
+      wantNeurons(modelVariantId, wanted);
+      publish({
+        ...snapshot,
+        models: snapshot.models.map((model) => model.id === modelVariantId && model.reading ? { ...model, reading: { ...model.reading, wanted } } : model),
+      });
     },
     setOptionalPackSelected(modelVariantId, packId, selected) {
       if (
@@ -1129,8 +1151,7 @@ function modelFromRecommendation(
     const requiredForSetup = (!baseModel && pack.id === compatibleJlens?.id) ||
       (pack.kind === "sae" && !sameKindSelected);
     const selected = installed || (
-      (requiredForSetup ||
-        (!baseModel && (!recommendation.installed || cutOff))) &&
+      (requiredForSetup || !recommendation.installed || cutOff) &&
       !sameKindSelected &&
       optionalPackHardwareBlock(
         pack,
@@ -1151,6 +1172,7 @@ function modelFromRecommendation(
       installed,
     }];
   });
+  const readingBytes = selectedPackManifests.reduce((sum, pack) => packReadingFiles(pack, variant).reduce((own, file) => own + file.bytes, sum), 0);
   const manualOnly = new Set([
     "CALIBRATION_BELOW_PROFILE",
     "DEVICE_MEMORY_BELOW_PROFILE",
@@ -1213,6 +1235,7 @@ function modelFromRecommendation(
     firstRunBytes: modelDownloadBytes,
     remainingDownloadBytes: recommendation.installed ? 0 : modelDownloadBytes,
     firstRunPacks,
+    reading: readingBytes > 0 ? { held: 0, total: readingBytes, wanted: neuronsWanted(variant.id) } : undefined,
     toolNotice,
     setupIssue,
     setupComplete: recommendation.installed,

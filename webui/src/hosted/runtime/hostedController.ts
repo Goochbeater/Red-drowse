@@ -5,6 +5,7 @@ import type {
   DownloadWorkerResult,
   PackDownloadWorkerResult,
   HostedController,
+  ModelHoldings,
   ModelPreference,
   ModelRecommendation,
   RuntimeCapabilities,
@@ -231,6 +232,14 @@ export class HostedControllerImpl implements HostedController {
       await this.transport.call("delete", { kind: "pack", id: packId });
       this.installedPackIds.delete(packId);
     });
+  }
+
+  holdings(): Promise<ModelHoldings[]> {
+    return this.transport.call<ModelHoldings[]>("holdings", undefined);
+  }
+
+  async deleteReading(modelVariantId: string): Promise<void> {
+    await this.transport.call("delete", { kind: "reading", id: modelVariantId });
   }
 
   async clearAll(): Promise<void> {

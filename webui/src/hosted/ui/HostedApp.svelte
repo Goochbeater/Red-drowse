@@ -14,7 +14,6 @@
   import Sample from "../sample/Sample.svelte";
   import Arrival from "./Arrival.svelte";
   import DoorHeader from "./DoorHeader.svelte";
-  import LookChoice from "./LookChoice.svelte";
   import ModelRows from "./ModelRows.svelte";
   import Over from "./Over.svelte";
   import { Door, view } from "./door.svelte";
@@ -65,9 +64,9 @@
   const alone = $derived(one && !(listed && door.models.length > 0));
   function all(): void { if (!listed) { history.pushState(history.state, "", ALL); listed = true; scrollTo({ top: 0 }); } }
   function back(): void { if (location.hash === ALL) history.replaceState(history.state, "", location.pathname + location.search); listed = false; scrollTo({ top: 0 }); }
-  /** What is looked at over the page: the recorded reply, or the ways the app can look. */
-  let over = $state<"reply" | "looks" | null>(null);
-  $effect(() => { if (step === "opening") over = null; });
+  /** The recorded reply is read, over the page. */
+  let over = $state(false);
+  $effect(() => { if (step === "opening") over = false; });
   async function get(id: string): Promise<void> { forget(id); door.choose(id); back(); await tick(); void door.get(); }
   function open(id: string, fresh: boolean): void { forget(id); void door.open({ id, fresh }); }
 
@@ -91,8 +90,8 @@
 <svelte:window onpopstate={() => { listed = location.hash === ALL; }} />
 <a class="skip-link" href="#models">Skip to the models</a>
 <Sheet />
-<div class="app-shell" inert={over !== null} use:tips>
-  <DoorHeader current="models" places={!first} onChats={onChats ?? onBack} onModels={all} />
+<div class="app-shell" inert={over} use:tips>
+  <DoorHeader {controller} current="models" places={!first} onChats={onChats ?? onBack} onModels={all} />
   <main id="models">
     <div class="sr-only" role="status" aria-live="polite">{heard}</div>
     <div class="sr-only" role="alert">{alarm}</div>
@@ -106,7 +105,7 @@
 
     {#if alone}
       <div in:fadeIn={{ duration: 240 }}>
-        <Arrival {door} {chat} live={over !== "reply"} {guidance} onothers={all} onread={() => { over = "reply"; }} onlook={() => { over = "looks"; }}>
+        <Arrival {door} {chat} live={!over} {guidance} onothers={all} onread={() => { over = true; }}>
           {#snippet missing()}<div class="missing">{@render checks(false)}</div>{/snippet}
         </Arrival>
       </div>
@@ -137,10 +136,8 @@
   </main>
 </div>
 
-{#if over === "reply"}
-  <Over title="A recorded reply" lead="Qwen3 1.7B wrote it. Press any word to see what else it could have said there, and how it came to that word." onclose={() => { over = null; }}><Sample technical={view.mode === "technical"} /></Over>
-{:else if over === "looks"}
-  <Over title="How should Drowse look?" lead="You can change it at any time in the menu." onclose={() => { over = null; }}><LookChoice /></Over>
+{#if over}
+  <Over title="A recorded reply" lead="Qwen3 1.7B wrote it. Press any word to see what else it could have said there, and how it came to that word." onclose={() => { over = false; }}><Sample technical={view.mode === "technical"} /></Over>
 {/if}
 
 {#if !alone && (door.moving || step === "paused" || step === "failed")}

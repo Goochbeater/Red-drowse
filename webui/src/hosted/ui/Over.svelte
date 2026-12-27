@@ -5,7 +5,7 @@
   import { IconButton, ease, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import { containTab, focusOpener, returnFocus } from "@stdlogits/drowse/webui/lib/focusTrap";
 
-  let { title, lead = "", onclose, children }: { title: string; lead?: string; onclose: () => void; children: Snippet } = $props();
+  let { title, lead = "", narrow = false, onclose, children }: { title: string; lead?: string; /** A list rather than a picture. */ narrow?: boolean; onclose: () => void; children: Snippet } = $props();
   let host: HTMLElement;
   const id = $props.id();
   onMount(() => {
@@ -21,7 +21,7 @@
 
 <div class="behind" aria-hidden="true" onclick={onclose} in:fadeIn out:fadeOut></div>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div bind:this={host} class="over" role="dialog" aria-modal="true" aria-labelledby={id} tabindex="-1" onkeydown={(event) => containTab(event, host)} in:up out:fadeOut>
+<div bind:this={host} class="over" class:narrow role="dialog" aria-modal="true" aria-labelledby={id} tabindex="-1" onkeydown={(event) => containTab(event, host)} in:up out:fadeOut>
   <header><div><h2 {id}>{title}</h2>{#if lead}<p>{lead}</p>{/if}</div><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
   <div class="body">{@render children()}</div>
 </div>
@@ -33,7 +33,10 @@
   h2 { margin: 0; color: var(--ink); font: 600 28px/36px var(--display); letter-spacing: -0.012em; }
   p { max-width: 38em; margin: 8px 0 0; color: var(--ink2); font: 400 17px/28px var(--text); text-wrap: pretty; }
   .body { min-height: 0; padding: 32px var(--side) 40px; overflow: hidden auto; overscroll-behavior: contain; }
+  .narrow { --side: 32px; width: min(560px, 100vw - 48px); }
+  .narrow .body { padding-top: 20px; }
   @media (max-width: 720px), (max-height: 520px) {
+    .narrow { --side: 20px; }
     .over { width: 100%; height: auto; max-height: none; inset: max(12px, env(safe-area-inset-top)) 0 0; margin: 0; border-radius: 28px 28px 0 0; }
     header { padding-top: 22px; }
     h2 { font-size: 24px; line-height: 32px; }

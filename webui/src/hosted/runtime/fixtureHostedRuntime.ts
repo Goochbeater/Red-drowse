@@ -6,6 +6,7 @@ import type {
   DownloadWorkerResult,
   EngineIdentity,
   HostedController,
+  ModelHoldings,
   ModelPreference,
   ModelRecommendation,
   PackDownloadWorkerResult,
@@ -311,6 +312,12 @@ class FixtureHostedController implements HostedController {
       installedModelVariantIds: [...this.installed],
     });
   }
+
+  async holdings(): Promise<ModelHoldings[]> {
+    return [...this.installed].map((modelVariantId) => ({ modelVariantId, bytes: 6000, reading: { held: 0, total: 0 } }));
+  }
+
+  async deleteReading(): Promise<void> {}
 
   async deletePack(packId: string): Promise<void> {
     this.installedPacks.delete(packId);

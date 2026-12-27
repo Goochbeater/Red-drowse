@@ -125,6 +125,7 @@ export class Door {
 
   /** Whether this device may not hold it, and nobody has said to try. */
   risky(model: HostedModelOption): boolean { return model.fit === "uncertain" || model.requiresOomRetry === true; }
+  /** (The model itself has to fit. Its neurons come afterwards, as far as there is room.) */
   short(model: HostedModelOption): number { return model.setupComplete || model.catalogAvailable === false ? 0 : storageShortfallBytes(model.remainingDownloadBytes, this.snapshot.storage?.availableBytes); }
 
   /** Fetch the chosen model, and open it when it is here. */
@@ -178,5 +179,7 @@ function spoken(seconds: number): string {
   return hours === 1 ? "an hour" : `${hours} hours`;
 }
 
-/** The size that is still to come, or what it takes up once it is here. */
-export const sizeOf = (model: HostedModelOption): string => formatBytes(model.setupComplete || model.remainingDownloadBytes === 0 ? model.firstRunBytes : model.remainingDownloadBytes);
+/** The neurons that come with it and aren't here yet. */
+export const neuronsToCome = (model: HostedModelOption): number => model.reading?.wanted ? Math.max(0, model.reading.total - model.reading.held) : 0;
+/** The size that is still to come, its neurons with it, or what it takes up once it is here. */
+export const sizeOf = (model: HostedModelOption): string => formatBytes(model.setupComplete || model.remainingDownloadBytes === 0 ? model.firstRunBytes + (model.reading?.held ?? 0) : model.remainingDownloadBytes + neuronsToCome(model));
