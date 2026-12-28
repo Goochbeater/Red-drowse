@@ -25,6 +25,8 @@ node "$SCRIPTS/hosted-pack-inputs.mjs" "$ID" "$MODEL" "$STAGE/inputs.json" --run
 "${PY:-python3}" "$HERE/build_hosted_packs.py" "$MODEL" --inputs "$STAGE/inputs.json" ${LENS:+--lens "$LENS"} \
   ${CORE_PACK:+--core-pack "$CORE_PACK"} ${MODEL_CODE:+--model-code "$MODEL_CODE"} --output "$OUT" --kinds "$KINDS" --device "${DEVICE:-cpu}" > /dev/null
 cp "$STAGE/inputs.json" "$OUT/inputs.json"
+# (The lock has no digest of a model that is not published yet: its files' own is given.)
+WEIGHTS="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).runtimeIdentity.weightsSha256' "$OUT/inputs.json")"
 for KIND in jlens slens units; do
   [ ! -d "$OUT/$KIND" ] || node "$SCRIPTS/assemble-hosted-pack.mjs" "$OUT/$KIND" > /dev/null
 done
@@ -34,7 +36,7 @@ for KIND in jlens slens units; do
   # A units pack reads through the R and S packs it binds.
   [ "$KIND" != units ] || WITH=(--with "$OUT/jlens" --with "$OUT/slens" --core-statistics "${CORE_PACK:-$OUT/core}")
   node "$SCRIPTS/validate-hosted-instrument-pack.mjs" "$ID" "$KIND" "$OUT/$KIND" ${WITH[@]+"${WITH[@]}"} \
-    --runtime-lock "$LOCK" > "$OUT/$KIND.validation.json"
+    --runtime-lock "$LOCK" --weights-sha256 "$WEIGHTS" > "$OUT/$KIND.validation.json"
 done
-node "$SCRIPTS/hosted-pack-sizes.mjs" "$OUT" "$ID" --runtime-lock "$LOCK" | tee "$OUT/sizes.json"
+node "$SCRIPTS/hosted-pack-sizes.mjs" "$OUT" "$ID" --runtime-lock "$LOCK" --weights-sha256 "$WEIGHTS" | tee "$OUT/sizes.json"
 echo "[$ID] done: $OUT"
