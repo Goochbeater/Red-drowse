@@ -351,6 +351,13 @@ python3 ../browser-runtime/fit_lens.py MODEL_DIR --inputs INPUTS.json --output L
    (each layer's mean and covariance to 5e-5; fp32 on two machines agrees to about 7e-6), and
    `units.json` says so (`neutral_rows`).
 
+Olmicro and Sprout have lens packs and no units pack. Their code comes from a package, so the fit
+and the builder are told where: `--model-code neuron_lens` and `MODEL_CODE=neuron_lens` for
+Olmicro, `sprout.hf:register_auto` for Sprout, both with `KINDS=jlens,slens`. Their core statistics
+come from `engine_neutral_pass.py` (below), and the whitener builder makes the core pack of them.
+The lenses published for Olmicro (`stdlogits/rs-lenses-olmicro`) hold matrices alone, which is not
+enough for a version 8 pack.
+
 **The readout law.** A bundle stores a lens as fitted. How it must be conditioned before it is
 multiplied depends on what goes in: a vector (a residual, or what a neuron or head writes) or a
 covector (what one reads with). That takes f64 eigendecompositions of matrices up to 2560 square
