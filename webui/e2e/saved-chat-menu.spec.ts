@@ -15,9 +15,9 @@ async function mountHome(page: Page) {
     const [{ default: Home }, { mount }, { conversationLibrary, registerConversationAutosave }] = await Promise.all([
       import(modules.home), import("/e2e/svelte-runtime.ts"), import(modules.saved),
     ]);
-    const records = ["Chat 9", "A longer research conversation with several descriptive words"].map((name, index) => ({
+    const now = Date.now(), records = ["Chat 9", "A longer research conversation with several descriptive words"].map((name, index) => ({
       id: `chat-${index}`, schemaVersion: 1, name, avatarSeed: `avatar-${index}`, accent: "purple",
-      modelId: "test-model", messageCount: 2, threadCount: 1, updatedAt: Date.now(), createdAt: Date.now(),
+      modelId: "test-model", messageCount: 2, threadCount: 1, updatedAt: now - index, createdAt: now - index,
       snapshot: { tree: { root_id: "root", nodes: [{ id: "root", role: "system", text: "" }, { id: "user", role: "user", text: "Hello" }, { id: "assistant", role: "assistant", text: "Hi" }], children_of: { root: ["user"], user: ["assistant"] } } },
     }));
     const state = { records, duplicates: [] as string[], deletions: [] as string[], failDuplicate: false, failDelete: false, holdDuplicate: false, release: () => {} };
