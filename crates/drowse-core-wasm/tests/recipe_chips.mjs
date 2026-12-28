@@ -67,7 +67,7 @@ test("errors carry Python's class, text and column", () => {
     message: "layer 6 is named twice in '4-8,6'",
     col: 4,
   });
-  assert.throws(() => core.parseUnitRef("L8/q1"), { name: "UnitRefError" });
+  assert.throws(() => core.parseUnitRef("L8/z1"), { name: "UnitRefError" });
   assert.throws(() => core.parseUnitRef("neuron/L8n1"), { name: "UnitRefError" });
   assert.throws(() => core.parseExpr("!L8/Mlp1", null), { name: "SteeringExprError", col: 4 });
   assert.throws(() => core.mergeTerms("a"), { name: "MergeError" });
