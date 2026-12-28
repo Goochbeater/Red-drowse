@@ -22,7 +22,7 @@
   const from = $derived(Math.min(trace.box.position * col, ...drawn.strands.map(({ from: { x } }) => x)) - 12), to = $derived(Math.max((trace.box.position + 1) * col, ...drawn.stands.map(({ x }) => x)) + 12);
 </script>
 
-<div class="traces" style:left="{left}px" style:top="{top}px" in:fadeIn={{ duration: 240 }} out:fadeOut={{ duration: 120 }}>
+<div class="traces" role="row" aria-label="Neurons that led to the chosen word" style:left="{left}px" style:top="{top}px" in:fadeIn={{ duration: 240 }} out:fadeOut={{ duration: 120 }}>
   <svg style:left="{from}px" width={to - from} height={high} viewBox="{from} 0 {to - from} {high}" aria-hidden="true">
     <defs>
       {#each drawn.strands as { key, from: a, to: b, against }, i (key)}{#if !against}
@@ -34,7 +34,7 @@
     {/each}
   </svg>
   {#each drawn.stands as { key, node, x, y, against } (key)}
-    <button type="button" tabindex="-1" class="stand" class:against class:on={over === key} class:mute={over !== null && over !== key} style:left="{x}px" style:top="{y}px" aria-label="{unitShort(node.unit)}{node.pole ?? ''}: {formatContribution(node.flow)}" data-tip="{unitShort(node.unit)}{node.pole === '-' ? ' −' : node.pole ? ' +' : ''}   {formatContribution(node.flow)}"
+    <button type="button" role="gridcell" tabindex="-1" class="stand" class:against class:on={over === key} class:mute={over !== null && over !== key} style:left="{x}px" style:top="{y}px" aria-label="{unitShort(node.unit)}{node.pole ?? ''}: {formatContribution(node.flow)}" data-tip="{unitShort(node.unit)}{node.pole === '-' ? ' −' : node.pole ? ' +' : ''}   {formatContribution(node.flow)}"
       onpointerenter={(event) => { event.stopPropagation(); if (event.pointerType !== "touch") onover(key); }} onpointerleave={() => onover(null)} onpointermove={(event) => event.stopPropagation()} onclick={(event) => { event.stopPropagation(); onpick(key); }}>
       <UnitMark kind={node.kind} tint={css(ramp(node.layer / Math.max(1, trace.layers - 1), dark, node.fitted))} fitted={node.fitted} unit={node.unit} size={mark} />
     </button>

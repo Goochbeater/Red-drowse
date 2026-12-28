@@ -3,17 +3,20 @@
 The lenses and the pack statistics are taken on the browser's own weights.  A ``safetensors-f16``
 model's directory is Hugging Face's layout and loads as it is; a ``mlc-q4f32_1`` one is
 dequantized (``mlc_q4_torch``).  Either way the model keeps Transformers' own layers in fp32:
-what is measured is the weights, not the browser kernels' arithmetic.
+what is measured is the weights, not the browser kernels' arithmetic.  An architecture Transformers
+does not ship is registered first by ``model_code``, ``MODULE`` or ``MODULE:FUNCTION``.
 """
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import torch
-from mlc_q4_torch import build_transformers_model
+from convert_q4_artifacts import register_model_code
+from mlc_q4_torch import SOURCE_ARCHITECTURES, build_source_model, build_transformers_model
 from relp.adapters import from_module
 from relp.spec import StackSpec
 
@@ -31,10 +34,14 @@ class BrowserModel:
         return next(self.model.parameters()).device
 
 
-def load_browser_model(directory: Path, device: str = "cpu") -> BrowserModel:
+def load_browser_model(directory: Path, device: str = "cpu", model_code: str | None = None) -> BrowserModel:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    if (directory / "mlc-chat-config.json").is_file():
+    register_model_code(model_code)
+    chat = directory / "mlc-chat-config.json"
+    if chat.is_file() and json.loads(chat.read_text())["model_type"] in SOURCE_ARCHITECTURES:
+        model = build_source_model(directory, device)
+    elif chat.is_file():
         model = build_transformers_model(directory, device, kernels=False)
     else:
         model = AutoModelForCausalLM.from_pretrained(

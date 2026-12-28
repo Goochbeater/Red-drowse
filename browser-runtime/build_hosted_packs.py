@@ -573,10 +573,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--kinds", default=None, help=f"{','.join(KINDS)}; without core when --core-pack is given")
     parser.add_argument("--core-pack", type=Path, help="a published core pack the units bind in place of a new one")
     parser.add_argument("--device", default="cpu", help="where lens and unit arithmetic runs")
+    parser.add_argument("--model-code", help="MODULE or MODULE:FUNCTION that registers the architecture with transformers")
     args = parser.parse_args(argv)
     inputs = load_inputs(args.inputs)
     record = build(
-        load_browser_model(args.model), inputs, None if args.lens is None else load_lens(args.lens, inputs),
+        load_browser_model(args.model, model_code=args.model_code), inputs, None if args.lens is None else load_lens(args.lens, inputs),
         args.output, args.kinds.split(",") if args.kinds else [k for k in KINDS if k != "core" or args.core_pack is None],
         device=args.device, core_pack=args.core_pack,
         say=lambda message: print(message, file=sys.stderr, flush=True),

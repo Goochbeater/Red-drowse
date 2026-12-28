@@ -9,6 +9,7 @@
 #         CORE_PACK     a published core pack: new lens and units packs bind it, and no core is built
 #         PY            python with torch, transformers, relp-lm, rslens and safetensors (python3)
 #         DEVICE        cpu (default) | mps | cuda: where lens and unit arithmetic runs
+#         MODEL_CODE    MODULE or MODULE:FUNCTION that registers an architecture transformers does not ship
 #         RUNTIME_LOCK  browser-runtime/runtime-lock.json
 # Exit:   0 when every pack built and validated.
 set -euo pipefail
@@ -22,7 +23,7 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 node "$SCRIPTS/hosted-pack-inputs.mjs" "$ID" "$MODEL" "$STAGE/inputs.json" --runtime-lock "$LOCK"
 "${PY:-python3}" "$HERE/build_hosted_packs.py" "$MODEL" --inputs "$STAGE/inputs.json" ${LENS:+--lens "$LENS"} \
-  ${CORE_PACK:+--core-pack "$CORE_PACK"} --output "$OUT" --kinds "$KINDS" --device "${DEVICE:-cpu}" > /dev/null
+  ${CORE_PACK:+--core-pack "$CORE_PACK"} ${MODEL_CODE:+--model-code "$MODEL_CODE"} --output "$OUT" --kinds "$KINDS" --device "${DEVICE:-cpu}" > /dev/null
 cp "$STAGE/inputs.json" "$OUT/inputs.json"
 for KIND in jlens slens units; do
   [ ! -d "$OUT/$KIND" ] || node "$SCRIPTS/assemble-hosted-pack.mjs" "$OUT/$KIND" > /dev/null

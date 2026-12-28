@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fit one hosted model's R and S lenses, and count its corpus's tokens.
 
-    fit_lens.py MODEL_DIR --inputs INPUTS.json --output LENS_DIR --device cuda
+    fit_lens.py MODEL_DIR --inputs INPUTS.json --output LENS_DIR --device cuda [--model-code MODULE[:FUNCTION]]
 
 Core's estimator (``rslens.fit_rs_lenses``, RelP rules) over the pinned corpus
 (``release-corpus/native-lens-corpus.json``), on the weights the browser runs in fp32.
@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inputs", required=True, type=Path, help="hosted-pack-inputs.mjs's record for it")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--model-code", help="MODULE or MODULE:FUNCTION that registers the architecture with transformers")
     parser.add_argument("--documents", type=int, default=64)
     parser.add_argument("--sequence-length", type=int, default=128)
     parser.add_argument("--count-documents", type=int, default=32768)
@@ -92,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"{args.output} exists")
     inputs = load_inputs(args.inputs)
     record = json.loads(LENS_CORPUS.read_text(encoding="utf-8"))
-    browser = load_browser_model(args.model, args.device)
+    browser = load_browser_model(args.model, args.device, args.model_code)
     args.output.mkdir(parents=True)
 
     counts, documents = count_tokens(browser.tokenizer, itertools.islice(corpus_documents(record), args.count_documents))

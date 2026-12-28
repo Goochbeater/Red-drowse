@@ -465,6 +465,47 @@ def qwen35_state_dict(cache, config, direct_dtype):
     return state
 
 
+#: The architectures ``convert_q4_artifacts.py`` writes: the source's own config and tensor names.
+SOURCE_ARCHITECTURES = {"olmicro", "olmo_hybrid", "sprout"}
+
+
+def build_source_model(directory: Path, device: str = "cpu") -> torch.nn.Module:
+    """One of ``SOURCE_ARCHITECTURES`` in fp32, in the source's own class, which Transformers ships or
+    which has been registered with it."""
+    from transformers import AutoConfig, AutoModelForCausalLM
+
+    chat = json.loads((directory / "mlc-chat-config.json").read_text())
+    if chat.get("quantization") != "q4f32_1":
+        raise ValueError(f"{directory} is not a q4f32_1 model")
+    raw = dict(chat["model_config"])
+    folded, model_type = raw.pop("folded_branch_scales", False), raw.pop("model_type")
+    cache, state = MlcTensorCache(directory), {}
+    for name in cache.records:
+        stem, _, part = name.rpartition(".")
+        if part == "q_weight":
+            scale = np.asarray(cache.tensor(f"{stem}.q_scale"), dtype=np.float32)
+            state[f"{stem}.weight"] = torch.from_numpy(dequantize_q4(cache.tensor(name), scale))
+        elif part != "q_scale":
+            state[name] = direct(cache, name, np.dtype("float32"))
+    config = AutoConfig.for_model(model_type, **raw)
+    with torch.device("meta"):
+        network = type(AutoModelForCausalLM.from_config(config))
+    model, info = network.from_pretrained(
+        None, config=config, state_dict=state, dtype=torch.float32, attn_implementation="eager", output_loading_info=True,
+    )
+    unloaded = {name for name in info["missing_keys"] if not (folded and name.endswith((".attn_scale", ".mlp_scale")))}
+    if unloaded or info["unexpected_keys"] or info["mismatched_keys"]:
+        raise ValueError(f"the q4 weights do not close {model_type}: {sorted(unloaded)[:5]}, {sorted(info['unexpected_keys'])[:5]}")
+    if folded:
+        with torch.no_grad():
+            for layer in model.model.layers:
+                for scale, gain in ((layer.attn_scale, layer.attn_gain), (layer.mlp_scale, layer.mlp_gain)):
+                    scale.fill_(1)
+                    scale.div_(gain())
+    model.requires_grad_(False)
+    return model.to(device).eval()
+
+
 def build_transformers_model(directory: Path, device: str = "cpu", *, kernels: bool = True) -> torch.nn.Module:
     """The converted model as Transformers runs it.
 

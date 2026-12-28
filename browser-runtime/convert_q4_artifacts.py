@@ -165,15 +165,20 @@ def restored(levels: torch.Tensor, scales: torch.Tensor) -> torch.Tensor:
 # ------------------------------------------------------------------- the model ---
 
 
-def load_network(source: Path, model_code: str | None, device: str) -> torch.nn.Module:
-    import torch
-    from transformers import AutoModelForCausalLM
-
+def register_model_code(model_code: str | None) -> None:
+    """Imports ``MODULE``, or calls ``MODULE:FUNCTION``: the code of an architecture transformers does not ship."""
     if model_code is not None:
         module, _, function = model_code.partition(":")
         loaded = importlib.import_module(module)
         if function:
             getattr(loaded, function)()
+
+
+def load_network(source: Path, model_code: str | None, device: str) -> torch.nn.Module:
+    import torch
+    from transformers import AutoModelForCausalLM
+
+    register_model_code(model_code)
     network, info = AutoModelForCausalLM.from_pretrained(
         str(source), dtype=torch.float32, local_files_only=True, output_loading_info=True
     )
@@ -183,7 +188,8 @@ def load_network(source: Path, model_code: str | None, device: str) -> torch.nn.
 
 
 def fold_branch_scales(network: torch.nn.Module) -> None:
-    """Sprout adds each branch times ``sqrt(2 / layers)`` and a learned number: into its last matrix."""
+    """Sprout adds each branch times ``sqrt(2 / layers)`` and a learned number: into its last matrix.
+    The learned number then undoes the fixed one, which leaves the network's output as it was."""
     for layer in network.model.layers:
         mixer = layer.linear_attn if hasattr(layer, "linear_attn") else layer.self_attn
         for gain, scale, last in (

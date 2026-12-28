@@ -122,6 +122,20 @@ def test_writes_what_the_engine_reads(parts: tuple, tmp_path: Path) -> None:
     assert check["tokens"] == 4 * 48 and 0 < check["meanKl"] < 0.05 and check["top1Agreement"] > 0.5
 
 
+def test_the_written_model_opens_again(parts: tuple, tmp_path: Path) -> None:
+    """Its next-token distributions are the ones the converter measured, taken again from the files."""
+    source, tokenizer, lock, calibration, held_out = parts
+    output = tmp_path / "out"
+    entry = convert_q4.convert(
+        lock, "tiny-base", source, tokenizer, output, calibration=calibration, held_out=held_out, device="cpu"
+    )
+    text = convert_q4.rows_of(held_out)
+    with torch.no_grad():
+        truth = convert_q4.distributions(convert_q4.load_network(source, None, "cpu"), text)
+        again = convert_q4.distance(mlc_q4.build_source_model(output), text, truth)
+    assert again == pytest.approx(entry["conversion"]["heldOut"], rel=1e-4)
+
+
 def test_rounding_for_a_text_beats_rounding_each_weight() -> None:
     torch.manual_seed(5)
     inputs = torch.randn(4096, 64) @ torch.randn(64, 64)  # correlated, as activations are
