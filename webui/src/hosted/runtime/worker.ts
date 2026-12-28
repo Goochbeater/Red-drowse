@@ -4,6 +4,7 @@ import type {
   CatalogModel,
   DeviceLoadRecord,
   DownloadWorkerResult,
+  ModelHoldings,
   PackDownloadWorkerResult,
   RuntimeCapabilities,
   RuntimeCapabilityOperation,
@@ -19,7 +20,9 @@ import type {
   WorkerRequest,
   WorkerSuccessResponse,
 } from "../../lib/runtime/contracts";
-import { isUnitsServiceMethod } from "./units/unitsService";
+import { anatomyProgress, isUnitsServiceMethod, readsCatalogOnly, unitReadProgress } from "./units/unitsService";
+import { parseUnitRef } from "./steeringExpression";
+import { LensPreparation, type LensFiles } from "./lensPreparation";
 import {
   isRuntimeServiceMethod,
   RUNTIME_PROTOCOL_VERSION,
@@ -40,6 +43,7 @@ import { BUNDLED_CATALOG } from "./bundledCatalog";
 import {
   BrowserContentStore,
   type ContentAddressedStore,
+  type InstalledContentRecord,
 } from "./contentStore";
 import { CATALOG_RUNTIME_LOCK } from "./runtimeLock";
 import { huggingFaceRedirectOrigins } from "../../../scripts/hugging-face-origins.mjs";
@@ -82,8 +86,11 @@ import {
 import { BrowserDrowseArchiveService } from "../artifacts/service";
 import {
   optionalPackHardwareBlock,
+  packFileResidency,
   packInstallCovers,
   packInstallFiles,
+  packLayerShard,
+  packReadingFiles,
 } from "./optionalPackCompatibility";
 import { clearOwnedRuntimeStorage } from "./legacyRuntimeStorage";
 import {
@@ -127,6 +134,15 @@ interface ArtifactDownloaderLike {
     modelVariantId: string,
     packId: string,
     path: string,
+    installedHashes: readonly string[],
+    options: ArtifactDownloadOptions,
+  ): Promise<ArtifactDownloadResult>;
+  /** A batch of on-demand layer files downloaded in parallel into an installed pack. */
+  downloadPackFiles?(
+    catalog: CatalogDocument,
+    modelVariantId: string,
+    packId: string,
+    paths: readonly string[],
     installedHashes: readonly string[],
     options: ArtifactDownloadOptions,
   ): Promise<ArtifactDownloadResult>;
@@ -188,6 +204,22 @@ export interface HostedRuntimeWorkerDependencies {
   runWhenContentIdle?: (operation: () => Promise<unknown>) => Promise<boolean>;
 }
 
+interface PackFileBatch {
+  readonly modelVariantId: string;
+  readonly pack: CatalogInstrumentPack;
+  readonly items: Array<{
+    readonly manifest: BrowserModelArtifact["manifest"];
+    readonly signal: AbortSignal;
+    readonly resolve: (file: File) => void;
+    readonly reject: (error: unknown) => void;
+  }>;
+  onBytes?: (received: number) => void;
+}
+
+/** How long after a word was read the rest of its reply is read: what is asked for the same word
+ *  comes first. */
+const READ_ON_DELAY_MS = 300;
+
 export class HostedRuntimeWorker {
   private readonly scope: WorkerScopeLike;
   private readonly capabilityChecker: CapabilityCheckerLike;
@@ -203,15 +235,35 @@ export class HostedRuntimeWorker {
   private readonly sessionCoordinatorFactory: SessionCoordinatorFactory;
   private readonly clearRuntimeStorage: () => Promise<void>;
   private readonly runWhenContentIdle: (operation: () => Promise<unknown>) => Promise<boolean>;
-  /** On-demand pack files are fetched one at a time: each fetch rewrites its pack's install
-   *  record from the record it reads, so two at once would drop one's object from the record. */
+  /** On-demand pack file downloads serialize their install-record commits while coalescing
+   *  concurrent misses for the same pack into one parallel batch (`downloadPackFiles`). */
   private packFileFetches: Promise<unknown> = Promise.resolve();
+  private readonly pendingPackBatches = new Map<string, PackFileBatch>();
+  private readonly lensPreparation = new LensPreparation({
+    files: async () => this.readingFiles(await this.contentStore.listInstalls()),
+    fetch: async (pack, files, signal, onBytes) => {
+      const { variant } = this.loadedSelection!;
+      await Promise.all(files.map((file) => this.enqueuePackFileBatch(variant.id, pack, file, signal, onBytes)));
+    },
+    // (On a phone the graphics memory a model leaves is for the reading itself, when there is one.)
+    readAhead: () => this.checkedCapabilities?.signals.appleMobile === true ? null : this.modelBackend.readAhead?.() ?? null,
+    turn: (signal, work) => this.turn(signal, work),
+    busy: () => this.snapshot.lifecycle !== "ready" || this.admittedGenerationRequestId !== null ||
+      this.admittedFittingRequestId !== null || this.admittedDownloadRequestId !== null ||
+      this.activeBackendRequestSettled !== null,
+  });
+  /** Whether lens files a word's reading needs are not on the device: it waits for them. */
+  private lensFilesMissing = false;
+  private readOnTurn = 0;
   private checkedCapabilities: RuntimeCapabilities | null = null;
   private admittedDownloadRequestId: string | null = null;
   private cancelAdmittedDownload = false;
   private admittedGenerationRequestId: string | null = null;
   private admittedGenerationPublicId: string | null = null;
   private cancelAdmittedGeneration = false;
+  /** A generation whose last `done` has been sent. The page takes that for its end and may ask for
+   *  the next one while this one's rate is still being written down: the next one then waits. */
+  private settlingGenerationRequestId: string | null = null;
   private admittedFittingRequestId: string | null = null;
   private cancelAdmittedFitting = false;
   private activeDownloadSettled: Promise<void> | null = null;
@@ -291,6 +343,7 @@ export class HostedRuntimeWorker {
       if (destructiveRuntimeCommand) {
         this.activeBackendLoadController?.abort();
         this.activeBackendRequestController?.abort();
+        this.lensPreparation.cancel();
         if (this.admittedGenerationRequestId !== null) {
           this.cancelAdmittedGeneration = true;
           if (this.activeGenerationSettled !== null) {
@@ -319,9 +372,13 @@ export class HostedRuntimeWorker {
           return;
         }
         this.admittedDownloadRequestId = request.requestId;
+        this.lensPreparation.pause();
       }
       if (request.command === "submit" || request.command === "generate") {
-        if (this.admittedGenerationRequestId !== null) {
+        if (
+          this.admittedGenerationRequestId !== null &&
+          this.admittedGenerationRequestId !== this.settlingGenerationRequestId
+        ) {
           this.error(request.requestId, runtimeFailure(
             "GENERATION_BUSY",
             "Another generation is already queued or running",
@@ -332,7 +389,10 @@ export class HostedRuntimeWorker {
         }
         this.admittedGenerationRequestId = request.requestId;
         this.admittedGenerationPublicId = request.payload.request_id ?? null;
+        this.cancelAdmittedGeneration = false;
         this.generationMutationAdmission = deferredVoid();
+        this.lensPreparation.pause();
+        this.readOnTurn += 1;
       }
       const fittingRequest = request.command === "request" &&
         isFittingLifecycleRequest(request.payload);
@@ -347,6 +407,35 @@ export class HostedRuntimeWorker {
           return;
         }
         this.admittedFittingRequestId = request.requestId;
+        this.lensPreparation.pause();
+        this.readOnTurn += 1;
+      }
+      if (request.command === "request" && isLensPreparationRequest(request.payload)) {
+        this.answerLensPreparation(request.requestId, request.payload.method);
+        return;
+      }
+      if (
+        request.command === "request" && this.lensFilesMissing && this.snapshot.lifecycle === "ready" &&
+        request.payload.service === "instruments" && ["tokenAnatomy", "tokenAttention", "lensGrid", "circuit"].includes(request.payload.method)
+      ) {
+        const [nodeId, rawIndex] = request.payload.args;
+        void this.enqueueWithLensFiles(request, nodeId, ["lensGrid", "circuit"].includes(request.payload.method) ? null : rawIndex);
+        return;
+      }
+      if (
+        request.command === "request" && this.snapshot.lifecycle === "ready" &&
+        request.payload.service === "instruments" && request.payload.method === "unitRead"
+      ) {
+        void this.enqueueWithUnitFiles(request, request.payload.args);
+        return;
+      }
+      if (request.command === "request" && request.payload.service === "instruments" && request.payload.method === "readingFiles") {
+        void this.answerReadingFiles(request.requestId);
+        return;
+      }
+      if (request.command === "holdings") {
+        void this.answerHoldings(request.requestId);
+        return;
       }
       if (
         isSteeringValidationRequest(request) && this.loadedSelection !== null &&
@@ -382,36 +471,238 @@ export class HostedRuntimeWorker {
         this.concurrentTreeMutationQueue = queued.catch(() => undefined);
         return;
       }
-      const precedingTreeMutations = this.concurrentTreeMutationQueue;
-      const queued = this.commandQueue.then(
-        async () => {
-          await precedingTreeMutations;
-          await this.handle(request);
-        },
-        async () => {
-          await precedingTreeMutations;
-          await this.handle(request);
-        },
-      );
-      this.commandQueue = request.command === "download" || request.command === "download_pack" ||
-          request.command === "submit" || request.command === "generate" || fittingRequest
-        ? queued.finally(() => {
-            if (this.admittedDownloadRequestId === request.requestId) {
-              this.admittedDownloadRequestId = null;
-              this.cancelAdmittedDownload = false;
-            }
-            if (this.admittedGenerationRequestId === request.requestId) {
-              this.admittedGenerationRequestId = null;
-              this.admittedGenerationPublicId = null;
-              this.cancelAdmittedGeneration = false;
-            }
-            if (this.admittedFittingRequestId === request.requestId) {
-              this.admittedFittingRequestId = null;
-              this.cancelAdmittedFitting = false;
-            }
-          })
-        : queued;
+      const queued = this.enqueue(request);
+      if (
+        request.command === "download" || request.command === "download_pack" ||
+        request.command === "submit" || request.command === "generate" || fittingRequest
+      ) {
+        this.commandQueue = queued.finally(() => {
+          if (this.admittedDownloadRequestId === request.requestId) {
+            this.admittedDownloadRequestId = null;
+            this.cancelAdmittedDownload = false;
+          }
+          if (this.admittedGenerationRequestId === request.requestId) {
+            this.admittedGenerationRequestId = null;
+            this.admittedGenerationPublicId = null;
+            this.cancelAdmittedGeneration = false;
+          }
+          if (this.admittedFittingRequestId === request.requestId) {
+            this.admittedFittingRequestId = null;
+            this.cancelAdmittedFitting = false;
+          }
+        });
+      }
     });
+  }
+
+  private enqueue(request: WorkerRequest): Promise<void> {
+    const precedingTreeMutations = this.concurrentTreeMutationQueue;
+    const run = async () => {
+      await precedingTreeMutations;
+      await this.handle(request);
+    };
+    this.commandQueue = this.commandQueue.then(run, run);
+    return this.commandQueue;
+  }
+
+  /** Run `work` as a command of its own. Aborted before its turn comes, it leaves the queue: what
+   *  aborts it may be the command it waits behind. */
+  private turn(signal: AbortSignal, work: () => Promise<void>): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const leave = () => reject(signal.reason);
+      signal.addEventListener("abort", leave, { once: true });
+      const run = async () => {
+        if (signal.aborted) return;
+        signal.removeEventListener("abort", leave);
+        await work().then(resolve, reject);
+      };
+      this.commandQueue = this.commandQueue.then(run, run);
+    });
+  }
+
+  /** `startPreparation("lens", { operation: "fetch" })` and its status and cancel, answered now:
+   *  behind the queue they would wait for the work they are about. */
+  private answerLensPreparation(requestId: string, method: string): void {
+    try {
+      this.requireReady();
+      this.success(requestId, method === "startPreparation"
+        ? this.lensPreparation.start()
+        : method === "cancelPreparation" ? this.lensPreparation.cancel() : this.lensPreparation.status());
+    } catch (error) {
+      this.error(requestId, asFailure(error));
+    }
+  }
+
+  /** A word or a lens grid read before its lens files are on the device waits for them outside the queue, so the
+   *  chat goes on, and says how far they are. */
+  private async enqueueWithLensFiles(request: WorkerRequest, nodeId: unknown, rawIndex: unknown): Promise<void> {
+    try {
+      await this.lensPreparation.fetched(({ progress }) => {
+        if (progress?.unit !== "bytes") return;
+        this.emitBackendRequestEvent({
+          event: "progress",
+          data: anatomyProgress(nodeId, rawIndex, "fetching", progress.current ?? 0, progress.total ?? 0),
+        }, request.requestId);
+      });
+    } catch (error) {
+      this.error(request.requestId, asFailure(error));
+      return;
+    }
+    void this.enqueue(request);
+  }
+
+  /** `readingFiles`: what of a word's reading is still to download. Answered now, as the
+   *  preparation's status is. */
+  private async answerReadingFiles(requestId: string): Promise<void> {
+    try {
+      this.requireReady();
+      const { missing, totalBytes } = this.readingFiles(await this.contentStore.listInstalls());
+      this.success(requestId, { missingBytes: missing.reduce((sum, { file }) => sum + file.bytes, 0), totalBytes });
+    } catch (error) {
+      this.error(requestId, asFailure(error));
+    }
+  }
+
+  /** `holdings`: what each installed model keeps on this device. Answered now, as reading it holds nothing up. */
+  private async answerHoldings(requestId: string): Promise<void> {
+    try {
+      await this.ensureContentStore();
+      const installs = await this.contentStore.listInstalls();
+      const packs = new Map(installs.filter(({ kind }) => kind === "pack").map(({ id, objectHashes }) => [id, new Set(objectHashes)]));
+      const result: ModelHoldings[] = this.catalog.models.flatMap((model) => model.variants).flatMap((variant) => {
+        if (!installs.some(({ kind, id }) => kind === "model" && id === variant.id)) return [];
+        let bytes = variant.downloadBytes + variant.requiredCorePackBytes, held = 0, total = 0;
+        for (const pack of variant.packs) {
+          if (pack.required || pack.kind === "core") continue;
+          const later = new Set(packReadingFiles(pack, variant));
+          for (const file of pack.files) {
+            const here = packs.get(pack.id)?.has(file.sha256) === true, inside = packFileResidency(pack, variant, file.path) === "on_demand";
+            if (here && !inside) bytes += file.bytes;
+            if (here && inside) held += file.bytes;
+            if (later.has(file) || (here && inside)) total += file.bytes;
+          }
+        }
+        return [{ modelVariantId: variant.id, bytes, reading: { held, total } }];
+      });
+      this.success(requestId, result);
+    } catch (error) {
+      this.error(requestId, asFailure(error));
+    }
+  }
+
+  /** Give back the room the lens and unit files of a model take: its packs keep what installs with
+   *  them, as before their first read. An open model goes on, and fetches a file again if it is asked
+   *  to read through it. */
+  private async deleteReadingFiles(modelVariantId: string): Promise<void> {
+    await this.lensPreparation.stop();
+    const variant = this.catalog.models.flatMap((model) => model.variants).find(({ id }) => id === modelVariantId);
+    const installs = await this.contentStore.listInstalls();
+    for (const pack of variant?.packs ?? []) {
+      const install = installs.find(({ kind, id }) => kind === "pack" && id === pack.id);
+      if (install === undefined) continue;
+      const kept = new Set(packInstallFiles(pack, variant!).map(({ sha256 }) => sha256));
+      const objectHashes = install.objectHashes.filter((hash) => kept.has(hash));
+      if (objectHashes.length < install.objectHashes.length) await this.contentStore.registerInstall({ ...install, objectHashes });
+    }
+    this.lensFilesMissing = true;
+  }
+
+  /** A unit whose layer's files are not on the device yet waits for them outside the queue and
+   *  says how far they are. The files go through the same batches the preparation's do, so what
+   *  one is fetching the other does not fetch again. */
+  private async enqueueWithUnitFiles(request: WorkerRequest, [unit, options]: readonly unknown[]): Promise<void> {
+    try {
+      const missing = await this.missingUnitFiles(unit, isRecord(options) && options.hideHubs === true);
+      if (missing.length > 0) {
+        const { variant } = this.loadedSelection!;
+        const total = missing.reduce((sum, { file }) => sum + file.bytes, 0);
+        let done = 0;
+        const report = (received: number) => this.emitBackendRequestEvent({
+          event: "progress",
+          data: unitReadProgress(String(unit), Math.min(total, done + received), total),
+        }, request.requestId);
+        report(0);
+        for (const pack of new Set(missing.map((entry) => entry.pack))) {
+          const files = missing.filter((entry) => entry.pack === pack).map((entry) => entry.file);
+          await Promise.all(files.map((file) =>
+            this.enqueuePackFileBatch(variant.id, pack, file, new AbortController().signal, report)));
+          done += files.reduce((sum, file) => sum + file.bytes, 0);
+          report(0);
+        }
+      }
+    } catch (error) {
+      this.error(request.requestId, asFailure(error));
+      return;
+    }
+    void this.enqueue(request);
+  }
+
+  /** The layer files reading `unit` goes through that no install holds yet: its own layer's, and
+   *  for a unit of the attention the lenses at the output before it. None for a name the read
+   *  will refuse. */
+  private async missingUnitFiles(
+    unit: unknown,
+    hideHubs: boolean,
+  ): Promise<{ pack: CatalogInstrumentPack; file: CatalogInstrumentPack["files"][number] }[]> {
+    let ref: ReturnType<typeof parseUnitRef>;
+    try {
+      ref = parseUnitRef(String(unit));
+    } catch {
+      return [];
+    }
+    const packs = this.loadedSelection?.optionalPacks.map(({ pack }) => pack) ?? [];
+    const installs = await this.contentStore.listInstalls();
+    return packs.flatMap((pack) => {
+      const held = new Set(installs.find((install) => install.kind === "pack" && install.id === pack.id)?.objectHashes);
+      return pack.files.flatMap((file) => {
+        const shard = packLayerShard(pack, file.path);
+        if (shard === null || held.has(file.sha256)) return [];
+        const wanted = shard.kind === "units"
+          ? shard.layer === ref.layer && (shard.part === "reads" || hideHubs)
+          : shard.kind === "attention"
+            ? shard.layer === ref.layer && ref.kind !== "mlp"
+            : shard.layer === ref.layer || (ref.kind !== "mlp" && shard.site === "out" && shard.layer === ref.layer - 1);
+        return wanted ? [{ pack, file }] : [];
+      });
+    });
+  }
+
+  /** The layer files of the loaded model's packs that reading a word and its units goes through,
+   *  the lenses' first and the attention's after them, and which of them no install holds yet. */
+  private readingFiles(installs: readonly InstalledContentRecord[]): LensFiles {
+    const packs = this.loadedSelection?.optionalPacks.map(({ pack }) => pack) ?? [];
+    const files = (["jlens", "slens", "attention", "units"] as const).flatMap((kind) =>
+      packs.filter((pack) => pack.kind === kind).flatMap((pack) => {
+        const held = new Set(installs.find((install) => install.kind === "pack" && install.id === pack.id)?.objectHashes);
+        return pack.files.flatMap((file) => {
+          const shard = packLayerShard(pack, file.path);
+          return shard === null || (shard.kind === "units" && shard.part !== "reads")
+            ? []
+            : [{ pack, file, held: held.has(file.sha256) }];
+        });
+      }));
+    const missing = files.filter((entry) => !entry.held);
+    this.lensFilesMissing = missing.some(({ pack }) => pack.kind !== "units");
+    return { missing, totalBytes: files.reduce((sum, { file }) => sum + file.bytes, 0) };
+  }
+
+  /** Read on through the reply a word was just read in, a little at a time between commands: the
+   *  next word may be anywhere in it. */
+  private readOnWhileIdle(): void {
+    const epoch = this.backendEpoch;
+    this.readOnTurn += 1;
+    const turn = this.readOnTurn;
+    const step = async () => {
+      if (turn !== this.readOnTurn || epoch !== this.backendEpoch || this.snapshot.lifecycle !== "ready") return;
+      const more = await this.modelBackend.readAhead?.()?.readOn().catch(() => false);
+      if (more) next(0);
+    };
+    const next = (delay: number) => {
+      setTimeout(() => {
+        if (turn === this.readOnTurn) this.commandQueue = this.commandQueue.then(step, step);
+      }, delay);
+    };
+    next(READ_ON_DELAY_MS);
   }
 
   private async handle(
@@ -512,7 +803,7 @@ export class HostedRuntimeWorker {
           this.backendEpoch += 1;
           await this.settleDeviceLossTasks();
           await this.closeSessionCoordinator();
-          await this.modelBackend.unload();
+          await this.unloadModelBackend();
           this.backendLoaded = false;
           this.loadedSelection = null;
           this.activeGenerationId = null;
@@ -545,15 +836,47 @@ export class HostedRuntimeWorker {
             request.payload.kind === "pack" &&
             (this.snapshot.lifecycle === "loading" || this.snapshot.lifecycle === "ready")
           ) {
-            throw runtimeFailure(
-              "PACK_IN_USE",
-              "Unload the active model before deleting an instrument pack",
-              true,
-              409,
+            const allPacks = this.catalog.models.flatMap((model) =>
+              model.variants.flatMap((variant) => variant.packs.map((pack) => ({ pack, variantId: variant.id })))
             );
+            const match = allPacks.find((entry) => entry.pack.id === request.payload.id);
+            const belongsToActive =
+              match === undefined ||
+              this.snapshot.modelVariantId === null ||
+              match.variantId === this.snapshot.modelVariantId;
+            if (belongsToActive) {
+              throw runtimeFailure(
+                "PACK_IN_USE",
+                "Unload the active model before deleting an instrument pack",
+                true,
+                409,
+              );
+            }
           }
           await this.ensureContentStore();
+          if (request.payload.kind === "reading") {
+            await this.deleteReadingFiles(request.payload.id);
+            await this.contentStore.collectGarbage();
+            this.success(request.requestId, undefined);
+            return;
+          }
           await this.contentStore.removeInstall(request.payload.id, request.payload.kind);
+          // Removing a model must also purge its unshared installed packs (core, jlens, slens,
+          // units, sae) so OPFS storage is genuinely reclaimed rather than leaked permanently.
+          if (request.payload.kind === "model") {
+            const ownedPacks = this.catalog.models.flatMap((model) =>
+              model.variants
+                .filter((variant) => variant.id === request.payload.id)
+                .flatMap((variant) => variant.packs)
+            );
+            for (const pack of ownedPacks) {
+              try {
+                await this.contentStore.removeInstall(pack.id, "pack");
+              } catch {
+                // Pack may not be installed.
+              }
+            }
+          }
           await this.contentStore.collectGarbage();
           await this.patchPersistedState(request.requestId);
           this.success(request.requestId, undefined);
@@ -562,7 +885,7 @@ export class HostedRuntimeWorker {
           this.backendEpoch += 1;
           await this.settleDeviceLossTasks();
           await this.closeSessionCoordinator();
-          await this.modelBackend.unload();
+          await this.unloadModelBackend();
           this.backendLoaded = false;
           this.loadedSelection = null;
           this.activeGenerationId = null;
@@ -628,6 +951,8 @@ export class HostedRuntimeWorker {
     contextTokens: number,
     explicitUnsafeOverride: boolean,
   ): Promise<void> {
+    // The downloader takes one selection at a time: the lens files' transfer, paused, lets go of it.
+    await this.packFileFetches;
     if (this.cancelAdmittedDownload) {
       this.success(requestId, {
         modelVariantId,
@@ -755,6 +1080,7 @@ export class HostedRuntimeWorker {
     modelVariantId: string,
     packId: string,
   ): Promise<void> {
+    await this.packFileFetches;
     if (this.cancelAdmittedDownload) {
       this.success(requestId, {
         modelVariantId,
@@ -1166,7 +1492,7 @@ export class HostedRuntimeWorker {
     try {
       if (this.backendLoaded) {
         await this.closeSessionCoordinator();
-        await this.modelBackend.unload();
+        await this.unloadModelBackend();
         this.backendLoaded = false;
         this.loadedSelection = null;
       }
@@ -1209,6 +1535,7 @@ export class HostedRuntimeWorker {
       const loadRecords = await this.contentStore.listLoadRecords();
       assertLoadDevice();
       this.loadedSelection = loadedSelection;
+      this.readingFiles(installs);
       this.patchSnapshot({
         lifecycle: "ready",
         modelVariantId,
@@ -1228,7 +1555,7 @@ export class HostedRuntimeWorker {
         }
         let cleanupError: unknown = null;
         try {
-          await this.modelBackend.unload();
+          await this.unloadModelBackend();
         } catch (unloadError) {
           cleanupError = unloadError;
         }
@@ -1431,6 +1758,9 @@ export class HostedRuntimeWorker {
       await this.persistSession();
     }
     this.success(requestId, result);
+    if (request.service === "instruments" && ["tokenAnatomy", "tokenAttention", "unitActivity"].includes(request.method)) {
+      this.readOnWhileIdle();
+    }
   }
 
   private emitBackendRequestEvent(
@@ -1729,6 +2059,7 @@ export class HostedRuntimeWorker {
         "The done event does not match the started sibling position",
       );
     }
+    if (message.sibling_index + 1 === message.sibling_count) this.settlingGenerationRequestId = requestId;
     this.event("done", message, requestId, protocol.activeGenerationId);
     protocol.completedGenerations += 1;
     protocol.phase = "awaiting_started";
@@ -1798,7 +2129,7 @@ export class HostedRuntimeWorker {
       // The runtime still has to release the failed device.
     }
     try {
-      await this.modelBackend.unload();
+      await this.unloadModelBackend();
     } catch {
       // The device is already unusable; local state still needs to be invalidated.
     }
@@ -1936,7 +2267,7 @@ export class HostedRuntimeWorker {
       });
       if (recoveryDeviceLossReported || recoveryEpoch !== this.backendEpoch) {
         try {
-          await this.modelBackend.unload();
+          await this.unloadModelBackend();
         } catch {}
         this.backendLoaded = false;
         return false;
@@ -1979,7 +2310,7 @@ export class HostedRuntimeWorker {
       }
       let backendCleanupError: unknown = null;
       try {
-        await this.modelBackend.unload();
+        await this.unloadModelBackend();
       } catch (unloadError) {
         backendCleanupError = unloadError;
       }
@@ -2108,18 +2439,171 @@ export class HostedRuntimeWorker {
     };
   }
 
-  /** A pack's on-demand layer files (`BrowserInstrumentPackArtifacts.fetchFile`): the verified
-   *  local copy, else a download of that one file into the pack's install, authorized by the
-   *  accepted catalog like any download. */
+  /** A pack's on-demand layer files (`BrowserInstrumentPackArtifacts.fetchFile`): already-stored
+   *  verified copies return concurrently without blocking; missing files for the same pack coalesce
+   *  within a microtask tick into one parallel batch download (`downloadPackFiles`) with a single
+   *  GC sweep and install-record commit. */
   private packFileFetcher(
     modelVariantId: string,
     pack: CatalogInstrumentPack,
   ): (manifest: BrowserModelArtifact["manifest"], signal: AbortSignal) => Promise<File> {
-    return (manifest, signal) => {
-      const fetch = this.packFileFetches.then(() => this.fetchPackFile(modelVariantId, pack, manifest, signal));
-      this.packFileFetches = fetch.catch(() => undefined);
-      return fetch;
+    return async (manifest, signal) => {
+      signal.throwIfAborted();
+      if (!pack.files.some((file) => file.path === manifest.path && file.sha256 === manifest.sha256)) {
+        throw runtimeFailure(
+          "INSTRUMENT_PACK_ARTIFACT_MISMATCH",
+          `${manifest.path} is not in ${pack.displayName}'s verified closure`,
+          false,
+          409,
+        );
+      }
+      // Fast concurrent OPFS read path: already-verified layers need no download lock.
+      const cached = await this.readCachedPackFile(pack, manifest);
+      if (cached !== null) return cached;
+      signal.throwIfAborted();
+      if (this.downloader.downloadPackFiles === undefined) {
+        const fetch = this.packFileFetches.then(() => this.fetchPackFile(modelVariantId, pack, manifest, signal));
+        this.packFileFetches = fetch.catch(() => undefined);
+        return fetch;
+      }
+      return this.enqueuePackFileBatch(modelVariantId, pack, manifest, signal);
     };
+  }
+
+  private async readCachedPackFile(
+    pack: CatalogInstrumentPack,
+    manifest: BrowserModelArtifact["manifest"],
+  ): Promise<File | null> {
+    const [installs, stored] = await Promise.all([
+      this.contentStore.listInstalls(),
+      this.contentStore.verifiedFile(manifest.sha256),
+    ]);
+    const install = installs.find((candidate) => candidate.kind === "pack" && candidate.id === pack.id);
+    if (!install) {
+      throw runtimeFailure(
+        "INSTRUMENT_PACK_NOT_INSTALLED",
+        `Instrument pack ${pack.displayName} is no longer installed`,
+        true,
+        409,
+      );
+    }
+    if (stored && stored.size === manifest.bytes && install.objectHashes.includes(manifest.sha256)) {
+      return stored;
+    }
+    return null;
+  }
+
+  private enqueuePackFileBatch(
+    modelVariantId: string,
+    pack: CatalogInstrumentPack,
+    manifest: BrowserModelArtifact["manifest"],
+    signal: AbortSignal,
+    onBytes?: (received: number) => void,
+  ): Promise<File> {
+    const key = `${modelVariantId}:${pack.id}`;
+    return new Promise<File>((resolve, reject) => {
+      const open = this.pendingPackBatches.get(key);
+      const batch: PackFileBatch = open ?? { modelVariantId, pack, items: [] };
+      batch.items.push({ manifest, signal, resolve, reject });
+      batch.onBytes ??= onBytes;
+      if (open !== undefined) return;
+      // It takes more files until its turn comes.
+      this.pendingPackBatches.set(key, batch);
+      const run = this.packFileFetches.then(() => {
+        this.pendingPackBatches.delete(key);
+        return this.flushPackFileBatch(batch);
+      });
+      this.packFileFetches = run.catch(() => undefined);
+    });
+  }
+
+  private async flushPackFileBatch(batch: PackFileBatch): Promise<void> {
+    const { modelVariantId, pack, items } = batch;
+    const live = items.filter((item) => {
+      if (item.signal.aborted) {
+        item.reject(item.signal.reason ?? new DOMException("Aborted", "AbortError"));
+        return false;
+      }
+      return true;
+    });
+    if (live.length === 0) return;
+    try {
+      const install = (await this.contentStore.listInstalls()).find((candidate) =>
+        candidate.kind === "pack" && candidate.id === pack.id
+      );
+      if (!install) {
+        throw runtimeFailure(
+          "INSTRUMENT_PACK_NOT_INSTALLED",
+          `Instrument pack ${pack.displayName} is no longer installed`,
+          true,
+          409,
+        );
+      }
+      const missingPaths: string[] = [];
+      const resolvedEarly = new Map<typeof live[number], File>();
+      for (const item of live) {
+        const stored = await this.contentStore.verifiedFile(item.manifest.sha256);
+        if (stored && stored.size === item.manifest.bytes && install.objectHashes.includes(item.manifest.sha256)) {
+          resolvedEarly.set(item, stored);
+        } else {
+          missingPaths.push(item.manifest.path);
+        }
+      }
+      if (missingPaths.length > 0) {
+        const controller = new AbortController();
+        const checkAllAborted = () => {
+          if (live.every((item) => item.signal.aborted)) {
+            controller.abort(live[0].signal.reason ?? new DOMException("Aborted", "AbortError"));
+          }
+        };
+        for (const item of live) item.signal.addEventListener("abort", checkAllAborted, { once: true });
+        try {
+          await this.downloader.downloadPackFiles!(
+            this.catalog,
+            modelVariantId,
+            pack.id,
+            missingPaths,
+            install.objectHashes,
+            {
+              signal: controller.signal,
+              onProgress: (progress) => batch.onBytes?.(progress.bytesReceived),
+              checkQuota: async ({ remainingManifestBytes }) => {
+                if (remainingManifestBytes === 0) return true;
+                const estimate = await this.storageEstimator();
+                return estimate.availableBytes !== null &&
+                  estimate.availableBytes >= remainingManifestBytes + 64 * MEBIBYTE;
+              },
+            },
+          );
+        } finally {
+          for (const item of live) item.signal.removeEventListener("abort", checkAllAborted);
+        }
+      }
+      for (const item of live) {
+        if (item.signal.aborted) {
+          item.reject(item.signal.reason ?? new DOMException("Aborted", "AbortError"));
+          continue;
+        }
+        const early = resolvedEarly.get(item);
+        if (early !== undefined) {
+          item.resolve(early);
+          continue;
+        }
+        const fetched = await this.contentStore.verifiedFile(item.manifest.sha256);
+        if (!fetched || fetched.size !== item.manifest.bytes) {
+          item.reject(runtimeFailure(
+            "VERIFIED_PACK_OBJECT_MISSING",
+            `${item.manifest.path} of ${pack.displayName} is missing after its download`,
+            true,
+            409,
+          ));
+          continue;
+        }
+        item.resolve(fetched);
+      }
+    } catch (error) {
+      for (const item of live) item.reject(error);
+    }
   }
 
   private async fetchPackFile(
@@ -2464,7 +2948,7 @@ export class HostedRuntimeWorker {
       sessionCleanupFailure = asFailure(cleanupError);
     }
     try {
-      await this.modelBackend.unload();
+      await this.unloadModelBackend();
     } catch (cleanupError) {
       backendCleanupFailure = asFailure(cleanupError);
     }
@@ -2550,6 +3034,12 @@ export class HostedRuntimeWorker {
       decodeTokensPerSecond,
     });
     return this.contentStore.listLoadRecords();
+  }
+
+  /** Unload the model once the background preparation has let go of it. */
+  private async unloadModelBackend(): Promise<void> {
+    await this.lensPreparation.stop();
+    await this.modelBackend.unload();
   }
 
   private requireReady(): void {
@@ -2818,8 +3308,19 @@ function isHostedInstrumentDownloadRequest(request: RuntimeServiceRequest): bool
   if (request.service !== "instruments" || request.method !== "startPreparation") {
     return false;
   }
-  const body = request.args[1];
-  return isRecord(body) && body.operation === "fetch";
+  const [family, body] = request.args;
+  return family !== "units" && isRecord(body) && body.operation === "fetch";
+}
+
+/** The lens pack's background preparation (`LensPreparation`): fetching the layers the installed
+ *  pack left for later. Fetching another `source` is a download, managed in Model settings. */
+function isLensPreparationRequest(request: RuntimeServiceRequest): boolean {
+  const [family, body] = request.args;
+  if (request.service !== "instruments" || family !== "lens") return false;
+  if (request.method === "startPreparation") {
+    return isRecord(body) && body.operation === "fetch" && body.source === undefined;
+  }
+  return request.method === "preparationStatus" || request.method === "cancelPreparation";
 }
 
 function deviceLossSelectionKey(selection: LoadedModelSelection): string {
@@ -2860,6 +3361,7 @@ function validRequest(value: unknown): value is WorkerRequest {
     case "clear":
     case "persist":
     case "storage":
+    case "holdings":
     case "unload":
     case "takeover":
       return payload === undefined;
@@ -2889,7 +3391,7 @@ function validRequest(value: unknown): value is WorkerRequest {
         nonemptyString(payload.packId);
     case "delete":
       return isRecord(payload) &&
-        (payload.kind === "model" || payload.kind === "pack") &&
+        (payload.kind === "model" || payload.kind === "pack" || payload.kind === "reading") &&
         nonemptyString(payload.id);
     case "load":
       return isRecord(payload) &&
@@ -2925,7 +3427,7 @@ function requestIdFrom(value: unknown): string | null {
 
 const COMMANDS = new Set([
   "check", "catalog", "download", "download_pack", "cancel", "cancel_fitting", "delete", "clear", "persist",
-  "storage", "load", "unload", "takeover", "request", "submit", "generate",
+  "storage", "holdings", "load", "unload", "takeover", "request", "submit", "generate",
   "stop",
 ]);
 const SERVICES = new Set<RuntimeServiceRequest["service"]>([
@@ -3274,5 +3776,5 @@ function capabilitiesWithoutStorageAdmission(
 function waitsForModelUse(request: RuntimeServiceRequest): boolean {
   return request.service === "instruments" &&
     (request.method === "tokenReadout" ||
-      (isUnitsServiceMethod(request.method) && request.method !== "unitCatalog" && request.method !== "unitLabels"));
+      (isUnitsServiceMethod(request.method) && !readsCatalogOnly(request.method)));
 }

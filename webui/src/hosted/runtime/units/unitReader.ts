@@ -4,10 +4,17 @@
 // the neutral corpus comes from the offline artifacts (`population_artifacts`' keys).
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
 import { f32Tensor, i32Tensor, UNIT_VOCAB_ROWS, type BlockSitesLensLayer, type LensInput } from "../modelBackend";
-import type { BlockSpec } from "./blockSpec";
+import { attnScaleLayerOffset, headLayerOffset, headMeanLayerOffset, layerSpec, type BlockSpec } from "./blockSpec";
 import { UNIT_NOUNS, type UnitKind } from "../../../lib/unitTerms";
+import {
+  catalogEntryFor,
+  fetchNeuronLensLabels,
+  NEURON_LENS_CREDIT,
+  neuronLensUrl,
+  type BrowserUnitLabel,
+} from "./neuronLensLabels";
 import { isGrammarError, isUnitNamespace, parseUnitRef, resolveLayerSelector, type LayerSelector } from "../steeringExpression";
-import { copyScore, solve } from "./linalg";
+import { copyScore, solve, topIndices } from "./linalg";
 import {
   holds,
   kindWeights,
@@ -22,6 +29,9 @@ import {
   type UnitsReadContext,
 } from "./lensReads";
 import type { UnitScales, UnitStatistics } from "./scales";
+import type { AttentionFits } from "./attention";
+import { matchFacts } from "./attentionBasis";
+import { requireFitted, writeOf } from "./fittedUnits";
 
 export const MAX_UNIT_K = 256;
 const R_STD_FLOOR = 1e-4;
@@ -29,14 +39,32 @@ const S_STD_FLOOR = 1e-6;
 const HEAD_STD_FLOOR = 1e-6;
 const HEAD_ROLES = ["query", "key", "value"] as const;
 
-/** The neuron-lens catalogs native knows; no hosted model has one (PLAN, scope facts). */
-export const CATALOGUED_MODELS = "Qwen/Qwen3-8B, google/gemma-4-12B";
+/** Legacy fallback metadata for models without a Neuron Lens catalog. */
+export const CATALOGUED_MODELS = "Qwen/Qwen3-1.7B, Qwen/Qwen3-4B, Qwen/Qwen3.5-2B-Base, Qwen/Qwen3-8B, google/gemma-4-12B, allenai/olmicro-*-base";
 export const CATALOG_REPO = "stdlogits/neuron-lens";
 export const CATALOG_REVISION = "b5bf11a2b9e35c9100a0fa0995ff7a4e57f5b777";
 export const NO_CATALOG = `no neuron-lens catalog for this model (catalogued: ${CATALOGUED_MODELS})`;
 
-/** `units/catalog`: native `catalog_status` for an uncatalogued model (disk only). */
-export function unitCatalogStatus(modelId: string): Record<string, unknown> {
+/** `units/catalog`: catalog availability and binding status for `modelId`. */
+export function unitCatalogStatus(modelId: string, layerCount?: number): Record<string, unknown> {
+  const entry = catalogEntryFor(modelId, layerCount);
+  if (entry !== null) {
+    return {
+      model_id: modelId,
+      available: true,
+      bound: true,
+      slug: entry.slug,
+      repo: entry.repo,
+      revision: entry.revision,
+      credit: NEURON_LENS_CREDIT,
+      reason: null,
+      binding: {
+        revision: entry.revision,
+        fetched_at: null,
+        files: entry.kinds.length,
+      },
+    };
+  }
   return {
     model_id: modelId,
     available: false,
@@ -95,44 +123,76 @@ export interface UnitsArtifacts {
   whitener(layer: number): Promise<SerializedMahalanobisWhitener | null>;
 }
 
-/** A unit the browser runtime serves: an MLP neuron or an attention layer's Q head, the kinds
- *  its block sites tap, ablate and push (`UnitKind`) and its reads read. Its block sites describe
- *  softmax attention only, so a served head is never a Gated DeltaNet's V head. */
-export interface UnitRef {
-  readonly kind: "mlp" | "head";
+interface UnitAt {
   readonly layer: number;
   readonly index: number;
 }
 
-/** Each kind's id token in a unit's name (`L8/mlp344`, `L20/Q17`, `L24/MLP17`); a head's is
- *  `Q`, or `V` on a Gated DeltaNet layer. */
-const UNIT_TOKENS: Readonly<Record<UnitKind, string>> = { mlp: "mlp", head: "Q", ov: "ov", qk: "qk", expert: "MLP" };
+/** One of the model's own units: MLP neurons, attention Q/V heads, and OV attention neurons on
+ *  channel-gated layers (Qwen3.5, DeltaNet). */
+export interface OwnUnitRef extends UnitAt {
+  readonly kind: "mlp" | "head" | "ov";
+  readonly deltanet?: boolean;
+  readonly fitted?: undefined;
+}
 
-/** Where drowse's unit kinds meet the browser's: any `UnitKind` (drowse also names OV and QK
- *  neurons and experts) narrowed to a served `UnitRef`. A kind the browser cannot read or steer
- *  yet is refused as an unavailable unit, as native refuses a unit its runtime does not tap
- *  (`UnitsUnavailableError`, 422). */
-export function servedUnit(ref: { readonly kind: UnitKind; readonly layer: number; readonly index: number }): UnitRef {
-  if (ref.kind === "mlp" || ref.kind === "head") return { kind: ref.kind, layer: ref.layer, index: ref.index };
+/** One fitted to the model's attention (`fittedUnits.ts`): every query and key neuron, and the OV
+ *  neurons of a layer whose output no gate takes channel by channel. */
+export interface FittedUnitRef extends UnitAt {
+  readonly kind: "q" | "k" | "ov";
+  readonly deltanet?: undefined;
+  readonly fitted: true;
+}
+
+/** A QK neuron of a Gated DeltaNet layer: one channel of what a word asks the layer's memory with and of what the words
+ *  before it were put there under. Its firing is read and silenced where the queries are; its weights aren't read here. */
+export interface MatchUnitRef extends UnitAt {
+  readonly kind: "qk";
+  readonly deltanet?: undefined;
+  readonly fitted?: undefined;
+}
+
+/** A unit the browser runtime serves. */
+export type UnitRef = OwnUnitRef | FittedUnitRef | MatchUnitRef;
+
+/** Each kind's id token in a unit's name (`L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`, `L24/N17`). */
+const UNIT_TOKENS: Readonly<Record<UnitKind, string>> = { mlp: "n", head: "Q", ov: "ov", qk: "qk", q: "q", k: "k", expert: "N" };
+
+/** Narrow any parsed `UnitKind` to a browser-served `UnitRef` (all but `expert`). */
+export function servedUnit(ref: {
+  readonly kind: UnitKind;
+  readonly layer: number;
+  readonly index: number;
+  readonly deltanet?: boolean;
+}): UnitRef {
+  if (ref.kind === "mlp" || ref.kind === "ov") return { kind: ref.kind, layer: ref.layer, index: ref.index };
+  if (ref.kind === "qk") return { kind: "qk", layer: ref.layer, index: ref.index };
+  if (ref.kind === "q" || ref.kind === "k") return { kind: ref.kind, layer: ref.layer, index: ref.index, fitted: true };
+  if (ref.kind === "head") {
+    return ref.deltanet ? { kind: "head", layer: ref.layer, index: ref.index, deltanet: true } : { kind: "head", layer: ref.layer, index: ref.index };
+  }
   throw Object.assign(
     new Error(
       `L${ref.layer}/${UNIT_TOKENS[ref.kind]}${ref.index}: the browser runtime reads and steers MLP ` +
-        `neurons and attention heads; ${UNIT_NOUNS[ref.kind]}s are not available in it yet`,
+        `neurons, attention neurons and attention heads; ${UNIT_NOUNS[ref.kind]}s are read-only or unavailable here`,
     ),
     { name: "UnitsUnavailableError", code: "UnitsUnavailableError", status: 422, recoverable: true },
   );
 }
 
-/** A served unit's name, as neuron-lens.com addresses it: `L8/mlp344`, `L20/Q17`. */
-export function unitName(ref: UnitRef): string {
-  return `L${ref.layer}/${UNIT_TOKENS[ref.kind]}${ref.index}`;
+/** A unit's name, as neuron-lens.com addresses it: `L8/n344`, `L20/Q17`, `L21/V19`, `L3/ov165`. */
+export function unitName(ref: Pick<UnitRef, "layer" | "index" | "deltanet"> & { readonly kind: UnitKind }): string {
+  const token = ref.kind === "head" && ref.deltanet ? "V" : UNIT_TOKENS[ref.kind];
+  return `L${ref.layer}/${token}${ref.index}`;
 }
 
-/** Native `UnitReader._parse`: `parse_unit_ref` (the core's, every kind; its text refusals 400),
- *  then a served kind (`servedUnit`) inside the model (`runtime.check`, 400). Every layer the
- *  browser serves units on is an attention layer, so a V head is refused as native refuses one
- *  on an attention layer. */
-export function parseUnit(unit: string, spec: Pick<BlockSpec, "dFF" | "nHeads">, nLayers: number): UnitRef {
+/** Native `UnitReader._parse`: `parse_unit_ref` validated against each layer's mixer kind and gating. (An
+ *  OV neuron of an ungated layer, which native refuses, is a fitted one here.) */
+export function parseUnit(
+  unit: string,
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "nKvHeads" | "layers" | "hasGatedMixer">>,
+  nLayers: number,
+): UnitRef {
   let parsed: { kind: UnitKind; layer: number; index: number; deltanet: boolean; name: string };
   try {
     parsed = parseUnitRef(unit);
@@ -141,29 +201,78 @@ export function parseUnit(unit: string, spec: Pick<BlockSpec, "dFF" | "nHeads">,
     throw error;
   }
   const ref = checkUnit(servedUnit(parsed), spec, nLayers);
-  if (parsed.deltanet) {
+  const ls = layerSpec(spec, ref.layer);
+  if (ref.kind === "head") {
+    if (parsed.deltanet && !ls.deltanet) {
+      throw new UnitRequestError(
+        "UnitIndexError",
+        `${parsed.name}: layer ${ref.layer} is an attention layer, whose heads are Q heads (${unitName({ kind: "head", layer: ref.layer, index: ref.index })})`,
+      );
+    }
+    if (!parsed.deltanet && ls.deltanet) {
+      throw new UnitRequestError(
+        "UnitIndexError",
+        `${parsed.name}: layer ${ref.layer} is a Gated DeltaNet layer, whose heads are V heads (${unitName({ kind: "head", layer: ref.layer, index: ref.index, deltanet: true })})`,
+      );
+    }
+  }
+  if ((ref.kind === "q" || ref.kind === "k") && ls.deltanet) {
     throw new UnitRequestError(
       "UnitIndexError",
-      `${parsed.name}: layer ${ref.layer} is an attention layer, whose heads are Q heads (${unitName(ref)})`,
+      `${parsed.name}: layer ${ref.layer} is a Gated DeltaNet layer, whose queries meet its keys in neurons of its own (L${ref.layer}/qk${ref.index})`,
     );
   }
-  return ref;
+  if (ref.kind === "qk" && !ls.deltanet) {
+    throw new UnitRequestError("UnitIndexError", `${parsed.name}: layer ${ref.layer} is an attention layer, which has no QK neurons of its own`);
+  }
+  return ref.kind === "ov" && !ls.mixerGated ? { kind: "ov", layer: ref.layer, index: ref.index, fitted: true } : ref;
 }
 
-/** Whether a steering atom names an MLP neuron (`L8/mlp344`), whose push needs its write read
- *  off the device before the synchronous compile. */
+/** What a unit of the attention can't do: a probe and a gate read one coordinate that has a scale of its own, and one that
+ *  was fitted is no coordinate, while a QK neuron has no scale. */
+export function untapped(ref: UnitRef): ref is FittedUnitRef | MatchUnitRef {
+  return ref.fitted === true || ref.kind === "qk";
+}
+
+export function fittedRefusal(ref: UnitRef, what: string): Error {
+  return Object.assign(
+    new Error(ref.kind === "qk"
+      ? `${what} can't read a QK neuron. ${unitName(ref)} can be silenced, and read word by word.`
+      : `${what} reads the model's own units. ${unitName(ref)} was fitted to its attention: it can be ${ref.kind === "ov" ? "pushed or silenced" : "silenced"}, and read word by word.`),
+    { name: "UnitsUnavailableError", code: "UnitsUnavailableError", status: 422, recoverable: true },
+  );
+}
+
+/** Whether a steering atom names a pushable unit (`L8/n344` or `L3/ov165`), whose push needs
+ *  its write column read off the device before the synchronous compile. */
+export function namesPushableUnit(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
+  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^(?:n|ov)[0-9]+$/u.test(atom.concept);
+}
+
+/** Whether a steering atom may name a neuron fitted to the attention: what it reads and writes is prepared before the compile,
+ *  to silence it as well. */
+export function namesFittableUnit(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
+  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^(?:q|k|ov)[0-9]+$/u.test(atom.concept);
+}
+
+/** Alias retained for callers checking MLP or OV neuron push atoms. */
 export function namesMlpNeuron(atom: { readonly namespace: string | null; readonly concept: string }): boolean {
-  return atom.namespace !== null && isUnitNamespace(atom.namespace) && /^mlp[0-9]+$/u.test(atom.concept);
+  return namesPushableUnit(atom);
 }
 
 /** Native `_NOUNS`: what `runtime.check` calls a served kind. */
-const CHECK_NOUNS: Readonly<Record<UnitRef["kind"], string>> = { mlp: "MLP neuron", head: "head" };
+const CHECK_NOUNS: Readonly<Record<UnitRef["kind"], string>> = { mlp: "MLP neuron", head: "head", ov: "OV neuron", q: "query neuron", k: "key neuron", qk: "QK neuron" };
 
-export function checkUnit(ref: UnitRef, spec: Pick<BlockSpec, "dFF" | "nHeads">, nLayers: number): UnitRef {
+export function checkUnit(
+  ref: UnitRef,
+  spec: Pick<BlockSpec, "dFF" | "nHeads"> & Partial<Pick<BlockSpec, "headDim" | "nKvHeads" | "layers" | "hasGatedMixer">>,
+  nLayers: number,
+): UnitRef {
   if (!(ref.layer >= 0 && ref.layer < nLayers)) {
     throw new UnitRequestError("UnitIndexError", `layer ${ref.layer} is outside the model (${nLayers} blocks, 0..${nLayers - 1})`);
   }
-  const count = ref.kind === "mlp" ? spec.dFF : spec.nHeads;
+  const ls = layerSpec(spec, ref.layer);
+  const count = ref.kind === "mlp" ? ls.dFF : ref.kind === "head" ? ls.nHeads : ref.kind === "qk" ? ls.nKvHeads * ls.keyDim : (ref.kind === "k" ? ls.nKvHeads : ls.nHeads) * ls.headDim;
   const noun = CHECK_NOUNS[ref.kind];
   if (!(ref.index >= 0 && ref.index < count)) {
     throw new UnitRequestError("UnitIndexError", `${noun} ${ref.index} is outside block ${ref.layer} (${count} ${noun}s, 0..${count - 1})`);
@@ -236,6 +345,8 @@ export interface UnitReaderOptions {
   readonly context: UnitsReadContext;
   readonly artifacts: UnitsArtifacts;
   readonly spec: BlockSpec;
+  /** The neurons fitted to the model's attention (absent: none). */
+  readonly fits?: AttentionFits;
   /** Resolve a steerable selector to its per-layer directions (`find`'s selector target). */
   readonly resolveSelector?: (selector: string) => Promise<ReadonlyMap<number, Float32Array>>;
   /** A single-token word (or `#<id>`) to its id, for `top` (S family, the input embedding). */
@@ -293,23 +404,62 @@ export class UnitReader {
     return outputTransport(this.context, lens, layer, site, input);
   }
 
-  private catalogBlock(): { bound: false; slug: null; url: null; credit: null; reason: string } {
+  private catalogBlock(ref?: UnitRef): { bound: boolean; slug: string | null; url: string | null; credit: string | null; reason: string | null } {
+    const entry = catalogEntryFor(this.context.modelId, this.nLayers);
+    if (entry !== null) {
+      return {
+        bound: true,
+        slug: entry.slug,
+        url: ref ? neuronLensUrl(entry.slug, ref) : null,
+        credit: NEURON_LENS_CREDIT,
+        reason: null,
+      };
+    }
     return { bound: false, slug: null, url: null, credit: null, reason: NO_CATALOG };
   }
 
-  private catalogSummary(): { bound: false; slug: null; credit: null; reason: string } {
+  private catalogSummary(): { bound: boolean; slug: string | null; credit: string | null; reason: string | null } {
+    const entry = catalogEntryFor(this.context.modelId, this.nLayers);
+    if (entry !== null) {
+      return { bound: true, slug: entry.slug, credit: NEURON_LENS_CREDIT, reason: null };
+    }
     return { bound: false, slug: null, credit: null, reason: NO_CATALOG };
   }
 
-  /** `units/catalog`: native `catalog_status` for an uncatalogued model. */
+  /** `units/catalog`: native `catalog_status` for the model. */
   catalogStatus(): Record<string, unknown> {
     return unitCatalogStatus(this.context.modelId);
   }
 
-  /** `units/labels`: no catalog, so no rows; each unit is still parsed and checked. */
-  labels(units: readonly string[]): Record<string, unknown> {
-    for (const unit of units) parseUnit(unit, this.spec, this.nLayers);
-    return { catalog: this.catalogSummary(), labels: [] };
+  /** `units/labels`: fetch Neuron Lens labels for each parsed and checked unit. */
+  async labels(units: readonly string[]): Promise<Record<string, unknown>> {
+    const parsed = units.map((unit) => {
+      const ref = parseUnit(unit, this.spec, this.nLayers);
+      return { unit: unitName(ref), ...ref };
+    });
+    if (!catalogEntryFor(this.context.modelId, this.nLayers)) {
+      return { catalog: this.catalogSummary(), labels: [] };
+    }
+    return fetchNeuronLensLabels(this.context.modelId, parsed, undefined, this.nLayers);
+  }
+
+  private async lookupUnitLabels(ref: UnitRef): Promise<{ plus: BrowserUnitLabel | null; minus: BrowserUnitLabel | null; head: BrowserUnitLabel | null }> {
+    const entry = catalogEntryFor(this.context.modelId, this.nLayers);
+    if (!entry) return { plus: null, minus: null, head: null };
+    try {
+      const result = await fetchNeuronLensLabels(this.context.modelId, [{ unit: unitName(ref), ...ref }], undefined, this.nLayers);
+      let plus: BrowserUnitLabel | null = null;
+      let minus: BrowserUnitLabel | null = null;
+      let head: BrowserUnitLabel | null = null;
+      for (const row of result.labels) {
+        if (row.pole === "+") plus = row.label;
+        else if (row.pole === "-") minus = row.label;
+        else head = row.label;
+      }
+      return { plus, minus, head };
+    } catch {
+      return { plus: null, minus: null, head: null };
+    }
   }
 
   private async layerArtifacts(layer: number, part: "reads" | "contrast" = "reads"): Promise<UnitLayerArtifacts> {
@@ -322,9 +472,36 @@ export class UnitReader {
     return value;
   }
 
+  /** Every id's rows of `kind` times `factor [d, m]`, computed on the device where the backend
+   *  can (`vocabScores`): `[m, V]`, else null. */
+  private async vocabScores(kind: "embed" | "unembed", factor: Float32Array, m: number): Promise<Float32Array | null> {
+    const { backend } = this.context;
+    if (backend.vocabScores === undefined) return null;
+    const statistics = kind === "embed" ? (await this.context.embeddings()).resident : undefined;
+    const scores = await backend.vocabScores({ kind, factor: f32Tensor(factor, [this.d, m]), ...(statistics ? { statistics } : {}) });
+    return scores === null ? null : scores.data;
+  }
+
+  /** `rowsTimes` a column after another (`[m, n]`), from the device's scores where the backend
+   *  gives them (null where it does not). */
+  private async columns(kind: "embed" | "unembed", ids: Int32Array, factor: Float32Array, m: number): Promise<Float32Array | null> {
+    const scores = await this.vocabScores(kind, factor, m);
+    if (scores === null) return null;
+    const V = this.context.vocabSize;
+    const n = ids.length;
+    const out = new Float32Array(m * n);
+    for (let j = 0; j < m; j += 1) for (let v = 0; v < n; v += 1) out[j * n + v] = scores[j * V + ids[v]];
+    return out;
+  }
+
   /** Vocabulary rows times a host factor `[d, m]`, streamed over `ids` → `[n, m]`. */
   private async rowsTimes(kind: "embed" | "unembed", ids: Int32Array, factor: Float32Array, m: number): Promise<Float32Array> {
     const out = new Float32Array(ids.length * m);
+    const columns = ids.length > 1 ? await this.columns(kind, ids, factor, m) : null;
+    if (columns !== null) {
+      for (let j = 0; j < m; j += 1) for (let v = 0; v < ids.length; v += 1) out[v * m + j] = columns[j * ids.length + v];
+      return out;
+    }
     const statistics = kind === "embed" ? (await this.context.embeddings()).resident : undefined;
     for (let start = 0; start < ids.length; start += UNIT_VOCAB_ROWS) {
       const chunk = ids.subarray(start, Math.min(ids.length, start + UNIT_VOCAB_ROWS));
@@ -360,18 +537,17 @@ export class UnitReader {
   /** Top `k` of `values` (`[n, width]`, value desc, index asc; −∞ skipped), one host pass. */
   private async topTokens(values: Float64Array | Float32Array, rows: number, k: number, ids?: Int32Array): Promise<{ token_id: number; token: string; value: number }[][]> {
     const width = values.length / rows;
-    const picks = Array.from({ length: rows }, (_, r) => {
-      const order = Array.from({ length: width }, (_, i) => i).filter((i) => Number.isFinite(values[r * width + i]));
-      order.sort((a, b) => values[r * width + b] - values[r * width + a] || a - b);
-      return order.slice(0, Math.min(k, width)).map((i) => ({ id: ids ? ids[i] : i, value: round6(values[r * width + i]) }));
-    });
+    const picks = Array.from({ length: rows }, (_, r) =>
+      topIndices(width, k, (i) => Number.isFinite(values[r * width + i]) ? values[r * width + i] : -Infinity)
+        .filter((i) => Number.isFinite(values[r * width + i]))
+        .map((i) => ({ id: ids ? ids[i] : i, value: round6(values[r * width + i]) })));
     const texts = await this.context.tokenTexts(picks.flat().map((pick) => pick.id));
     let at = 0;
     return picks.map((row) => row.map(({ id, value }) => ({ token_id: id, token: texts[at++], value })));
   }
 
   // ----------------------------------------------------------------- neurons
-  async neuron(ref: UnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
+  async neuron(ref: OwnUnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
     k = this.checkK(k);
     checkUnit(ref, this.spec, this.nLayers);
     const d = this.d;
@@ -412,6 +588,7 @@ export class UnitReader {
     const kurt = moments.data[1];
     const firing = this.neuronFiring(ref);
     const stats = this.artifacts.statistics;
+    const labels = await this.lookupUnitLabels(ref);
     return {
       unit: unitName(ref),
       kind: "mlp",
@@ -431,9 +608,258 @@ export class UnitReader {
         vocab_skew: round6(pole === "+" ? skew : -skew),
         vocab_kurt: round6(kurt),
         firing: firing[i],
-        label: null,
+        label: pole === "+" ? labels.plus : labels.minus,
       })),
-      catalog: this.catalogBlock(),
+      catalog: this.catalogBlock(ref),
+    };
+  }
+
+  /** Native `_absent_place`: a place read whose S and R halves are both absent with `why`. */
+  private absentPlace(layer: number, site: "out" | "mid", unit: UnitHalfJSON["unit"], why: string): PlaceReadJSON {
+    const [ws, wr] = this.weights(layer);
+    const depth = round6(layerDepth(layer, this.nLayers));
+    return {
+      layer,
+      site,
+      depth,
+      hubs: "shown",
+      s: { family: "S", weight: round6(ws), unit, lens: null, tokens: [], absent: why },
+      r: { family: "R", weight: round6(wr), unit, lens: null, tokens: [], absent: why },
+    };
+  }
+
+  /** Native `_input_places`: read directions `rows [n, d]` a mixer reads at its input:
+   *  `L − 1`'s output through the lenses; at L0, where the mixer reads the token embedding,
+   *  the S half ranks tokens by the z of `r̂ · ẽ_v` over the token mask and the R half is absent. */
+  private async inputPlaces(rows: Float32Array, n: number, layer: number, k: number): Promise<PlaceReadJSON[]> {
+    if (layer > 0) {
+      const [reads] = await readVectors(this.context, [{ rows, layer: layer - 1, site: "out", of: "direction", input: "read" }], k);
+      return reads.map(place);
+    }
+    const d = this.d;
+    const [ws, wr] = this.weights(0);
+    const depth = round6(layerDepth(0, this.nLayers));
+    const why = "the embedding has no R read (a mixer at L0 reads the token embeddings)";
+    let embeddings;
+    try {
+      embeddings = await this.context.embeddings();
+    } catch {
+      const sWhy = this.noLens("S", 0, "out");
+      return Array.from({ length: n }, () => ({
+        layer: 0,
+        site: "out" as const,
+        depth,
+        hubs: "shown" as const,
+        s: { family: "S" as const, weight: round6(ws), unit: "footprint_z" as const, lens: null, tokens: [], absent: sWhy },
+        r: { family: "R" as const, weight: round6(wr), unit: "footprint_z" as const, lens: null, tokens: [], absent: why },
+      }));
+    }
+    const ids = embeddings.kept;
+    const unit = new Float32Array(d * n);
+    for (let r = 0; r < n; r += 1) {
+      let norm = 0;
+      for (let i = 0; i < d; i += 1) norm += rows[r * d + i] ** 2;
+      norm = Math.max(Math.sqrt(norm), 1e-12);
+      for (let i = 0; i < d; i += 1) unit[i * n + r] = rows[r * d + i] / norm;
+    }
+    const scores = await this.rowsTimes("embed", ids, unit, n);
+    const m = ids.length;
+    const z = new Float64Array(n * m);
+    for (let r = 0; r < n; r += 1) {
+      let mean = 0;
+      for (let v = 0; v < m; v += 1) mean += scores[v * n + r];
+      mean /= m;
+      let variance = 0;
+      for (let v = 0; v < m; v += 1) variance += (scores[v * n + r] - mean) ** 2;
+      const std = Math.max(Math.sqrt(variance / m), 1e-12);
+      for (let v = 0; v < m; v += 1) z[r * m + v] = (scores[v * n + r] - mean) / std;
+    }
+    const lists = await this.topTokens(z, n, k, ids);
+    return lists.map((tokens) => ({
+      layer: 0,
+      site: "out" as const,
+      depth,
+      hubs: "shown" as const,
+      s: { family: "S" as const, weight: round6(ws), unit: "footprint_z" as const, lens: "embedding", tokens, absent: null },
+      r: { family: "R" as const, weight: round6(wr), unit: "footprint_z" as const, lens: null, tokens: [], absent: why },
+    }));
+  }
+
+  private ovFiring(ref: UnitRef): Record<string, unknown>[] {
+    const stats = this.artifacts.statistics;
+    const scales = this.artifacts.scales;
+    const ls = layerSpec(this.spec, ref.layer);
+    const width = ls.nHeads * ls.headDim;
+    const meanAt = headMeanLayerOffset(this.spec, ref.layer) + ref.index;
+    const scaleBase = attnScaleLayerOffset(this.spec, ref.layer);
+    return [0, 1].map((row) => {
+      let neutral: Record<string, number> | null = null;
+      let scale: Record<string, unknown> | null = null;
+      const scaleAt = scaleBase + row * width + ref.index;
+      if (stats !== null && stats.attnScale != null && scaleAt < stats.attnScale.length && scales !== null && scales.attn != null && scales.attnTop != null && scaleAt < scales.attn.length) {
+        neutral = {
+          act_top: round6(stats.attnScale[scaleAt]),
+          mean: round6(stats.headMean[meanAt]),
+          documents: stats.documents,
+        };
+        scale = this.scaleBlock(scales.attnTop[scaleAt], scales.attn[scaleAt]);
+      }
+      return firing(neutral, stats === null ? this.artifacts.statisticsAbsent : null, scale);
+    });
+  }
+
+  /** Read one OV attention neuron (`L3/ov165`) on a gated layer, matching native
+   *  `drowse/units/reads.py::UnitReader.attn`: per pole its write at `mid` and its `±value` row
+   *  at `L − 1` out (or token embeddings at L0), plus its `gate` row with the head's shared gate
+   *  direction projected out. */
+  async ov(ref: OwnUnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
+    k = this.checkK(k);
+    checkUnit(ref, this.spec, this.nLayers);
+    const ls = layerSpec(this.spec, ref.layer);
+    if (!ls.mixerGated) {
+      throw new UnitRequestError(
+        "UnitIndexError",
+        `${unitName(ref)}: layer ${ref.layer}'s attention output is not gated channel by channel`,
+      );
+    }
+    const d = this.d;
+    const hd = ls.headDim;
+    const head = Math.floor(ref.index / hd);
+    const channel = ref.index % hd;
+    const w = (await this.context.backend.unitWeightRows("ov_write", [{ kind: "ov", layer: ref.layer, index: ref.index }])).data;
+    // Fetch all `hd` channels of this head in one batched read to compute the head's shared gate direction.
+    const headUnits = Array.from({ length: hd }, (_, c) => ({ kind: "ov" as const, layer: ref.layer, index: head * hd + c }));
+    const headVg = (await this.context.backend.unitWeightRows("ov_read", headUnits)).data;
+    const value = headVg.subarray(channel * 2 * d, channel * 2 * d + d);
+    const shared = new Float64Array(d);
+    for (let c = 0; c < hd; c += 1) {
+      const gOff = c * 2 * d + d;
+      let norm = 0;
+      for (let i = 0; i < d; i += 1) norm += headVg[gOff + i] ** 2;
+      norm = Math.max(Math.sqrt(norm), 1e-12);
+      for (let i = 0; i < d; i += 1) shared[i] += headVg[gOff + i] / norm;
+    }
+    let sharedNorm = 0;
+    for (let i = 0; i < d; i += 1) {
+      shared[i] /= hd;
+      sharedNorm += shared[i] ** 2;
+    }
+    sharedNorm = Math.max(Math.sqrt(sharedNorm), 1e-12);
+    for (let i = 0; i < d; i += 1) shared[i] /= sharedNorm;
+    const gate = headVg.subarray(channel * 2 * d + d, (channel + 1) * 2 * d);
+    let gateDotShared = 0;
+    let gateNorm = 0;
+    for (let i = 0; i < d; i += 1) {
+      gateDotShared += gate[i] * shared[i];
+      gateNorm += gate[i] ** 2;
+    }
+    const gateShared = gateDotShared / Math.max(Math.sqrt(gateNorm), 1e-12);
+    const own = Float32Array.from({ length: d }, (_, i) => gate[i] - gateDotShared * shared[i]);
+
+    const writesRows = new Float32Array(2 * d);
+    writesRows.set(w, 0);
+    for (let i = 0; i < d; i += 1) writesRows[d + i] = -w[i];
+    const [writesReads] = await readVectors(this.context, [
+      { rows: writesRows, layer: ref.layer, site: "mid", of: "direction", input: "write" },
+    ], k);
+    const writes = writesReads.map(place);
+
+    const inputRows = new Float32Array(3 * d);
+    inputRows.set(value, 0);
+    for (let i = 0; i < d; i += 1) inputRows[d + i] = -value[i];
+    inputRows.set(own, 2 * d);
+    const reads = await this.inputPlaces(inputRows, 3, ref.layer, k);
+    void hideHubs;
+
+    let wNorm = 0;
+    for (let i = 0; i < d; i += 1) wNorm += w[i] ** 2;
+    const stats = this.artifacts.statistics;
+    const meanAt = headMeanLayerOffset(this.spec, ref.layer) + ref.index;
+    const ovFiringRows = this.ovFiring(ref);
+    const labels = await this.lookupUnitLabels(ref);
+    return {
+      unit: unitName(ref),
+      kind: "ov",
+      layer: ref.layer,
+      index: ref.index,
+      head,
+      channel,
+      depth: round6(layerDepth(ref.layer, this.nLayers)),
+      scalars: {
+        w_norm: round6(Math.sqrt(wNorm)),
+        gate_shared: round6(gateShared),
+        mean_act: stats && meanAt < stats.headMean.length ? round6(stats.headMean[meanAt]) : null,
+      },
+      gate: reads[2],
+      poles: (["+", "-"] as const).map((pole, i) => ({
+        pole,
+        writes: writes[i],
+        value: reads[i],
+        firing: ovFiringRows[i],
+        label: pole === "+" ? labels.plus : labels.minus,
+      })),
+      catalog: this.catalogBlock(ref),
+    };
+  }
+
+  /** A neuron fitted to the attention (`L12/ov372`, `L15/q679`, `L15/k122`): what it was measured to do on ordinary
+   *  text at either pole and, of an output neuron, the words it writes through the lens. */
+  private async fitted(ref: FittedUnitRef, k: number): Promise<Record<string, unknown>> {
+    k = this.checkK(k);
+    const { layer, index, kind } = ref, unit = await requireFitted(this.options.fits, ref, unitName(ref)), { "+": plus, "-": minus } = unit.facts;
+    let writes: PlaceReadJSON[] | null = null, norm: number | null = null;
+    if (kind === "ov") {
+      const w = await writeOf(this.context.backend, unit), rows = new Float32Array(2 * this.d);
+      rows.set(w, 0);
+      rows.set(w.map((x) => -x), this.d);
+      norm = Math.sqrt(w.reduce((sum, x) => sum + x * x, 0));
+      const [reads] = await readVectors(this.context, [{ rows, layer, site: "mid", of: "direction", input: "write" }], k);
+      writes = reads.map(place);
+    }
+    const ids = [...plus.fires, ...plus.ends, ...minus.fires, ...minus.ends], texts = await this.context.tokenTexts(ids);
+    let at = 0;
+    const words = (tokens: readonly number[]) => tokens.map((token_id) => ({ token_id, token: texts[at++] }));
+    return {
+      unit: unitName(ref),
+      kind,
+      layer,
+      index,
+      fitted: true,
+      head: unit.head,
+      heads: unit.heads,
+      depth: round6(layerDepth(layer, this.nLayers)),
+      source: this.options.fits!.source,
+      scalars: { w_norm: norm === null ? null : round6(norm), steady: round6(plus.steady), tails: round6(plus.tails) },
+      poles: [plus, minus].map((facts, i) => ({
+        pole: i === 0 ? "+" : "-",
+        fires: words(facts.fires),
+        ends: words(facts.ends),
+        focus: round6(facts.focus),
+        aim: round6(facts.aim),
+        fires_alike: round6(facts.firesAlike),
+        ends_alike: round6(facts.endsAlike),
+        top: round6(facts.top),
+        often: round6(facts.often),
+        writes: writes?.[i] ?? null,
+      })),
+    };
+  }
+
+  /** A QK neuron, told as a fitted one is, by the words it was seen with: the ones that ask with it, and those they find. */
+  private async match(ref: MatchUnitRef): Promise<Record<string, unknown>> {
+    const { layer, index } = ref, met = await this.options.fits?.match(layer) ?? null, { keyDim } = layerSpec(this.spec, layer);
+    if (met === null) throw Object.assign(new Error("What this neuron was seen with isn't on this device yet. It comes when you open the model again while online."), { code: "ATTENTION_PACK_UNAVAILABLE", status: 409, recoverable: true });
+    const poles = (["+", "-"] as const).map((pole) => ({ pole, facts: matchFacts(met, "q", index, pole) }));
+    const texts = await this.context.tokenTexts(poles.flatMap(({ facts }) => [...facts.fires, ...facts.ends]));
+    let at = 0;
+    const words = (tokens: readonly number[]) => tokens.map((token_id) => ({ token_id, token: texts[at++] }));
+    return {
+      unit: unitName(ref), kind: "qk", layer, index, fitted: false, head: Math.floor(index / keyDim), heads: [Math.floor(index / keyDim)], depth: round6(layerDepth(layer, this.nLayers)),
+      source: this.options.fits!.source, scalars: { w_norm: null, steady: null, tails: null },
+      poles: poles.map(({ pole, facts }) => ({
+        pole, fires: words(facts.fires), ends: words(facts.ends), focus: round6(facts.focus), aim: round6(facts.aim), fires_alike: round6(facts.firesAlike), ends_alike: round6(facts.endsAlike),
+        top: round6(facts.top), often: null, writes: null,
+      })),
     };
   }
 
@@ -530,14 +956,15 @@ export class UnitReader {
   private headFiring(ref: UnitRef): Record<string, unknown> {
     const stats = this.artifacts.statistics;
     const scales = this.artifacts.scales;
-    const H = this.spec.nHeads;
-    const hd = this.spec.headDim;
+    const ls = layerSpec(this.spec, ref.layer);
+    const hd = ls.headDim;
     let neutral: Record<string, number> | null = null;
     let scale: Record<string, unknown> | null = null;
     if (stats !== null && scales !== null) {
-      const at = ref.layer * H + ref.index;
+      const at = headLayerOffset(this.spec, ref.layer) + ref.index;
+      const meanBase = headMeanLayerOffset(this.spec, ref.layer) + ref.index * hd;
       let norm = 0;
-      for (let i = 0; i < hd; i += 1) norm += stats.headMean[at * hd + i] ** 2;
+      for (let i = 0; i < hd; i += 1) norm += stats.headMean[meanBase + i] ** 2;
       neutral = { write_top: round6(stats.headScale[at]), mean_z_norm: round6(Math.sqrt(norm)), documents: stats.documents };
       scale = this.scaleBlock(scales.headTop[at], scales.head[at]);
     }
@@ -547,13 +974,14 @@ export class UnitReader {
   // ------------------------------------------------------------------- heads
   /** Head `h`'s `role` rows through its head norm's mean derivative, `[hd, d]`. */
   private projection(rows: Float32Array, role: number, ref: UnitRef, table: UnitLayerArtifacts): Float32Array {
-    const hd = this.spec.headDim;
+    const ls = layerSpec(this.spec, ref.layer);
+    const hd = ls.headDim;
     const d = this.d;
     const raw = rows.subarray(role * hd * d, (role + 1) * hd * d);
     const name = HEAD_ROLES[role];
     const derivative = table.get(`heads.norm_derivative.${name}`);
     if (derivative === undefined) return Float32Array.from(raw);
-    const index = role === 0 ? ref.index : Math.floor(ref.index / (this.spec.nHeads / this.spec.nKvHeads));
+    const index = role === 0 ? ref.index : Math.floor(ref.index / Math.max(1, ls.nHeads / ls.nKvHeads));
     const D = derivative.subarray(index * hd * hd, (index + 1) * hd * hd);
     const out = new Float32Array(hd * d);
     for (let a = 0; a < hd; a += 1) {
@@ -569,7 +997,7 @@ export class UnitReader {
   /** Per head of `heads`: `[d, hd]` value factor (`Pᵀ`) side by side → B factor `[d, H'·hd]`
    *  through `K^{out⊤}_{L−1}` (or the embedding itself at L0); null without that matrix. */
   private async bFactor(layer: number, heads: readonly number[], table: UnitLayerArtifacts): Promise<Float32Array | null> {
-    const hd = this.spec.headDim;
+    const hd = layerSpec(this.spec, layer).headDim;
     const d = this.d;
     const through = layer - 1 < 0 ? null : await this.sMatrix(layer - 1, "out", "read");
     if (layer - 1 >= 0 && through === null) return null;
@@ -586,7 +1014,7 @@ export class UnitReader {
 
   /** `(rows, factor, label)` reading each output token in the heads' writes at `mid`. */
   private async aFactor(layer: number, heads: readonly number[], family: LensFamilyName): Promise<{ kind: "embed" | "unembed"; factor: Float32Array; label: string } | null> {
-    const hd = this.spec.headDim;
+    const hd = layerSpec(this.spec, layer).headDim;
     const d = this.d;
     const writes = (await this.context.backend.unitWeightRows("head_write", heads.map((h) => ({ kind: "head" as const, layer, index: h })))).data;
     const width = heads.length * hd;
@@ -610,13 +1038,23 @@ export class UnitReader {
     bFactor: Float32Array,
     ids: Int32Array,
     heads: number,
+    hd: number,
   ): Promise<Map<LensFamilyName, { z: Float64Array; bta: Float64Array }>> {
-    const hd = this.spec.headDim;
     const width = heads * hd;
     const n = ids.length;
-    const B = await this.rowsTimes("embed", ids, bFactor, width);
     const out = new Map<LensFamilyName, { z: Float64Array; bta: Float64Array }>();
+    let columns: Float32Array | null = null;
+    if (this.context.backend.vocabGram !== undefined) columns = await this.columns("embed", ids, bFactor, width);
+    if (columns !== null) {
+      for (const [family, a] of aFactors) {
+        const A = await this.columns(a.kind, ids, a.factor, width);
+        if (A !== null) out.set(family, await this.ovMap(A, columns, n, heads, hd));
+      }
+      if (out.size === aFactors.size) return out;
+    }
+    const B = await this.rowsTimes("embed", ids, bFactor, width);
     for (const [family, a] of aFactors) {
+      if (out.has(family)) continue;
       const A = await this.rowsTimes(a.kind, ids, a.factor, width);
       const mean = new Float64Array(width);
       for (let v = 0; v < n; v += 1) for (let j = 0; j < width; j += 1) mean[j] += A[v * width + j];
@@ -657,13 +1095,74 @@ export class UnitReader {
     return out;
   }
 
-  async head(ref: UnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
+  /** `ovMaps` of one family with the sums over the vocabulary on the device; `A` and `B` a
+   *  column after another. */
+  private async ovMap(A: Float32Array, B: Float32Array, n: number, heads: number, hd: number): Promise<{ z: Float64Array; bta: Float64Array }> {
+    const { backend } = this.context;
+    const z = new Float64Array(heads * n);
+    const bta = new Float64Array(heads * hd * hd);
+    for (let h = 0; h < heads; h += 1) {
+      const a = new Float32Array(n * hd);
+      const b = new Float32Array(n * hd);
+      const centred = new Float32Array(n * hd);
+      for (let i = 0; i < hd; i += 1) {
+        const from = (h * hd + i) * n;
+        let mean = 0;
+        for (let v = 0; v < n; v += 1) mean += A[from + v];
+        mean /= n;
+        for (let v = 0; v < n; v += 1) {
+          a[v * hd + i] = A[from + v];
+          b[v * hd + i] = B[from + v];
+          centred[v * hd + i] = A[from + v] - mean;
+        }
+      }
+      const c = f32Tensor(centred, [n, hd]);
+      const cov = Float32Array.from(await backend.vocabGram!(c, c), (x) => x / n);
+      bta.set(await backend.vocabGram!(f32Tensor(b, [n, hd]), f32Tensor(a, [n, hd])), h * hd * hd);
+      const bc = (await backend.batchedMatmul(f32Tensor(b, [1, n, hd]), f32Tensor(cov, [1, hd, hd]))).data;
+      for (let v = 0; v < n; v += 1) {
+        let own = 0;
+        let variance = 0;
+        for (let i = v * hd; i < (v + 1) * hd; i += 1) {
+          own += centred[i] * b[i];
+          variance += b[i] * bc[i];
+        }
+        z[h * n + v] = own / Math.sqrt(Math.max(variance, 1e-30));
+      }
+    }
+    return { z, bta };
+  }
+
+  async head(ref: OwnUnitRef, k: number, hideHubs: boolean): Promise<Record<string, unknown>> {
     k = this.checkK(k);
     checkUnit(ref, this.spec, this.nLayers);
     const { layer } = ref;
-    const hd = this.spec.headDim;
-    const hubs = hideHubs ? "hidden" : "shown";
+    const ls = layerSpec(this.spec, layer);
     const depth = round6(layerDepth(layer, this.nLayers));
+    // Native `_head_unread`: a Gated DeltaNet value head has no static OV map.
+    if (ls.deltanet) {
+      const why = "a Gated DeltaNet value head's write is filled from its recurrent memory: it has no OV map to read";
+      const mid = this.absentPlace(layer, "mid", "own_token_z", why);
+      const inputs = this.absentPlace(Math.max(layer - 1, 0), "out", "energy_z", why);
+      const labels = await this.lookupUnitLabels(ref);
+      return {
+        unit: unitName({ ...ref, deltanet: true }),
+        kind: "head",
+        layer,
+        index: ref.index,
+        kv_head: Math.floor(ref.index / Math.max(1, ls.nHeads / ls.nKvHeads)),
+        depth,
+        copies: mid,
+        suppresses: mid,
+        inputs: { query: inputs, key: inputs, value: inputs },
+        copy_score: { R: null, S: null },
+        firing: this.headFiring(ref),
+        label: labels.head,
+        catalog: this.catalogBlock({ ...ref, deltanet: true }),
+      };
+    }
+    const hd = ls.headDim;
+    const hubs = hideHubs ? "hidden" : "shown";
     const ids = await this.artifacts.headKeptIds();
     const table = await this.layerArtifacts(layer);
     const [ws, wr] = this.weights(layer);
@@ -675,7 +1174,7 @@ export class UnitReader {
       const a = await this.aFactor(layer, [ref.index], family);
       if (a !== null) aFactors.set(family, a);
     }
-    const maps = b === null || aFactors.size === 0 ? new Map<LensFamilyName, { z: Float64Array; bta: Float64Array }>() : await this.ovMaps(aFactors, b, ids, 1);
+    const maps = b === null || aFactors.size === 0 ? new Map<LensFamilyName, { z: Float64Array; bta: Float64Array }>() : await this.ovMaps(aFactors, b, ids, 1, hd);
     const copies = new Map<LensFamilyName, UnitHalfJSON>();
     const suppresses = new Map<LensFamilyName, UnitHalfJSON>();
     const scores: Record<string, number | null> = { R: null, S: null };
@@ -704,20 +1203,21 @@ export class UnitReader {
       copies.set(family, { family, weight: round6(weight), unit, lens: label, tokens: up, absent: null });
       suppresses.set(family, { family, weight: round6(weight), unit, lens: label, tokens: down.map((t) => ({ ...t, value: round6(-t.value) })), absent: null });
     }
+    const labels = await this.lookupUnitLabels(ref);
     return {
       unit: unitName(ref),
       kind: "head",
       layer,
       index: ref.index,
-      kv_head: Math.floor(ref.index / (this.spec.nHeads / this.spec.nKvHeads)),
+      kv_head: Math.floor(ref.index / Math.max(1, ls.nHeads / ls.nKvHeads)),
       depth,
       copies: { layer, site: "mid", depth, hubs, s: copies.get("S"), r: copies.get("R") },
       suppresses: { layer, site: "mid", depth, hubs, s: suppresses.get("S"), r: suppresses.get("R") },
       inputs: await this.headInputs(ref, table, k, ids),
       copy_score: { R: num(scores.R), S: num(scores.S) },
       firing: this.headFiring(ref),
-      label: null,
-      catalog: this.catalogBlock(),
+      label: labels.head,
+      catalog: this.catalogBlock(ref),
     };
   }
 
@@ -727,11 +1227,12 @@ export class UnitReader {
     const mean = contrast.get(`${family}.heads.ov.mean`);
     const std = contrast.get(`${family}.heads.ov.std`);
     if (mean !== undefined && std !== undefined) return { mean, std };
-    const heads = Array.from({ length: this.spec.nHeads }, (_, h) => h);
+    const ls = layerSpec(this.spec, layer);
+    const heads = Array.from({ length: ls.nHeads }, (_, h) => h);
     const b = await this.bFactor(layer, heads, table);
     const a = await this.aFactor(layer, heads, family);
     if (b === null || a === null) throw new Error("head contrast needs both OV factors");
-    const z = (await this.ovMaps(new Map([[family, a]]), b, ids, heads.length)).get(family)!.z;
+    const z = (await this.ovMaps(new Map([[family, a]]), b, ids, heads.length, ls.headDim)).get(family)!.z;
     const n = ids.length;
     const H = heads.length;
     const m = new Float64Array(n);
@@ -754,7 +1255,7 @@ export class UnitReader {
     const siteLayer = Math.max(at, 0);
     const [ws, wr] = this.weights(siteLayer);
     const depth = round6(layerDepth(siteLayer, this.nLayers));
-    const hd = this.spec.headDim;
+    const hd = layerSpec(this.spec, layer).headDim;
     const d = this.d;
     const rows = (await this.context.backend.unitWeightRows("head_read", [{ kind: "head", layer, index: ref.index }])).data;
     const width = 3 * hd;
@@ -765,9 +1266,9 @@ export class UnitReader {
     }
     const energies = new Map<LensFamilyName, Float64Array>();
     const sThrough = at < 0 ? null : await this.sMatrix(at, "out", "read");
-    if (at < 0 || sThrough !== null) energies.set("S", await this.inputEnergies("embed", sThrough, true, projections, ids));
+    if (at < 0 || sThrough !== null) energies.set("S", await this.inputEnergies("embed", at, sThrough, true, projections, ids, hd));
     const jOut = at < 0 ? null : await this.rMatrix(at, "out", "read");
-    if (jOut !== null) energies.set("R", await this.inputEnergies("unembed", jOut, false, projections, ids));
+    if (jOut !== null) energies.set("R", await this.inputEnergies("unembed", at, jOut, false, projections, ids, hd));
     const labels: Record<LensFamilyName, string | null> = {
       S: at < 0 ? "embedding" : this.context.s === null ? null : lensLabel("S", "out"),
       R: this.context.r === null || at < 0 ? null : lensLabel("R", "out"),
@@ -795,31 +1296,35 @@ export class UnitReader {
   /** `_input_energies`: per projection the vocabulary z of `‖P x̂_v‖`, `x_v = rows_v · through`. */
   private async inputEnergies(
     kind: "embed" | "unembed",
+    at: number,
     through: BlockSitesLensLayer | null,
     throughTransposed: boolean,
     projections: Float32Array,
     ids: Int32Array,
+    hd: number,
   ): Promise<Float64Array> {
-    const hd = this.spec.headDim;
     const d = this.d;
     const width = 3 * hd;
     // through as a right factor: S `rows @ Kᵀ`, R `rows @ J`.
     const factor = through === null ? projections : await this.matrixTimes(through, projections, width, throughTransposed);
-    const projected = await this.rowsTimes(kind, ids, factor, width);
-    const base = through === null
-      ? await this.rowsTimes(kind, ids, identity(d), d)
-      : await this.rowsThrough(kind, ids, through, throughTransposed);
     const n = ids.length;
+    const columns = await this.columns(kind, ids, factor, width);
+    const projected = columns === null ? await this.rowsTimes(kind, ids, factor, width) : null;
+    // `Σ_a p²` of each role's columns, per token.
+    const sums = new Float64Array(3 * n);
+    for (let j = 0; j < width; j += 1) {
+      const role = Math.floor(j / hd) * n;
+      if (columns !== null) {
+        for (let v = 0; v < n; v += 1) sums[role + v] += columns[j * n + v] ** 2;
+      } else {
+        for (let v = 0; v < n; v += 1) sums[role + v] += projected![v * width + j] ** 2;
+      }
+    }
+    const squares = await this.inputNorms(kind, at, through, throughTransposed, ids);
     const energy = new Float64Array(3 * n);
     for (let v = 0; v < n; v += 1) {
-      let norm = 0;
-      for (let i = 0; i < d; i += 1) norm += base[v * d + i] ** 2;
-      norm = Math.max(Math.sqrt(norm), 1e-12);
-      for (let role = 0; role < 3; role += 1) {
-        let e = 0;
-        for (let a = 0; a < hd; a += 1) e += projected[v * width + role * hd + a] ** 2;
-        energy[role * n + v] = Math.sqrt(e) / norm;
-      }
+      const norm = Math.max(Math.sqrt(squares[v]), 1e-12);
+      for (let role = 0; role < 3; role += 1) energy[role * n + v] = Math.sqrt(sums[role * n + v]) / norm;
     }
     for (let role = 0; role < 3; role += 1) {
       const row = energy.subarray(role * n, (role + 1) * n);
@@ -834,10 +1339,58 @@ export class UnitReader {
     return energy;
   }
 
+  private readonly norms = new Map<string, Promise<Float64Array>>();
+
+  /** `‖x_v‖²` of each kept id's row through `L − 1`'s lens: the same for every head that reads
+   *  there, and as costly as anything in a head's read, so kept. */
+  private inputNorms(kind: "embed" | "unembed", at: number, through: BlockSitesLensLayer | null, transposed: boolean, ids: Int32Array): Promise<Float64Array> {
+    const key = `${kind}:${at}`;
+    let found = this.norms.get(key);
+    if (found === undefined) {
+      found = this.sumSquares(kind, through, transposed, ids);
+      this.norms.set(key, found);
+      found.catch(() => this.norms.delete(key));
+    }
+    return found;
+  }
+
+  private async sumSquares(kind: "embed" | "unembed", through: BlockSitesLensLayer | null, transposed: boolean, ids: Int32Array): Promise<Float64Array> {
+    const d = this.d;
+    const n = ids.length;
+    const out = new Float64Array(n);
+    const step = 256;
+    let factor: Float32Array | null = null;
+    if (this.context.backend.vocabScores !== undefined) {
+      factor = through === null ? identity(d) : await this.matrixTimes(through, identity(d), d, transposed);
+    }
+    for (let first = 0; factor !== null && first < d; first += step) {
+      const m = Math.min(step, d - first);
+      const part = new Float32Array(d * m);
+      for (let i = 0; i < d; i += 1) part.set(factor.subarray(i * d + first, i * d + first + m), i * m);
+      const scores = await this.vocabScores(kind, part, m);
+      if (scores === null) {
+        factor = null;
+        break;
+      }
+      const V = this.context.vocabSize;
+      for (let j = 0; j < m; j += 1) for (let v = 0; v < n; v += 1) out[v] += scores[j * V + ids[v]] ** 2;
+    }
+    if (factor !== null) return out;
+    const base = through === null
+      ? await this.rowsTimes(kind, ids, identity(d), d)
+      : await this.rowsThrough(kind, ids, through, transposed);
+    for (let v = 0; v < n; v += 1) for (let i = 0; i < d; i += 1) out[v] += base[v * d + i] ** 2;
+    return out;
+  }
+
   // -------------------------------------------------------------------- read
   async read(unit: string, k = 8, hideHubs = false): Promise<Record<string, unknown>> {
     const ref = parseUnit(unit, this.spec, this.nLayers);
-    return ref.kind === "mlp" ? this.neuron(ref, k, hideHubs) : this.head(ref, k, hideHubs);
+    if (ref.fitted) return this.fitted(ref, k);
+    if (ref.kind === "mlp") return this.neuron(ref, k, hideHubs);
+    if (ref.kind === "ov") return this.ov(ref, k, hideHubs);
+    if (ref.kind === "qk") return this.match(ref);
+    return this.head(ref, k, hideHubs);
   }
 
   // --------------------------------------------------------------------- top

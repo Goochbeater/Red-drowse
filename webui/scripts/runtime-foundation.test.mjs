@@ -780,12 +780,32 @@ try {
       "Some app files could not load. Reconnect, reload Drowse, then reopen the model. Your downloaded models and saved chats are kept.");
   }
 
+  test("says what can't be read here, and offers no second try for it", () => {
+    for (const message of [
+      "units are unavailable for Qwen/Qwen3.5-2B-Base: no neutral statistics",
+      "Qwen3.5 2B Base ships no lens or units packs, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.",
+      "L5/N12: the browser runtime reads and steers MLP neurons, attention neurons and attention heads; experts are read-only or unavailable here",
+    ]) {
+      const said = userErrors.unreadable(new Error(message));
+      assert.ok(said && !/runtime|packs|statistics|trace|again/u.test(said), message);
+      assert.equal(userErrors.userFacingError(Object.assign(new Error(message), { status: 422 })), said);
+    }
+    assert.equal(userErrors.unreadable(new Error("The download was cancelled.")), null);
+  });
+
   test("turns runtime failures into actionable interface copy", () => {
+    // A reading that needs a file it can't reach doesn't speak of the model's own download.
+    for (const code of ["DOWNLOAD_NETWORK_ERROR", "DOWNLOAD_OFFLINE"]) {
+      const lost = Object.assign(new Error("Failed to fetch"), { code });
+      assert.match(userErrors.userFacingError(lost), /^The download was interrupted/);
+      assert.match(userErrors.readingError(lost, "fallback"), /^Reading this takes a file that isn't on this device yet/);
+    }
+    assert.equal(userErrors.readingError(new Error("TypeError: x\n at y"), "It can't be read."), "It can't be read.");
     assert.equal(
       userErrors.userFacingError(Object.assign(new Error("QuotaExceededError in OPFS"), {
         code: "STORAGE_QUOTA_INSUFFICIENT",
       })),
-      "There is not enough free space on this device. Free some storage or choose a smaller model, then try again.",
+      "There is not enough free space on this device. Free some storage or choose a smaller model.",
     );
     assert.equal(
       userErrors.userFacingError(new Error("TypeError: failed\n    at worker.ts:12")),
@@ -849,7 +869,7 @@ try {
     );
   });
 
-  test("a unit read on a model that ships no lens or units packs says so as written", async () => {
+  test("a unit read on a model that ships no lens or units packs says so", async () => {
     const { compilerUnitsPackSource, unpublishedPacksError } = await server.ssrLoadModule("/src/hosted/runtime/units/packSource.ts");
     const registry = (offered, installed = {}) => ({
       modelName: "GPT-2 Base (124M)",
@@ -862,7 +882,8 @@ try {
     const none = unpublishedPacksError(registry([]));
     assert.equal(none.message, "GPT-2 Base (124M) ships no lens or units packs, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.");
     assert.deepEqual({ code: none.code, status: none.status, recoverable: none.recoverable }, { code: "UNIT_READS_UNPUBLISHED", status: 422, recoverable: false });
-    assert.equal(userErrors.userFacingError(none, "This could not be read. Try again."), none.message);
+    assert.equal(userErrors.userFacingError(none, "This could not be read. Try again."),
+      "What this one fires on and writes can't be read in this model. How strongly it fires can, and steering works.");
     assert.match(unpublishedPacksError(registry(["jlens", "units"])).message, /ships no S-lens pack, so/u);
     assert.match(unpublishedPacksError(registry(["jlens", "slens"])).message, /ships no units pack, so/u);
     assert.equal(unpublishedPacksError(registry(["jlens", "slens", "units"])), null);

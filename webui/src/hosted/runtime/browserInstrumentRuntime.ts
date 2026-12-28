@@ -22,6 +22,7 @@ import { UnsupportedBlockError } from "./modelBackend";
 import { isUnitsServiceMethod, type BrowserUnitsService, type UnitsPackSource } from "./units/unitsService";
 import { compilerUnitsPackSource } from "./units/packSource";
 import { DEFAULT_LENS_BAND, LensNotFittedError, type LensBand } from "./units/lensReads";
+import { catalogEntryFor, warmNeuronLensCatalog } from "./units/neuronLensLabels";
 import { noLensText } from "./units/referenceContext";
 
 type TokenLookup = (
@@ -104,9 +105,9 @@ export class BrowserInstrumentRuntime {
     this.saeLive = readouts?.sae === true && descriptor.sae !== null;
   }
 
-  /** The units members (`tokenAnatomy`, `unitActivity`, `unitRead`, `unitTop`, `unitFind`,
-   *  `unitCatalog`, `unitLabels`) over the loaded library's block sites, and the compiler's unit
-   *  source (unit atoms, `L8/mlp344` and `L20/Q17`, and `slens/` atoms, unit probes and gates) from the same service;
+  /** The units members (`tokenAnatomy`, `tokenAttention`, `unitActivity`, `unitRead`, `unitTop`, `unitFind`,
+   *  `unitCatalog`, `unitLabels`, `unitCatalogEntry`, `lensGrid`, `circuit`, `headPattern`) over the loaded library's block sites, and the compiler's unit
+   *  source (unit atoms, `L8/n344` and `L20/Q17`, and `slens/` atoms, unit probes and gates) from the same service;
    *  without a service every member answers native's 422 for a library that has none. */
   async configureUnits(service: BrowserUnitsService | null): Promise<void> {
     this.units = service;
@@ -207,12 +208,19 @@ export class BrowserInstrumentRuntime {
     // Native `family_block("units")` wherever the family is served (`unitsServed`): no source
     // (the model's own parts); no preparations (the browser fetches no unit catalogs); no token
     // readout (the units channel rides generation and the anatomy replay).
+    const modelId = typeof this.compiler.sessionModelId === "function" ? this.compiler.sessionModelId() : "";
+    const hasUnitsCatalog = modelId !== "" && catalogEntryFor(modelId) !== null;
     const units: InstrumentFamilyBlock[] = !this.unitsServed() ? [] : [{
       family: "units",
       live: { enabled: this.unitsLive },
       source: null,
       probes: probes.filter((probe) => probe.family === "units").map((probe) => probe.name),
-      capabilities: { sources: false, preparations: [], token_readout: false, source_switch: false },
+      capabilities: {
+        sources: false,
+        preparations: hasUnitsCatalog ? ["fetch"] : [],
+        token_readout: false,
+        source_switch: false,
+      },
     }];
     return [
       {
@@ -289,6 +297,7 @@ export class BrowserInstrumentRuntime {
       }
       return this.units.request(method, args, {
         lensProbes: this.compiler.listProbes().filter((probe) => probe.family === "lens"),
+        onProgress,
       });
     }
     throw instrumentError(
@@ -588,7 +597,67 @@ export class BrowserInstrumentRuntime {
     };
   }
 
-  private startPreparation(args: unknown[]): never {
+  private startPreparation(args: unknown[]): PreparationStatusJSON | Promise<PreparationStatusJSON> {
+    if (args[0] === "units") {
+      const body = record(args[1], "instrument preparation");
+      const operation = nonemptyString(body.operation, "instrument preparation operation");
+      if (operation !== "fetch") {
+        throw instrumentError(
+          "INVALID_INSTRUMENT_REQUEST",
+          `Operation ${JSON.stringify(operation)} is not valid for the browser units runtime`,
+        );
+      }
+      const modelId = this.compiler.sessionModelId();
+      const entry = catalogEntryFor(modelId);
+      if (entry === null) {
+        throw instrumentError(
+          "UNITS_CATALOG_UNAVAILABLE",
+          `No Neuron Lens catalog is published for ${modelId}`,
+        );
+      }
+      const startedAt = Date.now() / 1000;
+      const running: PreparationStatusJSON = {
+        state: "running",
+        operation: "fetch",
+        progress: { current: 0, total: 1, unit: "catalog" },
+        message: "Loading Neuron Lens labels",
+        error: null,
+        started_at: startedAt,
+        finished_at: null,
+        cancellable: false,
+        slug: entry.slug,
+      };
+      this.preparation.set("units", running);
+      return warmNeuronLensCatalog(modelId).then(() => {
+        const done: PreparationStatusJSON = {
+          state: "completed",
+          operation: "fetch",
+          progress: { current: 1, total: 1, unit: "catalog" },
+          message: "Neuron Lens labels ready",
+          error: null,
+          started_at: startedAt,
+          finished_at: Date.now() / 1000,
+          cancellable: false,
+          slug: entry.slug,
+        };
+        this.preparation.set("units", done);
+        return done;
+      }).catch((error: unknown) => {
+        const failed: PreparationStatusJSON = {
+          state: "failed",
+          operation: "fetch",
+          progress: null,
+          message: "Could not load Neuron Lens labels",
+          error: error instanceof Error ? error.message : String(error),
+          started_at: startedAt,
+          finished_at: Date.now() / 1000,
+          cancellable: false,
+          slug: entry.slug,
+        };
+        this.preparation.set("units", failed);
+        return failed;
+      });
+    }
     const family = instrumentFamily(args[0]);
     if (family === "geometry") {
       throw instrumentError(
@@ -623,6 +692,18 @@ export class BrowserInstrumentRuntime {
   }
 
   private preparationStatus(args: unknown[]): PreparationStatusJSON {
+    if (args[0] === "units") {
+      return this.preparation.get("units") ?? {
+        state: "idle",
+        operation: null,
+        progress: null,
+        message: null,
+        error: null,
+        started_at: null,
+        finished_at: null,
+        cancellable: false,
+      };
+    }
     const family = instrumentFamily(args[0]);
     if (family === "geometry") {
       throw instrumentError(
@@ -643,6 +724,18 @@ export class BrowserInstrumentRuntime {
   }
 
   private cancelPreparation(args: unknown[]): PreparationStatusJSON {
+    if (args[0] === "units") {
+      return this.preparation.get("units") ?? {
+        state: "idle",
+        operation: null,
+        progress: null,
+        message: null,
+        error: null,
+        started_at: null,
+        finished_at: null,
+        cancellable: false,
+      };
+    }
     const family = instrumentFamily(args[0]);
     if (family === "geometry") {
       throw instrumentError(

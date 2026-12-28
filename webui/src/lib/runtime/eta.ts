@@ -60,12 +60,26 @@ export class DownloadEtaEstimator {
     const deltaBytes = cumulativeBytes - this.lastObservedBytes;
     const deltaMs = now - this.lastObservedAt;
     if (online && this.wasOnline) this.activeElapsedMs += deltaMs;
-    if (online && this.wasOnline && deltaBytes > 0 && deltaMs > 0) {
+    // Guard against micro-interval spikes (e.g. a timer tick 2 ms after a chunk callback)
+    // and gently decay stale throughput when zero bytes arrive over a sustained window.
+    if (online && this.wasOnline && deltaBytes > 0 && deltaMs >= 100) {
       const sample = (deltaBytes * 1000) / deltaMs;
+      this.throughput = nextEwma(this.throughput, sample, this.alpha);
+      this.lastProgressActiveMs = this.activeElapsedMs;
+    } else if (online && this.wasOnline && deltaBytes > 0 && deltaMs > 0 && this.throughput === null) {
+      const sample = (deltaBytes * 1000) / Math.max(deltaMs, 100);
       this.throughput = nextEwma(this.throughput, sample, this.alpha);
       this.lastProgressActiveMs = this.activeElapsedMs;
     } else if (online && !this.wasOnline && deltaBytes > 0) {
       this.lastProgressActiveMs = this.activeElapsedMs;
+    } else if (
+      online &&
+      this.wasOnline &&
+      deltaBytes === 0 &&
+      this.throughput !== null &&
+      this.activeElapsedMs - this.lastProgressActiveMs >= 3_000
+    ) {
+      this.throughput = Math.max(1, this.throughput * (1 - this.alpha * 0.5));
     }
     this.lastObservedAt = now;
     this.lastObservedBytes = cumulativeBytes;

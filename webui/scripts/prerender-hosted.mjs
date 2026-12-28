@@ -20,8 +20,6 @@ export const prerenderedComponents = {
   contact: ui("Contact.svelte"),
   privacy: ui("pages/Privacy.svelte"),
   about: ui("pages/About.svelte"),
-  learn: ui("pages/Learn.svelte"),
-  "learn-guide": ui("pages/LearnGuide.svelte"),
   contribute: ui("pages/Contribute.svelte"),
   "third-party-licenses": ui("pages/ThirdPartyLicenses.svelte"),
 };

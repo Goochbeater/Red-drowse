@@ -14,6 +14,7 @@ import type { UnitStatistics } from "./scales";
 import { pythonRepr } from "./probeDigest";
 import { pythonStrip } from "../steeringExpression";
 import { InvalidTokenIdError } from "./slens";
+import type { AttentionFits } from "./attention";
 import type { UnitLayerArtifacts } from "./unitReader";
 import type { UnitsPackLens, UnitsPackSource } from "./unitsService";
 import type { LensSite } from "../modelBackend";
@@ -86,8 +87,8 @@ export function compilerUnitsPackSource(
       sites: SITES.filter((site) => packs.lensSiteLayers(family, site).length > 0),
       layers: (site) => packs.lensSiteLayers(family, site),
       split: packs.lensSplit(family),
-      async fetch(site, layer, input) {
-        const matrix = await packs.lensMatrix(family, site, layer, input, signal);
+      async fetch(site, layer, input, keep) {
+        const matrix = await packs.lensMatrix(family, site, layer, input, signal, keep);
         if (matrix === null) {
           throw packError("LENS_LAYER_UNAVAILABLE", `The ${family}-lens pack holds no ${site} matrix at layer ${layer}`);
         }
@@ -100,12 +101,20 @@ export function compilerUnitsPackSource(
     const descriptor = packs.unitsPack();
     if (descriptor === null) {
       if (!packs.offersPack("units")) throw unpublishedPacksError(packs)!;
-      throw packError("UNITS_PACK_UNAVAILABLE", "Install the units pack for this model to read neurons and heads");
+      throw packError("UNITS_PACK_UNAVAILABLE", "What neurons and heads are read with is not on this device yet. It comes when you open the model again while online");
     }
     return descriptor;
   };
+  const attention: AttentionFits = {
+    get source() { return registry().attentionSource(); },
+    layers: () => registry().attentionPackLayers(),
+    layer: (layer) => registry().attentionLayer(layer, signal),
+    matches: () => registry().matchPackLayers(),
+    match: (layer) => registry().matchLayer(layer, signal),
+  };
   return {
     band,
+    attention,
     async statistics() {
       const stats = await neutral();
       if (stats === null) {
@@ -114,12 +123,14 @@ export function compilerUnitsPackSource(
           absent: `units are unavailable for ${modelId}: the core pack carries no neutral unit statistics`,
         };
       }
+      const attnScale = stats.tensors.get("attn_scale")?.data ?? null;
       const statistics: UnitStatistics = {
         documents: stats.nDocuments,
         neuronMean: tensor(stats, "neuron_mean"),
         neuronScale: tensor(stats, "neuron_scale"),
         headMean: tensor(stats, "head_mean"),
         headScale: tensor(stats, "head_scale"),
+        ...(attnScale !== null ? { attnScale } : {}),
       };
       return { statistics, absent: null };
     },

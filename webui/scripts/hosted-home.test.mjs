@@ -22,34 +22,32 @@ try {
   const controller = { current: () => snapshot("supported", [model]) };
   const props = (state) => ({ controller, snapshot: state, onChooseModels() {}, onChats() {} });
 
-  const checking = render(HostedHome, { props: props(snapshot("checking", [{ ...model, setupComplete: false, installed: false }])) }).body;
-  assert.match(checking, /Checking this device…/, "the chats page renders before the device check finishes");
-  assert.doesNotMatch(checking, /needs to be downloaded again|no longer available/, "no recovery notice while install state is unknown");
+  const page = (state) => render(HostedHome, { props: props(state) }).body;
+  const field = (body) => /<textarea[^>]*>/.exec(body)[0];
+  const checking = page(snapshot("checking", [{ ...model, setupComplete: false, installed: false }]));
+  assert.match(field(checking), /placeholder="Checking this device"[^>]*disabled|disabled[^>]*placeholder="Checking this device"/, "the chats page renders before the device check finishes");
+  assert.doesNotMatch(checking, /no longer|isn't here|fetch it/, "no word about missing models while install state is unknown");
 
-  const ready = render(HostedHome, { props: props(snapshot("supported", [model])) }).body;
-  assert.doesNotMatch(ready, /Checking this device/);
-  assert.match(ready, />New chat</, "the primary action says New chat");
-  assert.doesNotMatch(ready, /New Instance/);
-  assert.match(ready, /Continue with Gemma 3 1B/, "Continue names the model it opens");
-
-  const empty = render(HostedHome, { props: props(snapshot("supported", [{ ...model, setupComplete: false, installed: false }])) }).body;
-  assert.match(empty, /Download a model/);
+  const ready = page(snapshot("supported", [model]));
+  assert.match(field(ready), /placeholder="Ask something new"/);
+  assert.doesNotMatch(field(ready), /\sdisabled/);
+  assert.match(ready, />New chat<\/button>/, "the primary action says New chat");
+  assert.match(ready, /Gemma 3 1B/, "a new chat names the model it begins with");
+  assert.match(field(page(snapshot("supported", [{ ...model, modelType: "base" }]))), /placeholder="Write the beginning of something"/, "a base model isn't asked, it goes on");
 
   const [home, root, prompt] = await Promise.all([
     readFile("src/hosted/ui/HostedHome.svelte", "utf8"),
     readFile("src/hosted/ui/HostedRoot.svelte", "utf8"),
     readFile("src/hosted/ui/PwaUpdatePrompt.svelte", "utf8"),
   ]);
-  assert.match(home, /No saved chats yet\. Start a chat with a model and it autosaves here\./);
-  assert.match(home, /No chats yet\. Choose a model to start\./);
   assert.match(home, /<input[^>]*type="file"[^>]*multiple/, "several backups can be imported at once");
   assert.match(home, /UNDO_MS = 10_000/, "deleted chats can be restored for 10 seconds");
-  assert.match(home, /setInterval\(\(\) => \{ now = Date\.now\(\); \}, 30_000\)/, "relative times refresh");
+  assert.match(home, /setInterval\(\(\) => \{ if \(!document\.hidden\) now = Date\.now\(\); \}, 30_000\)/, "relative times refresh");
   assert.match(root, /window\.history\.pushState/, "Chats and Models moves add history entries");
   assert.match(root, /addEventListener\("popstate", onPopState\)/);
   assert.match(root, /removeEventListener\("popstate", onPopState\)/);
   assert.match(root, /addEventListener\("beforeunload", onBeforeUnload\)/);
   assert.match(root, /onBack=\{\(\) => showHome\(\)\}/, "first run can reach the Chats page without reloading");
-  assert.match(prompt, /Updating will pause your download/);
+  assert.match(prompt, /Updating pauses your download/);
   console.log("hosted home: early render, checking state, copy, undo, history, and update guards passed");
 } finally { await server.close(); }

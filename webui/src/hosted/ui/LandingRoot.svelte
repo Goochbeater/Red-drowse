@@ -1,7 +1,49 @@
 <script lang="ts">
+  // The homepage, and the app over it from the moment somebody opens it: the one page becomes the other (../landing/crossing),
+  // with no load in between. Anything that isn't a plain press opens /app as a page of its own, as a link does.
+  import { onMount, tick, type Component } from "svelte";
+  import type { HostedShellController } from "../../lib/shell";
+  import type { Home } from "../landing/crossing";
   import Landing from "./Landing.svelte";
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
+
+  let { controller }: { controller?: HostedShellController } = $props();
+  let App = $state.raw<Component<{ controller?: HostedShellController }> | null>(null), home = $state(true), opening = false;
+
+  type Parts = [typeof import("./HostedRoot.svelte"), typeof import("../runtime/networkState"), typeof import("../landing/crossing"), typeof import("../../lib/river/stage.svelte")];
+  let loading: Promise<Parts> | null = null;
+  const load = (): Promise<Parts> => (loading ??= Promise.all([import("./HostedRoot.svelte"), import("../runtime/networkState"), import("../landing/crossing"), import("../../lib/river/stage.svelte")]));
+  /** Somebody may press it soon: what it takes is fetched, and made ready to draw with. */
+  function near(hand: ReturnType<Home["hand"]>): void { void load().then(([, , , { pictures }]) => { if (home && !opening) { pictures.ready(); hand?.ready?.(); } }).catch(() => { loading = null; }); }
+
+  async function open(parts: Home): Promise<void> {
+    if (opening) return;
+    opening = true;
+    let got: Parts;
+    // (A tab from before a deploy asks for files that have gone since: the page is loaded, and brings its own.)
+    try { got = await load(); } catch { location.assign("/app"); return; }
+    const [{ default: Root }, { startHostedNetworkStateTracking }, { cross }] = got, down = scrollY;
+    history.pushState(null, "", "/app");
+    startHostedNetworkStateTracking();
+    App = Root;
+    await tick();
+    parts.shell.style.top = `${-down}px`;
+    scrollTo({ top: 0, behavior: "instant" });
+    await cross(parts, parts.shell.parentElement!);
+    home = false;
+    await tick();
+    if (!document.activeElement || document.activeElement === document.body) document.querySelector<HTMLElement>("#app h1")?.focus({ preventScroll: true });
+  }
+  /** Back to the homepage is a page of its own again: the app has a model in hand, and lets go of it as any page does that is left. */
+  function back(event: PopStateEvent): void {
+    if (!App || location.pathname !== "/") return;
+    event.stopImmediatePropagation();
+    location.replace(location.href);
+  }
+  // (Before the app hears of it.)
+  onMount(() => { addEventListener("popstate", back, true); return () => removeEventListener("popstate", back, true); });
 </script>
 
-<PwaUpdatePrompt />
-<Landing />
+{#if !App}<PwaUpdatePrompt />{/if}
+{#if home}<Landing onnear={near} onopen={(parts) => void open(parts)} going={App !== null} />{/if}
+{#if App}<App {controller} />{/if}

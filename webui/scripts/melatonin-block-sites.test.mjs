@@ -29,6 +29,9 @@ const SITE_WIDTH = {
   "mlp.proj": D, "mlp.out": D, "attn.z": H * HD, "attn.proj": D, "attn.out": D,
   "attn.q_rot": H * HD, "attn.k_rot": KV * HD, "attn.q": H * HD, "attn.k": KV * HD,
 };
+/** What a routed model (Sprout) taps besides: its running cell, its routers' shares and the queries behind their maps. */
+const ROUTED_WIDTH = { cell_mid: D, route_pre: 5, route_mid: 5, "attn.q_map": H * HD, route_final: 5, resid_final: D };
+Object.assign(SITE_WIDTH, ROUTED_WIDTH);
 const SITE_CODE = Object.fromEntries(Object.keys(SITE_WIDTH).map((name, index) => [name, index + 1]));
 const value = (seed) => Math.sin(seed * 12.9898) * 0.5;
 /** The value a scripted read gives: its site, layer, absolute position, column and whether it
@@ -41,12 +44,15 @@ const weight = (kind, layer, row, column) => value(kind * 7919 + layer * 613 + r
  *  sandwich norms, six tokens. Every read answers `readValue`; a forward whose program patches
  *  `norm_final` answers `W_U · rows` for its logits. As `gpt2` or `gpt_neox` its norms are
  *  LayerNorms with biases, its MLP ungated, and (`gpt_neox`) its blocks parallel, with no
- *  `resid_mid` site. */
+ *  `resid_mid` site. As `olmicro` its embedding goes through a norm; as `sprout` its residual is
+ *  routed, its queries meet its keys through a map, and it has no norms behind its sublayers. */
 class BlockModel {
   constructor({ modelType = "gemma3_text" } = {}) {
     this.info = { model_type: modelType, num_layers: L, hidden_size: D, vocab_size: V, max_position_embeddings: 64 };
     this.layerNorm = modelType === "gpt2" || modelType === "gpt_neox";
     this.parallel = modelType === "gpt_neox";
+    this.routed = modelType === "sprout";
+    this.unrotated = this.routed || modelType === "olmicro";
     this.forwards = [];
     this.prepared = [];
     this.sessions = [];
@@ -62,22 +68,23 @@ class BlockModel {
     const out = [];
     const absent = this.layerNorm
       ? ["mlp.gate", "mlp.proj", "attn.proj", ...(this.parallel ? ["resid_mid", "attn.q", "attn.k"] : ["attn.q_rot", "attn.k_rot"])]
-      : ["attn.q", "attn.k"];
+      : [...(this.unrotated ? ["attn.q_rot", "attn.k_rot"] : ["attn.q", "attn.k"]), ...(this.routed ? ["mlp.proj", "attn.proj"] : [])];
     for (let layer = 0; layer < L; layer += 1) {
       for (const [name, width] of Object.entries(SITE_WIDTH)) {
-        if (absent.includes(name)) continue;
+        if (absent.includes(name) || (name in ROUTED_WIDTH && (!this.routed || name.endsWith("_final") || (name === "route_pre" && layer === 0)))) continue;
         const shape = name === "attn.z" || name === "attn.q_rot" || name === "attn.q" ? [H, HD] : name === "attn.k_rot" || name === "attn.k" ? [KV, HD] : [width];
         out.push({ name: `blocks.${layer}.${name}`, layer, kind: name, shape, unit_width: name === "attn.z" ? HD : name === "mlp.act" ? 1 : null, description: "" });
       }
     }
+    if (this.routed) for (const name of ["route_final", "resid_final"]) out.push({ name, layer: null, kind: name, shape: [SITE_WIDTH[name]], unit_width: null, description: "" });
     return out;
   }
 
   normSites() {
-    const out = ["norm_final"];
+    const out = this.info.model_type === "olmicro" ? ["embed_norm", "norm_final"] : ["norm_final"];
     for (let layer = 0; layer < L; layer += 1) {
       out.push(`blocks.${layer}.ln1`, `blocks.${layer}.ln2`);
-      if (!this.layerNorm) out.push(`blocks.${layer}.attn.post_norm`, `blocks.${layer}.mlp.post_norm`, `blocks.${layer}.attn.q_norm`);
+      if (!this.layerNorm && !this.routed) out.push(`blocks.${layer}.attn.post_norm`, `blocks.${layer}.mlp.post_norm`, `blocks.${layer}.attn.q_norm`);
     }
     return out;
   }
@@ -102,6 +109,16 @@ class BlockModel {
       const [r, n] = [Math.floor(at / ids.length), ids[at % ids.length]];
       return Array.from({ length: D }, (_, i) => vectors[r * D + i] * weight(3, layer, n, i)).reduce((a, b) => a + b, 0);
     });
+  }
+
+  async neuronReadDots(layer, vectors, ids, { gain, centred, unit }) {
+    const m = vectors.length / D;
+    return Float32Array.from((this.layerNorm ? [2] : [1, 2]).flatMap((kind) => Array.from({ length: m }, (_, r) => Array.from(ids, (n) => {
+      const row = Array.from({ length: D }, (_, i) => gain[i] * weight(kind, layer, n, i));
+      const mean = centred ? row.reduce((a, b) => a + b, 0) / D : 0;
+      const norm = unit ? Math.sqrt(row.reduce((a, b) => a + (b - mean) ** 2, 0)) : 1;
+      return row.reduce((a, b, i) => a + ((b - mean) / norm) * vectors[r * D + i], 0);
+    })).flat()));
   }
 
   async headWriteDots(layer, vectors, ids) {
@@ -133,7 +150,20 @@ class BlockModel {
 
   /** `z(v) = (s_E·(u · E[v]) − u · mean_E) / sqrt(max(varU, 1e-30))` over the input embedding,
    *  the masked ids at −∞, top `topK` by z desc, id asc. */
-  async sLensFootprint(vectors, meanE, { nRows, varU, maskIds, topK }) {
+  async sLensFootprint(vectors, meanE, { nRows, varU, maskIds = [], topK, probeTokenIds }) {
+    if (probeTokenIds !== undefined) {
+      const embed = await this.embedRows(probeTokenIds);
+      const probeScores = new Float32Array(nRows * probeTokenIds.length);
+      for (let r = 0; r < nRows; r += 1) {
+        const u = vectors.subarray(r * D, (r + 1) * D);
+        const offset = u.reduce((sum, ui, i) => sum + ui * meanE[i], 0);
+        for (let v = 0; v < probeTokenIds.length; v += 1) {
+          probeScores[r * probeTokenIds.length + v] =
+            (this.embedScale * u.reduce((sum, ui, i) => sum + ui * embed[v * D + i], 0) - offset) / Math.sqrt(varU[r]);
+        }
+      }
+      return { nRows, probeScores };
+    }
     this.footprints.push({ nRows, varU: Array.from(varU), maskIds: Array.from(maskIds), topK });
     const embed = await this.embedRows(Array.from({ length: V }, (_, v) => v));
     const topIds = new Uint32Array(nRows * topK);
@@ -157,7 +187,9 @@ class BlockModel {
       ids.forEach((head, n) => out.set(rows(kind, group ? Math.floor(head / (H / KV)) : head), n * HD * D));
       return out;
     };
-    return { headDim: HD, dModel: D, q: stack(4, false), k: stack(5, true), v: stack(6, true), o: stack(7, false) };
+    const qkMap = this.routed ? Float32Array.from({ length: ids.length * HD * HD }, (_, i) => weight(9, layer, ids[Math.floor(i / (HD * HD))], i % (HD * HD))) : undefined;
+    this.headWeightReads = (this.headWeightReads ?? 0) + 1;
+    return { headDim: HD, dModel: D, q: stack(4, false), k: stack(5, true), v: stack(6, true), o: stack(7, false), ...(qkMap ? { qkMap } : {}) };
   }
 
   async embedRows(ids) {
@@ -192,7 +224,7 @@ class BlockModel {
     const active = hooks?.masks.at(-1) ?? null;
     hooks?.wire.actions.forEach((action, index) => {
       if ((action.op !== "read" && action.op !== "read_units") || (active !== null && active[index] === 0)) return;
-      const [, layer, ...rest] = action.site.split(".");
+      const [, layer, ...rest] = action.site.includes(".") ? action.site.split(".") : [, 0, action.site];
       const site = rest.join(".");
       const unitWidth = action.unit_width ?? 1;
       const columns = action.op === "read_units"
@@ -237,7 +269,17 @@ const context = {
   calls: 0,
   grams: 0,
   centred: [],
-  async runCustomWgsl(_source, data, { shape: [rows, width], params, uniforms, workgroups, state, entryPoint }) {
+  async runCustomWgsl(source, data, { shape: [rows, width], params, uniforms, workgroups, state, entryPoint }) {
+    if (source.includes("array<vec4<f32>> = ") || source.includes("params: array<vec4<f32>>")) {
+      const [n, p, q, block] = uniforms;
+      const out = new Float32Array(state.length);
+      for (let r = 0; r < n; r += 1) {
+        for (let i = 0; i < p; i += 1) {
+          for (let j = 0; j < q; j += 1) out[(Math.floor(r / block) * p + i) * q + j] += params[r * (p + q) + i] * params[r * (p + q) + p + j];
+        }
+      }
+      return { data: Float32Array.from(data), shape: [rows, width], state: out };
+    }
     if (state !== undefined) {
       const [heads, hd, d, flags] = uniforms;
       assert.equal(typeof entryPoint, "string");
@@ -322,13 +364,38 @@ try {
       dFF: F, nHeads: H, nKvHeads: KV, headDim: HD, sandwich: true, centred: false, parallel: false, gated: true,
       normOffset: 1, activation: "gelu_tanh",
       embedScale: 2, rmsEps: 1e-6, qkNorm: true, attnScaling: 0.25, attnLogitSoftcap: null, finalLogitSoftcap: null,
-      ropeTheta: 1000000, ropeLocalTheta: 10000, ropeGlobalScale: 1, ropeInGraph: true, slidingWindow: 3, slidingPattern: 2,
+      ropeTheta: 1000000, ropeLocalTheta: 10000, ropeGlobalScale: 1, ropePartial: 1, ropeInGraph: true, slidingWindow: 3, slidingPattern: 2,
     },
   );
   // Untied embeddings read (the footprint ranks the input embedding itself); Qwen3.5's hybrid
-  // stack still refuses with native's text.
+  // stack describes per-layer DeltaNet + gated softmax attention specs.
   assert.equal((await blockSites.melatoninBlockSpec(model, { tie_word_embeddings: false })).refusal, null);
-  assert.match((await blockSites.melatoninBlockSpec(new BlockModel({ modelType: "qwen3_5" }), {})).refusal, /linear-attention layer/u);
+  {
+    const qwen35Model = new BlockModel({ modelType: "qwen3_5" });
+    qwen35Model.sites = () => [
+      { name: "blocks.0.attn.z", layer: 0, kind: "attn.z", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.0.attn.conv_out", layer: 0, kind: "attn.conv_out", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.0.attn.v", layer: 0, kind: "attn.v", shape: [H, HD], unit_width: HD, description: "" },
+      { name: "blocks.0.mlp.act", layer: 0, kind: "mlp.act", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.0.mlp.gate", layer: 0, kind: "mlp.gate", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.0.resid_mid", layer: 0, kind: "resid_mid", shape: [D], unit_width: null, description: "" },
+      { name: "blocks.1.attn.z", layer: 1, kind: "attn.z", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.1.attn.gate", layer: 1, kind: "attn.gate", shape: [H * HD], unit_width: 1, description: "" },
+      { name: "blocks.1.attn.z_pre_gate", layer: 1, kind: "attn.z_pre_gate", shape: [H, HD], unit_width: HD, description: "" },
+      { name: "blocks.1.attn.k_rot", layer: 1, kind: "attn.k_rot", shape: [KV, HD], unit_width: HD, description: "" },
+      { name: "blocks.1.mlp.act", layer: 1, kind: "mlp.act", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.1.mlp.gate", layer: 1, kind: "mlp.gate", shape: [F], unit_width: 1, description: "" },
+      { name: "blocks.1.resid_mid", layer: 1, kind: "resid_mid", shape: [D], unit_width: null, description: "" },
+    ];
+    const qwen35 = await blockSites.melatoninBlockSpec(qwen35Model, { layer_types: ["linear_attention", "full_attention"] });
+    assert.equal(qwen35.refusal, null);
+    assert.equal(qwen35.spec.hasGatedMixer, true);
+    assert.equal(qwen35.spec.layers.length, 2);
+    assert.equal(qwen35.spec.layers[0].deltanet, true);
+    assert.equal(qwen35.spec.layers[0].mixerGated, true);
+    assert.equal(qwen35.spec.layers[1].deltanet, false);
+    assert.equal(qwen35.spec.layers[1].mixerGated, true);
+  }
   // GPT-2 and GPT-NeoX: LayerNorms (centred), ungated MLPs, learned or partial rotary positions,
   // GPT-NeoX's blocks parallel (melatonin taps no `resid_mid`).
   const lnSpec = (family, overrides) => ({
@@ -338,9 +405,9 @@ try {
     ropeInGraph: false, slidingWindow: null, slidingPattern: null, ...overrides,
   });
   const gpt2 = await blockSites.melatoninBlockSpec(new BlockModel({ modelType: "gpt2" }), { activation_function: "gelu_new" });
-  assert.deepEqual([{ ...gpt2.spec }, gpt2.refusal], [lnSpec("gpt2", {}), null]);
+  assert.deepEqual([{ ...gpt2.spec }, gpt2.refusal], [lnSpec("gpt2", { ropePartial: 0 }), null]);
   const neox = await blockSites.melatoninBlockSpec(new BlockModel({ modelType: "gpt_neox" }), { hidden_act: "gelu", rotary_emb_base: 10000, use_parallel_residual: true });
-  assert.deepEqual([{ ...neox.spec }, neox.refusal], [lnSpec("gpt_neox", { parallel: true, activation: "gelu" }), null]);
+  assert.deepEqual([{ ...neox.spec }, neox.refusal], [lnSpec("gpt_neox", { parallel: true, activation: "gelu", ropePartial: 0.25 }), null]);
 
   const surface = (options = {}) => blockSites.melatoninBlockSitesBackend({
     model, context, spec, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core, ...options,
@@ -393,6 +460,102 @@ try {
     await assert.rejects(sites.attentionRows(result.patterns, [{ layer: 1, head: 0 }]), /not a resident pattern_capture/u);
   }
 
+  // A lens grid's residuals (every asked layer at a run of positions, across chunks) and one
+  // head's whole pattern, whose rows are the pattern reads at each position.
+  {
+    const run = async (backend, request) => {
+      const replay = await backend.openReplay({ program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 5, ...request });
+      await replay.forward({ tokenIds: Int32Array.of(0, 1, 2, 3, 4), frame: new Uint8Array(0) });
+      return replay.finish();
+    };
+    for (const [asked, site] of [["out", "resid_post"], ["mid", "resid_mid"]]) {
+      const { residuals } = await run(sites, { residuals: { site: asked, layers: [0, 1], start: 1, stop: 4 } });
+      assert.deepEqual(residuals.shape, [2, 3, D]);
+      near(residuals.data, Array.from({ length: 2 * 3 * D }, (_, at) =>
+        readValue(site, Math.floor(at / (3 * D)), 1 + Math.floor(at / D) % 3, at % D, false)));
+    }
+    const rows = [];
+    for (let position = 0; position < 5; position += 1) {
+      const { patterns } = await run(sites, { anatomyPosition: position, patternLayers: [1] });
+      rows.push(...(await sites.attentionRows(patterns, [{ layer: 1, head: 1 }])).data);
+      await sites.release(patterns);
+    }
+    const whole = await run(sites, { headPattern: { layer: 1, head: 1 } });
+    near(whole.headPattern.data, rows);
+
+    // A model with the pattern as a site: `[1, H, positions, keys]`.
+    class PatternModel extends BlockModel {
+      sites() {
+        return [...super.sites(), ...[0, 1].map((layer) => ({ name: `blocks.${layer}.attn.pattern`, layer, kind: "attn.pattern", shape: [], unit_width: null, description: "" }))];
+      }
+      async forward(ids, options) {
+        const first = options.session?.pos ?? 0;
+        const result = await super.forward(ids, { ...options, hooks: undefined });
+        const keys = first + ids.length;
+        for (const action of options.hooks.wire.actions) {
+          const data = Float32Array.from({ length: H * ids.length * keys }, (_, at) =>
+            100 * Math.floor(at / (ids.length * keys)) + 10 * (first + Math.floor(at / keys) % ids.length) + (at % keys));
+          result.reads[action.tag] = { data, shape: [1, H, ids.length, keys] };
+        }
+        return result;
+      }
+    }
+    const direct = blockSites.melatoninBlockSitesBackend({ model: new PatternModel(), context, spec, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core });
+    const { headPattern } = await run(direct, { headPattern: { layer: 0, head: 1 } });
+    assert.deepEqual(Array.from(headPattern.data), [100, 110, 111, 120, 121, 122, 130, 131, 132, 133, 140, 141, 142, 143, 144]);
+  }
+
+  // A routed model (Sprout): its running cell in the block's places, and beside them what each sublayer read and what
+  // the next reader gets, with the routers' shares; its queries meet its keys behind their map.
+  {
+    const routedModel = new BlockModel({ modelType: "sprout" });
+    const { spec: routed, refusal: none } = await blockSites.melatoninBlockSpec(routedModel, { routing_block_size: 1 });
+    assert.equal(none, null);
+    assert.deepEqual([routed.routed, routed.sandwich, routed.activation, routed.ropePartial, routed.embedNorm], [{ cellLayers: 1 }, false, "silu", 0, undefined]);
+    const backend = blockSites.melatoninBlockSitesBackend({ model: routedModel, context, spec: routed, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core }), places = anatomyTapLayout(D, routed);
+    const replay = await backend.openReplay({ program: null, anatomyPosition: 2, activity: null, patternLayers: [1], residuals: { site: "out", layers: [0, 1], start: 1, stop: 3 }, tokenCount: 3 });
+    await replay.forward({ tokenIds: Int32Array.of(0, 1, 2), frame: new Uint8Array(0) });
+    const { anatomyTaps, residuals, patterns } = await replay.finish();
+    const row = (site, layer, width = D, position = 2, before = false) => Array.from({ length: width }, (_, column) => readValue(site, layer, position, column, before));
+    for (let layer = 0; layer < L; layer += 1) {
+      const got = (field, width = D) => anatomyTaps.data.subarray(layer * places.stride + places[field], layer * places.stride + places[field] + width), wrote = row("attn.out", layer);
+      near(got("mid"), row("cell_mid", layer));
+      near(got("blockIn"), row("cell_mid", layer).map((x, i) => x - wrote[i]));
+      near(got("outPre"), row("resid_post", layer, D, 2, true));
+      near(got("out"), row("resid_post", layer));
+      near(got("attnO"), wrote);
+      near(got("attnIn"), row("resid_pre", layer));
+      near(got("mlpIn"), row("resid_mid", layer));
+      near(got("seen"), layer + 1 < L ? row("resid_pre", layer + 1) : row("resid_final", 0));
+      near(got("routes", 15), [...(layer === 0 ? [1, 0, 0, 0, 0] : row("route_pre", layer, 5)), ...row("route_mid", layer, 5), ...(layer + 1 < L ? row("route_pre", layer + 1, 5) : row("route_final", 0, 5))]);
+    }
+    near(residuals.data, [1, 2].flatMap((position) => row("resid_pre", 1, D, position)).concat([1, 2].flatMap((position) => row("resid_final", 0, D, position))));
+    const looks = (await backend.attentionRows(patterns, [{ layer: 1, head: 1 }])).data, scores = [0, 1, 2].map((j) => [0, 1].reduce((sum, i) => sum + readValue("attn.q_map", 1, 2, HD + i, false) * readValue("attn.k", 1, j, i, false), 0) * HD ** -0.5), whole = scores.reduce((sum, x) => sum + Math.exp(x), 0);
+    near(looks, scores.map((x) => Math.exp(x) / whole));
+    await backend.release(patterns);
+    // A head's map is read once.
+    const map = await backend.queryKeyMap(1, 1), reads = routedModel.headWeightReads;
+    near(map, Array.from({ length: HD * HD }, (_, i) => weight(9, 1, 1, i)));
+    assert.equal(await backend.queryKeyMap(1, 1), map);
+    assert.equal(routedModel.headWeightReads, reads);
+    await assert.rejects(async () => sites.queryKeyMap(0, 0), /no map between its queries and keys/u);
+  }
+
+  // Olmicro: what a token adds is its embedding through the model's own norm.
+  {
+    const normed = new BlockModel({ modelType: "olmicro" }), { spec: own, refusal: none } = await blockSites.melatoninBlockSpec(normed, {});
+    assert.equal(none, null);
+    assert.deepEqual([own.embedNorm, own.routed, own.sandwich, own.activation, own.ropePartial], [true, undefined, true, "silu", 0]);
+    const backend = blockSites.melatoninBlockSitesBackend({ model: normed, context, spec: own, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core }), { weight: gamma, eps } = await normed.normWeights("embed_norm");
+    const meanE = Float32Array.of(0.1, -0.2, 0.3, 0.05), identity = { dtype: "f32", shape: [D, D], data: Float32Array.from({ length: D * D }, (_, i) => (i % (D + 1) ? 0 : 1)) };
+    const statistics = await backend.uploadEmbeddingStatistics({ meanE: { dtype: "f32", shape: [D], data: meanE }, sigmaE: identity, mask: { dtype: "u32", shape: [1], data: Uint32Array.of(63) } });
+    const rows = await backend.vocabRowsTimes({ kind: "embed", ids: Int32Array.of(3, 5), factor: identity, statistics }), raw = await normed.embedRows([3, 5]);
+    near(rows.data, Array.from(raw, (x, at) => { const from = Math.floor(at / D) * D, scale = 1 / Math.sqrt(raw.subarray(from, from + D).reduce((sum, y) => sum + y * y, 0) / D + eps); return gamma[at % D] * x * scale - meanE[at % D]; }));
+    // Its unembedding is that matrix without the norm: no shortcut over the embedding gives its scores.
+    assert.equal(await backend.vocabScores({ kind: "unembed", factor: identity }), null);
+    await backend.release(statistics);
+  }
+
   // One replay at a time; a replay fed short does not finish; cancelling frees it.
   {
     const first = await sites.openReplay({ program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 3 });
@@ -405,6 +568,66 @@ try {
     const second = await sites.openReplay({ program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 3 });
     await second.cancel();
     assert.ok(model.sessions.at(-1).freed);
+  }
+
+  // On the generation's session a replay starts after the tokens it already holds, on the same
+  // forward grid, and reads what one from the first token reads.
+  {
+    const { SessionPrefix } = await server.ssrLoadModule("/src/hosted/runtime/melatonin/sessionPrefix.ts");
+    const { driveReplay, readOn } = await server.ssrLoadModule("/src/hosted/runtime/units/nodeReplay.ts");
+    const session = {
+      maxSeq: 200, pos: 0, cleared: 0,
+      truncate(length) { this.pos = length; }, reset() { this.pos = 0; }, clearState() { this.cleared += 1; }, free() { assert.fail("a replay freed the generation's session"); },
+    };
+    const prefix = new SessionPrefix(session);
+    const options = { contextTokens: 200, prefillChunkSize: 16 };
+    const shared = surface({ ...options, shared: { session, prefix } });
+    const alone = surface(options);
+    const ids = Int32Array.from({ length: 150 }, (_, i) => i % 7);
+    const node = (length) => ({ ids: ids.slice(0, length), promptLength: 4 });
+    const read = async (backend, position) => {
+      model.forwards.length = 0;
+      const { anatomyTaps } = await driveReplay(backend, { program: null, anatomyPosition: position, activity: null, patternLayers: null }, node(position + 1));
+      return { taps: anatomyTaps.data, fed: model.forwards.map((entry) => [entry.first, entry.first + entry.ids.length]) };
+    };
+    for (const [position, fed] of [
+      [30, [[0, 16], [16, 31]]],
+      [30, [[26, 31]]], // never a forward of so few tokens that the engine computes it another way
+      [20, [[16, 21]]],
+      [60, [[20, 32], [32, 48], [48, 61]]],
+    ]) {
+      const own = await read(alone, position);
+      const held = await read(shared, position);
+      assert.deepEqual(held.fed, fed);
+      assert.equal(own.fed[0][0], 0);
+      assert.deepEqual(held.taps, own.taps);
+    }
+    // Reading on feeds what is left a little at a time, each step until the device has done it.
+    model.forwards.length = 0;
+    assert.equal(await readOn(shared, node(150), null), true);
+    assert.equal(prefix.held, 123);
+    assert.equal(await readOn(shared, node(150), null), false);
+    assert.equal(prefix.held, 149);
+    assert.ok(model.forwards.every((entry) => entry.logits === "last"));
+    assert.deepEqual((await read(shared, 140)).fed, [[136, 141]]);
+    assert.equal(await readOn(alone, node(150), null), false);
+    // Another reply shares what the two have in common; a replay that asks for its own session leaves this one.
+    ids[50] = 9;
+    assert.deepEqual((await read(shared, 60)).fed, [[50, 61]]);
+    const other = await shared.openReplay({ program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 3 });
+    await other.cancel();
+    assert.equal(prefix.held, 60);
+    assert.equal(session.cleared, 0);
+    // An activity replay starts no later than the first row it reduces, and leaves no state behind.
+    const scales = await shared.uploadUnitScales({ dtype: "f32", shape: [L, 2 * F + H], data: new Float32Array(L * (2 * F + H)).fill(1) });
+    const reduction = await shared.openReplay({
+      program: null, anatomyPosition: null, patternLayers: null, tokenCount: 61, prefix: ids.slice(0, 61),
+      activity: { spans: [{ firstRow: 0, rows: 3, firstPosition: 40 }], rowCount: 3, scales, traces: [], populationRow: null },
+    });
+    assert.equal(reduction.start, 40);
+    await reduction.cancel();
+    assert.equal(session.cleared, 1);
+    context.grams = 0;
   }
 
   // Unit activity runs on drowse-core's replay reducers: the replay runs their wire (every
@@ -497,11 +720,11 @@ try {
     const composer = new core.Composer(2, { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0] }, factors.finish());
     composer.addVector("a", { 0: [1, 0, 0, 0], 1: [1, 0, 0, 0] }, 0.8, { control: { ...both, prompt: false } });
     composer.addVector("b", { 0: [0, 1, 0, 0], 1: [0, 1, 0, 0] }, 0.5, {
-      control: { ...both, gate: { probe: "L1/mlp0", op: ">=", threshold: 0.5 } },
+      control: { ...both, gate: { probe: "L1/n0", op: ">=", threshold: 0.5 } },
     });
     const program = composer.finish();
     const gate = new core.UnitGate("mlp", [1, 1]);
-    const replayProgram = blockSites.melatoninReplayProgram({ program, gates: { units: new Map([["L1/mlp0", gate]]) } });
+    const replayProgram = blockSites.melatoninReplayProgram({ program, gates: { units: new Map([["L1/n0", gate]]) } });
     assert.equal(replayProgram.controls.length, 3);
     model.forwards.length = 0;
     const replay = await sites.openReplay({ program: replayProgram, anatomyPosition: 3, activity: null, patternLayers: null, tokenCount: 5 });
@@ -632,9 +855,9 @@ try {
       }
     }
     near(headC.data, expectedHeads);
-    // One write-dot read per layer, and no weight rows through the GPU product.
-    assert.deepEqual(model.writeDotLayers.slice(-3), [1, 0, 1]);
-    assert.deepEqual(model.headDotLayers.slice(-2), [0, 1]);
+    // One write-dot read per layer, the layers of a call at once, and no weight rows through the GPU product.
+    assert.deepEqual(model.writeDotLayers.slice(-3).sort(), [0, 1, 1]);
+    assert.deepEqual(model.headDotLayers.slice(-2).sort(), [0, 1]);
     assert.equal(context.calls, products);
   }
 
@@ -753,7 +976,47 @@ try {
     near(read.logits.data, [logits[4], logits[1]]);
     const max = Math.max(...logits);
     near(read.logSumExp.data, [max + Math.log(logits.reduce((sum, v) => sum + Math.exp(v - max), 0))]);
-    const patch = model.forwards.at(-1).hooks.wire.actions[0];
+  }
+
+  // The unembedding here is the embedding, so every token's score comes off the embedding and no
+  // rows are read back: the same numbers as the rows' products. An unembedding of its own keeps
+  // the rows and the forward.
+  {
+    const all = Int32Array.from({ length: V }, (_, v) => v);
+    const factor = { dtype: "f32", shape: [D, 3], data: Float32Array.from({ length: D * 3 }, (_, i) => value(i + 7)) };
+    const mask = Uint32Array.of(2 ** V - 1);
+    const statistics = await sites.uploadEmbeddingStatistics({
+      meanE: { dtype: "f32", shape: [D], data: Float32Array.from({ length: D }, (_, i) => value(i + 300)) },
+      sigmaE: { dtype: "f32", shape: [D, D], data: Float32Array.from({ length: D * D }, (_, i) => (i % (D + 1) ? 0 : 1)) },
+      mask: { dtype: "u32", shape: [1], data: mask },
+    });
+    for (const kind of ["embed", "unembed"]) {
+      const request = { kind, factor, ...(kind === "embed" ? { statistics } : {}) };
+      const rows = await sites.vocabRowsTimes({ ...request, ids: all });
+      const scores = await sites.vocabScores(request);
+      assert.deepEqual(scores.shape, [3, V]);
+      for (let v = 0; v < V; v += 1) near([0, 1, 2].map((j) => scores.data[j * V + v]), Array.from(rows.data.subarray(v * 3, v * 3 + 3)));
+    }
+    await sites.release(statistics);
+
+    const n = 1100;
+    const x = Float32Array.from({ length: n * 2 }, (_, i) => value(i + 11));
+    const y = Float32Array.from({ length: n * 5 }, (_, i) => value(i + 13));
+    const gram = await sites.vocabGram({ dtype: "f32", shape: [n, 2], data: x }, { dtype: "f32", shape: [n, 5], data: y });
+    for (let i = 0; i < 2; i += 1) {
+      for (let j = 0; j < 5; j += 1) {
+        let sum = 0;
+        for (let r = 0; r < n; r += 1) sum += x[r * 2 + i] * y[r * 5 + j];
+        assert.ok(Math.abs(gram[i * 5 + j] - sum) < 1e-3);
+      }
+    }
+
+    const untied = new BlockModel();
+    untied.unembedRows = async (ids) => (await untied.embedRows(ids)).map((value) => value * 2);
+    const own = blockSites.melatoninBlockSitesBackend({ model: untied, context, spec, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core });
+    assert.equal(await own.vocabScores({ kind: "unembed", factor }), null);
+    await own.vocabLogitMoments({ dtype: "f32", shape: [1, D], data: Float32Array.of(0.5, -1, 2, 0.25) });
+    const patch = untied.forwards.at(-1).hooks.wire.actions[0];
     assert.deepEqual([patch.op, patch.site, patch.alpha], ["patch", "norm_final", 1]);
   }
 
@@ -786,6 +1049,12 @@ try {
       const mid = blockIn.map((x, i) => x + readValue("attn.out", layer, 2, i, false));
       near(taps.subarray(layer * nxLayout.stride + nxLayout.mid, layer * nxLayout.stride + nxLayout.mid + D), mid);
     }
+    const grid = await nxSites.openReplay({
+      program: null, anatomyPosition: null, activity: null, patternLayers: null, tokenCount: 3,
+      residuals: { site: "mid", layers: [1], start: 2, stop: 3 },
+    });
+    await grid.forward({ tokenIds: Int32Array.of(0, 1, 2), frame: new Uint8Array(0) });
+    near((await grid.finish()).residuals.data, taps.subarray(nxLayout.stride + nxLayout.mid, nxLayout.stride + nxLayout.mid + D));
 
     const ref = { kind: "mlp", layer: 1, index: 2 };
     const down = Array.from({ length: D }, (_, i) => weight(3, 1, 2, i));

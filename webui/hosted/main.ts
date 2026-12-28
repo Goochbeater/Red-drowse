@@ -30,7 +30,6 @@ const webMcpReady = "modelContext" in document || "modelContext" in navigator
 const path = window.location.pathname.replace(/\/+$/, "") || "/";
 // Indexing policy lives in the static HTML: prerendered pages are indexable, while the app shell
 // and the not-found page already carry `noindex, follow`.
-const learnGuides = new Set(["/learn/activation-steering", "/learn/interpretability", "/learn/browser-models", "/learn/experiments"]);
 
 let controller: import("../src/lib/shell").HostedShellController | undefined;
 let component = null;
@@ -105,13 +104,6 @@ try {
   } else if (path === "/about") {
     component = (await import("../src/hosted/ui/pages/About.svelte")).default;
     prerenderedKey = "about";
-  } else if (path === "/learn") {
-    component = (await import("../src/hosted/ui/pages/Learn.svelte")).default;
-    prerenderedKey = "learn";
-  } else if (learnGuides.has(path)) {
-    component = (await import("../src/hosted/ui/pages/LearnGuide.svelte")).default;
-    props = { path };
-    prerenderedKey = `learn-guide:${path}`;
   } else if (path === "/contribute") {
     component = (await import("../src/hosted/ui/pages/Contribute.svelte")).default;
     prerenderedKey = "contribute";

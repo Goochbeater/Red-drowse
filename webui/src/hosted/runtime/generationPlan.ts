@@ -64,6 +64,7 @@ export interface RawToken {
   perplexity: number;
   rawIndex: number;
   topAlts: TokenAltJSON[] | null;
+  odds?: TokenAltJSON[] | null;
   replayScore?: ReplayScore;
   measurements?: MeasurementsEnvelopeJSON;
   hookMeasurements?: Float32Array;
@@ -81,6 +82,9 @@ export interface GeneratedToken {
   perplexity: number | null;
   rawIndex: number | null;
   topAlts?: TokenAltJSON[] | null;
+  /** The model's temperature-1 odds here, before penalties, bias and truncation: the
+   *  `return_top_k` most probable tokens, and the written one. */
+  odds?: TokenAltJSON[] | null;
   replayScore?: ReplayScore;
   measurements?: MeasurementsEnvelopeJSON;
   hookMeasurements?: Float32Array;
@@ -170,6 +174,7 @@ export interface CapturedGenerationRow {
   perplexity: number;
   rawIndex: number;
   topAlts: TokenAltJSON[] | null;
+  odds?: TokenAltJSON[] | null;
   replayScore?: ReplayScore;
   measurements?: MeasurementsEnvelopeJSON;
   hookMeasurements?: Float32Array;
@@ -343,6 +348,7 @@ export function emittedToken(
   replayScore: ReplayScore | undefined,
   hookUnitTaps?: Float32Array,
   aggregateMeasurements?: MeasurementsEnvelopeJSON,
+  odds?: TokenAltJSON[] | null,
 ): GeneratedToken {
   return {
     text,
@@ -356,6 +362,7 @@ export function emittedToken(
     ...(topAlts === null ? {} : {
       topAlts: topAlts.filter((alternative) => Number.isFinite(alternative.logprob)),
     }),
+    ...(odds ? { odds } : {}),
     ...(replayScore === undefined ? {} : { replayScore }),
     ...(measurements === undefined ? {} : { measurements }),
     ...(hookMeasurements === undefined

@@ -147,6 +147,8 @@ interface LensMemo {
   readonly read: Promise<LensLayersRead>;
 }
 
+const MAX_RESIDENT_GPU_MATRICES = 10;
+
 /** One R lens source's matrices on the device, and its reads. */
 export class ResidentLens {
   /** The fitted `out` layers, ascending. */
@@ -155,10 +157,12 @@ export class ResidentLens {
   plan: LensReadPlan | null = null;
   readonly vocabSize: number;
   private readonly matrices = new Map<number, Promise<MelatoninLensMatrix>>();
-  /** The uploaded ones (a pending upload checks `freed` before it creates its matrix). */
-  private readonly uploaded: MelatoninLensMatrix[] = [];
+  /** Resolved GPU matrices in LRU order (oldest first) for bounded VRAM retention. */
+  private readonly resident = new Map<number, MelatoninLensMatrix>();
+  private activeReads = 0;
   private memo: LensMemo | null = null;
   private freed = false;
+  private readonly abortController = new AbortController();
 
   constructor(
     readonly key: string,
@@ -208,9 +212,22 @@ export class ResidentLens {
 
   free(): void {
     this.freed = true;
+    this.abortController.abort();
     this.memo = null;
     this.matrices.clear();
-    for (const matrix of this.uploaded.splice(0)) matrix.free();
+    for (const matrix of this.resident.values()) matrix.free();
+    this.resident.clear();
+  }
+
+  private evictIfNeeded(keep: ReadonlySet<number>): void {
+    if (this.activeReads > 0 || this.resident.size <= MAX_RESIDENT_GPU_MATRICES) return;
+    for (const [layer, matrix] of [...this.resident.entries()]) {
+      if (this.resident.size <= MAX_RESIDENT_GPU_MATRICES) break;
+      if (keep.has(layer)) continue;
+      this.resident.delete(layer);
+      this.matrices.delete(layer);
+      matrix.free();
+    }
   }
 
   private async readNow(
@@ -220,55 +237,67 @@ export class ResidentLens {
     probeIds: readonly number[],
     aggregateTopW: number,
   ): Promise<LensLayersRead> {
-    const lensMatrices = await Promise.all(layers.map((layer) => this.matrix(layer)));
-    if (this.freed) throw lensReleased();
-    const result: MultiLayerLensReadResult = await this.model.lensReadLayers(rows, {
-      nLayers: layers.length,
-      lensMatrices,
-      topK,
-      probeTokenIds: Uint32Array.from(probeIds),
-      ...(aggregateTopW > 0 ? { aggregateTopW } : {}),
-    });
-    if (result.nLayers !== layers.length || (aggregateTopW > 0 && result.aggregate === null)) {
-      throw Object.assign(new Error(`lensReadLayers read ${result.nLayers} layers of ${layers.length}`), {
-        code: "MEASUREMENT_READBACK_MISSING",
-        status: 500,
-        recoverable: false,
+    this.activeReads += 1;
+    try {
+      const lensMatrices = await Promise.all(layers.map((layer) => this.matrix(layer)));
+      if (this.freed) throw lensReleased();
+      const result: MultiLayerLensReadResult = await this.model.lensReadLayers(rows, {
+        nLayers: layers.length,
+        lensMatrices,
+        topK,
+        probeTokenIds: Uint32Array.from(probeIds),
+        ...(aggregateTopW > 0 ? { aggregateTopW } : {}),
       });
+      if (result.nLayers !== layers.length || (aggregateTopW > 0 && result.aggregate === null)) {
+        throw Object.assign(new Error(`lensReadLayers read ${result.nLayers} layers of ${layers.length}`), {
+          code: "MEASUREMENT_READBACK_MISSING",
+          status: 500,
+          recoverable: false,
+        });
+      }
+      return {
+        layers,
+        topK: result.topK,
+        topIds: result.topIds,
+        topProbs: result.topProbs,
+        probeColumns: new Map(probeIds.map((id, column) => [id, column])),
+        probeProbs: result.probeProbs,
+        aggregate: aggregateTopW > 0 ? result.aggregate : null,
+      };
+    } finally {
+      this.activeReads -= 1;
+      this.evictIfNeeded(new Set(layers));
     }
-    return {
-      layers,
-      topK: result.topK,
-      topIds: result.topIds,
-      topProbs: result.topProbs,
-      probeColumns: new Map(probeIds.map((id, column) => [id, column])),
-      probeProbs: result.probeProbs,
-      aggregate: aggregateTopW > 0 ? result.aggregate : null,
-    };
   }
 
   private matrix(layer: number): Promise<MelatoninLensMatrix> {
     if (this.freed) return Promise.reject(lensReleased());
     let matrix = this.matrices.get(layer);
-    if (matrix === undefined) {
-      matrix = this.packs.lensMatrix("R", "out", layer, "write", NEVER).then((data) => {
-        if (data === null) {
-          throw Object.assign(new Error(`The installed R lens has no fitted out layer ${layer}`), {
-            code: "JLENS_PACK_LAYER_MISMATCH",
-            status: 409,
-            recoverable: true,
-          });
-        }
-        if (this.freed) throw lensReleased();
-        const uploaded = this.model.createLensMatrix(data);
-        this.uploaded.push(uploaded);
-        return uploaded;
-      });
-      matrix.catch(() => {
-        if (this.matrices.get(layer) === matrix) this.matrices.delete(layer);
-      });
-      this.matrices.set(layer, matrix);
+    if (matrix !== undefined) {
+      const resolved = this.resident.get(layer);
+      if (resolved !== undefined) {
+        this.resident.delete(layer);
+        this.resident.set(layer, resolved);
+      }
+      return matrix;
     }
+    matrix = this.packs.lensMatrix("R", "out", layer, "write", this.abortController.signal).then((data) => {
+      if (data === null) {
+        throw Object.assign(new Error(`The installed R lens has no fitted out layer ${layer}`), {
+          code: "JLENS_PACK_LAYER_MISMATCH",
+          status: 409,
+          recoverable: true,
+        });
+      }
+      if (this.freed) throw lensReleased();
+      const uploaded = this.model.createLensMatrix(data);
+      this.resident.set(layer, uploaded);
+      return uploaded;
+    });
+    matrix.catch(() => {
+      if (this.matrices.get(layer) === matrix) this.matrices.delete(layer);
+    });
+    this.matrices.set(layer, matrix);
     return matrix;
   }
 }

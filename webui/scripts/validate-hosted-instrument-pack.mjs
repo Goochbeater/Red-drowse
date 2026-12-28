@@ -10,7 +10,7 @@ import { validateReleaseInstrumentPack } from "./hosted-instrument-release-polic
 import { lockPackBinding } from "./hosted-pack-binding.mjs";
 import { fitNativeNeutralWhitener, neutralWhitenerSidecar } from "./neutral-whitener-node.mjs";
 
-const KINDS = ["sae", "jlens", "slens", "units"];
+const KINDS = ["sae", "jlens", "slens", "units", "attention"];
 
 const arguments_ = process.argv.slice(2);
 const values = [];
@@ -61,7 +61,7 @@ for (let index = 0; index < arguments_.length; index += 1) {
 const [modelId, kind, input] = values;
 if (!modelId || !KINDS.includes(kind) || !input || values.length !== 3) {
   throw new Error(
-    "usage: validate-hosted-instrument-pack.mjs MODEL_ID sae|jlens|slens|units PACK_DIR " +
+    "usage: validate-hosted-instrument-pack.mjs MODEL_ID sae|jlens|slens|units|attention PACK_DIR " +
     "[--with PACK_DIR]... [--core-statistics DIR] [--release] [--runtime-lock PATH] [--weights-sha256 HEX]\n" +
     "  --with loads another pack beside it (a units pack is read through the R and S packs it binds)\n" +
     "  --core-statistics names the core pack, or build_hosted_packs.py's staged core/ (units bind its neutral pass and whitener)\n" +
@@ -81,8 +81,8 @@ const runtimeLock = JSON.parse(
 );
 const binding = lockPackBinding(runtimeLock, modelId, { weightsSha256 });
 const { lock } = binding;
-// Each kind's one record: a lens pack's manifest.json, the units pack's units.json.
-const RECORD = { sae: "manifest.json", jlens: "manifest.json", slens: "manifest.json", units: "units.json" };
+// Each kind's one record: a lens pack's manifest.json, the units pack's units.json, the attention pack's attention.json.
+const RECORD = { sae: "manifest.json", jlens: "manifest.json", slens: "manifest.json", units: "units.json", attention: "attention.json" };
 const revision = "a".repeat(40);
 
 async function packEntry(packDirectory, packKind) {
@@ -193,9 +193,10 @@ const vite = await createServer({
   server: { middlewareMode: true, watch: null },
 });
 try {
-  const [{ BrowserInstrumentRegistry }, { contextBindingSha256 }] = await Promise.all([
+  const [{ BrowserInstrumentRegistry }, { contextBindingSha256 }, { basisOf, carrying, firing }] = await Promise.all([
     vite.ssrLoadModule("/src/hosted/runtime/browserInstrumentPacks.ts"),
     vite.ssrLoadModule("/src/lib/runtime/catalog.ts"),
+    vite.ssrLoadModule("/src/hosted/runtime/units/attentionBasis.ts"),
   ]);
   const fingerprint = binding.modelIdentitySha256;
   const registry = await BrowserInstrumentRegistry.load({
@@ -288,6 +289,40 @@ try {
       mask: statistics.maskDescription,
       tokenizerFingerprint: statistics.tokenizerFingerprint,
     };
+  } else if (kind === "attention") {
+    // Every layer reads, and in every head the neurons add up to the vector they were fitted to: `b . x` is
+    // `b . mu` and what each neuron fires with, times how far it carries along `b`.
+    let worst = 0;
+    const adds = (side) => {
+      const { heads, headDim: d, mu, std } = side;
+      for (let head = 0; head < heads; head += 1) {
+        const at = head * d;
+        const x = Float32Array.from({ length: d }, (_, i) => mu[at + i] + std[at + i] * Math.sin(1 + 7 * i + head));
+        const b = Float32Array.from({ length: d }, (_, i) => Math.cos(2 + 5 * i + head) / std[at + i]);
+        const fires = firing(side, head, x);
+        for (const carries of [carrying(side, head, b), basisOf(side, head).carrying(b)]) {
+          let wanted = 0, got = 0, size = 0;
+          for (let i = 0; i < d; i += 1) {
+            wanted += b[i] * (x[i] - mu[at + i]);
+            got += fires[i] * carries[i];
+            size += (b[i] * std[at + i]) ** 2;
+          }
+          worst = Math.max(worst, Math.abs(got - wanted) / Math.sqrt(size * d));
+        }
+      }
+    };
+    const words = (table) => assert.ok(table.every((id) => id >= -1), "a token's number is below zero");
+    const layers = registry.attentionPackLayers(), matches = registry.matchPackLayers();
+    for (const layer of layers) {
+      const read = await registry.attentionLayer(layer, signal);
+      for (const side of [read.k, read.q, read.o]) if (side !== null) { adds(side); words(side.fires); words(side.ends); }
+    }
+    for (const layer of matches) {
+      const read = await registry.matchLayer(layer, signal);
+      for (const side of [read.q, read.k]) words(side.fires);
+    }
+    assert.ok(worst < 0.01, `the neurons of a head don't add up to it (off by ${worst})`);
+    readBack = { fitted: layers.length, own: matches.length, offBy: Number(worst.toPrecision(2)) };
   } else {
     const units = registry.unitsPack();
     assert.ok(units !== null, "the units pack did not load");

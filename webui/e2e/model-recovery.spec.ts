@@ -2,15 +2,20 @@ import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { resolve } from "node:path";
 import { dashboardSource } from "../scripts/repository.mjs";
+import { settle } from "./workbench-navigation";
 
+// A saved chat whose model is no longer on the device: pressing it goes to the Models page, which
+// fetches the model and opens it, with the chat waiting.
+
+const appModule = `/@fs${resolve("src/hosted/ui/HostedApp.svelte")}`;
 const homeModule = `/@fs${resolve("src/hosted/ui/HostedHome.svelte")}`;
 const libraryModule = `/@fs${dashboardSource}/lib/stores/savedConversations.svelte.ts`;
 
 async function mountRecovery(page: Page, fits = ["recommended"]) {
   await page.goto("http://127.0.0.1:4176/outside-the-workbench");
-  await page.evaluate(async ({ homeModule, libraryModule, fits }) => {
-    const [{ default: Home }, { mount }, { SvelteMap }, { conversationLibrary }] = await Promise.all([
-      import(homeModule), import("/e2e/svelte-runtime.ts"), import("/e2e/svelte-runtime.ts"), import(libraryModule),
+  await page.evaluate(async ({ appModule, homeModule, libraryModule, fits }) => {
+    const [{ default: App }, { default: Home }, { mount, unmount }, { SvelteMap }, { conversationLibrary }] = await Promise.all([
+      import(appModule), import(homeModule), import("/e2e/svelte-runtime.ts"), import("/e2e/svelte-runtime.ts"), import(libraryModule),
     ]);
     localStorage.setItem("drowse.entry.v1", JSON.stringify({ version: 1, completedAt: Date.now(), lastModelVariantId: "model-1" }));
     const models = fits.map((fit, index) => ({
@@ -23,9 +28,10 @@ async function mountRecovery(page: Page, fits = ["recommended"]) {
     }));
     const records = models.map((model, index) => ({
       id: `chat-${index + 1}`, name: `Saved chat ${index + 1}`, modelId: model.id,
-      avatarSeed: model.id, messageCount: 4, threadCount: 2, updatedAt: Date.now(), createdAt: Date.now(),
+      avatarSeed: model.id, messageCount: 4, threadCount: 2, updatedAt: Date.now() - index * 1_000, createdAt: Date.now(),
     }));
     conversationLibrary.listSummaries = async () => ({ conversations: records, issues: [] });
+    conversationLibrary.get = async (id: string) => records.find(record => record.id === id) as any;
     const state = new SvelteMap([["snapshot", {
       phase: "supported", headline: "Ready", detail: "Ready", models, checks: [],
       download: { available: true, phase: "idle", reason: "Ready" },
@@ -33,7 +39,11 @@ async function mountRecovery(page: Page, fits = ["recommended"]) {
       storage: { availableBytes: 10_000_000_000, persisted: true },
     }]]);
     const current = () => state.get("snapshot");
-    const patch = (next: any) => state.set("snapshot", { ...current(), ...next });
+    const listeners = new Set<(value: unknown) => void>();
+    const patch = (next: any) => {
+      state.set("snapshot", { ...current(), ...next });
+      for (const listener of listeners) listener(current());
+    };
     let resolveDownload: (() => void) | null = null;
     let rejectDownload: ((error: Error) => void) | null = null;
     const calls: Array<{ id: string; options: unknown }> = [];
@@ -41,6 +51,9 @@ async function mountRecovery(page: Page, fits = ["recommended"]) {
     let redirects = 0;
     const controller = {
       current,
+      subscribe(listener: (value: unknown) => void) { listeners.add(listener); listener(current()); return () => listeners.delete(listener); },
+      setOptionalPackSelected() {},
+      async deleteModel() {},
       capabilities: () => ({ signals: { appleMobile: false } }),
       async check() {},
       async retryPersistence() { return true; },
@@ -58,6 +71,7 @@ async function mountRecovery(page: Page, fits = ["recommended"]) {
     (window as any).__recovery = {
       calls, opened, records,
       redirects: () => redirects,
+      chats: () => showHome(),
       progress(percent: number) {
         patch({ download: { ...current().download, progress: {
           bytesReceived: percent, bytesTotal: 100, files: [], etaSeconds: [10, 20], calculatingEta: false,
@@ -66,8 +80,8 @@ async function mountRecovery(page: Page, fits = ["recommended"]) {
       finish() {
         const id = current().download.modelVariantId;
         patch({
-          models: current().models.map((model: any) => model.id === id ? { ...model, installed: true, setupComplete: true } : model),
-          download: { ...current().download, phase: "installed" },
+          models: current().models.map((model: any) => model.id === id ? { ...model, installed: true, setupComplete: true, remainingDownloadBytes: 0 } : model),
+          download: { ...current().download, phase: "installed", progress: undefined },
         });
         resolveDownload?.();
       },
@@ -80,95 +94,108 @@ async function mountRecovery(page: Page, fits = ["recommended"]) {
     document.body.replaceChildren();
     const target = document.createElement("div");
     document.body.append(target);
-    mount(Home, { target, props: { controller, get snapshot() { return current(); }, onChooseModels() { redirects++; } } });
-  }, { homeModule, libraryModule, fits });
-  await expect(page.locator(".model-recovery")).toBeVisible();
-  await expect(page.locator(".chat-card")).toHaveCount(fits.length);
+    let shown: any;
+    const show = (component: any, props: any) => { if (shown) void unmount(shown); target.replaceChildren(); shown = mount(component, { target, props }); };
+    const showHome = () => {
+      window.history.replaceState(null, "", "/app");
+      show(Home, { controller, get snapshot() { return current(); }, onChooseModels(id: string) {
+        redirects++;
+        window.history.replaceState(null, "", `/app?choose=1&model=${id}`);
+        show(App, { controller, firstRun: false });
+      } });
+    };
+    showHome();
+  }, { appModule, homeModule, libraryModule, fits });
+  await expect(page.locator("[data-saved-conversation]")).toHaveCount(fits.length);
 }
 
 const calls = (page: Page) => page.evaluate(() => (window as any).__recovery.calls);
+const opened = (page: Page) => page.evaluate(() => (window as any).__recovery.opened);
+const chat = (page: Page, number: number) => page.locator(`[data-saved-conversation="chat-${number}"]`);
+const press = (page: Page, number: number) => chat(page, number).locator("button").filter({ hasText: `Saved chat ${number}` }).click();
+const arrival = (page: Page, model: number) => page.getByRole("region", { name: `Model ${model}`, exact: true });
 
-test("a single missing model downloads in the notice with visible progress", async ({ page }, testInfo) => {
+test("a missing model downloads with visible progress and then opens for its chat", async ({ page }, testInfo) => {
   await mountRecovery(page);
-  const notice = page.locator(".model-recovery");
-  await expect(notice.getByRole("checkbox")).toHaveCount(0);
-  await expect(page.getByText("Backups include", { exact: false })).toHaveCount(0);
-  await notice.getByRole("button", { name: "Download model", exact: true }).click();
+  await expect(chat(page, 1)).toContainText("needs 100 B");
+  await press(page, 1);
+  expect(await page.evaluate(() => (window as any).__recovery.redirects())).toBe(1);
+  const model = arrival(page, 1);
+  await expect(model).toContainText("“Saved chat 1” opens as soon as it's here.");
+  await model.getByRole("button", { name: /^Download 100/ }).click();
   await expect.poll(() => calls(page)).toEqual([{ id: "model-1", options: { explicitUnsafeOverride: false } }]);
-  await expect(notice.getByRole("progressbar")).toBeVisible();
+  const bar = page.getByRole("progressbar", { name: "How much of Model 1 has come" });
+  await expect(bar).toBeVisible();
   await page.evaluate(() => (window as any).__recovery.progress(50));
-  await expect(notice.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+  await expect(bar).toHaveAttribute("aria-valuenow", "50");
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     for (const width of [1440, 320]) {
       await page.setViewportSize({ width, height: 1000 });
-      expect(await notice.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-      await notice.screenshot({ path: testInfo.outputPath(`recovery-${theme}-${width}.png`) });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await model.screenshot({ path: testInfo.outputPath(`recovery-${theme}-${width}.png`) });
     }
-    expect((await new AxeBuilder({ page }).include(".model-recovery").analyze()).violations).toEqual([]);
+    await settle(page);
+    expect((await new AxeBuilder({ page }).include('section[aria-labelledby="models-title"]').analyze()).violations).toEqual([]);
   }
+  expect(await opened(page)).toEqual([]);
   await page.evaluate(() => (window as any).__recovery.finish());
-  await expect(notice).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open chat", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => (window as any).__recovery.redirects())).toBe(0);
-  expect(await page.evaluate(() => (window as any).__recovery.opened)).toEqual([]);
+  await expect.poll(() => opened(page)).toEqual(["model-1"]);
 });
 
-test("multiple missing models download only the selected queue and resume the current model", async ({ page }, testInfo) => {
+test("each chat whose model is missing says so, and fetching one leaves the others", async ({ page }) => {
   await mountRecovery(page, ["recommended", "eligible", "eligible", "blocked"]);
-  const notice = page.locator(".model-recovery");
-  await expect(notice.getByRole("checkbox")).toHaveCount(4);
-  await expect(notice.getByRole("checkbox", { name: /Model 4/ })).toBeDisabled();
-  await expect(notice.getByRole("button", { name: "Download selected" })).toBeDisabled();
-  await notice.getByRole("checkbox", { name: /Model 1/ }).check();
-  await notice.getByRole("checkbox", { name: /Model 3/ }).check();
-  await notice.screenshot({ path: testInfo.outputPath("recovery-choices.png") });
-  await notice.getByRole("button", { name: "Download selected" }).click();
-  await expect.poll(async () => (await calls(page)).map((call: any) => call.id)).toEqual(["model-1"]);
-  await expect(notice).toContainText("1 queued");
+  for (const number of [1, 2, 3]) await expect(chat(page, number)).toContainText("needs 100 B");
+  await expect(chat(page, 4)).toContainText("its model can't run here");
+  await press(page, 3);
+  const model = arrival(page, 3);
+  await model.getByRole("button", { name: /^Download 100/ }).click();
+  await model.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(model).toContainText("Paused. Nothing is lost.");
+  await model.getByRole("button", { name: "Go on", exact: true }).click();
+  await expect.poll(async () => (await calls(page)).map((call: any) => call.id)).toEqual(["model-3", "model-3"]);
   await page.evaluate(() => (window as any).__recovery.finish());
-  await expect.poll(async () => (await calls(page)).map((call: any) => call.id)).toEqual(["model-1", "model-3"]);
-  await notice.getByRole("button", { name: "Pause download" }).click();
-  await expect(notice.getByText("Download paused")).toBeVisible();
-  await notice.getByRole("button", { name: "Resume download" }).click();
-  await expect.poll(async () => (await calls(page)).map((call: any) => call.id)).toEqual(["model-1", "model-3", "model-3"]);
-  await page.evaluate(() => (window as any).__recovery.finish());
-  await expect(notice.getByRole("checkbox")).toHaveCount(2);
-  await expect(page.locator('[data-saved-conversation="chat-2"]')).toContainText("Download required");
-  await expect(page.locator('[data-saved-conversation="chat-3"]')).not.toContainText("Download required");
-  expect(await page.evaluate(() => (window as any).__recovery.redirects())).toBe(0);
+  await expect.poll(() => opened(page)).toEqual(["model-3"]);
+  await page.evaluate(() => (window as any).__recovery.chats());
+  await expect(chat(page, 3)).not.toContainText("needs");
+  for (const number of [1, 2]) await expect(chat(page, number)).toContainText("needs 100 B");
 });
 
-test("saved chat recovery retries inline and opens the original chat only after success", async ({ page }) => {
+test("saved chat recovery retries in place and opens only after success", async ({ page }) => {
   await mountRecovery(page);
-  await page.locator('[data-saved-conversation="chat-1"]').getByRole("button", { name: "Download model", exact: true }).click();
+  await press(page, 1);
+  const model = arrival(page, 1);
+  await model.getByRole("button", { name: /^Download 100/ }).click();
   await expect.poll(() => calls(page)).toHaveLength(1);
   await page.evaluate(() => (window as any).__recovery.fail());
-  await expect(page.locator(".model-recovery").getByRole("alert")).toHaveText("Connection interrupted");
-  expect(await page.evaluate(() => (window as any).__recovery.opened)).toEqual([]);
-  await page.getByRole("button", { name: "Retry download" }).click();
+  await expect(model.getByRole("alert").filter({ hasText: "Connection interrupted" })).toHaveText("Connection interrupted");
+  expect(await opened(page)).toEqual([]);
+  await model.getByRole("button", { name: "Go on", exact: true }).click();
   await expect.poll(() => calls(page)).toHaveLength(2);
   await page.evaluate(() => (window as any).__recovery.finish());
-  await expect.poll(() => page.evaluate(() => (window as any).__recovery.opened)).toEqual(["model-1"]);
-  expect(await page.evaluate(() => (window as any).__recovery.redirects())).toBe(0);
+  await expect.poll(() => opened(page)).toEqual(["model-1"]);
   expect(await page.evaluate(() => (window as any).__recovery.records.map((record: any) => record.id))).toEqual(["chat-1"]);
   expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("drowse.pending-conversation.v1") ?? "null"))).toMatchObject({ id: "chat-1", modelId: "model-1" });
 });
 
 test("recovery preserves memory warnings and download availability gates", async ({ page }) => {
   await mountRecovery(page, ["uncertain"]);
-  const notice = page.locator(".model-recovery");
-  await notice.getByRole("button", { name: "Download model", exact: true }).click();
-  await expect(notice.getByRole("alert")).toContainText("may run out of memory");
+  await press(page, 1);
+  const model = arrival(page, 1);
+  const download = model.getByRole("button", { name: /^Download 100/ });
+  await download.click();
+  const warning = model.getByRole("alert");
+  await expect(warning).toContainText("This model may exceed available memory");
   expect(await calls(page)).toEqual([]);
-  await notice.getByRole("button", { name: "Cancel", exact: true }).click();
+  await warning.getByRole("button", { name: "Other models", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Chat models", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(warning).toHaveCount(0);
   expect(await calls(page)).toEqual([]);
-  await notice.getByRole("button", { name: "Download model", exact: true }).click();
-  await notice.getByRole("button", { name: "Download anyway" }).click();
+  await download.click();
+  await warning.getByRole("button", { name: "Try it anyway", exact: true }).click();
   await expect.poll(() => calls(page)).toEqual([{ id: "model-1", options: { explicitUnsafeOverride: true } }]);
-  await notice.getByRole("button", { name: "Pause download" }).click();
-  await notice.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.evaluate(() => (window as any).__recovery.lock());
-  await expect(notice).toContainText("Connect to download models");
-  await expect(notice.getByRole("button", { name: "Download model", exact: true })).toBeDisabled();
+  await expect(model).toContainText("Connect to download models");
+  await expect(download).toBeDisabled();
 });

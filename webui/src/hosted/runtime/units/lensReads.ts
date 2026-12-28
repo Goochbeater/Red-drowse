@@ -74,6 +74,24 @@ export interface UnitsLens {
   layers(site: LensSite): readonly number[];
   /** The matrix at `(site, layer)` for `input`, on the device. */
   matrix(site: LensSite, layer: number, input: LensInput): Promise<BlockSitesLensLayer>;
+  /** Whether a matrix stays on the device once it is there, so one transport may take all of them.
+   *  Elsewhere one may be let go to make room for the next, and a transport takes `LENS_CHUNK`. */
+  readonly stays?: boolean;
+}
+
+/** Matrices fetched and uploaded at once (bounds their host copies). */
+export const LENS_CHUNK = 8;
+
+/** `lens`'s matrices at `keys`, made resident `LENS_CHUNK` at a time. */
+export async function residentMatrices(
+  lens: UnitsLens,
+  keys: readonly { readonly site: LensSite; readonly layer: number; readonly input: LensInput }[],
+): Promise<BlockSitesLensLayer[]> {
+  const out: BlockSitesLensLayer[] = [];
+  for (let start = 0; start < keys.length; start += LENS_CHUNK) {
+    out.push(...await Promise.all(keys.slice(start, start + LENS_CHUNK).map(({ site, layer, input }) => lens.matrix(site, layer, input))));
+  }
+  return out;
 }
 
 /** Native `LensNotFittedError` (404). */
@@ -245,34 +263,40 @@ export async function readVectors(
     }
   }
 
-  // ---- plan: each request's R and S halves, live (a lens matrix or the logit lens) or absent
-  interface Half {
+  // ---- plan: each request's R and S halves without fetching matrices yet so we can batch-fetch
+  // and chunk GPU lens transports (keeping resident lens VRAM bounded while maximizing parallel I/O).
+  interface PlannedHalf {
     readonly family: LensFamilyName;
     readonly weight: number;
     readonly unit: FamilyReadJSON["unit"];
     readonly centred: boolean;
     readonly label: string | null;
     readonly absent: string | null;
-    /** Live only: the rows read and the lens they go through (`null`: none, the logit lens). */
     readonly rows: Float32Array | null;
-    readonly matrix: BlockSitesLensLayer | null;
+    readonly matrixKey: string | null;
+    readonly site: LensSite;
+    readonly layer: number;
+    readonly input: LensInput;
   }
-  const plan = async (request: VectorReadRequest, family: LensFamilyName): Promise<Half> => {
+  const planHalf = (request: VectorReadRequest, family: LensFamilyName): PlannedHalf => {
     const [ws, wr] = weights[request.layer];
     const lens = family === "R" ? context.r : context.s;
     const base = family === "R"
-      ? { family, weight: wr, unit: "probability" as const, centred: false }
-      : { family, weight: ws, unit: "footprint_z" as const, centred: request.of === "residual" };
-    const absent = (label: string | null, why: string): Half => ({ ...base, centred: false, label, absent: why, rows: null, matrix: null });
+      ? { family, weight: wr, unit: "probability" as const, centred: false, site: request.site, layer: request.layer, input: request.input }
+      : { family, weight: ws, unit: "footprint_z" as const, centred: request.of === "residual", site: request.site, layer: request.layer, input: request.input };
+    const absent = (label: string | null, why: string): PlannedHalf => ({
+      ...base, centred: false, label, absent: why, rows: null, matrixKey: null,
+    });
     if (lens === null) return absent(null, context.noLens[family]);
     let label = lensLabel(family, request.site);
-    let matrix: BlockSitesLensLayer | null;
+    let needsMatrix = true;
     try {
-      if (family === "R") {
-        ({ matrix, label } = await outputTransport(context, lens, request.layer, request.site, request.input));
+      if (family === "R" && request.site === "out" && request.layer === context.nLayers - 1) {
+        requireLensSite(lens, "out");
+        label = LOGIT_LENS;
+        needsMatrix = false;
       } else {
         requireLensMatrix(lens, request.site, request.layer);
-        matrix = await lens.matrix(request.site, request.layer, request.input);
       }
     } catch (error) {
       if (error instanceof LensNotFittedError) return absent(label, error.message);
@@ -284,20 +308,29 @@ export async function readVectors(
       if (means === null) throw new Error("a residual read needs the neutral means its S half centres on");
       rows = Float32Array.from(rows, (value, i) => value - means[request.layer * d + (i % d)]);
     }
-    return { ...base, label, absent: null, rows, matrix };
+    return {
+      ...base,
+      label,
+      absent: null,
+      rows,
+      matrixKey: needsMatrix ? `${request.site}:${request.input}:${request.layer}` : null,
+    };
   };
-  const halves: Record<LensFamilyName, Half[]> = { R: [], S: [] };
+  const halves: Record<LensFamilyName, PlannedHalf[]> = { R: [], S: [] };
   for (const request of requests) {
-    halves.R.push(await plan(request, "R"));
-    halves.S.push(await plan(request, "S"));
+    halves.R.push(planHalf(request, "R"));
+    halves.S.push(planHalf(request, "S"));
   }
 
-  // ---- run: each family's live rows through their lenses, then one top-k over all of them
+  // ---- run: transport each family's live rows (all rows sharing a matrix together, so each matrix
+  // is read once from VRAM) in one call, or in bounded chunks where matrices make room for each
+  // other, then run one vocabulary/footprint top-k over all rows.
   const batch = async (
     family: LensFamilyName,
     top: (x: Float32Array, n: number) => Promise<{ values: Float32Array; ids: Int32Array; width: number }>,
   ): Promise<{ values: Float32Array; ids: Int32Array; width: number; first: number[] } | null> => {
     if (halves[family].every((half) => half.absent !== null)) return null;
+    const lens = family === "R" ? context.r : context.s;
     const first: number[] = [];
     let n = 0;
     for (const half of halves[family]) {
@@ -305,32 +338,70 @@ export async function readVectors(
       if (half.absent === null) n += half.rows!.length / d;
     }
     const x = new Float32Array(n * d);
-    const moved: { at: number; rows: Float32Array; matrix: BlockSitesLensLayer }[] = [];
+    const byMatrix = new Map<string, { site: LensSite; layer: number; input: LensInput; items: { at: number; rows: Float32Array }[] }>();
     halves[family].forEach((half, i) => {
       if (half.absent !== null) return;
-      if (half.matrix === null) x.set(half.rows!, first[i] * d);
-      else moved.push({ at: first[i], rows: half.rows!, matrix: half.matrix });
-    });
-    // One block per row: `[c, 1, d]` with each row's own matrix.
-    const blocks = moved.flatMap(({ rows, matrix }) => Array.from({ length: rows.length / d }, () => matrix));
-    if (blocks.length) {
-      const input = new Float32Array(blocks.length * d);
-      let row = 0;
-      for (const { rows } of moved) {
-        input.set(rows, row * d);
-        row += rows.length / d;
+      if (half.matrixKey === null) {
+        x.set(half.rows!, first[i] * d);
+        return;
       }
-      const out = (await context.backend.lensTransport(f32Tensor(input, [blocks.length, 1, d]), blocks, family === "R")).data;
-      row = 0;
-      for (const { at, rows } of moved) {
-        x.set(out.subarray(row * d, row * d + rows.length), at * d);
-        row += rows.length / d;
+      let entry = byMatrix.get(half.matrixKey);
+      if (!entry) {
+        entry = { site: half.site, layer: half.layer, input: half.input, items: [] };
+        byMatrix.set(half.matrixKey, entry);
+      }
+      entry.items.push({ at: first[i], rows: half.rows! });
+    });
+    const uniqueMatrices = [...byMatrix.values()];
+    const together = lens!.stays ? Infinity : LENS_CHUNK;
+    for (let start = 0; start < uniqueMatrices.length; start += together) {
+      const chunk = uniqueMatrices.slice(start, start + together);
+      const matrices = await residentMatrices(lens!, chunk);
+      const loaded = chunk.map((entry, i) => ({
+        matrix: matrices[i],
+        items: entry.items,
+        rowCount: entry.items.reduce((sum, item) => sum + item.rows.length / d, 0),
+      }));
+      // Bucket by rowCount so matrices with the same row count share one `lensTransport([c, m, d])`
+      // call without duplicating matrices across rows.
+      const byRowCount = new Map<number, typeof loaded>();
+      for (const entry of loaded) {
+        let bucket = byRowCount.get(entry.rowCount);
+        if (!bucket) {
+          bucket = [];
+          byRowCount.set(entry.rowCount, bucket);
+        }
+        bucket.push(entry);
+      }
+      for (const [m, bucket] of byRowCount) {
+        const input = new Float32Array(bucket.length * m * d);
+        let row = 0;
+        for (const entry of bucket) {
+          for (const item of entry.items) {
+            input.set(item.rows, row * d);
+            row += item.rows.length / d;
+          }
+        }
+        const out = (await context.backend.lensTransport(
+          f32Tensor(input, [bucket.length, m, d]),
+          bucket.map((entry) => entry.matrix),
+          family === "R",
+        )).data;
+        row = 0;
+        for (const entry of bucket) {
+          for (const item of entry.items) {
+            x.set(out.subarray(row * d, row * d + item.rows.length), item.at * d);
+            row += item.rows.length / d;
+          }
+        }
       }
     }
     if (n === 0) return { values: new Float32Array(0), ids: new Int32Array(0), width: 0, first };
     return { ...(await top(x, n)), first };
   };
-  const rRead = await batch("R", async (x, n) => {
+  // The families hold their own matrices, so their halves overlap: one waits on the device while
+  // the other prepares.
+  const [rRead, sRead] = await Promise.all([batch("R", async (x, n) => {
     const width = Math.min(k, context.vocabSize);
     const top = await context.backend.vocabReadoutTopK(f32Tensor(x, [n, d]), width);
     const values = new Float32Array(n * width);
@@ -338,12 +409,11 @@ export async function readVectors(
       for (let j = 0; j < width; j += 1) values[r * width + j] = Math.exp(top.logits.data[r * width + j] - top.logSumExp.data[r]);
     }
     return { values, ids: top.ids.data, width };
-  });
-  const sRead = await batch("S", async (x, n) => {
+  }), batch("S", async (x, n) => {
     const embeddings = await context.embeddings();
     const top = await context.backend.footprintTopK(f32Tensor(x, [n, d]), Math.min(k, embeddings.kept.length), embeddings.resident);
     return { values: top.z.data, ids: top.ids.data, width: top.ids.shape[1] };
-  });
+  })]);
 
   // ---- one decode for every token either family ranked
   const reads = [rRead, sRead].filter((read) => read !== null);

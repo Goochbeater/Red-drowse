@@ -15,7 +15,7 @@ import type {
 import type { ActivationSpool } from "../fitting/activationSpool";
 import type { GpuAdapterLike } from "./capabilities";
 import type { SteeringManifoldEntry } from "./steeringExpression";
-import { anatomyStride, checkedProduct, UNIT_POSITIONS_FROM, type BlockSpec } from "./units/blockSpec";
+import { anatomyStride, checkedProduct, maxHeadCount, ROUTED_SOURCES, UNIT_POSITIONS_FROM, type BlockSpec } from "./units/blockSpec";
 import type { ReplayProgram } from "./units/replayProgram";
 
 export interface BrowserModelArtifact {
@@ -85,6 +85,16 @@ export interface BrowserModelBackend {
   /** The loaded library's hook ABI v6 device surface (`block-sites-v6`), read without waiting.
    *  Before a v5 library is loaded its `capabilities()` is null and every member rejects. */
   blockSites(): BrowserBlockSitesBackend;
+  /** What can be done for a word's reading while nobody waits; `null` without unit sites. */
+  readAhead?(): BrowserReadAhead | null;
+}
+
+/** A word's reading, made ready before it is asked for (`BrowserUnitsService`). `prepare` may run
+ *  beside a reply or another reading; `warm` and `readOn` run the model, and take their turn. */
+export interface BrowserReadAhead {
+  prepare(count: number): Promise<{ readonly loaded: number; readonly total: number }>;
+  warm(): Promise<void>;
+  readOn(): Promise<boolean>;
 }
 
 export class UnavailableBrowserModelBackend implements BrowserModelBackend {
@@ -323,6 +333,14 @@ export function validateReplayRequest(capabilities: BlockSitesCapabilities, requ
       throw new RangeError("The population row is outside the node");
     }
   }
+  const residuals = request.residuals;
+  if (residuals && !(residuals.layers.length > 0 && residuals.layers.every((layer) => layer >= 0 && layer < capabilities.layerCount) &&
+    residuals.start >= 0 && residuals.start < residuals.stop && residuals.stop <= tokenCount)) {
+    throw new RangeError("The residual positions are outside the replay");
+  }
+  if (request.sites?.some(({ layer, start, stop }) => !(layer >= 0 && layer < capabilities.layerCount && start >= 0 && start < stop && stop <= tokenCount))) {
+    throw new RangeError("An attention read is outside the replay");
+  }
   const layers = request.patternLayers;
   if (layers !== null) {
     if (layers.length === 0 || layers.length > limits.maxPatternLayers) {
@@ -374,8 +392,8 @@ export interface BlockSitesActivitySpan {
   readonly firstPosition: number;
 }
 
-/** A unit the block sites read: an MLP neuron or an attention head. */
-export type UnitKind = "mlp" | "head";
+/** A unit the block sites read: an MLP neuron, an attention head, or a gated OV attention neuron. */
+export type UnitKind = "mlp" | "head" | "ov";
 
 export interface BlockSitesUnitRef {
   readonly kind: UnitKind;
@@ -399,6 +417,14 @@ export interface BlockSitesActivityRequest {
 }
 
 /** What a replay captures; its segments are fed one by one through `BrowserBlockSitesReplay`. */
+/** Values of one of a layer's attention sites (`attn.<name>`) at positions `[start, stop)`. */
+export interface BlockSitesSiteRead {
+  readonly layer: number;
+  readonly name: "q" | "q_map" | "k" | "v" | "o" | "z" | "gate" | "beta" | "decay";
+  readonly start: number;
+  readonly stop: number;
+}
+
 export interface BlockSitesReplayRequest {
   /** The program the node ran under, as the loom compiled it; null replays unsteered. */
   readonly program: ReplayProgram | null;
@@ -411,9 +437,31 @@ export interface BlockSitesReplayRequest {
   /** Positions the segments will feed in all (sizes the pattern keys to the replay; a segment
    *  past it is refused, and so is a finish short of it); absent, the loaded context. */
   readonly tokenCount?: number;
+  /** The replay's first tokens, those one segment feeds under one frame. An engine whose sequence
+   *  still holds some of them, from the generation or from an earlier replay, may start the replay
+   *  after those (`BrowserBlockSitesReplay.start`). Absent: from position 0. */
+  readonly prefix?: Int32Array;
+  /** Every one of `layers`' residual at positions `[start, stop)`: a block's output, after the
+   *  steering (`out`), or its state between the attention and the MLP (`mid`). */
+  readonly residuals?: {
+    readonly site: LensSite;
+    readonly layers: readonly number[];
+    readonly start: number;
+    readonly stop: number;
+  } | null;
+  /** What a layer's attention compares and passes on, as the replay computes it. */
+  readonly sites?: readonly BlockSitesSiteRead[] | null;
+  /** One attention head's whole pattern over the positions the replay feeds. */
+  readonly headPattern?: { readonly layer: number; readonly head: number } | null;
 }
 
 export interface BlockSitesReplayResult {
+  /** `[layers, stop − start, d]` as `residuals` asked, or null. */
+  readonly residuals?: F32Tensor | null;
+  /** `headPattern`'s lower triangle row by row, or null. */
+  readonly headPattern?: F32Tensor | null;
+  /** `sites` in their order, `[stop − start, width]` each, or null. */
+  readonly sites?: readonly F32Tensor[] | null;
   /** `[L, ANATOMY_STRIDE]` at `anatomyPosition` (`anatomyTapLayout`), or null. */
   readonly anatomyTaps: F32Tensor | null;
   readonly activity: {
@@ -428,9 +476,12 @@ export interface BlockSitesReplayResult {
   readonly patterns: BlockSitesResident<"pattern_capture"> | null;
 }
 
-/** One replay in progress (B1 §2.3, §3.4): a fresh KV sequence and the capture buffers, held
- *  until `finish` or `cancel`. Calls are sequential; another replay or a generation waits. */
+/** One replay in progress (B1 §2.3, §3.4): a KV sequence and the capture buffers, held until
+ *  `finish` or `cancel`. Calls are sequential; another replay or a generation waits. */
 export interface BrowserBlockSitesReplay {
+  /** The first position to feed (absent: 0). The sequence holds the ones before it as feeding them
+   *  again would leave it. */
+  readonly start?: number;
   /** Feed one logical segment (chunked at `prefillChunkSize`) and return its last forward's
    *  gate scores, from which the host evaluates the next segment's frame. */
   forward(segment: BlockSitesReplaySegment): Promise<BlockSitesForwardReadback>;
@@ -442,13 +493,11 @@ export interface BrowserBlockSitesReplay {
 
 // --------------------------------------------------------------- static reads ---
 
-export type UnitWeightRowsKind = "neuron_write" | "neuron_read" | "head_write" | "head_read";
+export type UnitWeightRowsKind = "neuron_write" | "neuron_read" | "head_write" | "head_read" | "ov_write" | "ov_read";
 
-/** The device surface. Members whose formula touches a unit site or a block weight reject with
- *  `UnsupportedBlockError` (the model's refusal) on a model without unit sites; vocabulary,
- *  footprint, lens and utility members run on every model. Arguments are validated before any
- *  dispatch. */
 export interface BrowserBlockSitesBackend {
+  /** Release any GPU-resident handles held by this backend when the model unloads. */
+  dispose?(): void;
   /** The loaded model's surface, or null before a model is loaded. */
   capabilities(): BlockSitesCapabilities | null;
 
@@ -475,6 +524,9 @@ export interface BrowserBlockSitesBackend {
   /** §2.3/§3.4: open a KV-continuing replay with the anatomy, activity and pattern taps asked
    *  for (`validateReplayRequest`); the host feeds its segments one by one. */
   openReplay(request: BlockSitesReplayRequest, signal?: AbortSignal): Promise<BrowserBlockSitesReplay>;
+  /** The map `B` by which a head's query meets its keys, `[keyDim, keyDim]` row by row, as `qᵀ B k`
+   *  (`LayerSpec.mapped`). */
+  queryKeyMap(layer: number, head: number): Promise<Float32Array>;
   /** §6: `a_j = softmax_j(q_p·k_j·scaling)` over `j = 0…p` (`j > p` and, on a local layer,
    *  `j ≤ p − W` masked to 0) for each `(layer, head)` of the capture → `[n, p + 1]`. */
   attentionRows(
@@ -513,6 +565,13 @@ export interface BrowserBlockSitesBackend {
     attnO: F32Tensor,
     layers: Int32Array,
   ): Promise<F32Tensor>;
+  /** Per-channel OV attention neuron contributions on gated layers: `r_ao · ((g ⊙ γ_ao)ᵀ W_O)[c] · z[c]`. */
+  ovContributions?(
+    g: F32Tensor,
+    z: F32Tensor,
+    attnO: F32Tensor,
+    layers: Int32Array,
+  ): Promise<F32Tensor>;
   /** §4.1 `drowse_head_write_norms`: `sqrt(max(0, z_hᵀ G_h z_h)) · r_ao` → `[c, H]`. */
   headWriteNorms(z: F32Tensor, attnO: F32Tensor, layers: Int32Array): Promise<F32Tensor>;
   /** §4.1 `drowse_vocab_rows_times`: rows `ẽ_v = s_E·E[v] − mean_E` (`embed`, needs the
@@ -524,12 +583,37 @@ export interface BrowserBlockSitesBackend {
     readonly factor: F32Tensor | { readonly lens: BlockSitesLensLayer; readonly transpose: boolean };
     readonly statistics?: BlockSitesResident<"embedding_statistics">;
   }): Promise<F32Tensor>;
+  /** `vocabRowsTimes` for every id at once, computed on the device from the embedding matrix,
+   *  so no rows are read back: factor `[d, m]` → `[m, V]`. Null where that matrix does not give
+   *  the rows asked for (`unembed` on a model whose unembedding is not its embedding). */
+  vocabScores?(request: {
+    readonly kind: "embed" | "unembed";
+    readonly factor: F32Tensor;
+    readonly statistics?: BlockSitesResident<"embedding_statistics">;
+  }): Promise<F32Tensor | null>;
+  /** `xᵀ y` over the rows of `x [n, p]` and `y [n, q]`, on the device → `[p, q]`, row-major. */
+  vocabGram?(x: F32Tensor, y: F32Tensor): Promise<Float64Array>;
   /** §4.1 `drowse_vocab_readout_topk`: `softmax(W_U · N_f(rows))` over the full vocabulary,
    *  fp32 normalizer; top `k ≤ maxLensReadTopK` by logit desc, id asc. `rows [n, d]`. */
   vocabReadoutTopK(rows: F32Tensor, k: number): Promise<{
     readonly ids: I32Tensor;
     readonly logits: F32Tensor;
     readonly logSumExp: F32Tensor;
+  }>;
+  /** A lens grid's cells: `rows [n, d]`, each through its own lens `J` as `rows · Jᵀ` (null: none,
+   *  the logit lens), read as `vocabReadoutTopK` reads them: `[n, k]` ids and probabilities, and
+   *  for each of a row's own `ids` (`[n, m]`, m from 1 to 9) its probability and rank, the number
+   *  of tokens with a strictly greater logit. */
+  gridReadout(
+    rows: F32Tensor,
+    lenses: readonly (BlockSitesLensLayer | null)[],
+    ids: Uint32Array,
+    k: number,
+  ): Promise<{
+    readonly ids: I32Tensor;
+    readonly probabilities: F32Tensor;
+    readonly rowProbabilities: F32Tensor;
+    readonly rowRanks: Uint32Array;
   }>;
   /** §4.1 `drowse_vocab_token_logits`: the same path at `ids [n, j]` → logits `[n, j]`. */
   vocabTokenLogits(rows: F32Tensor, ids: I32Tensor): Promise<{
@@ -543,12 +627,20 @@ export interface BrowserBlockSitesBackend {
     statistics?: BlockSitesResident<"embedding_statistics">,
   ): Promise<F32Tensor>;
   /** §4.1/§5.1 `drowse_footprint_topk`: `z_v = (s_E·(u·E[v]) − u·mean_E) / sqrt(max(uᵀΣ_E u,
-   *  1e-30))`, masked ids `−∞`; top `k ≤ maxLensReadTopK`, z desc, id asc. `u [n, d]`. */
+   *  1e-30))`, masked ids `−∞`; top `k ≤ maxLensReadTopK`, z desc, id asc. `u [n, d]`. With each
+   *  row's own `rowIds` (`[n, m]`, m from 1 to 9): their `z`, masked or not, and rank, the number
+   *  of kept ids with a strictly greater one. */
   footprintTopK(
     u: F32Tensor,
     k: number,
     statistics: BlockSitesResident<"embedding_statistics">,
-  ): Promise<{ readonly ids: I32Tensor; readonly z: F32Tensor }>;
+    rowIds?: Uint32Array,
+  ): Promise<{
+    readonly ids: I32Tensor;
+    readonly z: F32Tensor;
+    readonly rowZ?: F32Tensor;
+    readonly rowRanks?: Uint32Array;
+  }>;
   /** §4.1 `drowse_unembed_cotangent`: `u = rsqrt(mean(h²) + ε_f) · γ_f ⊙ W_U[v]`;
    *  `hFinal [n, d]`, `ids [n]` → `[n, d]`. */
   unembedCotangent(hFinal: F32Tensor, ids: Int32Array): Promise<F32Tensor>;
@@ -614,6 +706,7 @@ export const BLOCK_SITES_BACKEND_MEMBERS = Object.freeze([
   "headWriteNorms",
   "vocabRowsTimes",
   "vocabReadoutTopK",
+  "gridReadout",
   "vocabTokenLogits",
   "vocabLogitMoments",
   "footprintTopK",
@@ -627,7 +720,7 @@ export const BLOCK_SITES_BACKEND_MEMBERS = Object.freeze([
   "chanMerge",
   "logSumExp",
   "topK",
-] as const satisfies readonly Exclude<keyof BrowserBlockSitesBackend, "capabilities">[]);
+] as const satisfies readonly Exclude<keyof BrowserBlockSitesBackend, "capabilities" | "dispose" | "ovContributions">[]);
 
 /** Members that need unit sites: on a model without them they reject with the refusal. */
 export const BLOCK_SITES_UNIT_MEMBERS = Object.freeze([
@@ -678,7 +771,10 @@ export function rejectingBlockSitesBackend(error: () => Error): BrowserBlockSite
 
 /** Per-layer anatomy taps (B1 §2.3): `block_in | mid | out_pre | out | attn_o | mlp_o | act | z`;
  *  `block_in[0]` is the prepared input embedding, `out_pre` the block output before the
- *  post-block steering hook, `out` after it. Offsets are floats within one layer's stride. */
+ *  post-block steering hook, `out` after it. Offsets are floats within one layer's stride.
+ *  `attn_in` and `mlp_in` are what the two sublayers read, and `seen` what the next reader gets:
+ *  `block_in`, `mid` and `out` themselves, unless the model routes its residual. There they are
+ *  mixtures, and `routes` holds the sources' shares of the three (`ROUTED_SOURCES` each). */
 export function anatomyTapLayout(hiddenSize: number, spec: BlockSpec): {
   readonly stride: number;
   readonly blockIn: number;
@@ -689,10 +785,19 @@ export function anatomyTapLayout(hiddenSize: number, spec: BlockSpec): {
   readonly mlpO: number;
   readonly act: number;
   readonly z: number;
+  readonly attnIn: number;
+  readonly mlpIn: number;
+  readonly seen: number;
+  readonly routes: number;
 } {
   const d = hiddenSize;
+  const stride = anatomyStride(hiddenSize, spec);
+  const routes = stride - 3 * ROUTED_SOURCES;
   return Object.freeze({
-    stride: anatomyStride(hiddenSize, spec),
+    stride,
+    ...(spec.routed
+      ? { attnIn: routes - 3 * d, mlpIn: routes - 2 * d, seen: routes - d, routes }
+      : { attnIn: 0, mlpIn: d, seen: 3 * d, routes: stride }),
     blockIn: 0,
     mid: d,
     outPre: 2 * d,
@@ -702,6 +807,20 @@ export function anatomyTapLayout(hiddenSize: number, spec: BlockSpec): {
     act: 6 * d,
     z: 6 * d + spec.dFF,
   });
+}
+
+/** What reads a state at a layer: its attention, its MLP, or whoever comes after it. */
+export type StateReader = "attnIn" | "mlpIn" | "seen";
+const STATE_READERS: readonly StateReader[] = ["attnIn", "mlpIn", "seen"];
+const WHOLE_SHARE = (): number => 1;
+
+/** How much of what layer `writer` added (-1: the word itself) is in what a layer's reader was given. All of it, unless
+ *  the model routes its residual: there it is what the reader's router gave the writer's cell. */
+export function writeShare(taps: Float32Array, hiddenSize: number, spec: BlockSpec, layer: number, reader: StateReader): (writer: number) => number {
+  if (!spec.routed) return WHOLE_SHARE;
+  const { cellLayers } = spec.routed, { stride, routes } = anatomyTapLayout(hiddenSize, spec);
+  const from = layer * stride + routes + STATE_READERS.indexOf(reader) * ROUTED_SOURCES + 1;
+  return (writer) => taps[from + Math.floor(writer / cellLayers)];
 }
 
 /** Per-layer activity state (B1 §2.3): `neuron_peak_value | neuron_peak_row | neuron_peak_rank`
@@ -717,7 +836,7 @@ export function activityStateLayout(spec: BlockSpec): {
   readonly headRank: number;
 } {
   const f = spec.dFF;
-  const h = spec.nHeads;
+  const h = maxHeadCount(spec);
   return Object.freeze({
     stride: 3 * f + 3 * h,
     neuronValue: 0,
@@ -749,7 +868,7 @@ export function unitScalesLayout(spec: BlockSpec): {
   readonly head: number;
 } {
   return Object.freeze({
-    stride: 2 * spec.dFF + spec.nHeads,
+    stride: 2 * spec.dFF + maxHeadCount(spec),
     positive: 0,
     negative: spec.dFF,
     head: 2 * spec.dFF,

@@ -129,13 +129,13 @@ def weights_sha256(files: list[dict[str, Any]]) -> str:
     return digest_canonical(entries)
 
 
-def lock_model(lock: dict[str, Any], model_id: str) -> dict[str, Any]:
+def lock_model(lock: dict[str, Any], model_id: str, weight_format: str = WEIGHT_FORMAT) -> dict[str, Any]:
     if lock.get("schemaVersion") != LOCK_SCHEMA_VERSION:
         raise ConversionError(f"runtime lock schema {lock.get('schemaVersion')!r} is not {LOCK_SCHEMA_VERSION}")
     for entry in lock.get("models", []):
         if entry.get("id") == model_id:
-            if entry.get("weightFormat") != WEIGHT_FORMAT:
-                raise ConversionError(f"{model_id} is locked as {entry.get('weightFormat')!r}, not {WEIGHT_FORMAT}")
+            if entry.get("weightFormat") != weight_format:
+                raise ConversionError(f"{model_id} is locked as {entry.get('weightFormat')!r}, not {weight_format}")
             return entry
     raise ConversionError(f"unknown runtime-lock model {model_id}")
 
@@ -243,12 +243,12 @@ def copy_checked(source: Path, target: Path, expected: str | None, label: str) -
     shutil.copyfile(source, target)
 
 
-def model_identity(model: dict[str, Any], weights: str, wire_format: str) -> dict[str, Any]:
+def model_identity(model: dict[str, Any], weights: str, wire_format: str, weight_format: str = WEIGHT_FORMAT) -> dict[str, Any]:
     """contracts.ts ``ModelIdentity`` (``lockedModelIdentity`` in hosted-runtime-identity.mjs)."""
     return {
         "sourceModel": model["sourceRepository"],
         "sourceRevision": model["sourceRevision"],
-        "weightFormat": WEIGHT_FORMAT,
+        "weightFormat": weight_format,
         "weightsSha256": weights,
         "tokenizerSha256": model["tokenizerSha256"],
         "tokenizerConfigSha256": model["tokenizerConfigSha256"],

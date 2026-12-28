@@ -178,6 +178,44 @@ try {
     const total = scaled.reduce((sum, value) => sum + value, 0);
     close(samplerLogprobForToken(result, 3), Math.log(scaled[3] / total), 1e-6);
   }
+  // `odds` is the temperature-1 softmax of the logits as given, whatever the sampler then does to
+  // them, and always holds the written token.
+  {
+    let state = 11;
+    const random = () => (state = (48271 * state) % 2147483647) / 2147483647;
+    for (let trial = 0; trial < 40; trial += 1) {
+      const size = 300 + Math.floor(random() * 2000);
+      const row = Float32Array.from({ length: size + 4 }, (_, i) => (i < size ? (random() - 0.5) * 30 : 99));
+      row[trial] = Number.NEGATIVE_INFINITY;
+      const raw = row.slice(0, size);
+      const top = Math.max(...raw);
+      const total = raw.reduce((sum, value) => sum + Math.exp(value - top), 0);
+      const softmax = (id) => raw[id] - top - Math.log(total);
+      const head = [...raw.keys()].sort((a, b) => raw[b] - raw[a] || a - b).slice(0, 8);
+      const lowest = raw.indexOf(Math.min(...raw.filter(Number.isFinite)));
+      const changed = trial % 2 === 0;
+      const sampler = new DrowseSampler(params({
+        temperature: 0.7,
+        topP: 0.9,
+        seed: trial,
+        ...(changed ? { presencePenalty: 1.2, frequencyPenalty: 0.4, logitBias: { [head[0]]: -20, [lowest]: 60 } } : {}),
+      }), size);
+      sampler.observe(head[1]);
+      sampler.observe(head[1]);
+      const forced = trial % 3 === 0 ? lowest : null;
+      const result = sampler.sample(row, [], 8, 8, forced);
+      const written = forced ?? result.sampledTokenId;
+      assert.deepEqual(result.odds.map((entry) => entry.tokenId), head.includes(written) ? head : [...head, written]);
+      for (const entry of result.odds) close(entry.logprob, softmax(entry.tokenId), 1e-9);
+      // A width past the pool, and none at all.
+      assert.equal(sampler.sample(row, [], 0, 2, null).odds.length >= 2, true);
+      assert.equal(sampler.sample(row, [], 8).odds, undefined);
+    }
+    const greedy = new DrowseSampler(params({ temperature: 0 }), 6).sample(logits, [], 3, 3);
+    assert.deepEqual(greedy.odds.map((entry) => entry.tokenId), [4, 0, 1]);
+    const narrow = new DrowseSampler(params({ topK: 2 }), 6).sample(logits, [], 6, 4, 3);
+    assert.deepEqual(narrow.odds.map((entry) => entry.tokenId), [4, 0, 1, 2, 3]);
+  }
   console.log("drowse sampler: ok");
 } finally {
   await server.close();

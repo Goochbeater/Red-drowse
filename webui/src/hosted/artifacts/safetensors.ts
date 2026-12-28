@@ -127,9 +127,11 @@ export class SafetensorsValidator {
       this.finiteCarry = new Uint8Array();
     }
     const complete = bytes.length - (bytes.length % 4);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, complete);
-    for (let offset = 0; offset < complete; offset += 4) {
-      if ((view.getUint32(offset, true) & 0x7f800000) === 0x7f800000) {
+    const words = bytes.byteOffset % 4 === 0
+      ? new Uint32Array(bytes.buffer, bytes.byteOffset, complete / 4)
+      : new Uint32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + complete));
+    for (let index = 0; index < words.length; index += 1) {
+      if ((words[index] & 0x7f800000) === 0x7f800000) {
         this.fail("contains a non-finite fp32 tensor value");
       }
     }
@@ -178,7 +180,7 @@ export function decodeHalfSafetensors(
   if (bytes.byteLength > DROWSE_ARCHIVE_MAX_FILE_BYTES) fail(path, "is larger than 512 MiB");
   const validator = new SafetensorsValidator(path, bytes.byteLength, true);
   validator.push(bytes);
-  return new Reader(bytes, validator.finish(), path);
+  return new Reader(bytes, validator.finish(), path, true);
 }
 
 let halfValues: Float32Array | null = null;
@@ -197,6 +199,12 @@ function halfTable(): Float32Array {
   }
   halfValues = table;
   return table;
+}
+
+function widened(halves: Uint16Array): Float32Array {
+  const table = halfTable(), data = new Float32Array(halves.length);
+  for (let index = 0; index < halves.length; index += 1) data[index] = table[halves[index]];
+  return data;
 }
 
 export function encodeFp32Safetensors(
@@ -241,6 +249,8 @@ class Reader implements Fp32SafetensorsReader {
     private readonly bytes: Uint8Array,
     description: SafetensorsDescription,
     private readonly path: string,
+    /** The validator left the values to be checked as each tensor is read. */
+    private readonly unread = false,
   ) {
     this.tensors = new Map(description.tensors);
     this.keys = Object.freeze([...this.tensors.keys()].sort());
@@ -265,20 +275,10 @@ class Reader implements Fp32SafetensorsReader {
       }
     }
     const [start, end] = tensor.dataOffsets;
-    const width = DTYPE_BYTES[tensor.dtype];
-    const elements = (end - start) / width;
-    const halves = tensor.dtype === "F16" ? halfTable() : null;
-    const data = new Float32Array(elements);
-    const source = new DataView(
-      this.bytes.buffer,
-      this.bytes.byteOffset + this.description.dataOffset + start,
-      end - start,
-    );
-    for (let index = 0; index < elements; index += 1) {
-      const value = halves === null ? source.getFloat32(index * 4, true) : halves[source.getUint16(index * 2, true)];
-      if (!Number.isFinite(value)) fail(this.path, `contains a non-finite ${halves === null ? "fp32" : "fp16"} tensor value`);
-      data[index] = value;
-    }
+    const from = this.bytes.byteOffset + this.description.dataOffset;
+    const stored = this.bytes.buffer.slice(from + start, from + end);
+    const data = tensor.dtype === "F16" ? widened(new Uint16Array(stored)) : new Float32Array(stored);
+    if (this.unread && !data.every(Number.isFinite)) fail(this.path, `contains a non-finite ${tensor.dtype === "F16" ? "fp16" : "fp32"} tensor value`);
     return Object.freeze({ name, shape: tensor.shape, data });
   }
 }

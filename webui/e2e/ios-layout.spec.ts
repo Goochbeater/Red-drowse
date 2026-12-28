@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
-  chooseFixtureModel, composer, devUrl, inspectToken, openMenuItem, sendMessage, toolDialog,
+  downloadButton, composer, devUrl, inspectToken, openLayoutWorkbench, openMenuItem, sendMessage, toolDialog,
 } from "./workbench-navigation";
 
 // Phone layouts of the hosted setup and the 6.0 workbench: what a person reaches with a thumb in
@@ -55,8 +55,7 @@ async function expectTarget(locator: Locator): Promise<void> {
 }
 
 async function openWorkbench(page: Page): Promise<void> {
-  await page.goto(`${devUrl}/app?layoutFixture=1`);
-  await expect(composer(page)).toBeVisible();
+  await openLayoutWorkbench(page);
 }
 
 async function expectConversationUsable(page: Page): Promise<void> {
@@ -75,9 +74,10 @@ async function expectConversationUsable(page: Page): Promise<void> {
 test("hosted setup reflows across representative iPhone viewports", async ({ page }) => {
   for (const viewport of [...portraitViewports, ...landscapeViewports]) {
     await page.setViewportSize(viewport);
-    await page.goto(`${devUrl}/app?layoutFixture=setup`);
-    await chooseFixtureModel(page);
-    const action = page.getByRole("button", { name: "Download and open", exact: true });
+    // (With the fixture's lens pack: without one the model is not offered at all.)
+    await page.goto(`${devUrl}/app?layoutFixture=setup&fixtureInstruments=1`);
+    await expect(downloadButton(page)).toBeVisible();
+    const action = downloadButton(page);
     await action.scrollIntoViewIfNeeded();
     await expectInsideVisualViewport(action);
     await expectTarget(action);
@@ -155,7 +155,7 @@ test("short screens take the phone layout, the log beside the dock from 480 px w
     await expect.poll(async () => (await geometry()).phone, `${viewport.width}x${viewport.height}`).toBe(true);
     const { log, dock } = await geometry();
     expect(dock.left, `${viewport.width}x${viewport.height}: the dock sits beside the log`).toBeGreaterThanOrEqual(log.right);
-    expect(log.height, `${viewport.width}x${viewport.height}: the log keeps room`).toBeGreaterThanOrEqual(140);
+    expect.soft(log.height, `${viewport.width}x${viewport.height}: the log keeps room`).toBeGreaterThanOrEqual(140);
     expect(log.bottom).toBeLessThanOrEqual(viewport.height + 1);
     await expectConversationUsable(page);
   }
@@ -163,7 +163,7 @@ test("short screens take the phone layout, the log beside the dock from 480 px w
   await expect.poll(async () => (await geometry()).phone).toBe(true);
   const narrow = await geometry();
   expect(narrow.dock.top, "320x480 keeps one column").toBeGreaterThanOrEqual(narrow.log.bottom - 1);
-  expect(narrow.log.height).toBeGreaterThanOrEqual(140);
+  expect.soft(narrow.log.height, "320x480: the log keeps room").toBeGreaterThanOrEqual(140);
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect.poll(async () => (await geometry()).phone, "a tall desktop window is not a phone").toBe(false);
 });
@@ -223,6 +223,7 @@ test("Weave scrolls only vertically on a phone", async ({ page }) => {
   const weave = await weaveThreeChoices(page);
   for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(viewport);
-    await expectNoHorizontalOverflow(weave);
+    // The Loom page's Weave view and the weave inside it: neither may scroll sideways.
+    for (const part of await weave.all()) await expectNoHorizontalOverflow(part);
   }
 });

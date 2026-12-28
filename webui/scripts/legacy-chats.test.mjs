@@ -115,19 +115,16 @@ test("deleting removes each old saved chat through the page's library and emptie
 test("Your chats shows the notice and leaves old rows out of the unreadable list", async () => {
   const home = await readFile(new URL("../src/hosted/ui/HostedHome.svelte", import.meta.url), "utf8");
   assert.match(home, /from "\.\/legacyChats"/);
-  assert.match(home, /legacyChats = await findLegacyChats\(\)/);
-  assert.match(home, /refreshChats[\s\S]*?void refreshLegacyChats\(\)/, "the count follows the library");
-  assert.match(home, /\{#if legacyShown\}\s*<section class="notice legacy-chats"/);
-  assert.match(home, /<h2 id="legacy-chats-title">\{legacyChatsTitle\(legacyChats\.keys\.length\)\}<\/h2>/);
-  assert.match(home, /onclick=\{dismissOldChats\}>Dismiss<\/button>/);
-  assert.match(home, /onclick=\{\(\) => void downloadOldChats\(\)\}/);
-  assert.match(home, /const unreadable = \$derived\(issues\.filter\(\(issue\) => !legacyIds\.has\(issue\.id\)\)\)/);
+  assert.match(home, /old = await findLegacyChats\(\)/);
+  assert.match(home, /async function refresh\(\)[\s\S]*?void refreshOld\(\)/, "the count follows the library");
+  assert.match(home, /\{#if older\}[\s\S]*?\{legacyChatsTitle\(old\.keys\.length\)\}/);
+  assert.match(home, /unreadable = \$derived\(issues\.filter\(\(\{ id \}\) => !old\.conversationIds\.includes\(id\)\)\)/);
   assert.match(home, /\{#each unreadable as issue \(issue\.id\)\}/);
   assert.doesNotMatch(home, /\{#each issues as/);
   assert.doesNotMatch(home, /clearLegacyAutosaves/, "only deleteLegacyChats empties the stash");
-  assert.match(home, /function dismissOldChats\(\): void \{\s*legacyDismissed = dismissLegacyChats\(legacyChats\);\s*legacyResult = "";\s*\}/, "Dismiss deletes nothing");
-  assert.match(home, /\{#if legacyConfirming\}[\s\S]*?onclick=\{\(\) => void deleteOldChats\(\)\}[\s\S]*?\{:else\}[\s\S]*?onclick=\{\(\) => \{ legacyConfirming = true;/, "Delete asks first");
-  assert.match(home, /await deleteLegacyChats\(legacyChats, \(id\) => conversationLibrary\.delete\(id\)\);\s*legacyConfirming = false;\s*await refreshChats\(\);/, "deletes through the library, then recounts");
+  assert.match(home, /onclick=\{\(\) => \{ dismissed = dismissLegacyChats\(old\);[^}]*\}\}/, "dismissing deletes nothing");
+  assert.match(home, /\{#if asked === "old"\}[\s\S]*?void deleteOld\(\)[\s\S]*?\{:else\}[\s\S]*?asked = "old"/, "Delete asks first");
+  assert.match(home, /await deleteLegacyChats\(old, \(id\) => conversationLibrary\.delete\(id\)\); asked = null; await refresh\(\);/, "deletes through the library, then recounts");
   const { render } = await server.ssrLoadModule("svelte/server");
   const { default: HostedHome } = await server.ssrLoadModule("/src/hosted/ui/HostedHome.svelte");
   const snapshot = {
@@ -135,5 +132,5 @@ test("Your chats shows the notice and leaves old rows out of the unreadable list
     download: { available: true, phase: "idle", reason: "" }, runtime: { available: true, phase: "unloaded", reason: "" },
   };
   const body = render(HostedHome, { props: { controller: { current: () => snapshot }, snapshot, onChooseModels() {}, onChats() {} } }).body;
-  assert.doesNotMatch(body, /legacy-chats/, "no notice before the stores are read");
+  assert.doesNotMatch(body, /before Drowse 6\.0/, "no notice before the stores are read");
 });

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { composer, devUrl, inspector, sourceUrl, storesUrl } from "./workbench-navigation";
+import { composer, devUrl, inspector, preferView, sourceUrl, storesUrl } from "./workbench-navigation";
 
 // Sampling controls under the hosted runtime: the Inspector's Sampling region and the Sampling
 // settings dialog, bounded by the hosted model's context.
@@ -8,15 +8,20 @@ const registryUrl = sourceUrl("lib/runtime/registry.ts");
 
 async function open(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await preferView(page);
   await page.goto(`${devUrl}/app?layoutFixture=instruments`);
   await expect(composer(page)).toBeVisible();
 }
 
-/** The Inspector's Sampling section; a phone opens the sheet from the composer's sampling line. */
+/** The Inspector's Sampling section, opened from its line; a phone opens the sheet from the composer's sampling line. */
 async function samplingSection(page: Page) {
-  const section = inspector(page).getByRole("region", { name: "Sampling", exact: true });
-  if (!await section.isVisible()) await page.getByRole("button", { name: /^temperature / }).click();
+  // (The section is named by its line: "Sampling temperature 0, …".)
+  const section = inspector(page).getByRole("region", { name: /^Sampling / });
+  if (!await section.isVisible()) await page.getByRole("button", { name: /^Sampling: temperature / }).click();
   await expect(section).toBeVisible();
+  const line = section.getByRole("button", { name: /^Sampling temperature / });
+  if (await line.getAttribute("aria-expanded") !== "true") await line.click();
+  await expect(line).toHaveAttribute("aria-expanded", "true");
   return section;
 }
 

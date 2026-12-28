@@ -688,6 +688,28 @@ try {
     (error) => error.code === "TRANSCRIPT_MODEL_MISMATCH",
   );
 
+  // A conversation saved under the earlier unit spelling restores in today's; its text stays.
+  const saved = structuredClone(transcriptRuntime.snapshot().tree);
+  Object.assign(saved.nodes[2], {
+    text: "about L1/mlp5",
+    applied_steering: "0.3 L1/mlp5",
+    aggregate_readings: { "L1/mlp5": 0.5 },
+  });
+  saved.cast.assistant = {
+    recipe: { steering: "!L24/MLP17", sampling: null, thinking: null, seed: null, probes: ["L1/mlp5"], probe_hashes: { "L1/mlp5": "ab" } },
+    notes: "",
+  };
+  await transcriptRuntime.request({ service: "tree", method: "restore", args: [saved] });
+  const renamed = transcriptRuntime.snapshot().tree;
+  assert.equal(renamed.nodes[2].text, "about L1/mlp5");
+  assert.equal(renamed.nodes[2].applied_steering, "0.3 L1/n5");
+  assert.deepEqual(renamed.nodes[2].aggregate_readings, { "L1/n5": 0.5 });
+  assert.equal(renamed.cast.assistant.recipe.steering, "!L24/N17");
+  assert.deepEqual(renamed.cast.assistant.recipe.probes, ["L1/n5"]);
+  assert.deepEqual(renamed.cast.assistant.recipe.probe_hashes, { "L1/n5": "ab" });
+  await transcriptRuntime.request({ service: "tree", method: "castPut", args: ["user", { steering: "0.3 L1/mlp5" }] });
+  assert.equal(transcriptRuntime.snapshot().tree.cast.user.recipe.steering, "0.3 L1/n5");
+
   const probeSession = session();
   probeSession.probes = ["calm"];
   let resolvedProbeHash = "abc123";
@@ -900,6 +922,10 @@ try {
       top_alts: [
         { id: 11, text: "b", logprob: -0.7 },
         { id: 42, text: "d", logprob: -2.4 },
+      ],
+      odds: [
+        { id: 42, text: "d", logprob: -0.3 },
+        { id: 11, text: "b", logprob: -1.4 },
       ],
     },
   ];
@@ -1215,6 +1241,10 @@ try {
 
   const beforeForkPlan = exactReplayEngine.plans.length;
   assert.equal(branchA.tokens[1].top_alts[1].id, 42);
+  // The row's odds came through the load; the older row beside it has none.
+  const loadedA = exactReplayRuntime.snapshot().tree.nodes.find((node) => node.id === branchA.id);
+  assert.deepEqual(loadedA.tokens[1].odds, branchA.tokens[1].odds);
+  assert.equal("odds" in loadedA.tokens[0], false);
   const forkEvents = [];
   await exactReplayRuntime.generate({
     type: "generate",
@@ -1255,9 +1285,10 @@ try {
   const resampledEvents = [];
   await exactReplayRuntime.generate({
     type: "generate", fork_node_id: branchA.id, fork_raw_index: 1,
-    fork_alt_token_id: 11, fork_seed: 123,
+    fork_alt_token_id: 11, fork_seed: 123, fork_max_tokens: 5,
   }, (event) => resampledEvents.push(event));
   assert.equal(exactReplayEngine.plans.at(-1).sampling.seed, 123);
+  assert.equal(exactReplayEngine.plans.at(-1).sampling.max_tokens, 7);
   assert.deepEqual(exactReplayEngine.plans.at(-1).replay.forcedPrefixTokenIds, [10, 11]);
   assert.equal(exactReplayRuntime.snapshot().tree.nodes.find((node) => node.id === branchA.id)
     .recipe.sampling.seed, 7);

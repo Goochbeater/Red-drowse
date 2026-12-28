@@ -44,6 +44,8 @@ export interface DrowseSamplerResult {
   topLogprobs: SamplerLogprob[];
   entropyNats: number;
   perplexity: number;
+  /** The model's own odds (`modelOdds`), when the caller asked for them. */
+  odds?: SamplerLogprob[];
 }
 
 export class DrowseSamplerError extends Error {
@@ -252,6 +254,35 @@ export function topKIndices(values: ArrayLike<number>, count: number): Int32Arra
 }
 
 /**
+ * The model's own distribution at this position: the temperature-1 softmax over the logits as the
+ * forward gave them, before bias, penalties and truncation. Its `count` most probable tokens, then
+ * `writtenTokenId` when it is not among them. `ranked` is that head, when the caller already has it.
+ */
+export function modelOdds(
+  logits: Float32Array,
+  count: number,
+  writtenTokenId: number,
+  ranked: Int32Array = topKIndices(logits, count),
+): SamplerLogprob[] {
+  if (ranked.length === 0) return [];
+  const top = logits[ranked[0]];
+  // Below this an entry is under 5e-18 of the top one: a whole vocabulary of them is lost in the
+  // sum's rounding, and skipping them spares most of the `Math.exp` calls.
+  const floor = top - 40;
+  let sum = 0;
+  for (let id = 0; id < logits.length; id += 1) {
+    const value = logits[id];
+    if (value > floor) sum += Math.exp(value - top);
+  }
+  const normalizer = top + Math.log(sum);
+  const ids = Array.from(ranked);
+  if (!ids.includes(writtenTokenId)) ids.push(writtenTokenId);
+  return ids
+    .map((tokenId) => ({ tokenId, logprob: logits[tokenId] - normalizer }))
+    .filter((row) => Number.isFinite(row.logprob));
+}
+
+/**
  * One generation's sampler: its parameters, its random stream, and the counts of the tokens it has
  * emitted (what the penalties read). `observe` each token the generation keeps.
  */
@@ -303,46 +334,54 @@ export class DrowseSampler {
   /**
    * Sample from `logits` (the last position's row, at least `vocabSize` long; a padded tail past
    * the vocabulary is ignored). `selectedTokenIds` are scored under the support (a forced token,
-   * replay's scored ids); `topLogprobCount` bounds the support head returned.
+   * replay's scored ids); `topLogprobCount` bounds the support head returned. A positive
+   * `oddsCount` adds `odds` over that many tokens and the written one (`forcedTokenId`, else the
+   * sampled one).
    */
   sample(
     logits: Float32Array,
     selectedTokenIds: readonly number[] = [],
     topLogprobCount = 0,
+    oddsCount = 0,
+    forcedTokenId: number | null = null,
   ): DrowseSamplerResult {
     if (logits.length < this.vocabSize) {
       throw new DrowseSamplerError("The logits row is shorter than the vocabulary");
     }
-    const row = new Float32Array(logits.subarray(0, this.vocabSize));
-    for (const [id, value] of this.bias) row[id] += value;
     const { presencePenalty, frequencyPenalty } = this.params;
-    if (presencePenalty !== 0 || frequencyPenalty !== 0) {
-      for (const [id, count] of this.appeared) {
-        if (id < this.vocabSize) row[id] -= presencePenalty + frequencyPenalty * count;
+    const hasPenalties = (presencePenalty !== 0 || frequencyPenalty !== 0) && this.appeared.size > 0;
+    let row: Float32Array;
+    if (this.bias.length === 0 && !hasPenalties) {
+      row = logits.subarray(0, this.vocabSize);
+    } else {
+      row = new Float32Array(logits.subarray(0, this.vocabSize));
+      for (const [id, value] of this.bias) row[id] += value;
+      if (hasPenalties) {
+        for (const [id, count] of this.appeared) {
+          if (id < this.vocabSize) row[id] -= presencePenalty + frequencyPenalty * count;
+        }
       }
     }
     const pool = this.deterministic ? 1 : this.topK;
     const ids = topKIndices(row, pool);
     if (ids.length === 0) throw new DrowseSamplerError("The logits row has no finite entry");
     const top = row[ids[0]];
-    // The full-vocabulary normalizer; a deterministic support is the argmax alone, whose
-    // renormalized probability is 1 whatever the normalizer.
-    let normalizer = 1;
-    if (!this.deterministic) {
-      normalizer = 0;
-      const inverse = 1 / this.temperature;
-      for (let id = 0; id < row.length; id += 1) {
-        const value = row[id];
-        if (value === value) normalizer += Math.exp((value - top) * inverse);
-      }
-    }
+    // `sampleDrowseTopKTopP` divides every candidate by `supportMass` (and compares cumulative
+    // mass against `topP * topKMass`), so the full-vocabulary normalizer cancels out identically.
+    // Computing `exp` only on the top-k pool avoids ~250K wasted `Math.exp` calls per decode step.
     const inverse = 1 / this.temperature;
-    const probabilities = Float64Array.from(
-      ids,
-      (id) => Math.exp((row[id] - top) * inverse) / normalizer,
-    );
+    const probabilities = new Float64Array(ids.length);
+    let poolSum = 0;
+    for (let i = 0; i < ids.length; i += 1) {
+      const w = Math.exp((row[ids[i]] - top) * inverse);
+      probabilities[i] = w;
+      poolSum += w;
+    }
+    if (poolSum > 0 && Number.isFinite(poolSum)) {
+      for (let i = 0; i < ids.length; i += 1) probabilities[i] /= poolSum;
+    }
     const uniform = this.random === null ? 0 : this.random.next();
-    return sampleDrowseTopKTopP(
+    const result = sampleDrowseTopKTopP(
       probabilities,
       ids,
       this.topP,
@@ -351,6 +390,18 @@ export class DrowseSampler {
       selectedTokenIds,
       topLogprobCount,
     );
+    if (oddsCount > 0) {
+      const raw = logits.subarray(0, this.vocabSize);
+      // Without bias or penalties the pool is the raw logits' own head.
+      const unchanged = this.bias.length === 0 && !hasPenalties;
+      result.odds = modelOdds(
+        raw,
+        oddsCount,
+        forcedTokenId ?? result.sampledTokenId,
+        unchanged && ids.length >= Math.min(oddsCount, this.vocabSize) ? ids.subarray(0, oddsCount) : undefined,
+      );
+    }
+    return result;
   }
 }
 

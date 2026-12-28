@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
-import { chooseFixtureModel, devUrl, openMenuItem, waitForReply } from "./workbench-navigation";
+import { arrived, downloadButton, devUrl, openMenuItem, waitForReply } from "./workbench-navigation";
 import { dashboardSource } from "../scripts/repository.mjs";
 
 test("a stale lens pack is repaired without downloading the model or losing chats", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${devUrl}/app?fixture=1`);
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
+  await downloadButton(page).click();
   const composer = page.getByRole("textbox", { name: /^Compose as / });
   await expect(composer).toBeVisible();
   await composer.fill("Keep this chat during pack recovery");
@@ -30,10 +29,11 @@ test("a stale lens pack is repaired without downloading the model or losing chat
   const requests: string[] = [];
   page.on("request", request => requests.push(request.url()));
   await page.reload();
-  await expect(page.getByRole("button", { name: "Add tools and open", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Open workbench", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Add tools and open", exact: true }).click();
-  await expect(composer).toBeVisible();
+  // The model is offered again for what it lacks, and is not opened without it.
+  await expect(downloadButton(page)).toBeVisible();
+  await expect(composer).toHaveCount(0);
+  await downloadButton(page).click();
+  await arrived(page);
   await expect(page.locator(".msg").filter({ hasText: "Keep this chat during pack recovery" })).toBeVisible();
   expect(requests.some(url => /(?:model|core|sae)\.fixture\.bin/.test(url))).toBe(false);
   const fitted = await page.evaluate(async url => {
@@ -45,9 +45,8 @@ test("a stale lens pack is repaired without downloading the model or losing chat
 
 test("missing instrument actions use the guarded Models route", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1`);
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: /^Compose as / })).toBeVisible();
+  await downloadButton(page).click();
+  await arrived(page);
   await page.evaluate(async ({ componentUrl }) => {
     const [{ default: Recovery }, { mount }] = await Promise.all([
       import(componentUrl), import("/e2e/svelte-runtime.ts"),

@@ -213,6 +213,22 @@ export function cpuBlockSitesBackend(
     }
   };
 
+  /** `softmax_j(q·k_j·scaling)` over `j = 0…p`, `q` that position's queries, `k` every key row. */
+  const attentionRow = (layer: number, head: number, q: Float32Array, k: Float32Array, p: number): Float32Array => {
+    const g = Math.floor(head / (H / KV));
+    const local = isLocalAttentionLayer(spec, layer) && spec.slidingWindow !== null;
+    const lo = local ? Math.max(0, p - spec.slidingWindow! + 1) : 0;
+    const scores = new Float64Array(p + 1).fill(-Infinity);
+    for (let j = lo; j <= p; j += 1) {
+      let s = sum(hd, (i) => q[head * hd + i] * k[(j * KV + g) * hd + i]) * spec.attnScaling;
+      if (spec.attnLogitSoftcap !== null) s = Math.tanh(s / spec.attnLogitSoftcap) * spec.attnLogitSoftcap;
+      scores[j] = s;
+    }
+    const max = Math.max(...scores);
+    const total = sum(p + 1, (j) => (scores[j] === -Infinity ? 0 : Math.exp(scores[j] - max)));
+    return Float32Array.from(scores, (s) => (s === -Infinity ? 0 : Math.exp(s - max) / total));
+  };
+
   // ------------------------------------------------------------------ replay ---
   const openReplay = async (request: BlockSitesReplayRequest): Promise<BrowserBlockSitesReplay> => {
     requireUnits();
@@ -230,6 +246,14 @@ export function cpuBlockSitesBackend(
     const patternLayers = request.patternLayers ?? [];
     const keys = new Map<number, Float32Array>(patternLayers.map((layer) => [layer, new Float32Array(options.contextTokens * KV * hd)]));
     const queries = new Map<number, Float32Array>();
+    const residuals = request.residuals ?? null;
+    const columns = residuals === null ? 0 : residuals.stop - residuals.start;
+    const grid = residuals === null ? null : new Float32Array(residuals.layers.length * columns * d);
+    const whole = request.headPattern ?? null;
+    const reads = request.sites ?? [];
+    const readRows = reads.map(({ name, start, stop }) => new Float32Array((stop - start) * (name === "q" || name === "z" ? H : KV) * hd));
+    const wholeKeys = whole === null ? null : new Float32Array(tokenCount * KV * hd);
+    const wholeQueries = whole === null ? null : new Float32Array(tokenCount * H * hd);
     let open = true;
     const rowOf = (spans: BlockSitesActivityRequest["spans"], position: number): number | null => {
       for (const span of spans) {
@@ -265,6 +289,21 @@ export function cpuBlockSitesBackend(
               put(layout.act, site.act, F);
               put(layout.z, site.z, H * hd);
               if (keys.has(layer)) queries.set(layer, site.queries.slice(t * H * hd, (t + 1) * H * hd));
+            }
+            const at = residuals === null ? -1 : residuals.layers.indexOf(layer);
+            if (at >= 0 && position >= residuals!.start && position < residuals!.stop) {
+              const taken = residuals!.site === "mid" ? site.mid : site.out;
+              grid!.set(taken.subarray(t * d, (t + 1) * d), (at * columns + position - residuals!.start) * d);
+            }
+            reads.forEach(({ layer: of, name, start, stop }, i) => {
+              if (of !== layer || position < start || position >= stop) return;
+              if (name !== "q" && name !== "k" && name !== "v" && name !== "z") throw new TypeError(`the reference model has no attn.${name}`);
+              const width = readRows[i].length / (stop - start);
+              readRows[i].set(site[name].subarray(t * width, (t + 1) * width), (position - start) * width);
+            });
+            if (whole !== null && whole.layer === layer) {
+              wholeKeys!.set(site.keys.subarray(t * KV * hd, (t + 1) * KV * hd), position * KV * hd);
+              wholeQueries!.set(site.queries.subarray(t * H * hd, (t + 1) * H * hd), position * H * hd);
             }
             if (keys.has(layer)) keys.get(layer)!.set(site.keys.subarray(t * KV * hd, (t + 1) * KV * hd), position * KV * hd);
             if (activity && state && scales) {
@@ -302,7 +341,9 @@ export function cpuBlockSitesBackend(
                 if (population && row === activity.populationRow) population[layer * (F + H) + F + h] = v;
               }
               activity.traces.forEach((unit, slot) => {
-                if (unit.layer === layer) traces![slot * activity.rowCount + row] = value(unit.kind, unit.index);
+                if (unit.layer === layer && (unit.kind === "mlp" || unit.kind === "head")) {
+                  traces![slot * activity.rowCount + row] = value(unit.kind, unit.index);
+                }
               });
             }
           }
@@ -327,7 +368,17 @@ export function cpuBlockSitesBackend(
             position: request.anatomyPosition,
           } satisfies StoredPatterns);
         }
+        let triangle: Float32Array | null = null;
+        if (whole !== null) {
+          triangle = new Float32Array((tokenCount * (tokenCount + 1)) / 2);
+          for (let t = 0; t < tokenCount; t += 1) {
+            triangle.set(attentionRow(whole.layer, whole.head, wholeQueries!.subarray(t * H * hd), wholeKeys!, t), (t * (t + 1)) / 2);
+          }
+        }
         return {
+          residuals: grid === null ? null : f32Tensor(grid, [residuals!.layers.length, columns, d]),
+          headPattern: triangle === null ? null : f32Tensor(triangle, [triangle.length]),
+          sites: request.sites ? readRows.map((rows, i) => f32Tensor(rows, [reads[i].stop - reads[i].start, rows.length / (reads[i].stop - reads[i].start)])) : null,
           anatomyTaps: anatomy ? f32Tensor(anatomy, [L, layout.stride]) : null,
           activity: activity && state
             ? {
@@ -376,6 +427,7 @@ export function cpuBlockSitesBackend(
     },
 
     openReplay,
+    queryKeyMap: () => Promise.reject(new UnsupportedBlockError("the reference model has no maps between queries and keys")),
     async attentionRows(capture, heads) {
       requireUnits();
       const data = stored<StoredPatterns>(capture, "pattern_capture");
@@ -384,18 +436,7 @@ export function cpuBlockSitesBackend(
       heads.forEach(({ layer, head }, n) => {
         const at = data.layers.indexOf(layer);
         if (at < 0) throw new RangeError(`layer ${layer} was not captured`);
-        const g = Math.floor(head / (H / KV));
-        const local = isLocalAttentionLayer(spec, layer) && spec.slidingWindow !== null;
-        const lo = local ? Math.max(0, p - spec.slidingWindow! + 1) : 0;
-        const scores = new Float64Array(p + 1).fill(-Infinity);
-        for (let j = lo; j <= p; j += 1) {
-          let s = sum(hd, (i) => data.queries[at][head * hd + i] * data.keys[at][(j * KV + g) * hd + i]) * spec.attnScaling;
-          if (spec.attnLogitSoftcap !== null) s = Math.tanh(s / spec.attnLogitSoftcap) * spec.attnLogitSoftcap;
-          scores[j] = s;
-        }
-        const max = Math.max(...scores);
-        const total = sum(p + 1, (j) => (scores[j] === -Infinity ? 0 : Math.exp(scores[j] - max)));
-        for (let j = 0; j <= p; j += 1) out[n * (p + 1) + j] = scores[j] === -Infinity ? 0 : Math.exp(scores[j] - max) / total;
+        out.set(attentionRow(layer, head, data.queries[at], data.keys[at], p), n * (p + 1));
       });
       return f32Tensor(out, [heads.length, p + 1]);
     },
@@ -500,6 +541,15 @@ export function cpuBlockSitesBackend(
       }
       return f32Tensor(out, [c, H]);
     },
+    async ovContributions(g, z, attnO, layers) {
+      requireUnits();
+      const out = new Float32Array(layers.length * H * hd);
+      layers.forEach((layer, l) => {
+        const b = block(layer), r = spec.sandwich ? rmsScale(attnO.data, l * d, d, spec.rmsEps) : 1;
+        for (let col = 0; col < H * hd; col += 1) out[l * H * hd + col] = r * z.data[l * H * hd + col] * sum(d, (i) => g.data[l * d + i] * (b.attnOutNorm ? b.attnOutNorm[i] : 1) * b.o[i * H * hd + col]);
+      });
+      return f32Tensor(out, [layers.length, H * hd]);
+    },
     async headWriteNorms(z, attnO, layers) {
       requireUnits();
       const c = layers.length;
@@ -553,6 +603,35 @@ export function cpuBlockSitesBackend(
       }
       return { ids: i32Tensor(ids, [n, k]), logits: f32Tensor(logits, [n, k]), logSumExp: f32Tensor(lse, [n]) };
     },
+    async gridReadout(rows, lenses, ids, k) {
+      const [n, m] = [rows.shape[0], ids.length / rows.shape[0]];
+      const transported = new Float32Array(rows.data);
+      lenses.forEach((handle, r) => {
+        if (handle === null) return;
+        const row = rows.data.subarray(r * d, (r + 1) * d);
+        const matrix = lens(handle).matrix;
+        for (let i = 0; i < d; i += 1) transported[r * d + i] = sum(d, (j) => row[j] * matrix[i * d + j]);
+      });
+      const top = await backend.vocabReadoutTopK(f32Tensor(transported, [n, d]), k);
+      const normed = finalRows(transported, n);
+      const probabilities = Float32Array.from(top.logits.data, (z, i) => Math.exp(z - top.logSumExp.data[Math.floor(i / k)]));
+      const rowProbabilities = new Float32Array(n * m);
+      const rowRanks = new Uint32Array(n * m);
+      for (let r = 0; r < n; r += 1) {
+        const all = Float64Array.from({ length: V }, (_, v) => logitsOf(normed, r, v));
+        for (let j = 0; j < m; j += 1) {
+          const own = all[ids[r * m + j]];
+          rowProbabilities[r * m + j] = Math.exp(own - top.logSumExp.data[r]);
+          rowRanks[r * m + j] = all.reduce((above, z) => above + (z > own ? 1 : 0), 0);
+        }
+      }
+      return {
+        ids: top.ids,
+        probabilities: f32Tensor(probabilities, [n, k]),
+        rowProbabilities: f32Tensor(rowProbabilities, [n, m]),
+        rowRanks,
+      };
+    },
     async vocabTokenLogits(rows, ids) {
       const n = rows.shape[0];
       const j = ids.shape[1];
@@ -583,7 +662,7 @@ export function cpuBlockSitesBackend(
       }
       return f32Tensor(out, [n, 2]);
     },
-    async footprintTopK(u, k, handle) {
+    async footprintTopK(u, k, handle, rowIds) {
       checkK(k);
       const stats = statistics(handle);
       const n = u.shape[0];
@@ -591,25 +670,47 @@ export function cpuBlockSitesBackend(
       const width = Math.min(k, kept);
       const ids = new Int32Array(n * width);
       const z = new Float32Array(n * width);
+      const m = rowIds ? rowIds.length / n : 0;
+      const rowZ = new Float32Array(n * m);
+      const rowRanks = new Uint32Array(n * m);
       for (let r = 0; r < n; r += 1) {
         const scale = Math.sqrt(Math.max(variance(stats, u.data, r * d), 1e-30));
         const offset = sum(d, (i) => u.data[r * d + i] * stats.meanE[i]);
-        const all = Float64Array.from({ length: V }, (_, v) => stats.keep[v]
-          ? (sum(d, (i) => u.data[r * d + i] * model.embed[v * d + i]) * spec.embedScale - offset) / scale
-          : -Infinity);
+        const of = (v: number) => (sum(d, (i) => u.data[r * d + i] * model.embed[v * d + i]) * spec.embedScale - offset) / scale;
+        const all = Float64Array.from({ length: V }, (_, v) => stats.keep[v] ? of(v) : -Infinity);
+        for (let j = 0; j < m; j += 1) {
+          const own = of(rowIds![r * m + j]);
+          rowZ[r * m + j] = own;
+          rowRanks[r * m + j] = all.reduce((above, value) => above + (value > own ? 1 : 0), 0);
+        }
         topIndices(all, width).forEach((v, j) => {
           ids[r * width + j] = v;
           z[r * width + j] = all[v];
         });
       }
-      return { ids: i32Tensor(ids, [n, width]), z: f32Tensor(z, [n, width]) };
+      return { ids: i32Tensor(ids, [n, width]), z: f32Tensor(z, [n, width]), ...(m ? { rowZ: f32Tensor(rowZ, [n, m]), rowRanks } : {}) };
     },
     async unembedCotangent(hFinal, ids) {
       const n = ids.length;
       const out = new Float32Array(n * d);
+      const cap = spec.finalLogitSoftcap;
       for (let r = 0; r < n; r += 1) {
         const scale = rmsScale(hFinal.data, r * d, d, spec.rmsEps);
-        for (let i = 0; i < d; i += 1) out[r * d + i] = scale * model.finalNorm[i] * model.embed[ids[r] * d + i];
+        const rowOff = ids[r] * d;
+        for (let i = 0; i < d; i += 1) out[r * d + i] = scale * model.finalNorm[i] * model.embed[rowOff + i];
+        if (spec.centred) {
+          let mean = 0;
+          for (let i = 0; i < d; i += 1) mean += out[r * d + i];
+          mean /= d;
+          for (let i = 0; i < d; i += 1) out[r * d + i] -= mean;
+        }
+        if (cap !== null) {
+          let logit = 0;
+          for (let i = 0; i < d; i += 1) logit += hFinal.data[r * d + i] * scale * model.finalNorm[i] * model.embed[rowOff + i];
+          const t = Math.tanh(logit / cap);
+          const slope = 1 - t * t;
+          for (let i = 0; i < d; i += 1) out[r * d + i] *= slope;
+        }
       }
       return f32Tensor(out, [n, d]);
     },

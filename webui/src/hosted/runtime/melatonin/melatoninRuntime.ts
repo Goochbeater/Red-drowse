@@ -228,6 +228,7 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     actions: string;
     steering: PreparedSteering;
   } | null = null;
+  private readonly singleToken = new Uint32Array(1);
   private freed = false;
 
   private constructor(
@@ -313,6 +314,18 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
       options.signal?.throwIfAborted();
       const maxSequence = Math.min(options.maxSequence, model.info.max_position_embeddings);
       const session = model.newSession(maxSequence);
+      // Warm up both tiled prefill (T > 4) and matvec decode (T = 1) WGSL pipelines during load
+      // so the first user prompt starts at steady-state speed instead of stalling on shader compile.
+      if (maxSequence >= 6 && model.info.vocab_size > 1) {
+        try {
+          const warmId = Math.min(1, model.info.vocab_size - 1);
+          await model.forward(Uint32Array.of(warmId, warmId, warmId, warmId, warmId), { session, logits: "none" });
+          await model.forward(Uint32Array.of(warmId), { session, logits: "last" });
+          session.reset();
+        } catch {
+          session.reset();
+        }
+      }
       return new MelatoninRuntime(
         model,
         tokenizer,
@@ -391,7 +404,14 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     logits: "none" | "last",
   ): Promise<MelatoninForwardResult> {
     try {
-      const out = await this.model.forward(Uint32Array.from(tokenIds), {
+      let input: Uint32Array;
+      if (tokenIds.length === 1) {
+        this.singleToken[0] = tokenIds[0];
+        input = this.singleToken;
+      } else {
+        input = Uint32Array.from(tokenIds);
+      }
+      const out = await this.model.forward(input, {
         session: this.session,
         ...(hooks === null ? {} : { hooks: hooks as PreparedHookProgram }),
         logits,
@@ -516,8 +536,8 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     if (specs.size === 0) return gates;
     const sites = melatoninSites(this.model as unknown as SteeringModelPort);
     for (const [name, { unit, scale }] of specs) {
-      if (unit.kind === "mlp") {
-        gates.set(name, new this.renderer.UnitGate("mlp", [...scale]));
+      if (unit.kind === "mlp" || unit.kind === "ov") {
+        gates.set(name, new this.renderer.UnitGate(unit.kind, [...scale]));
         continue;
       }
       // Native reads the head's write as the residual sees it (`head_write_matrix`): centred

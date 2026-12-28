@@ -1,25 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- The mark: a closed eye cut from the depth ramp, in the paper's colour, one file for both themes.
-       Its geometry is drowse-mark-light.svg's and drowse-mark-dark.svg's; the ramp's stops are its
-       oklch mix from deep to late, as Logprob draws it, in each theme. -->
-  <style>
-    .s0 { stop-color: #6a4fe0 } .s1 { stop-color: #4c63dc } .s2 { stop-color: #2a73d0 } .s3 { stop-color: #007fbf } .s4 { stop-color: #0b87ad }
-    .eye { stroke: #ffffff }
-    @media (prefers-color-scheme: dark) {
-      .s0 { stop-color: #a08bff } .s1 { stop-color: #86a1ff } .s2 { stop-color: #69b6ff } .s3 { stop-color: #52c9ff } .s4 { stop-color: #4fd8f5 }
-      .eye { stroke: #0b0d12 }
-    }
-  </style>
-  <defs>
-    <linearGradient id="ramp" x1="0" x2="1" y1="0" y2="0">
-      <stop class="s0" offset="0" /><stop class="s1" offset=".25" /><stop class="s2" offset=".5" /><stop class="s3" offset=".75" /><stop class="s4" offset="1" />
-    </linearGradient>
-  </defs>
-  <rect class="tile" width="64" height="64" rx="16" fill="url(#ramp)" />
-  <g class="eye" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M15 27c4.5 8 10.5 12 17 12s12.5-4 17-12" />
-    <path d="m21.5 34.5-3 4.5" />
-    <path d="M32 39v5.5" />
-    <path d="m42.5 34.5 3 4.5" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- A closed eye in the app's ramp of colors, on its night. Drawn by scripts/art.mjs in stdlogits/drowse.ai. -->
+  <defs><linearGradient id="ramp" gradientUnits="userSpaceOnUse" x1="8.32" x2="55.68" y1="0" y2="0"><stop offset="0" stop-color="#a08bff"/><stop offset="0.25" stop-color="#86a1ff"/><stop offset="0.5" stop-color="#69b6ff"/><stop offset="0.75" stop-color="#52c9ff"/><stop offset="1" stop-color="#4fd8f5"/></linearGradient></defs>
+  <rect width="64" height="64" rx="15" fill="#0b0d12"/>
+  <g fill="none" stroke="url(#ramp)" stroke-linecap="round" stroke-linejoin="round"><path d="M8.32 18.24C17.92 37.44 46.08 37.44 55.68 18.24" stroke-width="7.68"/><path d="M15.09 26.74C12.02 30.51 9.87 32.4 5.36 36.17M32 32.64C32 37.5 32 39.94 32 44.8M48.91 26.74C51.98 30.51 54.13 32.4 58.64 36.17" stroke-width="6.4"/></g>
 </svg>

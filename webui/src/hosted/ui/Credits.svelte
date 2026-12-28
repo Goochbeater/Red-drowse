@@ -51,6 +51,7 @@
     { name: "The Assistant Axis", by: "Anthropic", href: "https://arxiv.org/abs/2601.10387", note: "The personas source is derived from its framing." },
     { name: "Verbalizable workspace", by: "Gurnee et al., 2026", href: "https://transformer-circuits.pub/2026/workspace/index.html", note: "The R and S lenses implement this method." },
     { name: "Neuron Lens", by: "Standard Logits", href: "https://neuron-lens.com", note: "Neuron and head reads follow its definitions." },
+    { name: "Neuron-Based Attention Might Just Work", by: "Cammarata, Tigges et al., Goodfire, 2026", href: "https://www.goodfire.com/research/neuron-based-attention-might-just-work", note: "Attention is read as this work reads it: by the neurons of what a word looks for, of what it is found by, and of what is carried over." },
   ];
   const interpretability: Credit[] = [
     { name: "Gemma Scope 2", by: "Google DeepMind", note: "Sparse autoencoders for Gemma 3, used for SAE readings." },
@@ -241,7 +242,7 @@
     <section class="contribute-section" aria-labelledby="contribute-title">
       <div class="caption">
         <h2 id="contribute-title">Want to help?</h2>
-        <p>Report a bug, suggest a change, or send a fix. If something broke, include the steps to reproduce it.</p>
+        <p>Report a bug, suggest a change or send a fix. If something broke, say how to make it happen again.</p>
       </div>
       <a class="contribute-action" href="/contribute">Ways to contribute</a>
     </section>
@@ -274,6 +275,7 @@
   h3 { display: flex; align-items: center; gap: var(--s1); color: var(--ink); font: var(--type-label); }
   .member-handle, .member-website { display: inline-flex; align-items: center; gap: var(--s1); color: var(--ink2); font: var(--type-small); }
   .member-website { color: var(--ink3); }
+  @media (pointer: coarse) { .member-handle, .member-website { min-height: 36px; } }
 
   .thanks-list { display: flex; flex-wrap: wrap; gap: var(--s2); }
   .thanks-list a { display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4) var(--s2) var(--s2); border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); }

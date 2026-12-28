@@ -1,63 +1,46 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
   import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "../../lib/theme";
-  import { knock } from "./passage";
+  import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
+  import SettingsOver from "./SettingsOver.svelte";
 
-  // The site's header, drawn as the dashboard's is: the name set in type is the mark, then the
-  // pages as quiet links, then the one way in and the theme. Inside /app (Chats and Models) the
-  // links are the app's own two places.
-  type Current = "home" | "chats" | "models" | "credits" | "contact" | "learn" | "privacy" | "about" | "contribute";
+  // The public pages' header, laid out as the app's is: the name set in type is the mark, then the pages as quiet links
+  // (on a phone, in the menu), the theme, the one way in, and a menu.
+  type Current = "home" | "models" | "credits" | "contact" | "privacy" | "about" | "contribute";
 
-  let { current, variant, onChats, onModels, showChats = true, siteNavigation = true, homeHref = "/", leading }: {
-    current?: Current;
-    /** "site" for public pages, "app" inside /app. Chats and Models default to "app". */
-    variant?: "site" | "app";
-    onChats?: () => void;
-    onModels?: () => void;
-    /** Hide the Chats link, for example before the first chat exists. */
-    showChats?: boolean;
-    siteNavigation?: boolean;
-    homeHref?: string;
-    leading?: Snippet;
-  } = $props();
+  let { current, siteNavigation = true }: { current?: Current; siteNavigation?: boolean } = $props();
 
-  const app = $derived((variant ?? (current === "chats" || current === "models" ? "app" : "site")) === "app");
-
-  /** A plain click runs the in-app move; a modified one opens the link as the browser would. */
-  function navigate(event: MouseEvent, action?: () => void) {
-    if (!action || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    action();
-  }
+  let w = $state(1280), settings = $state(false);
+  const phone = $derived(w <= 720), go = (href: string) => () => location.assign(href);
+  const PAGES: { label: string; href: string; at: Current }[] = [{ label: "Models", href: "/app?choose=1", at: "models" }, { label: "Credits", href: "/credits", at: "credits" }, { label: "Contribute", href: "/contribute", at: "contribute" }];
+  const groups = $derived<MenuGroup[]>([
+    ...(siteNavigation && phone ? [{ items: PAGES.map(({ label, href, at }) => ({ label, disabled: current === at, run: go(href) })) }] : []),
+    { items: [{ label: "Settings", run: () => { settings = true; } }] },
+  ]);
 </script>
 
-<header class="page-header" class:app>
-  <div class="page-leading">
-    {@render leading?.()}
-    <a class="page-brand" href={homeHref} aria-label="Drowse home" aria-current={current === "home" ? "page" : undefined} translate="no" onclick={current === "home" ? knock : undefined} onpointerup={current === "home" ? knock : undefined}>drowse</a>
-  </div>
+{#snippet extra()}<span>Theme</span><ThemeButton {theme} />{/snippet}
+
+<header bind:clientWidth={w} class="page-header" class:home={current === "home"}>
+  <!-- (The homepage says the name and offers the way in itself, large.) -->
+  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href="/" aria-label="Drowse home" translate="no">drowse</a></div>{/if}
   {#if siteNavigation}
     <nav aria-label="Primary navigation">
-      {#if app}
-        {#if showChats}<a href="/app" aria-current={current === "chats" ? "page" : undefined} onclick={(event) => navigate(event, onChats)}>Chats</a>{/if}
-        <a href="/app?choose=1" aria-current={current === "models" ? "page" : undefined} onclick={(event) => navigate(event, onModels)}>Models</a>
-      {:else}
-        <a href="/learn" aria-current={current === "learn" ? "page" : undefined}>Learn</a>
-        <a href="/app?choose=1" onclick={(event) => navigate(event, onModels)}>Models</a>
-        <a href="/credits" aria-current={current === "credits" ? "page" : undefined}>Credits</a>
-        <a href="/contribute" aria-current={current === "contribute" ? "page" : undefined}>Contribute</a>
-      {/if}
+      {#each PAGES as { label, href, at } (at)}<a {href} aria-current={current === at ? "page" : undefined}>{label}</a>{/each}
     </nav>
   {/if}
   <div class="header-end">
-    {#if siteNavigation && !app}<a class="open-action" href="/app">Open Drowse</a>{/if}
-    <ThemeButton {theme} />
+    {#if !phone}<ThemeButton {theme} />{/if}
+    {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open Drowse</a>{/if}
+    <HeaderMenu {groups} extra={phone ? extra : undefined} />
   </div>
 </header>
+{#if settings}<SettingsOver onclose={() => { settings = false; }} />{/if}
 
 <style>
   .page-header {
+    position: relative;
+    z-index: 2;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "leading nav end";
@@ -69,26 +52,26 @@
     padding: var(--s4) var(--gutter);
   }
   .page-leading { grid-area: leading; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-  .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .page-header.home { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nav end"; }
+  .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; view-transition-name: drowse-mark; }
   nav { grid-area: nav; display: flex; align-items: center; gap: var(--s5); min-width: 0; overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
   nav a { flex: none; color: var(--ink3); font: var(--type-small); white-space: nowrap; transition: color var(--fast) var(--ease); }
   nav a[aria-current="page"] { color: var(--ink); }
   .header-end { grid-area: end; display: flex; align-items: center; gap: var(--s2); }
-  .open-action { display: inline-flex; align-items: center; height: 36px; padding: 0 var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); white-space: nowrap; transition: opacity var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .open-action { display: inline-flex; align-items: center; height: 36px; padding: 0 var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); white-space: nowrap; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  /* (A finger needs more room than their letters take.) */
+  @media (pointer: coarse) { .page-brand, nav a { padding-block: 12px; } }
   .open-action:active { scale: 0.97; }
   @media (hover: hover) {
     nav a:hover { color: var(--ink); }
-    .open-action:hover { opacity: 0.86; }
+    .open-action:hover { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
   }
-  /* A phone: the mark and the way in on the first row, the pages under them. */
+  /* A phone: the mark, the way in, and the pages in the menu. (They are at the foot of every page too.) */
   @media (max-width: 720px) {
-    .page-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "leading end" "nav nav"; gap: var(--s2) var(--s4); }
-    .page-header.app { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "leading nav end"; }
-    nav { gap: var(--s4); min-height: 44px; }
-    .open-action { height: 44px; }
-    nav a { position: relative; }
-    nav a::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; translate: -50% -50%; }
+    .page-header { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "leading end"; gap: var(--s4); min-height: 64px; padding: 10px var(--gutter); box-sizing: border-box; }
+    nav { display: none; }
+    .open-action { height: 44px; padding: 0 20px; }
   }
   @media (forced-colors: active) { .open-action { border: 1px solid ButtonText; } }
 </style>

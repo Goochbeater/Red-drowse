@@ -50,7 +50,7 @@ for (const [zone, instant, expected] of [
 ]) {
   test.describe(`${zone} at ${instant}`, () => {
     test.use({ timezoneId: zone });
-    test("default chat names use the browser clock and survive messages and reload", async ({ page }) => {
+    test("a chat is named by its first words, or else by the browser clock, and keeps that name", async ({ page }) => {
       await page.clock.setFixedTime(new Date(instant));
       await page.goto("http://127.0.0.1:4176/app?layoutFixture=base");
       await page.getByRole("textbox", { name: "Editable completion buffer" }).fill("My first message is not the title");
@@ -58,11 +58,18 @@ for (const [zone, instant, expected] of [
       await expect.poll(() => page.evaluate(async url =>
         (await import(url)).currentLoomTreeSnapshot()?.nodes.some((node: { tokens?: unknown[] }) => node.tokens?.length), modules.stores)).toBe(true);
       await waitForReply(page);
-      const original = await page.evaluate(async modules => {
+      const spoken = await page.evaluate(async modules => {
         const { conversationLibrary, flushConversationAutosave } = await import(modules.saved);
         await flushConversationAutosave();
         return (await conversationLibrary.list()).conversations[0];
       }, modules);
+      expect(spoken.name).toBe("My first message is not the title");
+      // Saved with no words to name it by, the same chat takes the time.
+      const original = await page.evaluate(async ({ modules, spoken }) => {
+        const { conversationLibrary } = await import(modules.saved);
+        await conversationLibrary.delete(spoken.id);
+        return conversationLibrary.autosave(spoken.snapshot, null, "base");
+      }, { modules, spoken });
       expect(original.name).toBe(expected);
       expect(original.createdAt).toBe(Date.parse(instant));
       await page.clock.setFixedTime(new Date(Date.parse(instant) + 86_400_000));
@@ -75,11 +82,11 @@ for (const [zone, instant, expected] of [
       }, { modules, id: original.id });
       expect(updated.name).toBe(expected);
       await mountHome(page);
-      await expect(page.locator(`[data-saved-conversation="${original.id}"] .chat-name .morph-source`)).toHaveText(expected);
+      await expect(page.locator(`[data-saved-conversation="${original.id}"]  b`)).toHaveText(expected);
       await page.reload();
       await expect(page.getByRole("textbox", { name: "Editable completion buffer" })).toBeVisible();
       await mountHome(page);
-      await expect(page.locator(`[data-saved-conversation="${original.id}"] .chat-name .morph-source`)).toHaveText(expected);
+      await expect(page.locator(`[data-saved-conversation="${original.id}"]  b`)).toHaveText(expected);
     });
   });
 }
@@ -92,18 +99,19 @@ test("renaming a chat on Your chats preserves order and activity time through re
   const target = records.at(-1);
   const card = page.locator(`[data-saved-conversation="${target.id}"]`);
   const timestamp = await card.locator("time").getAttribute("datetime");
-  await card.locator(".chat-name").click();
-  const input = card.getByRole("textbox", { name: "Chat name", exact: true });
+  await card.getByRole("button", { name: `More for “${target.name}”`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const input = card.getByRole("textbox", { name: "A name for this chat", exact: true });
   await input.fill("Alpha renamed");
   await input.press("Enter");
-  await expect(card.locator(".chat-name")).toContainText("Alpha renamed");
+  await expect(card.locator("b")).toHaveText("Alpha renamed");
   expect(await order(page)).toEqual(before);
   await expect(card.locator("time")).toHaveAttribute("datetime", timestamp!);
   await seed(page);
   await mountHome(page);
   await expect(page.locator("[data-saved-conversation]")).toHaveCount(3);
   expect(await order(page)).toEqual(before);
-  await expect(card.locator(".chat-name")).toContainText("Alpha renamed");
+  await expect(card.locator("b")).toHaveText("Alpha renamed");
 });
 
 test("renaming in the saved-chat drawer preserves position and activity time", async ({ page }) => {

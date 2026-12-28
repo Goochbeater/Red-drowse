@@ -5,8 +5,9 @@
 export const huggingFaceOrigin = "https://huggingface.co";
 export const huggingFaceRedirectOrigins = ["https://us.aws.cdn.hf.co"];
 const neuronpediaOrigin = "https://www.neuronpedia.org";
+const neuronLensDataOrigin = "https://data.neuron-lens.com";
 
 /** The hosted CSP's connect-src origins, sorted, after `'self'`. */
 export function hostedConnectOrigins() {
-  return [huggingFaceOrigin, ...huggingFaceRedirectOrigins, neuronpediaOrigin].sort();
+  return [neuronLensDataOrigin, huggingFaceOrigin, ...huggingFaceRedirectOrigins, neuronpediaOrigin].sort();
 }

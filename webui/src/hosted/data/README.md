@@ -27,3 +27,16 @@ The recording was made on the MLC runtime; its recorder and preparation step (wh
 cd webui
 node scripts/not-found-recording.test.mjs
 ```
+
+# Recorded reply on the models page
+
+`sea.json` is one reply of Qwen3 1.7B to "Describe the sea at night in one sentence.", recorded on 2026-12-25 in Drowse itself (Chrome, WebGPU, melatonin; temperature 1, top-p 0.95, seed 1, no steering). It is what someone reads while a model downloads. Nothing in it is written or changed by hand.
+
+- `reply` and `odds`: its tokens, and at each the model's own probabilities at temperature 1, before top-p (the eight likeliest, and the token that was drawn).
+- `layers`: for each layer the four likeliest words of the R lens at every position, the R lens's share of the depth rule (`trust`), the reply's own token there, and in the first layers, where that share is under one half, the five words the S lens puts first.
+- `push`: the five neurons with the largest contribution to each token (direct logit attribution, in logits), with the label of an MLP neuron where one is known well enough. An attention neuron (`ov`) of this model is synthetic: one of the directions fitted to what its heads carry.
+- `before`: the tokens the model had before its reply, and `drew`: for each token of the reply the five earlier words that did the most for it or against it, with the head that says the most of each: its layer, its number, the row it looked at, the weight, what that did in logits, how much of the match came from where the two stand, and the query, key and output neuron it is told by. (Beside a query or key neuron stands the weight there would have been without it, -1 where that was not computed; beside an output neuron its share of what was carried.)
+- `neurons`: the synthetic attention neurons with a name: the words each is told by, how much of its firing on ordinary text they hold, and how alike they are.
+- `ways`: 34 forks, each the reply up to one token, another token put in its place, and what the model wrote after it.
+
+Probabilities are rounded to 1e-4. The R lens at the last layer equals the recorded odds to within 1.2e-5. Labels are Neuron Lens's, by Claude Haiku 5.5. The attention was recorded again on 2026-12-26 with the same settings, which gave the same reply. `sample/sea.ts` reads the file.

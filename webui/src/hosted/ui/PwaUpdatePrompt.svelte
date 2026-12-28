@@ -280,13 +280,13 @@
       {#if updateAvailable}
         <strong>A Drowse update is ready.</strong>
         {#if confirmingPause && downloadActive}
-          <span>Updating will pause your download. Files already downloaded are kept, and you can resume after the update.</span>
+          <span>Updating pauses your download. Files already downloaded are kept. You can go on after the update.</span>
         {:else}
           <span>Your installed models and conversations will stay on this device.</span>
         {/if}
       {:else if offlineReady && !registrationError}
-        <strong>The interface is ready offline.</strong>
-        <span>Once a model is installed, Drowse can reopen and generate offline.</span>
+        <strong>Drowse is ready offline.</strong>
+        <span>A model that is on this device opens and answers without a connection.</span>
       {:else}
         <strong>Offline app setup failed.</strong>
         <span>{registrationError}</span>

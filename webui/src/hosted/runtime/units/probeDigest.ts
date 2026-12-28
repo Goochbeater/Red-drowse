@@ -105,7 +105,9 @@ export function unitProbeDigest(modelId: string, unit: string, detail: string, s
   return pythonDigest([
     "units-readout-v2",
     modelId,
-    unit,
+    // The digest spells an MLP neuron and an expert as it first did (`L8/mlp344`, native
+    // `probe_hash`), so the hashes saved in recipes still match.
+    unit.replace("/n", "/mlp").replace("/N", "/MLP"),
     detail,
     { list: scale.map((value) => ({ float: pythonRound(value, 9) })) },
   ]);

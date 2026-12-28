@@ -448,12 +448,12 @@ function validateVariant(value: unknown, index: number, engine: EngineIdentity):
     }
   }
   for (const profile of contextProfiles) {
-    // One SAE, one S lens and one units pack per context; R packs may be several (the active
-    // one is chosen in the Lens room). A units pack reads through the R and S lenses it binds.
+    // One SAE, one S lens, one units and one attention pack per context; R packs may be several (the
+    // active one is chosen in the Lens room). A units pack reads through the R and S lenses it binds.
     const compatible = (kind: CatalogInstrumentPack["kind"]) => packs.filter((pack) =>
       pack.kind === kind && pack.compatibleContextBindingSha256.includes(profile.bindingSha256)
     );
-    for (const kind of ["sae", "slens", "units"] as const) {
+    for (const kind of ["sae", "slens", "units", "attention"] as const) {
       if (compatible(kind).length > 1) {
         throw invalid(
           `${path} context ${profile.contextTokens} has multiple compatible ${kind} packs: ${
@@ -642,7 +642,7 @@ function validatePack(value: unknown, index: number): CatalogInstrumentPack {
     path,
   );
   identifier(item.id, `${path}.id`);
-  if (!["core", "jlens", "slens", "units", "sae"].includes(item.kind as string)) {
+  if (!["core", "jlens", "slens", "units", "attention", "sae"].includes(item.kind as string)) {
     throw invalid(`${path}.kind is invalid`);
   }
   text(item.displayName, `${path}.displayName`);

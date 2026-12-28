@@ -18,7 +18,7 @@ test("pointer controls stay quiet and keyboard navigation retains its focus ring
   expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
   await slider.press("Home");
   await expect(slider).toHaveCSS("outline-style", "solid");
-  await expect(slider).toHaveValue("0");
+  await expect(slider).toHaveValue("-0.15");
   const inspect = demo.getByRole("button", { name: "Inspect", exact: true });
   await inspect.focus();
   await inspect.press(" ");

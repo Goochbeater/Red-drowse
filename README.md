@@ -6,13 +6,13 @@
 The source of [drowse.ai](https://drowse.ai), a workbench for looking inside
 language models and steering them. It runs in the browser: open a model, talk to
 it, read every token through probes, sparse features and two lenses, steer it
-with concepts, words, features or single neurons and heads, and compare how the
-reply changes.
+with concepts, words, features or single neurons, and compare how the reply
+changes.
 
 Inference, steering and measurement run on your device through WebGPU. There is
 no inference server, and prompts, conversations and fitted artifacts stay in the
-browser. [Open Drowse](https://drowse.ai/app), or start with the
-[guides](https://drowse.ai/learn).
+browser. [Open Drowse](https://drowse.ai/app). How a model works, and what can be
+read in one, is told on [standardlogits.com](https://standardlogits.com).
 
 Everything the site needs is in this repository: the dashboard, the browser
 runtime, drowse-core (the Rust crate that parses, composes and fits steering) and
@@ -21,6 +21,27 @@ the tools that build the model and instrument packs. Models run on
 [core](https://github.com/stdlogits/core).
 
 ## The dashboard
+
+A first visit opens the models page, where you can write a first message while the
+model downloads. Later visits open on your chats. Two views show the same
+conversation, and a switch in the header changes between them at any time.
+
+### Simple
+
+Three pages: **Chat**, **Loom** and **Circuits**.
+
+- **Press a word** the model wrote to look inside it: what it could have written
+  instead, how each layer leaned, the neurons that pushed it and the earlier words
+  it looked back at. Press and hold for the neurons of the whole reply.
+- **Steer** holds the dials: concepts, words and single neurons. **Try it** writes
+  the answer again beside the first.
+- **Loom** is the tree of everything written so far. Every stream is a way the
+  conversation went, as wide as its share, and any word can start another.
+- **Circuits** follows a word back through the neurons and attention neurons that led
+  to it, to the earlier words they read. Each number is the share of the word's lead
+  over an average word that goes through that neuron.
+
+### Technical
 
 The header holds six rooms: **Workbench**, **Units**, **Lens**, **Probes**,
 **Artifacts** and **Model**, and its search (⌘K) finds any room, tool or kind of
@@ -36,12 +57,12 @@ instruments: the unit probes, the live lens readout, the geometry probes, the
 SAE's features and sampling.
 
 - **A token.** Click any token for its alternatives with log probabilities (and a
-  fork from any of them), its anatomy (the neurons and heads that pushed it, each
-  pushed or silenced in a click, then what the residual reads as through both
-  lenses layer by layer) and its probe and feature readings. The readings can be
+  fork from any of them), its anatomy (the neurons that pushed it, attention's
+  included, each pushed or silenced in a click, then what the residual reads as
+  through both lenses layer by layer) and its probe and feature readings. The readings can be
   replayed without the steering for comparison.
 - **A probe** opens its fitted geometry, layer by layer.
-- **A unit** (a neuron or head) opens what it writes and fires on, and its
+- **A unit** (a neuron or a head) opens what it writes and fires on, and its
   activity over the reply.
 
 **Steering** is built from chips, in one place over the composer. **+ Steer** adds
@@ -66,7 +87,7 @@ rooms share that cursor, so a token chosen in one is the token in the other.
 | Room | Purpose |
 |---|---|
 | **Units** | The neurons and heads strongest at the token (or at their peak over the reply), a whole layer at once, and the chosen unit's activity, writes, Push and Silence |
-| **Lens** | Each layer at the token through both lenses (what the S lens reads, what the R lens says, weighted by depth), steered or not, with the lens probes |
+| **Lens** | The whole grid: every layer at every token through either lens, how surely each box reads and where a word stands in it, what led to a box, then the lens probes |
 | **Probes** | The linear probes and vectors (the value at the token, the trace over the conversation), then the manifolds (where the token sits in the fitted geometry), then SAE features |
 | **Artifacts** | Where everything is prepared: lens, unit and SAE packs to install, probes (built, installed, combined), templates and roles |
 | **Model** | The model's layers, neurons and heads, the device, and what is installed for it |
@@ -152,7 +173,7 @@ Chips, saved recipes and browser agents all speak one expression format:
 | `@when:<probe><op><value>` | Apply a term only while a live probe reading holds |
 | `jlens/<word>`, `jlens/#<id>`, `sae/<id>` | Steer toward saying a token (the raised vector of its R-lens read) or along an SAE decoder row |
 | `slens/<word>`, `slens/#<id>` | Steer toward having read a token: its S-lens footprint at each layer, raised to a vector |
-| `L8/mlp344`, `L20/Q17` | A unit, an MLP neuron or a head: push along a neuron's write, or mean-ablate either (`!L20/Q17`) |
+| `L8/n344`, `L20/Q17` | A unit, an MLP neuron or a head: push along a neuron's write, or mean-ablate either (`!L20/Q17`) |
 
 A bare pole or node label such as `formal` resolves to its concept or manifold; an
 ambiguous name is refused rather than guessed. The operands of `~`, `|` and `!` must
@@ -208,9 +229,17 @@ pack holds.
 
 ## Neurons and heads
 
-On Gemma 3 and Qwen3 models, every MLP neuron (`L8/mlp344`) and attention head
+On Gemma 3 and Qwen3 models, every MLP neuron (`L8/n344`) and attention head
 (`L20/Q17`) is something you can read, probe, gate on and steer, named as
 [neuron-lens.com](https://neuron-lens.com) names it.
+
+Attention has neurons too: of its queries (`L4/q123`), its keys (`L4/k123`) and its
+output (`L4/ov123`), and in a Gated DeltaNet layer one per key channel (`L7/qk440`).
+Where a layer has a gate they are the model's own. An ordinary softmax head has
+none, since its parts can be turned any way without changing what it computes, so an
+`attention` pack brings neurons that were fitted to it. Drowse shows those in gold
+and calls them synthetic. They are read over a finished reply. Any of them can be
+silenced and an output neuron can be pushed. No attention pack is published yet.
 
 - **Reads.** A neuron *writes* (its output direction, read where it lands) and
   *fires on* (its input direction, read where it reads); its activation takes both
@@ -226,8 +255,8 @@ On Gemma 3 and Qwen3 models, every MLP neuron (`L8/mlp344`) and attention head
   replacing its activity with its mean.
 
 GPT-2 and Pythia serve unit activity, probes and steering but ship no lens packs, so
-they have no token anatomy, writes or reads. Qwen 3.5 2B Base is built differently
-and offers no units.
+they have no token anatomy, writes or reads. Qwen3.5 2B Base has no units until a
+core pack with its neutral statistics is published.
 
 ## Sparse autoencoders
 

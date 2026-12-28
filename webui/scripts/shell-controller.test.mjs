@@ -350,10 +350,10 @@ try {
     assert.equal(option.modelType, "base");
     assert.match(option.context, /Text completion/);
     assert.deepEqual(option.firstRunPacks.map((pack) => [pack.kind, pack.requiredForSetup, pack.selected]),
-      [["jlens", false, false], ["sae", true, true]]);
+      [["jlens", false, true], ["sae", true, true]]);
     await shell.download(variant.id);
     assert.ok(calls.includes(`download-pack:${variant.id}:base-sae`));
-    assert.ok(!calls.includes(`download-pack:${variant.id}:smollm2-jlens`));
+    assert.ok(calls.includes(`download-pack:${variant.id}:smollm2-jlens`), "what it is read with comes along on a phone too");
     assert.equal(shell.current().models[0].setupComplete, true);
 
     variant.packs = variant.packs.filter((pack) => pack.kind !== "sae");
@@ -369,7 +369,7 @@ try {
     assert.equal(generationOnly.current().models[0].setupComplete, true);
   });
 
-  test("choosing units on a base model chooses the R and S packs it reads through", async () => {
+  test("a base model comes with its neurons, and choosing them chooses the R and S packs they are read through", async () => {
     const document = catalogFixture();
     document.models[0].modelType = "base";
     const variant = document.models[0].variants[0];
@@ -382,9 +382,7 @@ try {
     const selection = () => Object.fromEntries(
       shell.current().models[0].firstRunPacks.map((pack) => [pack.kind, pack.selected]),
     );
-    assert.deepEqual(selection(), { jlens: false, slens: false, units: false }, "a base model chooses no lens by default");
-    shell.setOptionalPackSelected(variant.id, "base-units", true);
-    assert.deepEqual(selection(), { jlens: true, slens: true, units: true });
+    assert.deepEqual(selection(), { jlens: true, slens: true, units: true }, "what it is read with comes by default");
     const lens = shell.current().models[0].firstRunPacks.find((pack) => pack.kind === "jlens");
     shell.setOptionalPackSelected(variant.id, lens.id, false);
     assert.deepEqual(selection(), { jlens: false, slens: true, units: false }, "dropping the R pack drops units");
@@ -417,11 +415,13 @@ try {
     const selection = () => Object.fromEntries(
       shell.current().models[0].firstRunPacks.map((pack) => [pack.kind, pack.selected]),
     );
-    assert.deepEqual(selection(), { jlens: false, slens: false, units: false });
+    assert.deepEqual(selection(), { jlens: true, slens: true, units: false }, "what doesn't fit beside the rest stays out");
     assert.throws(() => shell.setOptionalPackSelected(variant.id, "big-units", true), /graphics memory/);
-    assert.deepEqual(selection(), { jlens: false, slens: false, units: false }, "nothing was chosen");
-    shell.setOptionalPackSelected(variant.id, "big-slens", true);
-    assert.deepEqual(selection(), { jlens: false, slens: true, units: false }, "the S pack alone fits");
+    assert.deepEqual(selection(), { jlens: true, slens: true, units: false }, "nothing changed");
+    shell.setOptionalPackSelected(variant.id, "big-slens", false);
+    assert.deepEqual(selection(), { jlens: true, slens: false, units: false });
+    assert.throws(() => shell.setOptionalPackSelected(variant.id, "big-units", true), /graphics memory/);
+    assert.deepEqual(selection(), { jlens: true, slens: false, units: false }, "nothing was chosen");
     shell.dispose();
   });
 
@@ -1395,7 +1395,7 @@ try {
     assert.equal(lowSignalBlock.code, "OPTIONAL_PACK_RESIDENT_BUDGET_EXCEEDED");
     assert.ok(lowSignalBlock.requiredBytes > lowSignalBlock.limitBytes);
     assert.deepEqual(lowSignalBlock.packIds, [largeJlens.id, largeSae.id]);
-    assert.match(lowSignalBlock.message, /Remove one installed tool/u);
+    assert.match(lowSignalBlock.message, /Remove one of the installed tools/u);
     assert.equal(
       optionalPackHardwareBlock(
         alternateLargeJlens,
@@ -1933,6 +1933,47 @@ try {
 
     assert.equal(shell.current().runtime.phase, "ready");
     assert.ok(calls.includes("load:smollm2-360m-q4f32:2048"));
+  });
+
+  test("a setup that was cut off keeps its additions, and one without them gets them before it is opened", async () => {
+    const document = catalogFixture();
+    const variant = document.models[0].variants[0];
+    variant.packs.push(
+      optionalInstrumentPack(variant, "fixture-slens", "slens", 50, "e".repeat(64)),
+      optionalInstrumentPack(variant, "fixture-units", "units", 10, "f".repeat(64)),
+    );
+    const recommend = (catalog) => [{ ...recommendation(catalog), installed: true }];
+    const packs = (shell) => Object.fromEntries(shell.current().models[0].firstRunPacks.map(({ id, selected }) => [id, selected]));
+
+    const cut = createBundle({ recommend }, document);
+    const resumed = createShellController(cut.bundle);
+    await resumed.check();
+    assert.deepEqual(packs(resumed), { "smollm2-jlens": true, "fixture-slens": true, "fixture-units": true });
+
+    const older = createBundle({ recommend }, document);
+    older.emitRuntime({ installedModelVariantIds: [variant.id], installedPackIds: ["smollm2-jlens"] });
+    const shell = createShellController(older.bundle);
+    await shell.check();
+    assert.equal(shell.current().models[0].setupComplete, true);
+    await shell.open(variant.id);
+    const fetched = [`download-pack:${variant.id}:fixture-slens`, `download-pack:${variant.id}:fixture-units`];
+    assert.deepEqual(older.calls.filter((call) => /^(load|download)/.test(call)), [...fetched, `load:${variant.id}:2048`]);
+
+    const failing = createBundle({ recommend, async downloadPack() { throw new Error("offline"); } }, document);
+    failing.emitRuntime({ installedModelVariantIds: [variant.id], installedPackIds: ["smollm2-jlens"] });
+    const without = createShellController(failing.bundle);
+    await without.check();
+    await without.open(variant.id);
+    assert.equal(without.current().runtime.phase, "ready");
+
+    const refused = createBundle({ recommend }, document);
+    refused.emitRuntime({ installedModelVariantIds: [variant.id], installedPackIds: ["smollm2-jlens"] });
+    const own = createShellController(refused.bundle);
+    await own.check();
+    own.setOptionalPackSelected(variant.id, "fixture-units", true);
+    own.setOptionalPackSelected(variant.id, "fixture-units", false);
+    await own.open(variant.id);
+    assert.deepEqual(refused.calls.filter((call) => call.startsWith("download-pack")), fetched.slice(0, 1));
   });
 
   test("open rejects uninstalled and runtime-disabled models", async () => {

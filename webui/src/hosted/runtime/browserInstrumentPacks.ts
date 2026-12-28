@@ -17,6 +17,7 @@ import type {
 import { verifiedSaeDescriptionSource, type SaeDescriptionSource } from "../../lib/saeDescriptions";
 import type { CatalogFile, CatalogInstrumentPack } from "../../lib/runtime/contracts";
 import { packFileResidency, packInstallFiles } from "./optionalPackCompatibility";
+import { readAttentionLayer, readMatchLayer, type AttentionLayer, type MatchLayer } from "./units/attentionBasis";
 
 const LOCAL_SAE_V1_KEYS = [
   "activation", "batch_size", "corpus_sha256", "corpus_spec", "d_model", "d_sae",
@@ -67,9 +68,13 @@ const JLENS_DIRECTION_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 const LENS_LAYER_CACHE_MAX_BYTES = 256 * 1024 * 1024;
 /** Decoded units layer files (reads and contrast statistics) kept in memory. */
 const UNITS_LAYER_CACHE_MAX_BYTES = 96 * 1024 * 1024;
+/** Attention layer files kept in memory, as they are stored: every layer of every model but the largest. */
+const ATTENTION_CACHE_MAX_BYTES = 128 * 1024 * 1024;
+const MATCH_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 const S_EMBEDDING_STATISTICS_FORMAT = "drowse-s-embedding-statistics-v1";
 // v2 is v1's files and shapes, its statistics taken through a v8 lens pack's matrix per input.
 const UNITS_PACK_FORMATS = ["drowse-units-pack-v1", "drowse-units-pack-v2"];
+const ATTENTION_PACK_FORMAT = "drowse-attention-v1";
 
 export type BrowserLensFamily = "R" | "S";
 export type BrowserLensSite = "out" | "mid";
@@ -330,6 +335,15 @@ interface BrowserUnits {
   nullBasis: Promise<Float32Array> | null;
 }
 
+/** An attention pack: the layers it holds neurons for, one file each. */
+interface BrowserAttention {
+  readonly source: string;
+  readonly files: PackFiles;
+  readonly layers: ReadonlyMap<number, { readonly path: string; readonly heads: number; readonly keyHeads: number; readonly headDim: number }>;
+  /** What the QK neurons of the layers that have their own were seen with. */
+  readonly matches: ReadonlyMap<number, { readonly path: string; readonly channels: number }>;
+}
+
 /** A pack's files by path: an install file from its artifacts, an on-demand layer file through
  *  the worker's fetcher (downloaded into the install and verified on first use). */
 class PackFiles {
@@ -394,7 +408,7 @@ class DecodedCache<T> {
   async get(
     key: string,
     signal: AbortSignal,
-    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number }>,
+    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number; keep?: boolean }>,
   ): Promise<T> {
     signal.throwIfAborted();
     const hit = this.entries.get(key);
@@ -433,11 +447,11 @@ class DecodedCache<T> {
 
   private start(
     key: string,
-    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number }>,
+    load: (signal: AbortSignal) => Promise<{ value: T; bytes: number; keep?: boolean }>,
   ): { promise: Promise<T>; controller: AbortController; waiters: number } {
     const controller = new AbortController();
-    const promise = load(controller.signal).then(({ value, bytes }) => {
-      if (controller.signal.aborted) return value;
+    const promise = load(controller.signal).then(({ value, bytes, keep = true }) => {
+      if (controller.signal.aborted || !keep) return value;
       const previous = this.entries.get(key);
       if (previous !== undefined) this.bytes -= previous.bytes;
       this.entries.delete(key);
@@ -470,6 +484,8 @@ class DecodedCache<T> {
 export class BrowserInstrumentRegistry {
   private readonly lensLayers = new DecodedCache<Float32Array>(LENS_LAYER_CACHE_MAX_BYTES);
   private readonly unitsLayers = new DecodedCache<BrowserUnitsLayer>(UNITS_LAYER_CACHE_MAX_BYTES);
+  private readonly attentionLayers = new DecodedCache<AttentionLayer>(ATTENTION_CACHE_MAX_BYTES);
+  private readonly matchLayers = new DecodedCache<MatchLayer>(MATCH_CACHE_MAX_BYTES);
 
   private constructor(
     private readonly sae: BrowserSae | null,
@@ -479,6 +495,7 @@ export class BrowserInstrumentRegistry {
     private jlens: BrowserJlens | null,
     private readonly slens: BrowserSlens | null,
     private readonly units: BrowserUnits | null,
+    private readonly attention: BrowserAttention | null,
   ) {}
 
   static async load(request: BrowserModelLoadRequest): Promise<BrowserInstrumentRegistry> {
@@ -495,7 +512,8 @@ export class BrowserInstrumentRegistry {
     const jlensPacks = optionalPacks.filter(({ pack }) => pack.kind === "jlens");
     const slensPacks = optionalPacks.filter(({ pack }) => pack.kind === "slens");
     const unitsPacks = optionalPacks.filter(({ pack }) => pack.kind === "units");
-    for (const [packs, label] of [[saePacks, "SAE"], [slensPacks, "S-lens"], [unitsPacks, "units"]] as const) {
+    const attentionPacks = optionalPacks.filter(({ pack }) => pack.kind === "attention");
+    for (const [packs, label] of [[saePacks, "SAE"], [slensPacks, "S-lens"], [unitsPacks, "units"], [attentionPacks, "attention"]] as const) {
       if (packs.length > 1) {
         throw instrumentError(
           "INSTRUMENT_PACK_AMBIGUOUS",
@@ -525,6 +543,7 @@ export class BrowserInstrumentRegistry {
       initialJlens,
       slens,
       unitsPacks.length === 1 ? await loadUnits(unitsPacks[0], request) : null,
+      attentionPacks.length === 1 ? await loadAttention(attentionPacks[0], request) : null,
     );
   }
 
@@ -612,8 +631,9 @@ export class BrowserInstrumentRegistry {
   /**
    * One lens matrix `[d, d]` (R's `J_L` or S's `K_L`, row-major as stored) at `site`/`layer`
    * for `input`: the readout's resident copy, else the layer's shard, fetched and verified
-   * against the manifest on first read and kept while memory allows. `null` when the pack holds
-   * no such layer, which is that read's absent half. Refuses when the family has no pack.
+   * against the manifest on first read and kept while memory allows (`keep`: unless its reader
+   * keeps its own). `null` when the pack holds no such layer, which is that read's absent half.
+   * Refuses when the family has no pack.
    */
   async lensMatrix(
     family: BrowserLensFamily,
@@ -621,6 +641,7 @@ export class BrowserInstrumentRegistry {
     layer: number,
     input: LensInput,
     signal: AbortSignal,
+    keep = true,
   ): Promise<Float32Array | null> {
     const lens = family === "R" ? this.jlens : this.slens;
     if (lens === null) {
@@ -642,7 +663,7 @@ export class BrowserInstrumentRegistry {
       const data = await readLensShard(
         lens.files, lens.manifestPath, lens.bundle, family, site, input, entry, layer, hiddenSize, shared,
       );
-      return { value: data, bytes: data.byteLength };
+      return { value: data, bytes: data.byteLength, keep };
     });
   }
 
@@ -736,9 +757,51 @@ export class BrowserInstrumentRegistry {
     });
   }
 
+  // ---------------------------------------------------------------- attention ---
+
+  /** The layers whose attention has fitted neurons here (empty without the pack: a layer of real ones needs none). */
+  attentionPackLayers(): readonly number[] {
+    return [...this.attention?.layers.keys() ?? []];
+  }
+
+  /** The attention pack's id, or null. */
+  attentionSource(): string | null {
+    return this.attention?.source ?? null;
+  }
+
+  /** One layer's fitted keys, queries and outputs, fetched and checked on first use; null for a layer without them. */
+  async attentionLayer(layer: number, signal: AbortSignal): Promise<AttentionLayer | null> {
+    const { attention } = this;
+    const entry = attention?.layers.get(layer);
+    if (attention === null || entry === undefined) return null;
+    return this.attentionLayers.get(`${layer}`, signal, async (shared) => {
+      const artifact = await attention.files.file(entry.path, shared);
+      const bytes = await artifact.file.arrayBuffer();
+      shared.throwIfAborted();
+      return { value: readAttentionLayer(bytes, layer, entry), bytes: bytes.byteLength };
+    });
+  }
+
+  /** The layers with QK neurons of their own, and what those were seen with. */
+  matchPackLayers(): readonly number[] {
+    return [...this.attention?.matches.keys() ?? []];
+  }
+
+  async matchLayer(layer: number, signal: AbortSignal): Promise<MatchLayer | null> {
+    const { attention } = this;
+    const entry = attention?.matches.get(layer);
+    if (attention === null || entry === undefined) return null;
+    return this.matchLayers.get(`${layer}`, signal, async (shared) => {
+      const artifact = await attention.files.file(entry.path, shared);
+      const bytes = await artifact.file.arrayBuffer();
+      shared.throwIfAborted();
+      return { value: readMatchLayer(bytes, layer, entry.channels), bytes: bytes.byteLength };
+    });
+  }
+
   private requireUnits(): BrowserUnits {
     if (this.units === null) {
-      throw instrumentError("UNITS_PACK_UNAVAILABLE", "Install the units pack for this model to read neurons and heads");
+      throw instrumentError("UNITS_PACK_UNAVAILABLE", "What neurons and heads are read with is not on this device yet. It comes when you open the model again while online");
     }
     return this.units;
   }
@@ -1973,6 +2036,51 @@ async function loadUnits(
   };
 }
 
+async function loadAttention(
+  pack: BrowserInstrumentPackArtifacts,
+  request: BrowserModelLoadRequest,
+): Promise<BrowserAttention> {
+  assertArtifactClosure(pack, request);
+  const recordArtifact = uniqueArtifact(pack.artifacts, (artifact) =>
+    artifact.manifest.path.endsWith("/attention/attention.json"), "Attention record");
+  const record = jsonObject(recordArtifact, await textArtifact(recordArtifact, request.signal));
+  const identity = request.variant.runtimeIdentity.model;
+  const invalid = (detail: string): never => {
+    throw instrumentError("ATTENTION_PACK_INVALID", `The attention pack is invalid for this runtime: ${detail}`);
+  };
+  const entries = isRecord(record.layers) ? record.layers : invalid("no layers");
+  if (
+    record.format !== ATTENTION_PACK_FORMAT || !boundToModel(record.runtime_identity_sha256, request) ||
+    record.model_layer_count !== identity.layerMap.length || record.d_model !== identity.hiddenSize
+  ) invalid("its record");
+  const files = new PackFiles(pack);
+  const layers = new Map<number, { path: string; heads: number; keyHeads: number; headDim: number }>();
+  for (const [name, value] of Object.entries(entries)) {
+    const layer = Number(name);
+    if (
+      !identity.layerMap.includes(layer) || !isRecord(value) || value.file !== `layer-${layer}.safetensors` ||
+      !positiveInteger(value.heads) || !positiveInteger(value.key_heads) || !positiveInteger(value.head_dim) ||
+      value.heads % value.key_heads !== 0
+    ) invalid(`layer ${name}`);
+    const entry = value as { file: string; sha256: unknown; heads: number; key_heads: number; head_dim: number };
+    const path = siblingPath(recordArtifact.manifest.path, entry.file);
+    if (files.sha256(path) !== entry.sha256) invalid(`layer ${layer} digest`);
+    layers.set(layer, { path, heads: entry.heads, keyHeads: entry.key_heads, headDim: entry.head_dim });
+  }
+  if (layers.size === 0) invalid("no layers");
+  const matches = new Map<number, { path: string; channels: number }>();
+  for (const [name, value] of Object.entries(isRecord(record.matches) ? record.matches : {})) {
+    const layer = Number(name);
+    if (!identity.layerMap.includes(layer) || layers.has(layer) || !isRecord(value) || value.file !== `match-${layer}.safetensors` || !positiveInteger(value.channels)) invalid(`layer ${name}`);
+    const entry = value as { file: string; sha256: unknown; channels: number };
+    const path = siblingPath(recordArtifact.manifest.path, entry.file);
+    if (files.sha256(path) !== entry.sha256) invalid(`layer ${layer} digest`);
+    matches.set(layer, { path, channels: entry.channels });
+  }
+  const inOrder = <T>(of: Map<number, T>) => new Map([...of].sort(([a], [b]) => a - b));
+  return { source: pack.pack.id, files, layers: inOrder(layers), matches: inOrder(matches) };
+}
+
 function jlensDirectionsByteLength(
   directions: ReadonlyMap<number, Float32Array>,
 ): number {
@@ -2183,8 +2291,10 @@ function pythonNumberRepr(value: number, forceFloat = false): string {
 // ---------------------------------------------------------------- core neutral statistics ---
 
 const NEUTRAL_STATISTICS_FORMAT = "drowse-neutral-statistics-v1";
+const NEUTRAL_STATISTICS_FORMAT_V2 = "drowse-neutral-statistics-v2";
 const NEUTRAL_STATISTICS_RECORD = "neutral-statistics.json";
 const NEUTRAL_STATISTICS_KEYS = ["head_mean", "head_scale", "mid_mean", "neuron_mean", "neuron_scale", "out_mean"];
+const NEUTRAL_STATISTICS_V2_FIXED_KEYS = ["mid_mean", "neuron_mean", "neuron_scale", "out_mean"];
 
 /** Whether a core pack file is part of its neutral statistics (not a manifold envelope). */
 export function isNeutralStatisticsPath(path: string): boolean {
@@ -2267,27 +2377,74 @@ export async function readNeutralStatistics(
   const layers = identity.layerMap.length;
   const shapes = isRecord(record.shapes) ? record.shapes : invalid("no shapes");
   const neutral = isRecord(record.neutral) ? record.neutral : invalid("no neutral pass");
+  const isV1 = record.format === NEUTRAL_STATISTICS_FORMAT;
+  const isV2 = record.format === NEUTRAL_STATISTICS_FORMAT_V2;
   if (
-    record.format !== NEUTRAL_STATISTICS_FORMAT ||
+    (!isV1 && !isV2) ||
     !boundToModel(record.runtime_identity_sha256, request) ||
     record.model_layer_count !== layers || !positiveInteger(record.n_documents) ||
     typeof neutral.sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(neutral.sha256) ||
-    typeof record.tensor_file !== "string" || !safeBasename(record.tensor_file) ||
-    !sameStrings(Object.keys(shapes).sort(), NEUTRAL_STATISTICS_KEYS) ||
-    Object.values(shapes).some((shape) => !Array.isArray(shape) || shape[0] !== layers || !shape.every(positiveInteger)) ||
-    (shapes.mid_mean as number[])[1] !== identity.hiddenSize || (shapes.out_mean as number[])[1] !== identity.hiddenSize
+    typeof record.tensor_file !== "string" || !safeBasename(record.tensor_file)
   ) invalid("its record does not match this runtime");
+  if (isV1) {
+    if (
+      !sameStrings(Object.keys(shapes).sort(), NEUTRAL_STATISTICS_KEYS) ||
+      Object.values(shapes).some((shape) => !Array.isArray(shape) || shape[0] !== layers || !shape.every(positiveInteger)) ||
+      (shapes.mid_mean as number[])[1] !== identity.hiddenSize || (shapes.out_mean as number[])[1] !== identity.hiddenSize
+    ) invalid("its record does not match this runtime");
+  } else {
+    for (const fixed of NEUTRAL_STATISTICS_V2_FIXED_KEYS) {
+      const shape = shapes[fixed];
+      if (!Array.isArray(shape) || shape[0] !== layers || !shape.every(positiveInteger)) {
+        invalid(`v2 neutral statistics lack valid ${fixed}`);
+      }
+    }
+    if ((shapes.mid_mean as number[])[1] !== identity.hiddenSize || (shapes.out_mean as number[])[1] !== identity.hiddenSize) {
+      invalid("its record does not match this runtime");
+    }
+  }
   const tensorArtifact = artifactAt(artifacts, siblingPath(recordArtifact.manifest.path, record.tensor_file as string));
   if (tensorArtifact.manifest.sha256 !== record.tensor_sha256) invalid("the tensor digest");
   const reader = await tensorArtifactReader(tensorArtifact, request.signal);
-  if (!sameStrings(reader.keys, NEUTRAL_STATISTICS_KEYS)) invalid("unexpected tensors");
+  const expectedKeys = Object.keys(shapes).sort();
+  if (!sameStrings(reader.keys, expectedKeys)) invalid("unexpected tensors");
   const tensors = new Map<string, { shape: readonly number[]; data: Float32Array }>();
-  for (const name of NEUTRAL_STATISTICS_KEYS) {
+  for (const name of expectedKeys) {
     const shape = shapes[name] as number[];
     const stored = shape.length > 2
       ? [shape.slice(0, -1).reduce((total, size) => total * size, 1), shape[shape.length - 1]]
       : shape;
     tensors.set(name, { shape, data: reader.tensor(name, stored).data });
+  }
+  if (isV2 && !tensors.has("head_mean")) {
+    // Concatenate per-layer hybrid `layer_L.head_mean` and `layer_L.head_scale` into flat views.
+    const hmParts: Float32Array[] = [];
+    const hsParts: Float32Array[] = [];
+    const asParts: Float32Array[] = [];
+    for (let l = 0; l < layers; l += 1) {
+      const hm = tensors.get(`layer_${l}.head_mean`)?.data;
+      const hs = tensors.get(`layer_${l}.head_scale`)?.data;
+      if (!hm || !hs) invalid(`v2 neutral statistics lack layer_${l} head tensors`);
+      hmParts.push(hm!);
+      hsParts.push(hs!);
+      const attnScale = tensors.get(`layer_${l}.attn_scale`)?.data;
+      if (attnScale) asParts.push(attnScale);
+    }
+    const concat = (parts: Float32Array[]) => {
+      const total = parts.reduce((sum, p) => sum + p.length, 0);
+      const out = new Float32Array(total);
+      let at = 0;
+      for (const p of parts) { out.set(p, at); at += p.length; }
+      return out;
+    };
+    const hmFlat = concat(hmParts);
+    const hsFlat = concat(hsParts);
+    tensors.set("head_mean", { shape: [hmFlat.length], data: hmFlat });
+    tensors.set("head_scale", { shape: [hsFlat.length], data: hsFlat });
+    if (asParts.length === layers) {
+      const asFlat = concat(asParts);
+      tensors.set("attn_scale", { shape: [asFlat.length], data: asFlat });
+    }
   }
   return { nDocuments: record.n_documents as number, neutralSha256: neutral.sha256 as string, tensors };
 }

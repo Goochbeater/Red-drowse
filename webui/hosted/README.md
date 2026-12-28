@@ -11,6 +11,10 @@ npm run test:hosted
 npm run preview:hosted
 ```
 
+`main.ts` routes the public pages and `/app`. `/app` opens on the models page for a first
+visit and on the chats page after that (`../src/hosted/ui`), and hands over to the dashboard
+once a model is loaded.
+
 Cloudflare Pages preview projects use the repository root as the project
 root, `npm ci && npm run build:hosted -w webui` as the build
 command, and `webui/dist-hosted` as the output directory. `webui/wrangler.jsonc`
@@ -37,10 +41,10 @@ name lead to it, and eight on the name in its own header lead back.
 
 ## Search and agent discovery
 
-The production homepage is prerendered from the original landing component at
-build time. Its existing content becomes readable before JavaScript without
-adding visible sections, navigation, footer links, or HTML guides. The
-homepage remains the indexable URL in the release sitemap.
+The homepage and the other public pages (`/about`,
+`/privacy`, `/credits`, `/contact`, `/contribute`, `/third-party-licenses`) are
+prerendered at build time, so they are readable before JavaScript. All of them
+are in the release sitemap.
 `DROWSE_PUBLIC_ORIGIN=https://drowse.ai` supplies canonical URLs, structured
 data, sitemap links, and agent-resource URLs. Preview builds retain their
 blocking robots file and response headers, including on Markdown.
@@ -63,15 +67,13 @@ identity. Do not introduce crawler-only keyword text or hide promotional copy
 in the landing page. See [Google's hidden-text and cloaking policies](https://developers.google.com/search/docs/essentials/spam-policies).
 
 Other requests use static Pages delivery. The contact worker remains separate.
-The app, contact, and credits rewrites use `app-shell.html`; the service
-worker's navigation fallback is restricted to those routes. Machine resources
+The `/app` rewrite uses `app-shell.html`, and the service worker's navigation
+fallback is restricted to `/app`. Machine resources
 and missing URLs retain their own responses. Deploy both generated worker
 files with the static output.
 
 Run `npm run test:metadata` for landing, schema, machine-resource indexing,
-skill-integrity, and negotiation contracts. Check that the original landing
-interface remains unchanged and no HTML guide routes are emitted. After a
-release, run:
+skill-integrity, and negotiation contracts. After a release, run:
 
 ```bash
 npm run verify:site-discovery -- https://drowse.ai

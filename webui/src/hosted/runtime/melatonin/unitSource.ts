@@ -1,4 +1,4 @@
-// Unit atoms (`L8/mlp344`, `L20/Q17`) and `slens/` atoms for steering on melatonin: the compiler's
+// Unit atoms (`L8/n344`, `L20/Q17`) and `slens/` atoms for steering on melatonin: the compiler's
 // unit program source, read off the core pack's neutral unit statistics, the S-lens pack and the
 // model melatonin holds.
 //
@@ -25,7 +25,7 @@ import { requireSLens, SlensReader, slensSource } from "./slensReads";
 
 /** The slice of a loaded melatonin model the unit source reads. */
 export type UnitWeightsPort = Pick<MelatoninModel, "info" | "neuronWeights" | "normSites" | "normWeights"> &
-  Partial<Pick<MelatoninModel, "embedRows">>;
+  Partial<Pick<MelatoninModel, "embedRows" | "ovWeights" | "sites">>;
 
 const LAYER_NORM_FAMILIES = new Set(["gpt2", "gpt_neox"]);
 
@@ -44,11 +44,12 @@ export async function melatoninUnitSource(
 ): Promise<BrowserUnitProgramSource> {
   const layerCount = model.info.num_layers;
   const { statistics, absent } = await packs.statistics();
-  const dims = statistics === null ? null : unitDims(statistics, layerCount);
+  const dims = statistics === null ? null : unitDims(statistics, layerCount, model);
   const refusal = statistics === null
     ? absent ?? "the core pack carries no neutral unit statistics"
     : dims === null ? "the core pack's neutral unit statistics do not fit this model's layers" : null;
   const writes = new Map<string, Float32Array>();
+  const ovWrites = new Map<string, Float32Array>();
   const sites = new Set(model.normSites());
   const centred = LAYER_NORM_FAMILIES.has(model.info.model_type);
   const write = async (layer: number, index: number): Promise<Float32Array> => {
@@ -59,6 +60,23 @@ export async function melatoninUnitSource(
       for (let d = 0; d < column.length; d += 1) column[d] -= mean;
     }
     const site = `blocks.${layer}.mlp.post_norm`;
+    if (sites.has(site)) {
+      const gain = (await model.normWeights(site)).weight;
+      for (let d = 0; d < column.length; d += 1) column[d] *= gain[d];
+    }
+    return column;
+  };
+  const writeOv = async (layer: number, index: number): Promise<Float32Array> => {
+    if (!model.ovWeights) {
+      throw new UnsupportedBlockError("OV neuron writes require a melatonin build with ovWeights");
+    }
+    const weights = await model.ovWeights(layer, [index]);
+    const column = Float32Array.from(weights.o.subarray(0, weights.dModel));
+    if (centred) {
+      const mean = column.reduce((sum, value) => sum + value, 0) / column.length;
+      for (let d = 0; d < column.length; d += 1) column[d] -= mean;
+    }
+    const site = `blocks.${layer}.attn.post_norm`;
     if (sites.has(site)) {
       const gain = (await model.normWeights(site)).weight;
       for (let d = 0; d < column.length; d += 1) column[d] *= gain[d];
@@ -78,7 +96,7 @@ export async function melatoninUnitSource(
     const embedRows = model.embedRows.bind(model);
     const pack = { band, lens, means, embeddingStatistics };
     requireSLens(pack, modelId);
-    reader = new SlensReader(slensSource(pack, { info: model.info, embedRows })!);
+    reader = new SlensReader(slensSource(pack, { info: model.info, embedRows, normSites: () => model.normSites(), normWeights: (site) => model.normWeights(site) })!);
     return reader;
   };
   const atoms = new Map<string, { tokenId: number; directions: ReadonlyMap<number, Float32Array> }>();
@@ -103,6 +121,7 @@ export async function melatoninUnitSource(
     statistics: refusal === null ? statistics : null,
     scales: refusal === null && statistics !== null && dims !== null ? readingScales(statistics, dims, layerCount) : null,
     neuronWrite: (layer, index) => writes.get(`${layer}:${index}`) ?? null,
+    ovWrite: (layer, index) => ovWrites.get(`${layer}:${index}`) ?? null,
     slensAtom: (word) => atoms.get(word) ?? null,
     slensIdentity: (layers) => identity === null
       ? null
@@ -117,8 +136,14 @@ export async function melatoninUnitSource(
           }
           if (!namesMlpNeuron(atom) || term.ablation || dims === null || refusal !== null) continue;
           const ref = parseUnit(`${atom.namespace}/${atom.concept}`, dims, layerCount);
+          // (What is fitted to the attention needs the model's unit sites, and the units service's source over them.)
+          if (ref.fitted) continue;
           const key = `${ref.layer}:${ref.index}`;
-          if (!writes.has(key)) writes.set(key, await write(ref.layer, ref.index));
+          if (ref.kind === "ov") {
+            if (!ovWrites.has(key)) ovWrites.set(key, await writeOv(ref.layer, ref.index));
+          } else {
+            if (!writes.has(key)) writes.set(key, await write(ref.layer, ref.index));
+          }
         }
       }
     },
@@ -129,13 +154,67 @@ export async function melatoninUnitSource(
   };
 }
 
-/** `[L·F]` neuron and `[L·H]`/`[L·H·hd]` head statistics → `{dFF, nHeads, headDim}`, or null
- *  when they do not divide by the model's layers. */
+/** `[L·F]` neuron and `[Σ H_l]`/`[Σ H_l·hd_l]` head statistics → `UnitDims` (preserving hybrid
+ *  per-layer specs when `model.sites()` exposes heterogeneous or gated layers), or null when they
+ *  do not fit the model's layers. */
 function unitDims(
   statistics: { neuronMean: ArrayLike<number>; headScale: ArrayLike<number>; headMean: ArrayLike<number> },
   layerCount: number,
+  model?: Pick<UnitWeightsPort, "sites">,
 ): UnitDims | null {
   const dFF = statistics.neuronMean.length / layerCount;
+  if (!Number.isSafeInteger(dFF) || dFF <= 0) return null;
+  if (typeof model?.sites === "function") {
+    const sites = new Map(model.sites().map((site) => [site.name, site]));
+    const width = (shape: readonly number[] | undefined) => (shape ?? []).reduce((a, b) => a * b, 1);
+    const perLayer = [];
+    let totalHeads = 0;
+    let totalZ = 0;
+    let valid = true;
+    for (let l = 0; l < layerCount; l += 1) {
+      const z = sites.get(`blocks.${l}.attn.z`);
+      if (!z) { valid = false; break; }
+      const isDeltaNet = sites.has(`blocks.${l}.attn.conv_out`) || sites.has(`blocks.${l}.attn.query_key`);
+      const zPre = sites.get(`blocks.${l}.attn.z_pre_gate`);
+      const vSite = sites.get(`blocks.${l}.attn.v`);
+      const oSite = sites.get(`blocks.${l}.attn.o`);
+      const kSite = sites.get(`blocks.${l}.attn.k_rot`) ?? sites.get(`blocks.${l}.attn.k`);
+      const headDim =
+        (zPre?.unit_width ?? 0) > 1 ? zPre!.unit_width!
+        : (vSite?.unit_width ?? 0) > 1 ? vSite!.unit_width!
+        : (oSite?.unit_width ?? 0) > 1 ? oSite!.unit_width!
+        : (z.unit_width ?? 0);
+      const zWidth = width(z.shape);
+      if (headDim < 1 || zWidth % headDim !== 0) { valid = false; break; }
+      const nHeads = zWidth / headDim;
+      const nKvHeads = kSite && width(kSite.shape) % headDim === 0 ? width(kSite.shape) / headDim : nHeads;
+      const mixerGated = isDeltaNet || sites.has(`blocks.${l}.attn.gate`);
+      perLayer.push({
+        mixerKind: isDeltaNet ? ("deltanet" as const) : ("attention" as const),
+        deltanet: isDeltaNet,
+        mixerGated,
+        dFF,
+        nHeads,
+        nKvHeads,
+        headDim,
+        keyDim: headDim,
+      });
+      totalHeads += nHeads;
+      totalZ += zWidth;
+    }
+    if (valid && totalHeads === statistics.headScale.length && totalZ === statistics.headMean.length) {
+      const first = perLayer[0];
+      const hasGatedMixer = perLayer.some((l) => l.mixerGated);
+      const heterogeneous = hasGatedMixer || perLayer.some((l) => l.deltanet !== first.deltanet || l.nHeads !== first.nHeads || l.headDim !== first.headDim);
+      return {
+        dFF,
+        nHeads: first.nHeads,
+        nKvHeads: first.nKvHeads,
+        headDim: first.headDim,
+        ...(heterogeneous ? { layers: perLayer, hasGatedMixer } : {}),
+      };
+    }
+  }
   const nHeads = statistics.headScale.length / layerCount;
   const headDim = nHeads > 0 ? statistics.headMean.length / (layerCount * nHeads) : 0;
   return [dFF, nHeads, headDim].every((value) => Number.isSafeInteger(value) && value > 0)

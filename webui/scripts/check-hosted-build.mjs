@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { siteDescription, siteAccent, themeColors, socialImagePath, socialImageType, socialImageAlt } from "./site-metadata.mjs";
+import { siteDescription, siteAccent, themeColors, socialTitle, socialDescription, socialImagePath, socialImageType, socialImageAlt } from "./site-metadata.mjs";
 import { guidePages, htmlGuidePaths, sitePages } from "./site-content.mjs";
 import { themeInitScript } from "./site-publication.mjs";
 import { agentCatalogPaths, agentResources, releaseRobots } from "./agent-discovery.mjs";
@@ -72,19 +72,21 @@ assert.equal(manifest.start_url, "/app");
 assert.equal(manifest.scope, "/");
 assert.equal(manifest.display, "standalone");
 assert.equal(manifest.theme_color, siteAccent);
-assert.ok(index.includes(`<meta name="theme-color" media="(prefers-color-scheme: dark)" content="${themeColors.dark}" />`));
-assert.ok(index.includes(`<meta name="theme-color" media="(prefers-color-scheme: light)" content="${themeColors.light}" />`));
+assert.ok(index.includes(`<meta name="theme-color" content="${themeColors.dark}" />`));
+assert.ok(index.includes('<html lang="en" data-theme="dark">'), "a page opens dark before any script");
 assert.equal(metadata("og:image:type"), socialImageType);
 const { source: themeSource, cspSource } = await themeInitScript();
-assert.ok(index.includes(`<script data-logprob-theme-key="drowse.theme">${themeSource}</script>`), "the pre-paint theme script must be inlined with its key");
+assert.ok(index.includes(`<script data-logprob-theme-key="drowse.theme" data-logprob-theme-home="dark">${themeSource}</script>`), "the pre-paint theme script must be inlined with its key");
 assert.doesNotMatch(index, /<script src="\/theme-init\.js"/);
 assert.doesNotMatch(index, /icons\/tab-/, "no tab-identity icons");
 for (const icon of ['href="/favicon.ico"', 'href="/favicon.svg"', 'href="/icons/apple-touch-icon.png"']) assert.ok(index.includes(icon), `index links ${icon}`);
 assert.match(index, /<link rel="preload" href="\/assets\/WixMadeforText-normal-latin-[^"]+\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
 assert.match(index, /<link rel="preload" href="\/assets\/WixMadeforDisplay-latin-[^"]+\.woff2" as="font" type="font\/woff2" crossorigin \/>/);
 assert.equal(metadata("description"), siteDescription);
-assert.equal(metadata("og:description"), siteDescription);
-assert.equal(metadata("twitter:description"), siteDescription);
+for (const from of ["og", "twitter"]) {
+  assert.equal(metadata(`${from}:title`), socialTitle);
+  assert.equal(metadata(`${from}:description`), socialDescription);
+}
 assert.equal(metadata("og:image:alt"), socialImageAlt);
 assert.equal(metadata("twitter:image:alt"), socialImageAlt);
 assert.ok(metadata("og:image").endsWith(socialImagePath));
@@ -217,11 +219,11 @@ assert.match(headers, /\/assets\/\*[\s\S]*Cache-Control: public, max-age=3153600
 assert.ok(headers.includes("/icons/*\n  Cache-Control: public, max-age=86400, stale-while-revalidate=604800"), "/icons/* must revalidate");
 assert.doesNotMatch(headers, /^\/(?:video|images)\/\*/m, "no rules for the landing's retired video and artwork");
 assert.ok(headers.includes("/social/*\n  ! Cross-Origin-Resource-Policy\n  Cross-Origin-Resource-Policy: cross-origin"), "share images must be embeddable by other sites");
-// Daughter's page has a share image of its own. (Some apps show none that is over 600 KB.)
+// Daughter's page has a share image of its own. (Some apps show no image that is over 600 KB.)
 const daughterPage = await readFile(resolve(root, "daughter.html"), "utf8");
 assert.deepEqual([...daughterPage.matchAll(/(?:property="og:image"|name="twitter:image") content="([^"]+)"/g)].map(([, url]) => url), Array(2).fill("https://drowse.ai/social/daughter.jpg"));
 assert.match(daughterPage, /property="og:image:type" content="image\/jpeg"/);
-assert.ok((await stat(resolve(root, "social/daughter.jpg"))).size < 600_000, "Daughter's share image must be under 600 KB");
+for (const image of ["daughter", "drowse"]) assert.ok((await stat(resolve(root, `social/${image}.jpg`))).size < 600_000, `social/${image}.jpg must be under 600 KB`);
 const thirdPartyLicenses = await readFile(resolve(root, "third-party-licenses.txt"), "utf8");
 for (const name of ["@stdlogits/melatonin", "svelte", "workbox-core"]) {
   assert.ok(thirdPartyLicenses.includes(`\n${name} `), `third-party notices must cover ${name}`);
@@ -353,7 +355,7 @@ assert.equal(hasUpdatePrompt, true, "hosted build is missing its prompt-style up
 assert.ok(bundledSource.includes(sourceUrl), "hosted UI does not expose the exact source URL");
 assert.ok(bundledSource.includes("GNU AGPL v3 or later"), "hosted UI is missing its license notice");
 assert.ok(
-  bundledSource.includes("Open source. Inference and saved work stay on your device."),
+  bundledSource.includes("Open source. The model runs on your device and your work stays there."),
   "hosted landing page is missing its local-compute promise",
 );
 

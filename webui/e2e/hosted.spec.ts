@@ -1,6 +1,7 @@
 import {
-  chooseFixtureModel, composer, inspectToken, inspector, openMenuItem, returnToChats, selectRoom,
-  sendMessage, setAppearance, settle, sourceUrl, toolDialog,
+  arrived,
+  chatsHeading, downloadButton, composer, everyModel, inspectToken, inspector, openMenuItem, preferView, returnToChats, selectRoom,
+  sendMessage, setAppearance, settle, sourceUrl, thisDevice, toolDialog,
 } from "./workbench-navigation";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readdir, readFile } from "node:fs/promises";
@@ -174,14 +175,64 @@ async function attemptPackDeletion(row: Locator): Promise<void> {
   await row.getByRole("button", { name: "Delete tool", exact: true }).click();
 }
 
+const loomPage = (page: Page): Locator => page.locator("section.loom-page");
+/** The map's passages: each thing said, answers that begin alike drawn as one up to where they part. */
+const passages = (page: Page): Locator => loomPage(page).getByRole("tree", { name: "Passages" }).getByRole("treeitem");
+
+async function loomView(page: Page, name: "Map" | "Path" | "Options" | "Starred"): Promise<void> {
+  await loomPage(page).getByRole("group", { name: "Loom views" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+}
+
+/** A passage's own menu, by right-click. */
+async function passageMenu(page: Page, passage: Locator): Promise<Locator> {
+  // The passages are only drawn: the map itself takes the press, once the view has come to rest.
+  let was = "";
+  await expect.poll(async () => {
+    const at = JSON.stringify(await passage.boundingBox()), still = at === was;
+    was = at;
+    return still;
+  }, { intervals: [300] }).toBe(true);
+  const box = (await passage.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+  const menu = page.getByRole("menu", { name: "Turn actions", exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+async function loomAction(page: Page, name: string): Promise<void> {
+  await loomPage(page).getByRole("button", { name: "Loom actions", exact: true }).click();
+  await page.getByRole("menu", { name: "Loom actions", exact: true }).getByRole("menuitem", { name, exact: true }).click();
+}
+
+/** One of the Inspector's folded instruments, opened. */
+async function instrument(page: Page, name: "Lens" | "Features" | "Concept probes" | "Sampling"): Promise<Locator> {
+  const fold = inspector(page).getByRole("region", { name: new RegExp(`^${name}\\b`) });
+  const head = fold.getByRole("heading", { level: 3 }).getByRole("button");
+  if (await head.getAttribute("aria-expanded") !== "true") await head.click();
+  return fold;
+}
+
+/** A section of the Artifacts room, in its list at the left. */
+const artifactsSection = (page: Page, name: string): Locator => page
+  .getByRole("navigation", { name: "Artifacts sections", exact: true }).getByRole("button", { name: new RegExp(`^${name}\\b`) });
+
+/** The fixture model's row in the list of all models, opened: what comes with it, its source and its license. */
+async function modelRow(page: Page): Promise<Locator> {
+  await everyModel(page);
+  const row = page.getByRole("list", { name: "Chat models" }).getByRole("listitem").filter({ hasText: "Qwen3 1.7B fixture" });
+  await row.getByRole("button", { name: "Qwen3 1.7B fixture: more about it", exact: true }).click();
+  return row;
+}
+
 /** Opens the Loom page's Map (the Thread's Map entry), or returns to the conversation. */
 async function openWorkspace(page: Page, name: "Conversation" | "Branches") {
-  const loom = page.getByRole("region", { name: "Loom", exact: true });
+  const loom = loomPage(page);
   if (name === "Conversation") {
     if (await loom.isVisible()) await page.getByRole("button", { name: "Back to the conversation", exact: true }).click();
     await expect(composer(page)).toBeVisible();
     return;
   }
+  if (await loom.isVisible()) return loomView(page, "Map");
   const map = page.getByRole("complementary", { name: "Thread", exact: true }).getByRole("button", { name: "Map", exact: true });
   if (!await map.isVisible()) await page.getByRole("button", { name: "Thread", exact: true }).click();
   await map.click();
@@ -195,36 +246,17 @@ async function openTranscriptDrawer(page: Page): Promise<Locator> {
   return drawer;
 }
 
+/** The first visit, in the Technical view: one button downloads the suited model and the app opens. */
 async function openFixtureWorkbench(page: Page, extraQuery = ""): Promise<void> {
+  await preferView(page);
   await page.goto(`${devUrl}/app?fixture=1${extraQuery}`);
-  await chooseFixtureModel(page);
-  await expect(
-    page.getByRole("heading", { name: "Choose your first model" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Qwen3 1.7B fixture source" }),
-  ).toHaveAttribute(
-    "href",
-    "https://huggingface.co/Qwen/Qwen3-1.7B",
-  );
-  await expect(page.getByRole("link", { name: "Apache-2.0 license" })).toHaveAttribute(
-    "href",
-    /^https:\/\/huggingface\.co\/a9lim\/drowse-web-fixture\/blob\/[0-9a-f]{40}\/LICENSE\.model$/,
-  );
-
-  const toolPicker = page.locator(".tool-picker");
-  await expect(toolPicker.getByText("Response controls", { exact: true })).toBeVisible();
-  await expect(toolPicker.locator(".required-tool", { hasText: "Word insights" }).last()).toBeVisible();
-  await expect(toolPicker.getByRole("checkbox", { name: /Word insights/ })).toHaveCount(0);
-  await expect(toolPicker.getByRole("checkbox", { name: /R-lens readouts/ })).not.toBeChecked();
-  await expect(toolPicker.locator(".required-tool", { hasText: "Feature insights" })).toContainText("SAE");
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
-  await expect(composer(page)).toBeVisible();
+  await downloadButton(page).click();
+  await arrived(page);
 }
 
 async function openInstalledFixtureWorkbench(page: Page): Promise<void> {
   await page.goto(`${devUrl}/app?fixture=1&reopen=1`);
-  await expect(page.locator(".shell")).toBeVisible();
+  await arrived(page);
   await expect(page.getByRole("heading", { name: "This device is ready" })).toHaveCount(0);
 }
 
@@ -246,8 +278,8 @@ async function setFixtureTokenDelay(page: Page, delay: number): Promise<void> {
 }
 
 async function continueFromChatHome(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Continue with Qwen3 1.7B fixture", exact: true }).click();
+  await expect(chatsHeading(page)).toHaveText("Chats");
+  await page.getByRole("main").getByRole("button", { name: "New chat", exact: true }).click();
 }
 
 async function savedConversationAvatarSeed(page: Page, name: string): Promise<string | null> {
@@ -281,17 +313,20 @@ test("chats autosave, rename on Your chats, and survive Loom cuts and clearing",
   await sendMessage(page, "Automatic marmot notes");
   await expect.poll(async () => (await records()).conversations.length).toBe(1);
   const original = (await records()).conversations[0];
-  expect(original.name).toMatch(/^New Chat - [A-Z][a-z]{2} \d{1,2} - \d{1,2}:\d{2} \S+$/);
+  // A chat takes its first words for its name.
+  expect(original.name).toBe("Automatic marmot notes");
   for (const width of [320, 390, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await returnToChats(page);
   const card = page.locator(`[data-saved-conversation="${original.id}"]`);
-  await card.locator(".chat-name").click();
-  await card.getByRole("textbox", { name: "Chat name", exact: true }).fill("My automatic chat");
-  await card.getByRole("textbox", { name: "Chat name", exact: true }).press("Enter");
-  await card.getByRole("button", { name: "Open chat", exact: true }).click();
+  await card.getByRole("button", { name: /^More for / }).click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  await card.getByRole("textbox", { name: "A name for this chat", exact: true }).fill("My automatic chat");
+  await card.getByRole("textbox", { name: "A name for this chat", exact: true }).press("Enter");
+  await card.locator("button.open").click();
+  await expect(chatsHeading(page)).toHaveCount(0);
   await expect(composer(page)).toBeVisible();
   await expect(page.locator(".chat[aria-label='Chat']").getByText("Automatic marmot notes", { exact: true })).toBeVisible();
   await sendMessage(page, "Add a second turn");
@@ -301,19 +336,19 @@ test("chats autosave, rename on Your chats, and survive Loom cuts and clearing",
   expect(updated.name).toBe("My automatic chat");
 
   await openWorkspace(page, "Branches");
-  await page.getByRole("button", { name: "Cut branch…", exact: true }).click();
+  await loomAction(page, "Cut this branch…");
   const cutDialog = page.getByRole("dialog", { name: "Delete branch", exact: true });
   await expect(cutDialog).toContainText("Earlier turns and sibling branches stay");
   await cutDialog.getByRole("button", { name: /^cancel$/i }).click();
   expect((await records()).conversations[0].snapshot.tree.nodes.length).toBe(updated.snapshot.tree.nodes.length);
-  await page.getByRole("button", { name: "Cut branch…", exact: true }).click();
+  await loomAction(page, "Cut this branch…");
   await cutDialog.getByRole("button", { name: "Delete branch", exact: true }).click();
   await expect(cutDialog).not.toBeVisible();
   await expect.poll(async () => (await records()).conversations[0].snapshot.tree.nodes.length).toBe(updated.snapshot.tree.nodes.length - 1);
-  await page.getByRole("button", { name: "Clear loom…", exact: true }).click();
+  await loomAction(page, "Clear the loom…");
   const clearDialog = page.getByRole("dialog", { name: "Clear loom", exact: true });
   await clearDialog.getByRole("button", { name: /^cancel$/i }).click();
-  await page.getByRole("button", { name: "Clear loom…", exact: true }).click();
+  await loomAction(page, "Clear the loom…");
   await clearDialog.getByRole("button", { name: "Save and clear loom", exact: true }).click();
   await expect(clearDialog).not.toBeVisible();
   expect((await records()).conversations).toHaveLength(1);
@@ -377,9 +412,10 @@ test("saved chats persist, rename in the library, and delete only after confirma
   await expect(saveDrawer).not.toBeVisible();
 
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
+  await expect(chatsHeading(page)).toHaveText("Chats");
   const savedHomeCard = page.locator("[data-saved-conversation]").filter({ hasText: "Marmot field notes" });
-  await savedHomeCard.getByRole("button", { name: "Open chat", exact: true }).click();
+  await savedHomeCard.locator("button.open").click();
+  await expect(chatsHeading(page)).toHaveCount(0);
   await expect(composer(page)).toBeVisible();
   await expect(page.locator(".chat[aria-label='Chat']").getByText("What do marmots do in winter?", { exact: true })).toBeVisible();
 
@@ -464,41 +500,6 @@ test("saved chat cards keep summaries and open or export the latest stored trans
   await card.getByRole("button", { name: "Open", exact: true }).click();
   await expect(drawer).not.toBeVisible();
   await expect(page.locator('.chat[aria-label="Chat"]')).toContainText("Latest prompt when opening the chat");
-});
-
-test("Loom defers hidden edge work and preserves labels through navigation and bookmarks", async ({ page }) => {
-  await page.addInitScript(() => {
-    const root = globalThis as typeof globalThis & { __edgeRequests: number };
-    root.__edgeRequests = 0;
-    const originalPostMessage = Worker.prototype.postMessage;
-    Worker.prototype.postMessage = function(message, ...rest) {
-      if (message?.command === "request" && message.payload?.service === "tree" &&
-        message.payload.method === "edgeLabel") root.__edgeRequests += 1;
-      return Reflect.apply(originalPostMessage, this, [message, ...rest]);
-    };
-  });
-  await openFixtureWorkbench(page);
-  await page.getByRole("textbox", { name: /^Compose as / }).fill("A map performance check");
-  await sendButton(page).click();
-  await expect(page.locator(".chat[aria-label='Chat']")).toContainText(fixtureResponse);
-  await expect.poll(() => page.evaluate(async (url) => (await import(url)).genStatus.active, toastModuleUrl))
-    .toBe(false);
-  const requestCount = () => page.evaluate(() =>
-    (globalThis as typeof globalThis & { __edgeRequests: number }).__edgeRequests);
-  expect(await requestCount()).toBe(0);
-  await openWorkspace(page, "Branches");
-  await expect.poll(requestCount).toBeGreaterThan(0);
-  const firstCount = await requestCount();
-  await expect.poll(() => page.evaluate(async (url) => (await import(url)).edgeLabelCache.size, toastModuleUrl))
-    .toBe(firstCount);
-  await page.evaluate(async (url) => {
-    const { loomTree, loomNavigate, loomStar } = await import(url);
-    const id = loomTree.active_node_id;
-    await loomStar(id, true);
-    await loomNavigate(id);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  }, toastModuleUrl);
-  expect(await requestCount()).toBe(firstCount);
 });
 
 async function fixtureInstallIds(page: Page): Promise<string[]> {
@@ -618,7 +619,7 @@ async function fixtureDeletionSnapshot(page: Page) {
       });
     const [install, session, installs] = await Promise.all([
       read("drowse-hosted-runtime", 5, "installs", "qwen3-1.7b-fixture"),
-      read("drowse-hosted-sessions", 3, "sessions", "qwen3-1.7b-fixture"),
+      read("drowse-hosted-sessions", 4, "sessions", "qwen3-1.7b-fixture"),
       readAll<{ id: string; kind: string }>("drowse-hosted-runtime", 5, "installs"),
     ]);
     const storage = navigator.storage as StorageManager & {
@@ -661,13 +662,13 @@ test("landing page routes into the hosted app", async ({ page }) => {
     "href",
     "/app",
   );
-  await expect(page.locator(".trust-line")).toContainText("Open source. Inference and saved work stay on your device.");
+  await expect(page.locator(".trust-line")).toContainText("Open source. The model runs on your device and your work stays there.");
   await expect(page.locator(".trust-line").getByRole("link", { name: "What leaves your device" })).toHaveAttribute("href", "/privacy");
   const requirement = page.locator("main [data-webgpu]");
   await expect(requirement).toHaveAttribute("data-webgpu", /^(available|unavailable)$/);
   await expect(requirement).toHaveText(await requirement.getAttribute("data-webgpu") === "available"
-    ? "WebGPU is available in this browser. Drowse checks your device's memory next."
-    : "This browser can't run Drowse yet. Try a current version of Chrome, Edge or Safari 26 or later on a computer with a graphics processor.");
+    ? "This browser has it."
+    : "This browser doesn't have it yet.");
   await expect(page.getByRole("button", { name: "Pause background animation", exact: true })).toHaveCount(0);
   await page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first().click();
   await expect(page).toHaveURL(/\/app$/);
@@ -676,8 +677,7 @@ test("landing page routes into the hosted app", async ({ page }) => {
 
 test("model storage notice retries protection without repeating instructions or reinstalling", async ({ page }, testInfo) => {
   await page.addInitScript(() => {
-    let calls = 0;
-    Object.defineProperty(navigator.storage, "persist", { configurable: true, value: async () => ++calls >= 2 });
+    Object.defineProperty(navigator.storage, "persist", { configurable: true, value: async () => sessionStorage.getItem("test-grant") === "yes" });
     Object.defineProperty(navigator.storage, "persisted", { configurable: true, value: async () => false });
   });
   await page.route("**/fixtureBrowser.worker.ts*", async route => {
@@ -686,21 +686,26 @@ test("model storage notice retries protection without repeating instructions or 
   });
   await openFixtureWorkbench(page);
   await page.goto(`${devUrl}/app?fixture=1&choose=1`);
-  await chooseFixtureModel(page);
-  const notice = page.getByRole("status", { name: "Storage protection", exact: true });
-  await expect(notice).toHaveCount(1);
-  await notice.getByRole("button", { name: "Protect storage", exact: true }).click();
-  await expect(notice.getByRole("button", { name: "Protect storage", exact: true })).toBeEnabled();
-  await expect(notice).toContainText("Downloads and chats still save on this device.");
-  await expect(notice.locator("p")).toHaveCount(1);
-  await expect(notice).not.toContainText("Select Protect storage");
+  const device = await thisDevice(page);
+  const protect = device.getByRole("button", { name: "Protect it", exact: true });
+  await expect(protect).toHaveCount(1);
+  await protect.click();
+  // A refusal is said once, where the button was; loading the page again offers it again.
+  await expect(device).toContainText("The browser said no for now.");
+  await expect(device).toContainText("Keep a backup of your chats");
+  await expect(protect).toHaveCount(0);
+  await expect(device.getByText(/clear models and chats/)).toHaveCount(1);
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await notice.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await device.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   }
-  await notice.getByRole("button", { name: "Protect storage", exact: true }).click();
-  await expect(notice).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open workbench", exact: true })).toBeEnabled();
+  await page.evaluate(() => sessionStorage.setItem("test-grant", "yes"));
+  await page.reload();
+  await thisDevice(page);
+  await protect.click();
+  await expect(device).toContainText("Protected. The browser won't clear it by itself.");
+  await expect(protect).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Chat models" }).getByRole("button", { name: "Open", exact: true })).toBeEnabled();
 });
 
 test("a returning user sees their chat home instead of onboarding", async ({ page }) => {
@@ -766,7 +771,6 @@ test("a stale hosted bootstrap module reloads once instead of leaving a broken p
 
   expect(failedImports).toBe(1);
   await expect(page).toHaveURL(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
 });
 
 test("persistent missing workbench assets stop after one automatic reload and allow manual recovery", async ({ page }) => {
@@ -779,20 +783,18 @@ test("persistent missing workbench assets stop after one automatic reload and al
   });
 
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
+  await downloadButton(page).click();
 
   await expect(page.getByText(
     "Some app files could not load. This can happen after an update or a connection problem. Reload Drowse to refresh its app files.",
   )).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reload Drowse" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Load the page again", exact: true })).toBeVisible();
   expect(failedImports).toBe(2);
   await page.waitForTimeout(750);
   expect(failedImports).toBe(2);
 
   missing = false;
-  await page.getByRole("button", { name: "Reload Drowse", exact: true }).click();
+  await page.getByRole("button", { name: "Load the page again", exact: true }).click();
   await expect(page.locator(".shell")).toBeVisible();
   expect(failedImports).toBe(2);
   expect(await fixtureInstallIds(page)).toContain("qwen3-1.7b-fixture");
@@ -827,11 +829,8 @@ test("landing and onboarding fit a mobile viewport", async ({ page }) => {
   ).toBe(true);
 
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(
-    page.getByRole("heading", { name: "Choose your first model" }),
-  ).toBeVisible();
-  await chooseFixtureModel(page);
-  await expect(page.getByRole("button", { name: "Download and open", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Qwen3 1.7B fixture", level: 1 })).toBeVisible();
+  await expect(downloadButton(page)).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
   ).toBe(true);
@@ -845,7 +844,7 @@ test("first-run offline notice does not cover the mobile primary action and rest
     await navigator.serviceWorker.ready;
   });
 
-  const notice = page.getByRole("status").filter({ hasText: "The interface is ready offline." });
+  const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
   await expect(notice).toBeVisible({ timeout: 15_000 });
   const primary = page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first();
   for (const width of [390, 320]) {
@@ -872,7 +871,7 @@ test("first-run offline notice does not cover the mobile primary action and rest
 test("dismissing the landing notice does not make the hero a selectable focus container", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
-  const notice = page.getByRole("status").filter({ hasText: "The interface is ready offline." });
+  const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
   await expect(notice).toBeVisible({ timeout: 15_000 });
   await notice.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
@@ -912,7 +911,7 @@ test("a controlled offline launch resumes PWA update monitoring after reconnect"
   });
   await page.reload();
 
-  const notice = page.getByRole("status").filter({ hasText: "The interface is ready offline." });
+  const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
   await expect(notice).toBeVisible();
   expect(await page.evaluate(() => {
     const root = globalThis as typeof globalThis & {
@@ -949,7 +948,7 @@ test("fixture installs, opens the shared workbench, stops, and generates", async
   const composer = page.getByRole("textbox", { name: /^Compose as / });
   const submit = sendButton(page);
   const stop = page.locator(".chat").getByRole("button", { name: /^Stop$/i, includeHidden: true });
-  await page.getByRole("button", { name: "Sampling settings" }).click();
+  await (await instrument(page, "Sampling")).getByRole("button", { name: "Sampling settings" }).click();
   const samplingDrawer = page.getByRole("dialog", { name: "Sampling settings" });
   await expect(samplingDrawer.getByText(
     "Set how the model samples tokens and what it saves.",
@@ -1028,24 +1027,31 @@ test("bottom conversation action clears the active path without deleting its bra
   await expect(page.getByRole("button", { name: "Clear conversation" })).toHaveCount(0);
 
   await openWorkspace(page, "Branches");
-  await page.getByRole("button", { name: "Fit whole loom" }).click();
-  await expect(page.locator(".tree-node-wrap").filter({ hasText: "Keep this branch available" })).toBeVisible();
+  await loomPage(page).getByRole("button", { name: "See all of it (0)", exact: true }).click();
+  await expect(passages(page).filter({ hasText: "Keep this branch available" })).toBeVisible();
 });
 
 test("first run includes the R lens and SAE while additional model tools remain manageable", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
-  await chooseFixtureModel(page);
-  const toolPicker = page.locator(".tool-picker");
-  const includedSae = toolPicker.locator(".required-tool", { hasText: "Feature insights" });
-  const includedJlens = toolPicker.locator(".required-tool", { hasText: "Word insights" });
-  await expect(includedJlens).toContainText("R lens");
-  await expect(includedJlens.locator('input[type="checkbox"]')).toHaveCount(0);
-  await expect(includedSae).toContainText("SAE");
-  await expect(includedSae.locator('input[type="checkbox"]')).toHaveCount(0);
-  await expect(toolPicker.locator(".tool-total")).toContainText("209 B");
+  await expect(downloadButton(page)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Qwen3 1.7B fixture", level: 1 })).toBeVisible();
+  await expect(downloadButton(page)).toContainText("209 B");
+  const row = await modelRow(page);
+  await expect(row.getByRole("link", { name: "Source", exact: true })).toHaveAttribute("href", "https://huggingface.co/Qwen/Qwen3-1.7B");
+  await expect(row.getByRole("link", { name: "Apache-2.0 license" })).toHaveAttribute(
+    "href",
+    /^https:\/\/huggingface\.co\/a9lim\/drowse-web-fixture\/blob\/[0-9a-f]{40}\/LICENSE\.model$/,
+  );
+  // The R lens and the SAE come with it; a second lens pack can be asked for.
+  const tools = row.locator(".tool");
+  const included = tools.filter({ hasNot: page.getByRole("switch") });
+  await expect(included).toHaveCount(2);
+  await expect(included.filter({ hasText: "What each layer would have said" })).toHaveCount(1);
+  await expect(included.filter({ hasText: "Learned features to read and steer by" })).toHaveCount(1);
+  await expect(row.getByRole("switch")).toHaveCount(1);
+  await expect(row.getByRole("switch")).not.toBeChecked();
 
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
+  await row.getByRole("button", { name: "Download", exact: true }).click();
   await expect(page.locator(".shell")).toBeVisible();
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
@@ -1084,16 +1090,18 @@ test("first run includes the R lens and SAE while additional model tools remain 
 
   const installedSae = downloadedPackRow(drawer, "fixture-sae");
   await attemptPackDeletion(installedSae);
-  await page.waitForURL(`${devUrl}/app?fixture=1&reopen=1`);
-  await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(`${devUrl}/app?fixture=1&choose=1`);
+  await expect(page.getByRole("heading", { name: "Qwen3 1.7B fixture", level: 1 })).toBeVisible();
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
     "fixture-rlens",
     "qwen3-1.7b-fixture",
   ]);
 
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Add tools and open", exact: true }).click();
+  // The model's page asks for what is missing, and fetching it opens the app.
+  await expect(page.getByText("It's already on this device. Its tools are missing.")).toBeVisible();
+  await expect(downloadButton(page)).toContainText("54 B");
+  await downloadButton(page).click();
   await expect(page.locator(".shell")).toBeVisible();
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
@@ -1126,10 +1134,10 @@ test("installed lens and SAE packs are usable without preparation errors", async
   await openFixtureWorkbench(page);
   // Artifacts: the installed packs are in use, and the hosted build offers no fitting or training.
   await selectRoom(page, "Artifacts");
-  const sections = page.getByRole("group", { name: "Artifacts sections", exact: true });
+  const sections = page.getByRole("navigation", { name: "Artifacts sections", exact: true });
   // The Lenses section is drowse's 2x2 (S and R at out and mid) without the local fit. Units comes
   // first: the fixture model has unit sites.
-  await sections.getByRole("button", { name: "Lenses", exact: true }).click();
+  await artifactsSection(page, "Lenses").click();
   const lenses = page.getByRole("region", { name: "Lenses", exact: true });
   await expect(lenses).toContainText("R in use");
   await expect(lenses.getByRole("button", { name: /^fixture-jlens 64 documents/ })).toHaveAttribute("aria-pressed", "true");
@@ -1137,7 +1145,7 @@ test("installed lens and SAE packs are usable without preparation errors", async
   await expect(lenses.getByText("No compatible S lens pack is published for this model.", { exact: true })).toBeVisible();
   await expect(lenses.getByRole("button", { name: /^(confirm )?fit\b/i })).toHaveCount(0);
   await expect(lenses).not.toContainText(/Fit locally|Lens fit progress/);
-  await sections.getByRole("button", { name: "SAEs", exact: true }).click();
+  await artifactsSection(page, "SAEs").click();
   const saes = page.getByRole("region", { name: "SAE", exact: true });
   await expect(saes.getByRole("button", { name: "Compatible data pack" })).toContainText("fixture-sae");
   await expect(saes.getByRole("button", { name: "In use", exact: true })).toBeDisabled();
@@ -1146,7 +1154,7 @@ test("installed lens and SAE packs are usable without preparation errors", async
 
   // The Inspector's instruments: readouts switch, and a watched word and feature are listed.
   await selectRoom(page, "Workbench");
-  const lens = inspector(page).getByRole("region", { name: "Lens", exact: true });
+  const lens = await instrument(page, "Lens");
   const readout = lens.getByRole("switch", { name: "Lens readout", exact: true });
   await expect(readout).toBeChecked();
   await readout.click();
@@ -1155,7 +1163,7 @@ test("installed lens and SAE packs are usable without preparation errors", async
   await expect(readout).toBeChecked();
   await lens.getByRole("textbox", { name: "A word", exact: true }).fill("fixture");
   await lens.getByRole("button", { name: "Watch", exact: true }).click();
-  const features = inspector(page).getByRole("region", { name: "Features", exact: true });
+  const features = await instrument(page, "Features");
   await expect(features.getByRole("switch", { name: "Feature readout", exact: true })).toBeChecked();
   await features.getByRole("textbox", { name: "A feature number", exact: true }).fill("7");
   await features.getByRole("button", { name: "Watch", exact: true }).click();
@@ -1208,8 +1216,7 @@ test("template deletion names the saved template and asks first", async ({ page 
     });
   }, servicesUrl);
   await selectRoom(page, "Artifacts");
-  await page.getByRole("group", { name: "Artifacts sections", exact: true })
-    .getByRole("button", { name: "Templates", exact: true }).click();
+  await artifactsSection(page, "Templates").click();
   const lab = page.getByRole("region", { name: "Template lab", exact: true });
   const row = lab.getByRole("listitem").filter({ hasText: "local/weekday" });
   const remove = row.getByRole("button", { name: "Delete template local/weekday", exact: true });
@@ -1239,21 +1246,22 @@ test("template deletion names the saved template and asks first", async ({ page 
 
 test("models without an SAE say that no SAE is available", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1&fixtureSae=0`);
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /Feature explorer/ })).toHaveCount(0);
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
-  await expect(composer(page)).toBeVisible();
-  const features = inspector(page).getByRole("region", { name: "Features", exact: true });
-  await expect(features).toContainText("Off");
+  const row = await modelRow(page);
+  await expect(row.locator(".tool").filter({ hasText: "What each layer would have said" }).first()).toBeVisible();
+  await expect(row.locator(".tool").filter({ hasText: "Learned features" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Download", exact: true }).click();
+  await arrived(page);
+  const features = await instrument(page, "Features");
+  await expect(features).toContainText("no SAE");
   await expect(features.getByRole("button", { name: "Choose an SAE", exact: true })).toBeVisible();
   await sendMessage(page, "Inspect without an SAE");
   await inspectToken(page, "deterministic");
   await page.keyboard.press("Escape");
+  // (The token's panel gives way to the reply's, each with this button.)
+  await expect(features.getByRole("button", { name: "Choose an SAE", exact: true })).toHaveCount(1);
   await features.getByRole("button", { name: "Choose an SAE", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("Artifacts");
-  await expect(page.getByRole("group", { name: "Artifacts sections", exact: true }).getByRole("button", { name: "SAEs", exact: true }))
-    .toHaveAttribute("aria-pressed", "true");
+  await expect(artifactsSection(page, "SAEs")).toHaveAttribute("aria-current", "page");
 });
 
 test("changing models closes the runtime and opens installed model choices", async ({ page }) => {
@@ -1263,21 +1271,21 @@ test("changing models closes the runtime and opens installed model choices", asy
   await expect(modelControls).toBeVisible();
   await modelControls.getByRole("button", { name: "Change model", exact: true }).click();
   await expect.poll(() => page.url()).toBe(`${devUrl}/app?fixture=1&choose=1`);
-  await expect(page.getByRole("heading", { name: "Models" }))
-    .toBeVisible();
-  await expect(page.getByText("Installed and verified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
+  const installed = page.getByRole("list", { name: "Chat models" }).getByRole("listitem").filter({ hasText: "Qwen3 1.7B fixture" });
+  await expect(installed.getByRole("button", { name: "Open", exact: true })).toBeEnabled();
+  await expect(installed.getByRole("button", { name: "Open", exact: true })).toBeVisible();
 });
 
 test("installed standard and R-lens packs swap live without fitting", async ({ page }) => {
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
-  await chooseFixtureModel(page);
-  const toolPicker = page.locator(".tool-picker");
-  const rLensChoice = toolPicker.getByRole("checkbox", { name: /R-lens readouts/ });
+  await expect(downloadButton(page)).toBeVisible();
+  const row = await modelRow(page), rLensChoice = row.getByRole("switch", { name: "Download layers with it", exact: true });
   await expect(rLensChoice).not.toBeChecked();
-  await rLensChoice.check();
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
-  await expect(composer(page)).toBeVisible();
+  await rLensChoice.click();
+  await expect(rLensChoice).toBeChecked();
+  await row.getByRole("button", { name: "Download", exact: true }).click();
+  await arrived(page);
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",
     "fixture-rlens",
@@ -1285,8 +1293,7 @@ test("installed standard and R-lens packs swap live without fitting", async ({ p
     "qwen3-1.7b-fixture",
   ]);
   await selectRoom(page, "Artifacts");
-  await page.getByRole("group", { name: "Artifacts sections", exact: true })
-    .getByRole("button", { name: "Lenses", exact: true }).click();
+  await artifactsSection(page, "Lenses").click();
   // The R column's Sources: the pack in use is pressed; choosing another swaps it live.
   const lenses = page.getByRole("region", { name: "Lenses", exact: true });
   const standard = lenses.getByRole("button", { name: /^fixture-jlens 64 documents/ });
@@ -1346,7 +1353,7 @@ test("token replay routes the exact token request and exposes a recoverable fail
 
 test("optional SAE packs cannot be deleted while steering or readings use them", async ({ page }) => {
   await openFixtureWorkbench(page);
-  const features = inspector(page).getByRole("region", { name: "Features", exact: true });
+  const features = await instrument(page, "Features");
   await features.getByRole("textbox", { name: "A feature number", exact: true }).fill("7");
   await features.getByRole("button", { name: "Watch", exact: true }).click();
   await page.evaluate(async (moduleUrl) => (await import(moduleUrl)).applyRecipe("0.3 sae/7"), toastModuleUrl);
@@ -1375,7 +1382,7 @@ test("geometry measurements populate and completed timing stays frozen", async (
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await openFixtureWorkbench(page);
   await page.evaluate(async (moduleUrl) => (await import(moduleUrl)).attachProbe("fixture/calm.focused"), toastModuleUrl);
-  const probes = inspector(page).getByRole("region", { name: "Probes", exact: true });
+  const probes = await instrument(page, "Concept probes");
   await expect(probes).toContainText("calm.focused");
   await sendMessage(page, "Measure geometry");
   await expect.poll(() => page.evaluate(async (moduleUrl) => {
@@ -1484,7 +1491,10 @@ test("fixture survives repeated generation, stop, and reload cycles", async ({ p
     await runGeneration(`Lifecycle generation ${index}`, index % 4 === 0);
   }
   for (let index = 0; index < 6; index += 1) {
+    const replies = page.locator(".msg:not(.user) .dw-said");
+    const kept = await replies.count();
     await openInstalledFixtureWorkbench(page);
+    await expect(replies).toHaveCount(kept);
     await runGeneration(`Reload generation ${index}`, false);
   }
 
@@ -1557,42 +1567,27 @@ test("reroll creates an assistant sibling under the original user turn", async (
   expect(branch.childRoles).toEqual(["assistant", "assistant"]);
 
   await openWorkspace(page, "Branches");
-  const loom = page.locator(".loom-canvas");
-  await expect(loom).toHaveAttribute("data-loom-nodes", "4");
-  await expect(loom).toHaveAttribute("data-loom-edges", "3");
-  await expect(loom.locator("[data-loom-junction]")).toHaveCount(1);
-  const parentCard = page.locator(`[data-node-id="${branch.childParents[0]}"]`);
-  const firstReply = page.locator(`[data-node-id="${branch.childIds[0]}"]`);
-  const secondReply = page.locator(`[data-node-id="${branch.childIds[1]}"]`);
-  const [parentBox, firstBox, secondBox] = await Promise.all([
-    parentCard.boundingBox(),
-    firstReply.boundingBox(),
-    secondReply.boundingBox(),
-  ]);
-  expect(parentBox).not.toBeNull();
-  expect(firstBox).not.toBeNull();
-  expect(secondBox).not.toBeNull();
-  expect(parentBox!.x + parentBox!.width).toBeLessThan(firstBox!.x);
-  expect(firstBox!.x).toBeCloseTo(secondBox!.x, 0);
-  expect(Math.abs(firstBox!.y - secondBox!.y)).toBeGreaterThan(firstBox!.height);
+  // The two replies are word for word alike, so the map draws them as one passage that says so.
+  await expect(passages(page)).toHaveCount(2);
+  const asked = passages(page).filter({ hasText: prompt });
+  const answered = passages(page).filter({ hasText: fixtureResponse });
+  await expect(answered).toContainText("×2");
+  await expect(loomPage(page).getByRole("group", { name: "Loom views" }).getByRole("button", { name: /^Options/ })).toContainText("2");
+  const [askedBox, answeredBox] = [await asked.boundingBox(), await answered.boundingBox()];
+  expect(askedBox!.x + askedBox!.width).toBeLessThan(answeredBox!.x);
 
-  const initialZoom = Number(await loom.getAttribute("data-loom-zoom"));
-  await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect.poll(async () => Number(await loom.getAttribute("data-loom-zoom")))
-    .toBeGreaterThan(initialZoom);
-  await page.getByRole("button", { name: "Fit whole loom" }).click();
+  const width = async () => (await answered.boundingBox())!.width;
+  const initialWidth = await width();
+  await loomPage(page).getByRole("button", { name: "Nearer (+)", exact: true }).click();
+  await expect.poll(width).toBeGreaterThan(initialWidth);
+  await loomPage(page).getByRole("button", { name: "See all of it (0)", exact: true }).click();
 
-  await parentCard.getByRole("button", { name: "Hide child paths" }).click();
-  await expect(loom).toHaveAttribute("data-loom-nodes", "1");
-  await expect(loom).toHaveAttribute("data-loom-edges", "0");
-  await parentCard.getByRole("button", { name: "Show child paths" }).click();
-  await expect(loom).toHaveAttribute("data-loom-nodes", "4");
-  await expect(loom).toHaveAttribute("data-loom-edges", "3");
+  await (await passageMenu(page, asked)).getByRole("menuitem", { name: "Fold what follows", exact: true }).click();
+  await expect(passages(page)).toHaveCount(1);
+  await (await passageMenu(page, asked)).getByRole("menuitem", { name: "Unfold what follows", exact: true }).click();
+  await expect(passages(page)).toHaveCount(2);
 
-  await page.evaluate(async ({ moduleUrl, childIds }) => {
-    const stores = await import(moduleUrl);
-    stores.openDrawer("node_compare", { node_ids: childIds });
-  }, { moduleUrl: toastModuleUrl, childIds: branch.childIds });
+  await loomPage(page).getByRole("button", { name: "Compare 2", exact: true }).click();
   const comparison = page.getByRole("dialog", { name: "Compare branches" });
   await expect(comparison).toBeVisible();
   await expect(comparison.getByRole("columnheader", { name: /Top token kept/ })).toBeVisible();
@@ -1654,7 +1649,7 @@ test("a saved token alternative creates an exact sibling loom branch", async ({ 
   expect(fork.forkText).toMatch(/^Alternative-0 /);
 
   await openWorkspace(page, "Branches");
-  await expect(page.getByRole("treeitem")).toHaveCount(3);
+  await expect(passages(page)).toHaveCount(3);
 });
 
 test("typed text replaces a token in a new sibling loom branch", async ({ page }) => {
@@ -1712,10 +1707,13 @@ test("a sentence in the loom starts an exact sibling continuation", async ({ pag
   }, { moduleUrl: toastModuleUrl, prompt });
 
   await openWorkspace(page, "Branches");
-  const sourceCard = page.locator(`[data-loom-node-id="${source.sourceId}"]`);
-  const sentence = sourceCard.locator("[data-loom-sentence]").first();
+  await loomView(page, "Path");
+  const sourceCard = page.getByRole("list", { name: "Current conversation path" })
+    .getByRole("listitem").filter({ hasText: fixtureResponse });
+  const sentence = sourceCard.locator(".sentence").first();
   await expect(sentence).toContainText("This is a deterministic local Drowse runtime fixture.");
-  const branchButton = sentence.getByRole("button", { name: /^Branch after sentence 1:/ });
+  const branchButton = sentence.getByRole("button", { name: "Branch after this sentence", exact: true });
+  await sentence.hover();
   const branchLayout = await Promise.all([
     sourceCard.boundingBox(),
     branchButton.boundingBox(),
@@ -1751,7 +1749,7 @@ test("a sentence in the loom starts an exact sibling continuation", async ({ pag
   expect(fork.activeId).toBe(fork.forkId);
   expect(fork.parentId).toBe(source.parentId);
   expect(fork.rawTokenIds).toEqual(source.rawTokenIds);
-  await expect(page.locator(".loom-canvas")).toHaveAttribute("data-loom-edges", "3");
+  await expect(loomPage(page).getByRole("group", { name: "Loom views" }).getByRole("button", { name: /^Options/ })).toContainText("2");
 });
 
 test("loom projections stay synchronized across path, options, and starred points", async ({ page }) => {
@@ -1764,33 +1762,37 @@ test("loom projections stay synchronized across path, options, and starred point
   await waitForReply(page);
 
   await openWorkspace(page, "Branches");
-  await expect(page.getByRole("group", { name: "Loom views" })).toBeVisible();
+  const views = loomPage(page).getByRole("group", { name: "Loom views" });
+  await expect(views).toBeVisible();
 
-  const views = page.getByRole("group", { name: "Loom views" });
-  await views.getByRole("button", { name: /^Path/ }).click();
+  await loomView(page, "Path");
   const path = page.getByRole("list", { name: "Current conversation path" });
   await expect(path.getByRole("listitem")).toHaveCount(2);
-  await expect(path.getByRole("button", { name: prompt, exact: true })).toBeVisible();
-  await expect(path.getByRole("button", { name: "Branch after this" })).toBeEnabled();
+  await expect(path.getByText(prompt, { exact: true })).toBeVisible();
+  await expect(path.getByRole("button", { name: "Branch after this sentence" })).toBeEnabled();
 
-  await views.getByRole("button", { name: /^Options/ }).click();
+  await loomView(page, "Options");
   const options = page.getByRole("list", { name: "Alternative paths" });
   await expect(options.getByRole("listitem")).toHaveCount(2);
-  const firstOption = options.getByRole("listitem").first();
-  await firstOption.getByRole("button", { name: "Star", exact: true }).click();
-  await expect(views.getByRole("button", { name: /^Starred 1/ })).toBeVisible();
+  const turnAction = async (name: string) => {
+    await options.getByRole("button", { name: "Actions for option 1", exact: true }).click();
+    await page.getByRole("menu", { name: "Turn actions" }).getByRole("menuitem", { name, exact: true }).click();
+  };
+  await turnAction("Star it");
+  await expect(views.getByRole("button", { name: /^Starred/ })).toContainText("1");
 
-  await views.getByRole("button", { name: /^Starred/ }).click();
-  const loom = page.getByRole("region", { name: "Loom", exact: true });
-  await expect(loom).toContainText(fixtureResponse);
-  await expect(loom.getByText("Nothing starred yet")).toHaveCount(0);
-  await views.getByRole("button", { name: /^Options/ }).click();
-  await options.getByRole("listitem").first().getByRole("button", { name: "Unstar", exact: true }).click();
-  await views.getByRole("button", { name: /^Starred/ }).click();
-  await expect(loom.getByText("Nothing starred yet")).toBeVisible();
+  await loomView(page, "Starred");
+  const starred = page.getByRole("list", { name: "Starred conversation points" });
+  await expect(starred).toContainText(fixtureResponse);
+  await expect(starred.getByText(/^Nothing is starred yet/)).toHaveCount(0);
+  await loomView(page, "Options");
+  await turnAction("Take the star off");
+  await loomView(page, "Starred");
+  await expect(starred.getByText(/^Nothing is starred yet/)).toBeVisible();
 
-  await views.getByRole("button", { name: "Map", exact: true }).click();
-  await expect(page.locator(".loom-canvas")).toHaveAttribute("data-loom-nodes", "4");
+  await loomView(page, "Map");
+  await expect(passages(page)).toHaveCount(2);
+  await expect(passages(page).filter({ hasText: fixtureResponse })).toContainText("×2");
 });
 
 test("the loom exposes every generated token as an exact branch point", async ({ page }) => {
@@ -1827,9 +1829,10 @@ test("the loom exposes every generated token as an exact branch point", async ({
   }, { moduleUrl: toastModuleUrl, prompt });
 
   await openWorkspace(page, "Branches");
-  await page.getByRole("button", { name: "Fit whole loom" }).click();
-  const card = page.locator(`[data-loom-node-id="${generated.nodeId}"]`);
-  const tokenNodes = card.locator("[data-loom-token-node]");
+  await loomView(page, "Path");
+  const card = page.getByRole("list", { name: "Current conversation path" })
+    .getByRole("listitem").filter({ hasText: fixtureResponse });
+  const tokenNodes = card.getByRole("button", { name: /^Open token \d+: / });
   await expect(tokenNodes).toHaveCount(generated.tokens.length);
   await expect(card).toContainText("deterministic");
 
@@ -1840,7 +1843,7 @@ test("the loom exposes every generated token as an exact branch point", async ({
   }, { moduleUrl: toastModuleUrl, parentId: generated.userId });
   await tokenNodes.nth(targetIndex).click();
   const tokenTools = inspector(page).getByRole("region", { name: "Token", exact: true });
-  await expect(tokenTools.getByRole("heading", { name: generated.tokens[targetIndex].trim() })).toBeVisible();
+  await expect(tokenTools.getByRole("heading", { name: generated.tokens[targetIndex].trim(), exact: true })).toBeVisible();
   await tokenTools.getByRole("list", { name: "Alternatives at this position" })
     .getByRole("button", { name: /^Branch with / }).first().click();
   await expect.poll(() => page.evaluate(async (moduleUrl) => {
@@ -1890,27 +1893,28 @@ test("a token replaced from the Loom streams its new branch visibly on the Loom 
   }, { moduleUrl: toastModuleUrl, prompt });
 
   await openWorkspace(page, "Branches");
-  const loom = page.getByRole("region", { name: "Loom", exact: true });
-  await loom.locator(`[data-loom-node-id="${original.id}"] [data-loom-token-node]`).nth(2).click();
+  await loomView(page, "Path");
+  await loomPage(page).getByRole("button", { name: /^Open token 3: / }).click();
   const act = inspector(page).getByRole("region", { name: "Token", exact: true })
     .getByRole("region", { name: "Act on this token", exact: true });
   await act.getByRole("button", { name: "Branch here", exact: true }).click();
   await act.getByRole("textbox", { name: "Branch with", exact: true }).fill("Authored ");
   await act.getByRole("button", { name: "Branch", exact: true }).click();
+  await loomView(page, "Map");
 
-  // The new reply grows in its own card on the Loom page, marked as being written, token by token.
-  const writing = loom.locator(".node.streaming");
-  await expect(writing).toHaveCount(1, { timeout: 20_000 });
-  await expect(writing.getByRole("status")).toHaveText("Writing…");
-  const card = loom.locator(".tree-node-wrap").filter({ has: page.locator(".node.streaming") });
-  const forkId = await card.getAttribute("data-loom-node-id");
+  // The new reply grows as its own passage on the map, with a caret where it is being written.
+  const loom = loomPage(page);
+  const caret = loom.locator(".passage .lines .caret");
+  await expect(caret).toHaveCount(1, { timeout: 20_000 });
+  const forkId = await page.evaluate(async url => (await import(url)).loomTree.active_node_id, toastModuleUrl);
   expect(forkId).not.toBe(original.id);
+  const card = loom.locator(".passage").filter({ has: page.locator(".lines .caret") });
   await expect(card).toContainText("Authored", { timeout: 20_000 });
-  const tokensNow = await writing.locator("[data-loom-token-node]").count();
-  await expect.poll(() => writing.locator("[data-loom-token-node]").count(), { timeout: 20_000 }).toBeGreaterThan(tokensNow);
+  const written = async () => (await card.locator(".lines").innerText()).length;
+  const textNow = await written();
+  await expect.poll(written, { timeout: 20_000 }).toBeGreaterThan(textNow);
   await card.screenshot({ path: testInfo.outputPath("replacement-streaming.png") });
-  await expect(loom.locator(".node.streaming")).toHaveCount(0, { timeout: 60_000 });
-  await expect(loom.getByRole("status").filter({ hasText: "Writing…" })).toHaveCount(0);
+  await expect(caret).toHaveCount(0, { timeout: 60_000 });
   await waitForReply(page);
 
   const final = await page.evaluate(async ({ moduleUrl, id, userId }) => {
@@ -1980,8 +1984,7 @@ test("custom roles can be entered directly, open their settings, and are used fo
 
   await page.getByRole("button", { name: "Role settings" }).click();
   await expect(page.locator("main h1")).toHaveText("Artifacts");
-  await expect(page.getByRole("group", { name: "Artifacts sections", exact: true }).getByRole("button", { name: "Roles", exact: true }))
-    .toHaveAttribute("aria-pressed", "true");
+  await expect(artifactsSection(page, "Roles")).toHaveAttribute("aria-current", "page");
   await selectRoom(page, "Workbench");
   await expect(generatedRole).toHaveValue("critic");
 
@@ -2112,7 +2115,7 @@ test("worker-backed fixture restores its loom and generates offline without redo
   expect(offlineRequests).toEqual([]);
 });
 
-test("deleting the active model unloads it and removes its files while preserving chats and packs", async ({
+test("deleting the active model unloads it and removes its files and packs while preserving chats", async ({
   page,
 }) => {
   await openFixtureWorkbench(page);
@@ -2128,7 +2131,6 @@ test("deleting the active model unloads it and removes its files while preservin
 
   await page.waitForURL(`${devUrl}/app?fixture=1&choose=1`);
   await expect.poll(() => page.evaluate(() => localStorage.getItem("drowse.entry.v1"))).toBeNull();
-  await expect(page.getByRole("heading", { name: "Choose your first model", exact: true })).toBeVisible();
   await expect.poll(async () => fixtureDeletionSnapshot(page)).toEqual({
     install: null,
     session: expect.objectContaining({
@@ -2139,8 +2141,8 @@ test("deleting the active model unloads it and removes its files while preservin
         ]),
       }),
     }),
-    packIds: ["fixture-jlens", "fixture-sae"],
-    remaining: [...fixturePackHashes],
+    packIds: [],
+    remaining: [],
   });
 });
 
@@ -2198,13 +2200,12 @@ test("a busy owner explicitly approves takeover before generation is stopped", a
   await openFixtureWorkbench(page, "&fixtureSlow=1");
   const requester = await context.newPage();
   await requester.goto(`${devUrl}/app?fixture=1&choose=1`);
-  await chooseFixtureModel(requester);
   await expect(
-    requester.getByRole("heading", { name: "Models" }),
+    requester.getByRole("heading", { name: "Models", exact: true }),
   ).toBeVisible();
-  await expect(requester.getByText("Installed and verified")).toBeVisible();
+  await expect(requester.getByRole("list", { name: "Chat models" }).getByRole("button", { name: "Open", exact: true })).toBeVisible();
   await requester.getByRole("link", { name: "Chats", exact: true }).click();
-  await expect(requester.getByRole("heading", { name: "Your chats", exact: true })).toBeVisible();
+  await expect(chatsHeading(requester)).toHaveText("Chats");
 
   await page.getByRole("textbox", { name: /^Compose as / }).fill("Keep the runtime busy");
   await sendButton(page).click();
@@ -2214,7 +2215,7 @@ test("a busy owner explicitly approves takeover before generation is stopped", a
   const dialog = page.getByRole("alertdialog", { name: "Another tab wants to use the GPU" });
   await expect(dialog).toBeVisible();
   const keep = dialog.getByRole("button", { name: "Keep working here" });
-  const release = dialog.getByRole("button", { name: "Release runtime" });
+  const release = dialog.getByRole("button", { name: "Let it have the model" });
   await expect(keep).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(release).toBeFocused();
@@ -2231,55 +2232,48 @@ test("loom tree, node menu, and modal are fully keyboard scoped", async ({ page 
   await waitForReply(page);
 
   await openWorkspace(page, "Branches");
-  const tree = page.getByRole("tree", { name: /Conversation (loom|threads)/ });
-  const items = tree.getByRole("treeitem");
+  const items = passages(page);
   await expect(items).toHaveCount(2);
-  await items.first().focus();
-  await page.keyboard.press("End");
-  const activeItem = items.last();
-  await expect(activeItem).toBeFocused();
+  // The map takes the keyboard; the arrow keys go from one passage to another.
+  const map = loomPage(page).getByRole("application", { name: /^Every way this conversation has gone/ });
+  await map.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(items.first()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(items.last()).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Shift+F10");
 
-  const menu = page.getByRole("menu", { name: "Node actions" });
+  const menu = page.getByRole("menu", { name: "Turn actions" });
   await expect(menu).toBeVisible();
   const menuItems = menu.getByRole("menuitem");
   await expect(menuItems.first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(menuItems.nth(1)).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(activeItem).toBeFocused();
+  await expect(map).toBeFocused();
 
-  const visibleActions = activeItem.getByRole("button", { name: /^Actions for / });
+  const visibleActions = loomPage(page).getByRole("button", { name: "More", exact: true });
   await visibleActions.focus();
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
-  const menuAttachment = await Promise.all([
-    activeItem.boundingBox(),
-    menu.boundingBox(),
-  ]);
-  expect(menuAttachment[0]).not.toBeNull();
-  expect(menuAttachment[1]).not.toBeNull();
-  const [nodeBox, menuBox] = menuAttachment as [
-    NonNullable<(typeof menuAttachment)[0]>,
-    NonNullable<(typeof menuAttachment)[1]>,
-  ];
-  const viewport = page.viewportSize();
-  expect(viewport).not.toBeNull();
+  await settle(page);
+  const menuBox = (await menu.boundingBox())!;
+  const viewport = page.viewportSize()!;
   expect(menuBox.x).toBeGreaterThanOrEqual(8);
-  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport!.width - 8);
+  expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width - 8);
   expect(menuBox.y).toBeGreaterThanOrEqual(8);
-  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport!.height - 8);
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height - 8);
   await page.keyboard.press("Escape");
   await expect(visibleActions).toBeFocused();
 
-  await activeItem.focus();
+  await map.focus();
   await page.keyboard.press("Shift+F10");
   await menu.getByRole("menuitem", { name: "Edit this turn…" }).click();
   const modal = page.getByRole("dialog", { name: "Edit turn" });
   await expect(modal).toBeVisible();
   await expect(modal.getByRole("textbox", { name: "Node text" })).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(activeItem).toBeFocused();
+  await expect(map).toBeFocused();
 });
 
 test("a reserved branch cannot be deleted and a rejected mutation keeps the loom visible", async ({ page }) => {
@@ -2322,17 +2316,13 @@ test("a reserved branch cannot be deleted and a rejected mutation keeps the loom
     "Finish or stop the current reply before deleting this branch.",
   );
   expect(result.rejectedToast).toBe(
-    "delete: Finish or stop the current reply before changing that part of the conversation.",
+    "Finish or stop the current reply before changing that part of the conversation.",
   );
 
   await openWorkspace(page, "Branches");
-  await expect(page.getByText("tree unavailable", { exact: true })).toHaveCount(0);
-  const pendingNode = page.locator(`[data-node-id="${result.nodeId}"]`);
-  await pendingNode.getByRole("button", { name: /^Actions for / }).click();
-  await expect(
-    page.getByRole("menu", { name: "Node actions" })
-      .getByRole("menuitem", { name: "Delete this branch…" }),
-  ).toBeDisabled();
+  await expect(page.getByText("The loom could not load.", { exact: true })).toHaveCount(0);
+  const menu = await passageMenu(page, passages(page).filter({ hasText: fixtureResponse }));
+  await expect(menu.getByRole("menuitem", { name: "Cut this branch…" })).toBeDisabled();
 
   await page.evaluate(async (moduleUrl) => {
     const stores = await import(moduleUrl);
@@ -2451,7 +2441,7 @@ test("installed PWA shell remains available offline without preloading the model
   await page.goto("/app", { waitUntil: "domcontentloaded" });
 
   await expect(page.getByRole("link", { name: "Drowse home" })).toBeVisible();
-  await expect(page.locator("#device-check")).toBeVisible();
+  await expect(page.locator("#models-title")).toBeVisible();
 });
 
 pwaTest("an installed PWA update waits for consent and reloads without clearing local data", async ({

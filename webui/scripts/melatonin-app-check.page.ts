@@ -302,7 +302,7 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
     `0.8 ${twoPole.name}`,
     `0.8 ${pole1}`,
     ...(oneNode === undefined ? [] : [`!${oneNode.node_labels[0]}`]),
-    `0.8 ${pole0}@when:L4/mlp10>0.05`,
+    `0.8 ${pole0}@when:L4/n10>0.05`,
     `0.8 ${pole1}@when:L2/Q0>0.5`,
     `0.8 ${pole0}@first:8`,
     ...(jlens === undefined ? [] : ["0.5 jlens/ocean"]),
@@ -387,7 +387,7 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
     };
   };
   const activity = async (nodeId: string) => {
-    const outcome = await attempt("instruments", "unitActivity", [nodeId, { units: ["L1/mlp3", "L1/Q1"], top: 4, rawIndex: 1 }]);
+    const outcome = await attempt("instruments", "unitActivity", [nodeId, { units: ["L1/n3", "L1/Q1"], top: 4, rawIndex: 1 }]);
     if (!outcome.ok) return outcome;
     const value = outcome.value as {
       top: { unit: string; peak: number; raw_index: number }[];
@@ -408,7 +408,7 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
     anatomySteered: firstSteered === undefined ? null : await anatomy(
       (firstSteered as { nodeId: string }).nodeId, (firstSteered as { ids?: number[] }).ids ?? [], true),
     top: await attempt("instruments", "unitTop", ["sea", { k: 4 }]),
-    read: await attempt("instruments", "unitRead", ["L0/mlp0", { k: 4 }]),
+    read: await attempt("instruments", "unitRead", ["L0/n0", { k: 4 }]),
     activity: await activity(lastNode),
     activitySteered: firstSteered === undefined ? null : await activity((firstSteered as { nodeId: string }).nodeId),
   };

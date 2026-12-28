@@ -65,16 +65,8 @@ try {
   assert.equal(tokenProbabilityRows({ text: " mean", tokenId: 6, logprob: -1, topAlts: [{ id: 6, text: " mean", logprob: -1 }] }).length, 1);
   assert.deepEqual(tokenProbabilityRows({ text: "unknown" }), []);
   console.log("Token inspection: draft provenance, unchanged scores, changed-context labels, Unicode, and chosen-token probabilities passed");
-  const { default: BaseModelTag } = await server.ssrLoadModule("/src/lib/ui/BaseModelTag.svelte");
-  assert.match(render(BaseModelTag, { props: { plain: true } }).body, /class="[^"]*plain/);
-  assert.doesNotMatch(render(BaseModelTag).body, /class="[^"]*plain/);
-  const tagSource = await readFile(repositoryPath("webui/src/lib/ui/BaseModelTag.svelte"), "utf8");
-  assert.match(tagSource, /\.base-tag\.plain\s*\{[^}]*padding: 0;[^}]*background: none;/);
-  const pickerSource = await readFile(new URL("../src/hosted/ui/HostedApp.svelte", import.meta.url), "utf8");
-  assert.match(pickerSource, /<strong><span id=\{`model-name-\$\{model.id\}`\}>\{model.name\}<\/span>\{#if model.modelType === "base"\}<BaseModelTag plain \/>/);
-  assert.match(pickerSource, /aria-labelledby=\{`model-name-\$\{model.id\}`\}/,
-    "model cards are named by the model name alone; tier, size, and fit are descriptions");
-  assert.match(pickerSource, /modelsBySize\(snapshot.models.filter\(\(model\) => model.modelType === "base"\)\)/);
+  const listSource = await readFile(new URL("../src/hosted/ui/ModelRows.svelte", import.meta.url), "utf8");
+  assert.match(listSource, /modelType === "base"/, "the model list tells base models apart");
   const { installRuntimeClient } = await server.ssrLoadModule("/src/lib/runtime/registry.ts");
   installRuntimeClient({ mode: "browser" });
   const { default: TokenLogitsPopover } = await server.ssrLoadModule("/src/lib/ui/TokenLogitsPopover.svelte");
@@ -92,7 +84,7 @@ try {
     assert.ok(probabilityTable.includes(probability), "probabilities are not renormalized over the captured subset");
   }
   assert.match(probabilityTable, /Recorded before your edit/);
-  assert.match(probabilityTable, /not raw logits/);
+  assert.match(probabilityTable, /probabilities after the sampling settings/);
   assert.match(probabilityTable, /this token/);
   const { sessionState } = await server.ssrLoadModule("/src/lib/stores/session.svelte.ts");
   const { genUiMode, effectiveRawMode, loadGenUiMode, setGenUiMode } =
@@ -248,7 +240,7 @@ try {
 
   const { default: Landing } = await server.ssrLoadModule("/src/hosted/ui/Landing.svelte");
   const landing = render(Landing).body;
-  for (const name of ["Gemma 3 270M", "Gemma 3 1B", "Gemma 3 4B", "Qwen3 1.7B", "Qwen3 4B", "Gemma 3 1B PT", "GPT-2 Base (124M)", "Pythia 70M Deduped Base", "Qwen 3.5 2B Base"]) {
+  for (const name of ["Gemma 3 270M", "Gemma 3 1B", "Gemma 3 4B", "Qwen3 1.7B", "Qwen3 4B", "Gemma 3 1B Base", "GPT-2 Base (124M)", "Pythia 70M Base", "Qwen3.5 2B Base"]) {
     assert.ok(landing.includes(name), `${name} remains represented on the landing page`);
   }
   assert.doesNotMatch(landing, /Under evaluation|\bbeta\b|Polythetic|Saklas/);
@@ -266,8 +258,8 @@ try {
   assert.doesNotMatch(landing, /Interpretability, hands-on|section-signal|reading-section|footer-surface/,
     "the homepage has no eyebrow copy or added background wrappers");
   const landingSource = await readFile(new URL("../src/hosted/ui/Landing.svelte", import.meta.url), "utf8");
-  assert.match(landing, /Follow instructions\.<br\b[^>]*>Explore a conversation\./);
-  assert.match(landing, /Continue raw text\.<br\b[^>]*>Study next-token predictions\./);
+  assert.match(landing, /They answer questions and follow instructions\./);
+  assert.match(landing, /They go on with whatever you write\./);
   const setupSource = await readFile(new URL("../src/hosted/ui/HostedApp.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(setupSource, /Each download includes a precomputed J-lens and SAE/);
   console.log("Unified informational home, shared app entry, qualified model identities, and research copy passed");

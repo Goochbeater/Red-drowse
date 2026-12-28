@@ -10,6 +10,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { BrowserModelArtifact, BrowserModelLoadRequest } from "./modelBackend";
 import { LEGACY_PRODUCT_SLUGS } from "../../lib/brandMigration";
+import { renameUnitRefs } from "../../lib/unitRefMigration";
 import {
   BrowserInstrumentRegistry,
   isNeutralStatisticsPath,
@@ -56,7 +57,9 @@ import {
   type UnitTapScale,
 } from "./units/unitProgram";
 import { slensProbeDigest, unitProbeDigest } from "./units/probeDigest";
-import { servedUnit, unitName, type UnitRef } from "./units/unitReader";
+import { attnScaleLayerOffset, headLayerOffset, layerSpec } from "./units/blockSpec";
+import { FITTED_SITES } from "./units/fittedUnits";
+import { fittedRefusal, servedUnit, unitName, untapped, type UnitRef } from "./units/unitReader";
 import type {
   Control as CoreControl,
   GeometryProbe as CoreGeometryProbe,
@@ -115,7 +118,7 @@ interface ResolvedInstrumentAtom {
   family: "sae" | "jlens" | "units" | "slens";
   directions: ReadonlyMap<number, Float32Array>;
   saeFeature: BrowserSaeFeature | null;
-  /** A unit atom's unit (`L8/mlp344`, `L20/Q17`) (its push direction, if any, is `directions`). */
+  /** A unit atom's unit (`L8/n344`, `L20/Q17`) (its push direction, if any, is `directions`). */
   unit?: UnitRef;
 }
 
@@ -635,10 +638,55 @@ export class BrowserFeasibilityCorePackCompiler {
     const source = this.unitSource;
     const scales = source?.scales ?? null;
     if (source === null || scales === null || source.spec === null) return unitProbeDigest(this.modelId, probe.unit, "", []);
-    const raw = servedUnit(probe).kind === "mlp"
-      ? [scales.neuron[(probe.layer * 2) * source.spec.dFF + probe.index], scales.neuron[(probe.layer * 2 + 1) * source.spec.dFF + probe.index]]
-      : [scales.head[probe.layer * source.spec.nHeads + probe.index]];
+    const ref = servedUnit(probe);
+    let raw: number[];
+    if (ref.kind === "mlp") {
+      raw = [scales.neuron[(probe.layer * 2) * source.spec.dFF + probe.index], scales.neuron[(probe.layer * 2 + 1) * source.spec.dFF + probe.index]];
+    } else if (ref.kind === "ov") {
+      const ls = layerSpec(source.spec, probe.layer);
+      const width = ls.nHeads * ls.headDim;
+      const base = attnScaleLayerOffset(source.spec, probe.layer);
+      raw = scales.attn && base + width + probe.index < scales.attn.length
+        ? [scales.attn[base + probe.index], scales.attn[base + width + probe.index]]
+        : [1, 1];
+    } else {
+      raw = [scales.head[headLayerOffset(source.spec, probe.layer) + probe.index]];
+    }
     return unitProbeDigest(this.modelId, probe.unit, scales.detail, raw);
+  }
+
+  /** Free every drowse-core WASM object owned by this compiler (call on model unload). */
+  dispose(): void {
+    try {
+      this.melatoninProgram?.steering.program?.free();
+    } catch {
+      // Already freed.
+    }
+    this.melatoninProgram = null;
+    for (const entry of this.coreGeometryProbes.values()) {
+      try {
+        entry.probe.free();
+      } catch {
+        // Already freed.
+      }
+    }
+    this.coreGeometryProbes.clear();
+    for (const object of this.coreManifoldObjects.values()) {
+      try {
+        object.free();
+      } catch {
+        // Already freed.
+      }
+    }
+    this.coreManifoldObjects.clear();
+    if (this.coreWhitenerValue !== null) {
+      try {
+        this.coreWhitenerValue.free();
+      } catch {
+        // Already freed.
+      }
+      this.coreWhitenerValue = null;
+    }
   }
 
   /** Native `LensInstrument.probe_hash` for an `slens/` probe (`slens-footprint-z-v3`): null when
@@ -670,7 +718,7 @@ export class BrowserFeasibilityCorePackCompiler {
     if (!selector) {
       throw coreError("INVALID_PROBE", "Probe selector must be a non-empty string");
     }
-    const name = request.name?.trim() || selector;
+    const name = renameUnitRefs(request.name?.trim() || selector);
     if (name.length > 256) {
       throw coreError("INVALID_PROBE", "Probe name is too long");
     }
@@ -713,6 +761,7 @@ export class BrowserFeasibilityCorePackCompiler {
       const namespace = unitNamespaceOf(selector)!;
       if (this.unitSource === null) throw instrumentAtomUnavailable(namespace);
       const unit = resolveUnitAtom(this.unitSource, namespace, selector.slice(namespace.length + 1));
+      if (untapped(unit)) throw fittedRefusal(unit, "A probe");
       probe = {
         family: "units",
         name,
@@ -774,12 +823,12 @@ export class BrowserFeasibilityCorePackCompiler {
   }
 
   detachProbe(name: string): void {
-    this.attachedProbes.delete(name);
+    this.attachedProbes.delete(renameUnitRefs(name));
     this.syncPinnedJlensWords();
   }
 
   probeGeometry(name: string): ProbeGeometryResponse {
-    const probe = this.attachedProbes.get(name);
+    const probe = this.attachedProbes.get(renameUnitRefs(name));
     if (!probe) throw coreError("PROBE_NOT_FOUND", `Probe ${name} is not attached`);
     if (probe.family !== "geometry") {
       throw coreError("PROBE_GEOMETRY_UNAVAILABLE", "Only geometry probes have a manifold plot");
@@ -883,7 +932,7 @@ export class BrowserFeasibilityCorePackCompiler {
   }
 
   getProfile(name: string): VectorInfo {
-    const profile = this.analyticsProfiles().get(name);
+    const profile = this.analyticsProfiles().get(renameUnitRefs(name));
     if (!profile) {
       throw coreError("PROFILE_NOT_FOUND", `Browser profile ${name} is not installed`);
     }
@@ -892,7 +941,7 @@ export class BrowserFeasibilityCorePackCompiler {
 
   profileCorrelation(requested?: readonly string[] | null): CorrelationData {
     const profiles = this.analyticsProfiles();
-    const names = requested?.length ? [...requested] : [...profiles.keys()].sort();
+    const names = requested?.length ? requested.map(renameUnitRefs) : [...profiles.keys()].sort();
     const missing = names.filter((name) => !profiles.has(name));
     if (missing.length > 0) {
       throw coreError("PROFILE_NOT_FOUND", `Browser profiles are not installed: ${missing.join(", ")}`);
@@ -1045,7 +1094,8 @@ export class BrowserFeasibilityCorePackCompiler {
     manifold: CoreManifold,
     name: string,
   ): BrowserAnalyticsProfile | null {
-    const directions = new Map<number, Float32Array>();
+    const { hiddenSize } = this;
+    const shares = new Map<number, number>();
     for (const layer of fittedLayerNumbers(manifold.tensors)) {
       const prefix = `layer_${layer}`;
       const shape = manifold.tensors.description.shapes.get(`${prefix}.basis`);
@@ -1055,14 +1105,15 @@ export class BrowserFeasibilityCorePackCompiler {
       ) return null;
       const share = manifold.mahalanobisShares.get(layer);
       if (share === undefined || !Number.isFinite(share)) return null;
-      const basis = manifold.tensors.tensor(`${prefix}.basis`, [1, this.hiddenSize]).data;
-      directions.set(layer, Float32Array.from(basis, (value) => value * share));
+      shares.set(layer, share);
     }
-    if (directions.size === 0) return null;
+    if (shares.size === 0) return null;
+    // Every instrument request lists the profiles; few read a direction.
+    let directions: ReadonlyMap<number, Float32Array> | null = null;
     return {
       info: {
         name,
-        layers: [...directions.keys()].sort((left, right) => left - right),
+        layers: [...shares.keys()].sort((left, right) => left - right),
         metadata: {
           source: "browser-core-pack",
           manifold: manifold.key,
@@ -1072,12 +1123,18 @@ export class BrowserFeasibilityCorePackCompiler {
           variant_identity: manifold.variantIdentity,
         },
       },
-      directions,
+      get directions() {
+        directions ??= new Map([...shares].map(([layer, share]) => [
+          layer,
+          manifold.tensors.tensor(`layer_${layer}.basis`, [1, hiddenSize]).data.map((value) => value * share),
+        ]));
+        return directions;
+      },
     };
   }
 
   /** The loaded model's unit sites and the core pack's unit statistics (B5): unit atoms
-   *  (`L8/mlp344`, `L20/Q17`) and `slens/` atoms, unit probes and unit gates lower through it; without one they
+   *  (`L8/n344`, `L20/Q17`) and `slens/` atoms, unit probes and unit gates lower through it; without one they
    *  are refused (`instrumentAtomUnavailable`). Directions it serves are prepared by the caller
    *  (async, on the device) before a compile. */
   setUnitSource(source: BrowserUnitProgramSource | null): void {
@@ -1227,6 +1284,7 @@ export class BrowserFeasibilityCorePackCompiler {
         const unit = attached?.family === "units"
           ? servedUnit(attached)
           : resolveUnitAtom(source, namespace!, name.slice(namespace!.length + 1));
+        if (untapped(unit)) throw fittedRefusal(unit, "A gate");
         const value = unitTapScale(source.scales, source.spec, unit).value;
         unitGates.set(name, { unit, scale: typeof value === "number" ? [value] : [...value] });
         continue;
@@ -1368,19 +1426,49 @@ export class BrowserFeasibilityCorePackCompiler {
     return profile;
   }
 
-  /** A unit's ablation site (native `UnitsRuntime.site`): one neuron of `mlp.act`, or one head's
-   *  `head_dim` coordinates of `attn.z`, blended toward its neutral mean. */
+  /** A unit's ablation site (native `UnitsRuntime.site`): one neuron of `mlp.act`, one OV neuron
+   *  of `attn.z` (width 1 on gated layers), or one head's `head_dim` coordinates of `attn.z`,
+   *  blended toward its neutral mean. A neuron fitted to the attention lies along no coordinate: what it reads of
+   *  its head's vector is blended to what it reads of the mean one, and the rest of the head stays as it is. A QK neuron
+   *  is one channel of the queries, which have the length one and no mean kept: silenced, it asks for nothing. */
   private melatoninUnitSpec(unit: UnitRef): CoreUnitSpec {
     const source = this.unitSource;
     if (source === null || source.spec === null) throw instrumentAtomUnavailable(unit.kind);
-    const mean = unitMean(source, unit);
+    if (unit.fitted) {
+      const own = source.fittedUnit?.(unit) ?? null;
+      if (own === null) throw coreError("UNIT_UNPREPARED", `${unitName(unit)} was not resolved before compiling`);
+      return {
+        layer: unit.layer, point: FITTED_SITES[own.kind], start: own.start, stop: own.start + own.headDim, width: own.width,
+        mean: [own.mean], axis: { read: own.read, write: own.write },
+      };
+    }
     const spec = source.spec;
-    return unit.kind === "mlp"
-      ? { layer: unit.layer, point: "mlp.act", start: unit.index, stop: unit.index + 1, width: spec.dFF, mean: [mean as number] }
-      : {
-          layer: unit.layer, point: "attn.z", start: unit.index * spec.headDim, stop: (unit.index + 1) * spec.headDim,
-          width: spec.nHeads * spec.headDim, mean: mean as Float32Array,
-        };
+    const ls = layerSpec(spec, unit.layer);
+    if (unit.kind === "qk") {
+      return { layer: unit.layer, point: "attn.q", start: unit.index, stop: unit.index + 1, width: ls.nKvHeads * ls.keyDim, mean: [0] };
+    }
+    const mean = unitMean(source, unit);
+    if (unit.kind === "mlp") {
+      return { layer: unit.layer, point: "mlp.act", start: unit.index, stop: unit.index + 1, width: ls.dFF, mean: [mean as number] };
+    }
+    if (unit.kind === "ov") {
+      return {
+        layer: unit.layer,
+        point: "attn.z",
+        start: unit.index,
+        stop: unit.index + 1,
+        width: ls.nHeads * ls.headDim,
+        mean: [mean as number],
+      };
+    }
+    return {
+      layer: unit.layer,
+      point: "attn.z",
+      start: unit.index * ls.headDim,
+      stop: (unit.index + 1) * ls.headDim,
+      width: ls.nHeads * ls.headDim,
+      mean: mean as Float32Array,
+    };
   }
 
   private activeRole(terms: readonly ResolvedCoreTerm[]): string | null {
@@ -1931,7 +2019,11 @@ export class BrowserFeasibilityCorePackCompiler {
         throw coreError("CORE_PACK_VARIANT_UNAVAILABLE", "Unit atoms do not take manifold variants");
       }
       const unit = resolveUnitAtom(source, atom.namespace, atom.concept);
-      const write = unit.kind === "mlp" ? source.neuronWrite(unit.layer, unit.index) : null;
+      const write = unit.kind === "mlp"
+        ? source.neuronWrite(unit.layer, unit.index)
+        : unit.kind === "ov"
+          ? source.ovWrite?.(unit.layer, unit.index) ?? null
+          : null;
       return {
         kind: "instrument",
         key: unitName(unit),

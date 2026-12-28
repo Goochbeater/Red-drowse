@@ -25,7 +25,7 @@ are exactly the ones the next steered forward needs.
 
 | Part | Where | Owns |
 |---|---|---|
-| Dashboard | `webui/src/{App.svelte,lib,panels,drawers}` | Rooms, chips, stores; no model code |
+| Dashboard | `webui/src/{App.svelte,lib,panels,drawers}` | The Simple and Technical views, chips, stores, the light; no model code |
 | Hosted shell | `webui/hosted`, `webui/src/hosted/ui` | Landing, model picker, storage, downloads, pages |
 | Runtime | `webui/src/hosted/runtime` | The worker, sessions, loom, packs, instruments |
 | Engine host | `webui/src/hosted/runtime/melatonin` | Loading, decode, sampling, steering and reads on melatonin |
@@ -211,8 +211,8 @@ steering as chips over the parsed terms and never reads expression text itself.
 | `α x` | Push along a concept, an extracted vector or an atom |
 | `α a~b`, `α a\|b` | Keep, or remove, the component of `a` along `b` (Mahalanobis), then push |
 | `α !x` | LEACE toward neutral, `h' = h − α((h − μ)·Σ⁻¹d / d·Σ⁻¹d)·d`; bare `!x` is α = 1 |
-| `α L8/mlp344` | Push along the neuron's write at its layer; a negative α along its other sign's |
-| `α !L8/mlp344`, `α !L20/Q17` | Blend the unit's activation toward its neutral mean, `(1 − α)·x + α·mean` |
+| `α L8/n344` | Push along the neuron's write at its layer; a negative α along its other sign's |
+| `α !L8/n344`, `α !L20/Q17` | Blend the unit's activation toward its neutral mean, `(1 − α)·x + α·mean` |
 | `along[,onto] m%pos` | Move on a manifold toward a node or coordinates |
 
 - An omitted coefficient is 0.5, or 1 after `!`. A sign applies to every value of a comma run.
@@ -313,11 +313,31 @@ lenses, with the units that pushed its logit most) and unit **activity** (every 
 across a turn) add taps where the model's parts meet the residual; drowse-core's replay reducers
 (`replay.rs`, WGSL) reduce activity on the device.
 
+**Attention's neurons.** A head's queries, keys and output can each be turned any way without
+changing what it computes, so a softmax head has no neurons of its own. A layer with a gate on its
+output has output neurons (`ov`), and a Gated DeltaNet layer also has one per key channel (`qk`).
+Everywhere else an `attention` pack brings neurons that were fitted (`browser-runtime/attention`),
+and the interface shows those in gold and calls them synthetic. They are read over a finished reply
+(`units/attention.ts`); a probe or a gate on one is refused.
+
+**Circuits.** `units/circuit.ts` takes a box of the lens apart: the word a layer's state would say
+at one position. The box reads the word's logit as `u · J h`, and `u` is its unembedding less the
+mean over the vocabulary. What a layer holds is the token's embedding and everything the layers up
+to it added, so the word's lead over an average one is exactly the sum of what each gave along
+`g = Jᵀ u`: a neuron what it wrote, attention what it brought, word by word and channel by channel.
+What a neuron fired with is split the same way over what stood before it. Norms, open gates, where
+a head looked and how a router mixed the earlier layers are held as they were. A node's flow is the
+part of the logit that goes through it. The box is taken apart first, then the nodes with the most
+flow, up to six steps back.
+
 ## 9. Known boundaries
 
-- Token anatomy needs the lens and units packs; unit activity, probes and steering need only the
-  core pack. Qwen3.5 2B Base, a hybrid of linear and full attention, has no unit sites, and every
-  unit call on it is refused (`UnsupportedBlockError`, 422).
+- Token anatomy needs a lens pack and the core pack's neutral statistics; unit activity, probes and
+  steering need only the core pack. The published core pack of Qwen3.5 2B Base has no such
+  statistics, so every unit call on it is refused (`UnsupportedBlockError`, 422) until a new one is
+  published.
+- Experts parse and are refused everywhere. QK neurons and fitted ones are read over a finished
+  reply and can be silenced; only an output neuron can be pushed.
 - Unit readings are relative to typical firing on Drowse's neutral statements, a small sample.
 - Off its surface (relative residual near 1) a curved probe's coordinates name the nearest
   surface point of a state that is not near any, and that point turns on small differences in the

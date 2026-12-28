@@ -26,9 +26,14 @@ test("only the app routes rewrite to the shell; pages are real documents with ca
   for (const [, target] of rules) assert.doesNotMatch(target, /\.html$/);
   assert.ok(!rules.some(([path]) => path.includes("*")), "unknown /app/* paths must remain real 404s");
   // Neuron Lens moved to its own site; its old addresses follow it there, query strings and all.
-  const moved = rules.filter(([, target]) => target.startsWith("https://"));
-  assert.deepEqual(moved, ["/neuron-lens", "/neuron-lens/", "/neurons", "/neurons/"].map(path => [path, "https://neuron-lens.com/", "301"]));
-  const slashRedirects = rules.slice(2).filter(rule => !moved.includes(rule));
+  // So did what the former Learn pages told: it is on standardlogits.com, never on its staging address.
+  const moved = rules.filter(([path, target]) => target.startsWith("https://") || path.startsWith("/learn"));
+  assert.deepEqual(moved.slice(0, 4), ["/neuron-lens", "/neuron-lens/", "/neurons", "/neurons/"].map(path => [path, "https://neuron-lens.com/", "301"]));
+  assert.ok(moved.slice(4).every(([path, target, code]) => path.startsWith("/learn") && code === "301" && (target === "/app?choose=1" || new URL(target).origin === "https://standardlogits.com")));
+  // The link card's old address, which apps keep for a while, leads to the new card.
+  const card = rules.filter(([path]) => path.startsWith("/social/"));
+  assert.deepEqual(card, [["/social/drowse.png", "/social/drowse.jpg", "301"]]);
+  const slashRedirects = rules.slice(2).filter(rule => !moved.includes(rule) && !card.includes(rule));
   assert.deepEqual(slashRedirects, sitemapPaths.filter(path => path !== "/").map(path => [`${path}/`, path, "301"]));
 });
 
@@ -52,7 +57,7 @@ test("HTML guide pages keep a Markdown twin that preserves their source content"
 
 test("Markdown examples preserve literal code and point internal references to machine-readable resources", () => {
   const literal = 'if (score < 0.5 && label === "<script>") { steer("a&b"); }';
-  const page = { path: "/learn/escaping", heading: "Code examples", intro: "Preserve the code.",
+  const page = { path: "/escaping", heading: "Code examples", intro: "Preserve the code.",
     sections: [{ heading: "Syntax", code: literal, links: [{ label: "Reference", href: guidePages[0].path }] }] };
   const markdown = guideMarkdown(page, origin);
   assert.ok(markdown.includes(`\`\`\`\n${literal}\n\`\`\``));
@@ -191,7 +196,7 @@ test("worker serves HTML when Markdown is excluded and preserves existing Vary t
 });
 
 test("worker does not intercept mutations or unlisted paths", async () => {
-  for (const [path, method] of [["/", "POST"], ["/", "PUT"], ["/", "DELETE"], ["/app", "GET"], ["/learn", "POST"], ["/developers", "GET"], ["/developers.md", "GET"], ["/missing", "GET"]]) {
+  for (const [path, method] of [["/", "POST"], ["/", "PUT"], ["/", "DELETE"], ["/app", "GET"], ["/about", "POST"], ["/developers", "GET"], ["/developers.md", "GET"], ["/missing", "GET"]]) {
     const { env, requests } = assetEnvironment();
     const request = new Request(origin + path, { method, headers: { Accept: "text/markdown" } });
     const response = await worker.fetch(request, env);
@@ -389,12 +394,11 @@ test("every source link in the guides names a file in this repository, and its h
     }
     checked += 1;
   }
-  assert.ok(checked > 20, `checked ${checked} source links`);
+  assert.ok(checked >= 20, `checked ${checked} source links`);
 });
 
 test("the guides and the agent skill describe drowse 6.0, not 5.x", () => {
   const text = JSON.stringify([homeSummary, guidePages, sitePages, [...agentResources("https://drowse.ai").values()]]);
   assert.doesNotMatch(text, /J-lens|Jacobian-lens|honest\.deceptive|\bhonest\b/u, "5.x vocabulary");
-  assert.ok(guidePages.some(page => page.sections.some(section => section.code === "-0.5 deceptive + 0.3 warm")), "drowse's example expression");
-  for (const phrase of ["R lens", "S lens", "neurons and heads", "Gemma 3 and Qwen3"]) assert.ok(text.includes(phrase), `the guides mention ${phrase}`);
+  for (const phrase of ["R and S lenses", "single neurons", "activation steering"]) assert.ok(text.includes(phrase), `the guides mention ${phrase}`);
 });

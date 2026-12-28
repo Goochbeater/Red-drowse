@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { flip } from "svelte/animate";
-  import { GLIDE, IN, MorphText, OUT, reducedMotion } from "@stdlogits/logprob";
+  import { IN, OUT, reducedMotion } from "@stdlogits/logprob";
   import { tokenProbabilityRows, visibleTokenText } from "../../lib/tokenProbabilities";
   import { probabilityScore, scoreToRgb as highlightColor, surpriseScore } from "../../lib/tokens";
   import type { TokenScore } from "../../lib/types";
@@ -75,6 +74,17 @@
     });
     if (group.pieces.length) result.push(group);
     return result;
+  });
+  /** In a running text: words that stay whole, the room before each its own, and what is only room as a token of its own. */
+  const running = $derived.by(() => {
+    const out: { key: string; space: string; pieces: { text: string; index: number }[] }[] = [];
+    tokens.forEach(({ text }, index) => {
+      const [, space, word] = /^(\s*)([\s\S]*)$/.exec(text)!;
+      if (!word) out.push({ key: `${index}`, space: "", pieces: [{ text, index }] });
+      else if (space || !out.length || !out.at(-1)!.pieces.at(-1)!.text.trim()) out.push({ key: `${index}`, space, pieces: [{ text: word, index }] });
+      else out.at(-1)!.pieces.push({ text: word, index });
+    });
+    return out;
   });
   const rovingIndex = $derived(current ?? (layout === "inline" ? 0 : groups[0]?.pieces[0]?.index ?? 0));
 
@@ -191,9 +201,9 @@
     onfocus={() => current = index}
     onclick={event => void open(index, event.currentTarget, true, event.detail === 0)}
     onkeydown={move}
-  >{#if layout === "inline"}<MorphText {text} numbers={false} duration={240} />{:else}{text}{/if}</button>{/snippet}
+  >{text}</button>{/snippet}
 
-<svelte:element this={layout === "message" ? "h1" : "div"} class="message-title" class:inline={layout === "inline"} aria-label={tokens.map(token => token.text).join("").trim()}><span class="recorded-tokens">{#if layout === "inline"}{#each tokens as piece, index (index)}<span class="inline-piece" animate:flip={{ duration: reducedMotion() ? 0 : GLIDE }}>{@render tokenButton(piece.text, index)}</span>{/each}{:else}{#each [groups.slice(0, 2), groups.slice(2)] as section, sectionIndex}{sectionIndex === 0 ? "" : " "}<span class={sectionIndex === 0 ? "message-prefix" : "message-body"}>{#each section as group, groupIndex}{groupIndex === 0 ? "" : group.space}<span class="word">{#each group.pieces as piece}{@render tokenButton(piece.text, piece.index, piece.first)}{/each}</span>{/each}</span>{/each}{/if}</span></svelte:element>
+<svelte:element this={layout === "message" ? "h1" : "div"} class="message-title" class:inline={layout === "inline"} aria-label={tokens.map(token => token.text).join("").trim()}><span class="recorded-tokens">{#if layout === "inline"}{#each running as { key, space, pieces } (key)}{space ? " " : ""}<span class="inline-piece">{#each pieces as piece (piece.index)}{@render tokenButton(piece.text, piece.index)}{/each}</span>{/each}{:else}{#each [groups.slice(0, 2), groups.slice(2)] as section, sectionIndex}{sectionIndex === 0 ? "" : " "}<span class={sectionIndex === 0 ? "message-prefix" : "message-body"}>{#each section as group, groupIndex}{groupIndex === 0 ? "" : group.space}<span class="word">{#each group.pieces as piece}{@render tokenButton(piece.text, piece.index, piece.first)}{/each}</span>{/each}</span>{/each}{/if}</span></svelte:element>
 
 <div bind:this={panel} id={`${uid}-panel`} class="recorded-token-panel" class:fallback-open={fallbackOpen} popover="manual" role="dialog" tabindex="-1"
   aria-labelledby={`${uid}-title`} inert={active === null} onpointerenter={cancelTimers} onpointerleave={leave}>
@@ -227,7 +237,7 @@
   @media (hover: hover) { .recorded-token:hover { box-shadow: 0 0 0 2px var(--ink); } }
   .inline { text-wrap: pretty; }
   .inline .recorded-tokens { display: inline; }
-  .inline-piece { display: inline-block; max-width: 100%; vertical-align: baseline; }
+  .inline-piece { display: inline-block; max-width: 100%; vertical-align: baseline; white-space: nowrap; }
   .inline .recorded-token { display: inline; min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .inline .recorded-token.whitespace { display: inline-block; min-width: 0.35em; white-space: pre; }
 

@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { MorphText, Segmented, fadeOut, rise } from "@stdlogits/logprob";
+  import { MorphText, Segmented, fadeOut, fadeIn } from "@stdlogits/logprob";
   import DemoReply from "./DemoReply.svelte";
-  import Slider from "../../lib/Slider.svelte";
+  import Dial from "../../panels/simple/Dial.svelte";
   import RecordedTokenText from "./RecordedTokenText.svelte";
   import recording from "../data/neighbor-example.json";
+  import { view } from "./door.svelte";
 
   let mode = $state<"steering" | "prediction">("steering");
   let setting = $state(3);
@@ -41,24 +42,18 @@
 <section class="capability-demo" aria-label="Recorded Drowse example">
   <div class="demo-content" use:fitContent>
   <header>
+    <p class="context">{promptPreview}</p>
     <Segmented {options} value={mode} onchange={value => mode = value} label="Example capability" />
   </header>
-  <p class="context">{promptPreview}</p>
-    <div class="alpha">
-      <span>Welcoming influence</span>
-      <span class="strength"><MorphText text={`${directionLabel(run.alpha)} · Strength (α) ${run.alpha.toFixed(2)}`} />{#if run.expression}<code class="expression">{run.expression}</code>{/if}</span>
-    </div>
-    <div class="slider-field" onchange={announce}>
-      <Slider value={setting} min={0} max={recording.runs.length - 1} step={1} oninput={value => setting = value}
-        ariaLabel="Welcoming influence" displayValue={valueText} />
-    </div>
-    <div class="scale-labels" aria-hidden="true"><span>Less welcoming</span><span>Unsteered</span><span>More welcoming</span></div>
-    <p class="sr-only" aria-live="polite">{announcement}</p>
   <div class="mode-stage">
   {#key mode}
-  <div class="mode-content" in:rise out:fadeOut>
+  <div class="mode-content" in:fadeIn out:fadeOut>
     {#if mode === "steering"}
-      <p class="result"><DemoReply text={run.text} /></p>
+      <div class="said">
+        <!-- As tall as the longest of them, so that nothing under it moves. -->
+        {#each recording.runs as { alpha, text } (alpha)}<p class="result room" aria-hidden="true">{text.trim()}</p>{/each}
+        <p class="result"><DemoReply text={run.text} /></p>
+      </div>
     {:else}
       <div class="inspect-toolbar">
         <p class="inspect-hint">Hover or click a token to inspect.</p>
@@ -71,29 +66,48 @@
   </div>
   {/key}
   </div>
+    <div class="alpha">
+      <span>Welcoming influence</span>
+      <span class="strength"><MorphText text={`${directionLabel(run.alpha)} · Strength (α) ${run.alpha.toFixed(2)}`} />{#if run.expression && view.mode === "technical"}<code class="expression">{run.expression}</code>{/if}</span>
+    </div>
+    <div class="slider-field" onchange={announce}>
+      <Dial value={run.alpha} min={recording.runs[0].alpha} max={recording.runs.at(-1)!.alpha} step={0.05} start={0.1} ends={["Less welcoming", "More welcoming"]} name="Welcoming influence" amount={run.alpha.toFixed(2)} snug
+        onset={(alpha) => { setting = recording.runs.reduce((best, own, i) => Math.abs(own.alpha - alpha) < Math.abs(recording.runs[best].alpha - alpha) ? i : best, 0); }} />
+    </div>
+    <p class="sr-only" aria-live="polite">{announcement}</p>
   <p class="provenance">{provenance}</p>
   </div>
 </section>
 
 <style>
   /* A recorded run of the browser runtime: steer the reply with the slider, or inspect its tokens. */
-  .capability-demo { min-width: 0; color: var(--ink2); font: var(--type-body); transition: height var(--glide) var(--ease); }
+  .capability-demo { min-width: 0; color: var(--ink2); font: 500 17px/26px var(--text); transition: height var(--glide) var(--ease); }
   .demo-content { display: flow-root; }
   .mode-stage { position: relative; display: grid; }
   .mode-stage > .mode-content { grid-area: 1 / 1; }
   .mode-content { display: flow-root; min-width: 0; }
-  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); margin-bottom: var(--s5); }
-  .context { max-width: 70ch; margin: 0 0 var(--s5); text-wrap: pretty; }
-  .alpha, .scale-labels { display: flex; justify-content: space-between; gap: var(--s4); font-variant-numeric: tabular-nums; }
-  .alpha { flex-wrap: wrap; align-items: baseline; row-gap: var(--s2); margin-bottom: var(--s3); color: var(--ink); font: var(--type-control); -webkit-user-select: none; user-select: none; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: clamp(22px, 3.4vh, 40px); }
+  .context { max-width: 34em; margin: 0; padding: 11px 18px; border-radius: 22px; border-bottom-left-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); text-wrap: pretty; }
+  .said { display: grid; }
+  .said > .result { grid-area: 1 / 1; }
+  .room { visibility: hidden; }
+  .result { max-width: 30em; margin: 0; color: var(--ink); font: 500 clamp(23px, 2.7vw, 42px)/1.34 var(--display); letter-spacing: -0.014em; text-wrap: pretty; overflow-wrap: anywhere; }
+  .alpha { display: flex; justify-content: space-between; gap: 16px; font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; }
+  .alpha { flex-wrap: wrap; align-items: baseline; row-gap: 4px; margin: clamp(26px, 4vh, 44px) 0 10px; color: var(--ink); font: 600 16px/24px var(--text); }
   .alpha > span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .alpha :global(.morph-paint) { overflow: visible; }
-  .scale-labels, .inspect-hint { color: var(--ink3); font: var(--type-meta); -webkit-user-select: none; user-select: none; }
-  .strength { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: var(--s1) var(--s2); }
-  .expression { padding: 0 var(--s1); border-radius: var(--r-chip); background: var(--wash); color: var(--ink); font: var(--type-meta); overflow-wrap: anywhere; }
-  .provenance { max-width: 70ch; margin-top: var(--s5); color: var(--ink3); font: var(--type-meta); text-wrap: pretty; }
-  .result { max-width: 70ch; margin: var(--s5) 0 0; color: var(--ink); font: var(--type-lead); text-wrap: pretty; overflow-wrap: anywhere; white-space: pre-wrap; }
-  .inspect-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); margin-top: var(--s5); }
-  .token-text { margin-block: var(--s4) var(--s5); white-space: normal; }
+  .inspect-hint { margin-top: 4px; color: var(--ink3); font: var(--type-small); -webkit-user-select: none; user-select: none; }
+  .strength { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: end; gap: 4px 10px; }
+  .expression { padding: 0 8px; border-radius: var(--r-chip); background: var(--wash); color: var(--ink); font: var(--type-meta); overflow-wrap: anywhere; }
+  .provenance { max-width: 60em; margin-top: 26px; color: var(--ink3); font: var(--type-small); text-wrap: pretty; }
+  .inspect-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .token-text { margin-top: 14px; font: 500 clamp(20px, 1.9vw, 28px)/1.6 var(--text); letter-spacing: 0; }
+  /* On a phone the way between them has the width, and their names stand under its ends. */
+  @media (max-width: 560px) {
+    .slider-field :global(.dial.snug) { grid-template-columns: 1fr 1fr; height: auto; }
+    .slider-field :global(.way) { grid-area: 1 / 1 / 2 / 3; margin: 0 9px; }
+    .slider-field :global(.dial > button) { grid-row: 2; text-align: left; }
+    .slider-field :global(.dial > button:last-child) { text-align: right; }
+  }
   @media (max-width: 720px) { header :global(.seg) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; } }
 </style>

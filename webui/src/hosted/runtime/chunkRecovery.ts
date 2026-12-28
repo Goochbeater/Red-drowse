@@ -110,14 +110,14 @@ export async function reloadHostedApp(
     try {
       response = await fetch(checkUrl, { cache: "no-store", signal: AbortSignal.timeout(RECOVERY_TIMEOUT_MS) });
     } catch {
-      throw new Error("Drowse could not reach the site. Check your connection, then try again.");
+      throw new Error("Drowse could not reach the site. Check your connection and try again.");
     }
     if (!response.ok || !response.headers.get("content-type")?.includes("text/html") ||
       !(await response.text()).includes('name="drowse-source-revision"')) {
       throw new Error("The current app files are unavailable. Please try again in a moment.");
     }
     if (prepare) await withTimeout(prepare(), "Your work could not be saved in time. Reload was cancelled; please try again.");
-    await withTimeout(clearAppShell(), "App refresh did not finish. Close other Drowse tabs, then try again.");
+    await withTimeout(clearAppShell(), "App refresh did not finish. Close other Drowse tabs and try again.");
     writeRecovery(stage);
     const url = new URL(window.location.href);
     url.searchParams.set(RECOVERY_PARAM, `${stage}:${Date.now()}`);

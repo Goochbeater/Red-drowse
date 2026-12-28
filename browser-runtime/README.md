@@ -31,17 +31,27 @@ residual (geometry) probes, lens and SAE probes, and neuron and head taps; and c
 steering over bounded, unbounded, periodic or spherical domains of up to four intrinsic
 dimensions. `jlens/`, `sae/` and `slens/` atoms steer with directions read from their packs on
 the CPU (a `jlens/` word's direction is its unembedding row, read from melatonin, through each
-fitted layer's R lens). OV and QK neurons and experts parse, and the browser refuses them as
-unavailable (`UnitsUnavailableError`). Every published pack passes the semantic validator
-(`validate-hosted-core-pack.mjs`, `validate-hosted-instrument-pack.mjs`) before catalog
-inclusion.
+fitted layer's R lens).
+The browser reads and steers MLP neurons (`L8/n344`), OV attention neurons (`L3/ov165`) and
+heads (`L20/Q17`, `L21/V19`), and probes them live. A QK neuron (`L7/qk440`, one key channel of
+a Gated DeltaNet layer) can be read over a finished reply and silenced. An ordinary softmax head
+has no neurons, so an `attention` pack brings ones that were fitted to its queries, keys and
+output (`L4/q123`, `L4/k123`, `L4/ov123`): they are read over a finished reply and silenced, and
+an output neuron can be pushed. Probes and gates refuse QK and fitted neurons, and experts
+(`L24/N17`) parse and are refused everywhere (`UnitsUnavailableError`). Every published pack
+passes the semantic validator (`validate-hosted-core-pack.mjs`,
+`validate-hosted-instrument-pack.mjs`) before catalog inclusion.
 
 Optional instrument packs are checked against the catalog closure, schema, tensor keys, fp32
 shapes, layer map and digests when they load. An SAE v1 fp32 pack provides `W_dec[id]`
-steering directions and may include `packs/sae/features.json`, an exact v1 sidecar with
-`{format_version, model_id, release, features}` and sparse `{label, max_act}` rows; the loader
-rejects the whole pack when any row is malformed or outside the SAE width. "Lens, units and
-core packs" below describes the lens packs.
+steering directions and resident GPU feature readouts, and may include `packs/sae/features.json`,
+an exact v1 sidecar with `{format_version, model_id, release, features}` and sparse
+`{label, max_act}` rows; the loader rejects the whole pack when any row is malformed or outside
+the SAE width.
+"Lens, units and core packs" below describes the lens packs. Neutral statistics come in two
+formats: `drowse-neutral-statistics-v1` holds them stacked over layers, and `v2` per layer, for a
+hybrid model whose layers have heads of different numbers and sizes. Neuron Lens labels load by
+layer from `https://data.neuron-lens.com` and are kept in Cache Storage (`drowse-neuron-lens-v1`).
 
 Qwen chat models carry tokenizer-derived `<think>` delimiter IDs in the runtime lock. Loading
 retokenizes the delimiters with the installed tokenizer and attests the result before the
@@ -68,9 +78,10 @@ compares both engines with the installed packages. What drowse.ai asks of melato
   program with `prepareHooks`, and each forward's mask from `Program.frame(prefill, thinking,
   genStep, scores)`), and `read` actions for residual capture and probes. The host loop reads
   the last row's logits back and samples with drowse's decode.
-- **Weight reads.** `headWeights` (a head gate's write gram), `normWeights` (the gain of
-  `blocks.{L}.attn.post_norm`, so Gemma 3 head gates read the head's write as the residual
-  sees it, as native's `head_write_matrix` does), `unembedRows` (`jlens/` words).
+- **Weight reads & block sites.** `headWeights` / `headWriteDots` (SoftmaxAttn Q heads and
+  GatedDeltaNet V heads with folded conv1d taps), `ovWeights` / `ovWriteDots` (gated OV
+  attention neurons on Qwen3.5), `normWeights`, `unembedRows`, and direct 4D
+  `blocks.{l}.attn.pattern` query-position slicing.
 - **Errors.** `MelatoninGpuError` (`DEVICE_LOST`, `OUT_OF_MEMORY`, `GPU_ERROR`), and the
   context's `onDeviceLost` and `onOutOfMemory`, which reach the worker through the load
   request's `onDeviceLost` (a lost device reloads on a fresh one; an out-of-memory error is
@@ -78,10 +89,17 @@ compares both engines with the installed packages. What drowse.ai asks of melato
 - **Readouts.** `createLensMatrix` and `lensReadLayers` (the live R readout, its layer aggregate
   and `jlens/` probes, exact on the device), `createSae` (feature readouts and probes), and
   `runCustomWgsl` and custom WGSL hooks for the unit products and drowse-core's replay reducers.
+- **Warmup & cleanup.** `MelatoninRuntime` runs a short 5-token prefill + 1-token decode GPU
+  pipeline warmup during load and resets the session afterwards so the first user reply runs at
+  full speed. Explicit WebGPU buffer teardown frees per-session and per-program GPU buffers when
+  models unload or switch.
 
-A model whose blocks core's `BlockSpec` does not describe (Qwen3.5 2B Base, a hybrid of linear and
-full attention) has no unit sites, and every unit call on it is refused (422
-`UnsupportedBlockError`).
+The units are read from the blocks core's `BlockSpec` describes and from the hybrid ones melatonin
+runs itself (Qwen3.5, Olmicro, Sprout), whose layers `blockSpec.ts` describes from the engine's own
+sites. Their firing is measured against the neutral statistics in the model's core pack. The
+published core pack for Qwen3.5 2B Base has none, so its units are refused (422
+`UnsupportedBlockError`) until a new pack is published. Fitting lenses and training SAEs is offline
+work (below).
 
 ## Hosted repository provisioning
 
@@ -121,9 +139,28 @@ python3 -I browser-runtime/convert_f16_artifacts.py MODEL_ID --source SOURCE_SNA
   --tokenizer CONVERTED_SNAPSHOT --output PUBLISH_DIR --logit-check
 ```
 
-The q4 models (Gemma 3 1B and 4B, Qwen3 1.7B and 4B, Gemma 3 1B PT, Qwen3.5 2B base) keep the
+The q4 models (Gemma 3 1B and 4B, Qwen3 1.7B and 4B, Gemma 3 1B Base, Qwen3.5 2B base) keep the
 MLC conversions already published at their locked revisions; melatonin reads `params_shard_*`
 through `tensor-cache.json`, so they need no new upload.
+
+MLC-LLM knows neither Olmicro nor Sprout. `convert_q4_artifacts.py` writes the same layout for
+them: every matrix in 4 bits, groups of 32 with an f16 scale each, under its Hugging Face name.
+Rounding is GPTQ's, one layer after another, over the second moments of what each matrix reads
+on `--calibration` text (token ids in an `.npz`), so the errors of one column are made up for by the
+next. The DeltaNet's `a_proj` and `b_proj` and Sprout's bilinear maps stay in f16, since they set how
+long a state is kept and what meets what. Sprout's branch gains are folded into its output
+projections (`folded_branch_scales`). `lock-entry.json` reports what the rounding costs on
+`--held-out` text: the KL divergence from the source at fp32, how often the likeliest word is the
+same, and both losses. A model of the source's own code needs `--model-code MODULE[:FUNCTION]`, the
+package that registers it with transformers:
+
+```bash
+python3 -B browser-runtime/convert_q4_artifacts.py MODEL_ID --source SOURCE_SNAPSHOT \
+  --tokenizer SOURCE_SNAPSHOT --calibration TEXT.npz --held-out OTHER.npz --output PUBLISH_DIR \
+  [--model-code neuron_lens] [--device cuda]
+```
+
+Olmicro 275M is published in f16: it is small, and rounding costs it the most.
 
 `publish:hosted:model` checks a publish directory against the lock (strictly: only the layout's
 files and `lock-entry.json`; tokenizer digests, config shape, F16 tensors whose data fills the
@@ -145,14 +182,18 @@ The packs (core, R and S lenses, units, SAE) are built and published with their 
 
 ```bash
 ../browser-runtime/build-hosted-packs.sh MODEL_ID MODEL_DIR PACKS_DIR LENS_DIR   # R, S, units, core statistics
+python3 ../browser-runtime/engine_neutral_pass.py MODEL_DIR INPUTS.json STATISTICS_DIR   # core statistics of a hybrid model
 npm run build:hosted:whitener -- MODEL_ID MODEL_DIR CORE_DIR \
   --manifold-source ../browser-runtime/release-inputs/core-manifolds/NAME ... \
-  [--neutral-statistics PACKS_DIR/core]   # every model but Qwen3.5 base
+  [--neutral-statistics PACKS_DIR/core]   # required for every model of `hosted-native-models.mjs`
 npm run validate:hosted:core-pack -- MODEL_ID CORE_DIR
 npm run assemble:hosted:pack -- PACK_DIR
 npm run validate:hosted:instrument-pack -- MODEL_ID sae|jlens|slens PACK_DIR
 npm run validate:hosted:instrument-pack -- MODEL_ID units UNITS_DIR --with JLENS_DIR --with SLENS_DIR
-npm run publish:hosted:pack -- MODEL_ID core|sae|jlens|slens|units PACK_DIR
+ATTENTION_HOME=FITS_HOME ../browser-runtime/attention/fit.sh MODEL_ID    # attention neurons
+npm run validate:hosted:instrument-pack -- MODEL_ID attention FITS_HOME/web/MODEL_ID
+npm run publish:hosted:pack -- MODEL_ID core|sae|jlens|slens|units|attention PACK_DIR
+npm run add:hosted:pack -- MODEL_ID KIND PACK_DIR REVISION               # list a published pack
 ```
 
 Instrument builders can optionally record a corpus closure produced by
@@ -203,18 +244,17 @@ accept.
 The whitener builder is a physical WebGPU release tool. It fits the reduced
 Mahalanobis representation with the shipped Rust/WASM kernel
 (`src/hosted/fitting/neutralWhitener.ts`) and writes separately bound 2K and 4K
-`neutral-whitener` pairs. For every model core describes (Gemma 3, Qwen 3, GPT-2 and Pythia),
-`--neutral-statistics` is required: it names `build_hosted_packs.py`'s `core/` (unit
+`neutral-whitener` pairs. `--neutral-statistics` is
+required: it names `build_hosted_packs.py`'s `core/`, or `engine_neutral_pass.py`'s output for a
+hybrid model (Qwen3.5, Olmicro, Sprout) (unit
 statistics and the `out` and `mid` means of the neutral pass, and the pass's activation rows,
 `neutral-rows.safetensors`), and the whitener is fitted from those rows, the ones the units
 pack's write norms are whitened by. The shipped `neutral-statistics.json` then names the rows
 and each context's whitener digest (`whitener`), and the units pack binds the rows' digest, so
 the browser refuses units over any other whitener (GPT-2 and Pythia ship no lens or units pack,
-so their units stop at activity, probes and steering). For Qwen3.5 base, whose hybrid stack the
-neutral pass does not read, the builder renders the bundled 96-row neutral corpus on melatonin
-and fits from those captures. `--browser-neutral-rows` does the same for any other model, as an
-engine comparison: its output carries no neutral statistics, so it is not a releasable core
-pack. The model loads once, in the largest context (residuals do not depend on the session's
+so their units stop at activity, probes and steering). `--browser-neutral-rows` fits from the
+bundled 96-row neutral corpus captured on melatonin instead, as an engine comparison: its output
+carries no neutral statistics, so it is not a releasable core pack. The model loads once, in the largest context (residuals do not depend on the session's
 length); every context shares the whitener and each concept's fit and differs only in the
 context binding its sidecars and archives carry.
 The builder refuses an existing output directory and checks the model files, model
@@ -349,10 +389,29 @@ every layer.
   packs ship; the null basis model-wide; and `units.json`, which binds the model, the R and S
   packs, the S statistics and the neutral rows. Rank-3 tensors are stored
   `[prod(shape[:-1]), shape[-1]]` with their logical shapes recorded.
+- **`attention`**: the neurons fitted to softmax attention (`browser-runtime/attention/`,
+  `drowse-attention-v1`). A head compares a query with a key and passes a value on, and all three
+  can be turned any way without changing what it computes, so none of their directions is a unit
+  by itself. `fit.py` runs independent component analysis on each head's keys, queries and output
+  over 1,200 passages of 256 tokens (`release-corpus/attention-corpus.json`), as Neuron Lens does.
+  With filters `W` and their inverse `A`, `x = mu + A W (x - mu)` for every `x`, so a head's
+  neurons add up to exactly what it computes whatever the fit is worth. Per layer,
+  `layer-<L>.safetensors` holds the filters in units of each coordinate's spread (fp16), the
+  output's inverse, and per neuron and pole the tokens it fires hardest on, the tokens at the
+  other end, how alike the words of each list are (`alike.py`), how surely a fit on the other
+  half of the text finds it again, and how strongly and how often it fires. A gated output has
+  neurons of its own, so Qwen3.5's softmax layers ship keys and queries only, and for its Gated
+  DeltaNet layers `match-<L>.safetensors` says which tokens their own QK neurons fired on
+  (`match.py`). The validator reads every layer back through the browser registry and checks that
+  each head's neurons add up to it. Publication waits for `attributionApproval` in the corpus
+  record, as the lenses' does.
 - **core statistics**: `core/neutral-statistics.*` (unit statistics, `out` and `mid` means, stacked
   over layers) and `core/neutral-rows.safetensors` (the neutral pass's rows, a build input that does
   not ship), added to the core pack by the whitener builder above, which fits the core whitener
   from the rows.
+  A hybrid model's come from `engine_neutral_pass.py`: the same pass on melatonin's native build,
+  over the files the browser downloads. On Gemma 3 1B Base it gives the published pack's rows, and
+  every statistic within 2.5e-6 of the largest value.
 
 **Full depth.** Every layer of R and S at both sites ships, so unit reads and the anatomy reach
 every layer. A lens or units pack installs its manifests, model-wide statistics and the live
@@ -361,7 +420,9 @@ readout's R `out` layers (up to eight, evenly spaced over the blocks before the 
 is fetched the first time a read needs it, verified against the catalog closure and added to the
 pack's install (`packFileResidency`, `VerifiedArtifactDownloader.downloadPackFile`, the worker's
 `fetchFile`); the registry keeps recently read layers decoded (`BrowserInstrumentRegistry`'s
-`lensMatrix`, `embeddingStatistics`, `unitsLayer`).
+`lensMatrix`, `embeddingStatistics`, `unitsLayer`). A token's anatomy goes through every
+lens layer, so a client may have them fetched and put on the GPU ahead, between replies:
+`startPreparation("lens", { operation: "fetch" })` (`LensPreparation`).
 
 The published packs (version 8):
 
@@ -427,6 +488,10 @@ committed file. A model the lock still has pending fails the build.
 npm run build:hosted:catalog -- RELEASE_SPEC.json
 ```
 
+`add:hosted:pack` lists one published pack for a model that is already in the catalog, without the
+other models' files: it digests and validates the pack as the builder does, puts it in the place
+of the pack with its id, and replaces the file once `parseCatalog` has read the whole document.
+
 The document is `{"models": [...]}`. Each model has its `id`, `modelType` (base models
 only), `displayName`, `description`, `sourceUrl`, `license`, `languages` and `variants`; each
 variant its `id`, `tier`, `thinkingProfile`, `contextProfiles`, `downloadBytes`,
@@ -465,8 +530,8 @@ Packs bind the model identity, so a model's packs are rebuilt whenever its ident
 (new weights, tokenizer or shape). Packs fitted from PyTorch captures reproduce on
 melatonin: gemma3-1b's whitener rebuilt from melatonin captures matches the torch-fitted one to
 1.9e-6. Packs fitted from MLC browser captures did not: gpt2's differed by 5–24% in its means
-while melatonin's captures match torch to 1.1e-6, so qwen35-2b-base refits with
-`build:hosted:whitener` on melatonin, and gpt2-base and pythia-70m-base fit from
+while melatonin's captures match torch to 1.1e-6, so qwen35-2b-base's published whitener was refit
+with `build:hosted:whitener` on melatonin, and gpt2-base's and pythia-70m-base's from
 `neutral_pass.py`'s rows.
 
 ## Cloudflare Pages deployment

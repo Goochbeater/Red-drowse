@@ -16386,7 +16386,7 @@
     {
       "id": "pythia-70m-base",
       "modelType": "base",
-      "displayName": "Pythia 70M Deduped Base",
+      "displayName": "Pythia 70M Base",
       "description": "Small GPT-NeoX raw completion with core steering.",
       "sourceUrl": "https://huggingface.co/EleutherAI/pythia-70m-deduped",
       "license": {
@@ -16680,7 +16680,7 @@
     {
       "id": "gemma3-1b-pt",
       "modelType": "base",
-      "displayName": "Gemma 3 1B PT",
+      "displayName": "Gemma 3 1B Base",
       "description": "Pretrained Gemma with corrected local/global attention and float32 compute, with its R and S lenses, neurons and heads.",
       "sourceUrl": "https://huggingface.co/google/gemma-3-1b-pt",
       "license": {
@@ -19322,7 +19322,7 @@
     {
       "id": "qwen35-2b-base",
       "modelType": "base",
-      "displayName": "Qwen 3.5 2B Base",
+      "displayName": "Qwen3.5 2B Base",
       "description": "Hybrid recurrent/attention base model with float32 compute and measured replay tolerance.",
       "sourceUrl": "https://huggingface.co/Qwen/Qwen3.5-2B-Base",
       "license": {

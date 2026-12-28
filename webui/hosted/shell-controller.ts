@@ -26,10 +26,12 @@ import { formatBytes } from "../src/lib/format/bytes";
 import {
   optionalPackHardwareBlock,
   packInstallFiles,
+  packReadingFiles,
 } from "../src/hosted/runtime/optionalPackCompatibility";
 
 type FirstRunPack = HostedModelOption["firstRunPacks"][number];
 import { userFacingError } from "../src/lib/runtime/userFacingError";
+import { neuronsWanted, wantNeurons } from "../src/lib/neuronFiles";
 
 const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" &&
   __DROWSE_HOSTED_RELEASE__;
@@ -151,6 +153,9 @@ const idleTakeover: NonNullable<HostedShellSnapshot["takeover"]> = {
   reason: null,
 };
 
+const LEFT_OUT_BYTES = 8 * 1024 * 1024;
+const LEFT_OUT_MS = 8000;
+
 interface PendingBusyTakeover {
   decision: Promise<boolean>;
   resolveDecision(value: boolean): void;
@@ -233,6 +238,36 @@ export function createShellController(
     usageBytes: storage.usageBytes ?? undefined,
     persisted,
   });
+
+  /** The additions somebody has turned off here. */
+  const declined = new Set<string>();
+  /** What a first setup that was cut off, or one from before there was such a pack, has left out: the early layers' lens,
+   *  the units and the attention's neurons, a few megabytes without which none can be read. An open model can't take them in, so they come before
+   *  it is opened. It opens without them where they don't come soon. */
+  const fetchLeftOut = async (model: HostedModelOption): Promise<void> => {
+    if (navigator.onLine === false) return;
+    const packs = model.firstRunPacks.filter((pack) =>
+      ["slens", "units", "attention"].includes(pack.kind) && !pack.installed && !declined.has(pack.id) &&
+      pack.bytes <= LEFT_OUT_BYTES);
+    if (packs.length === 0) return;
+    let late = false;
+    const timer = setTimeout(() => { late = true; void runtime.cancelDownload().catch(() => {}); }, LEFT_OUT_MS);
+    try {
+      for (const pack of packs) if (late || !(await runtime.downloadPack(model.id, pack.id)).installed) return;
+    } catch { /* The model page offers them. */ } finally { clearTimeout(timer); }
+  };
+
+  /** How much of what looking inside a word goes through is here, for the models that are. */
+  const refreshHoldings = async () => {
+    if (!snapshot.models.some(({ installed }) => installed)) return;
+    try {
+      const own = new Map((await runtime.holdings()).map((one) => [one.modelVariantId, one.reading]));
+      publish({
+        ...snapshot,
+        models: snapshot.models.map((model) => model.reading ? { ...model, reading: { ...model.reading, ...own.get(model.id) } } : model),
+      });
+    } catch { /* (Then only the models' own sizes are told.) */ }
+  };
 
   const refreshStorageEstimate = async () => {
     try {
@@ -464,6 +499,7 @@ export function createShellController(
           storage: storageSnapshot(capabilities.storage),
         });
         await refreshPartialDownloads();
+        await refreshHoldings();
       } catch (error) {
         publish({
           ...snapshot,
@@ -476,6 +512,13 @@ export function createShellController(
           runtime: lockedRuntime,
         });
       }
+    },
+    setReadingWanted(modelVariantId, wanted) {
+      wantNeurons(modelVariantId, wanted);
+      publish({
+        ...snapshot,
+        models: snapshot.models.map((model) => model.id === modelVariantId && model.reading ? { ...model, reading: { ...model.reading, wanted } } : model),
+      });
     },
     setOptionalPackSelected(modelVariantId, packId, selected) {
       if (
@@ -499,6 +542,7 @@ export function createShellController(
         throw new Error("Remove an installed addition from Model info");
       }
 
+      if (selected) declined.delete(packId); else declined.add(packId);
       let nextPacks = model.firstRunPacks;
       if (selected) {
         const selectedIds = new Set(
@@ -833,6 +877,7 @@ export function createShellController(
         },
       });
       try {
+        await fetchLeftOut(model);
         await runtime.load(modelVariantId, model.contextTokens, {
           explicitUnsafeOverride: model.fit === "uncertain",
           resetSession: options.resetSession === true,
@@ -1055,6 +1100,11 @@ function modelFromRecommendation(
       );
   const compatibleJlens = compatiblePacks.find((pack) => pack.kind === "jlens");
   const baseModel = model.modelType === "base";
+  // (Cut off after the model itself had come: the rest of it is still to be set up.)
+  const cutOff = recommendation.installed && ["jlens", "sae"].some((kind) => {
+    const own = compatiblePacks.filter((pack) => pack.kind === kind);
+    return own.length > 0 && !own.some((pack) => installedPackIds.includes(pack.id));
+  });
   const jlensHardwareBlock = compatibleJlens === undefined
     ? null
     : optionalPackHardwareBlock(compatibleJlens, variant, capabilities, []);
@@ -1084,7 +1134,9 @@ function modelFromRecommendation(
       ? Number(installedPackIds.includes(right.id)) - Number(installedPackIds.includes(left.id))
       : 0)
   );
-  const firstRunPacks = orderedPacks.flatMap((pack) => {
+  // What a setup can't do without has the first claim on the graphics memory: for a chat model its R lens, and an SAE.
+  const firstClaim = ({ kind }: CatalogInstrumentPack) => kind === "jlens" && !baseModel ? 0 : kind === "sae" ? 1 : 2;
+  const chosenPacks = new Map([...orderedPacks].sort((left, right) => firstClaim(left) - firstClaim(right)).flatMap((pack) => {
     if (
       optionalPackHardwareBlock(
         pack,
@@ -1101,8 +1153,7 @@ function modelFromRecommendation(
     const requiredForSetup = (!baseModel && pack.id === compatibleJlens?.id) ||
       (pack.kind === "sae" && !sameKindSelected);
     const selected = installed || (
-      (requiredForSetup ||
-        (!baseModel && !recommendation.installed)) &&
+      (requiredForSetup || !recommendation.installed || cutOff) &&
       !sameKindSelected &&
       optionalPackHardwareBlock(
         pack,
@@ -1112,7 +1163,7 @@ function modelFromRecommendation(
       ) === null
     );
     if (selected) selectedPackManifests.push(pack);
-    return [{
+    return [[pack.id, {
       id: pack.id,
       kind: pack.kind,
       name: pack.displayName,
@@ -1121,8 +1172,10 @@ function modelFromRecommendation(
       requiredForSetup,
       selected,
       installed,
-    }];
-  });
+    }] as const];
+  }));
+  const firstRunPacks = orderedPacks.flatMap(({ id }) => chosenPacks.get(id) ?? []);
+  const readingBytes = selectedPackManifests.reduce((sum, pack) => packReadingFiles(pack, variant).reduce((own, file) => own + file.bytes, sum), 0);
   const manualOnly = new Set([
     "CALIBRATION_BELOW_PROFILE",
     "DEVICE_MEMORY_BELOW_PROFILE",
@@ -1185,6 +1238,7 @@ function modelFromRecommendation(
     firstRunBytes: modelDownloadBytes,
     remainingDownloadBytes: recommendation.installed ? 0 : modelDownloadBytes,
     firstRunPacks,
+    reading: readingBytes > 0 ? { held: 0, total: readingBytes, wanted: neuronsWanted(variant.id) } : undefined,
     toolNotice,
     setupIssue,
     setupComplete: recommendation.installed,

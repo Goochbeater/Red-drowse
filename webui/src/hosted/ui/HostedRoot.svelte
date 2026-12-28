@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, type Component } from "svelte";
-  import { IN, OUT, fadeIn, fadeOut, rise } from "@stdlogits/logprob";
+  import { IN, OUT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
+  import { keptMode } from "../../lib/appMode";
   import { createShellController } from "../../../hosted/shell-controller";
   import { mountHostedWebMcp } from "../../lib/webmcp";
   import { registerPageActions } from "../../lib/webmcp/lifecycle";
@@ -11,8 +12,12 @@
   } from "../../lib/runtime/registry";
   import HostedApp from "./HostedApp.svelte";
   import HostedHome from "./HostedHome.svelte";
-  import SiteHeader from "./SiteHeader.svelte";
-  import PageFooter from "./PageFooter.svelte";
+  import DoorHeader from "./DoorHeader.svelte";
+  import { begun, view } from "./door.svelte";
+  import { carry, gather, passes, settled } from "./passover";
+  import { handover } from "../../lib/handover.svelte";
+  import Sheet from "../../lib/ink/Sheet.svelte";
+  import { pictures } from "../../lib/river/stage.svelte";
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
   import { conversationLibrary, flushConversationAutosave } from "../../lib/stores/savedConversations.svelte";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
@@ -32,6 +37,7 @@
   } from "./entryMemory";
   import {
     clearConversationOpen,
+    peekConversationOpen,
     queueConversationOpen,
   } from "../../lib/conversationOpen";
 
@@ -43,13 +49,17 @@
 
   let { controller }: { controller?: HostedShellController } = $props();
   const appController = $derived(controller ?? createShellController());
-  let Workbench = $state<Component | null>(null);
+  /** The app. It is put up behind the page that lets it in, and shown once it stands there. */
+  let Workbench = $state<Component<{ onhome?: () => Promise<void>; onmodels?: () => Promise<void>; onready?: () => void }> | null>(null);
+  let shown = $state(false);
+  let page: HTMLElement | null = $state(null), app: HTMLElement | null = $state(null);
   let workbenchError = $state<string | null>(null);
   let workbenchNeedsReload = $state(false);
   let workbenchReloading = $state(false);
   let runtimeRecovery = $state<string | null>(null);
   let shellSnapshot = $state<HostedShellSnapshot | null>(null);
   let entryView: EntryView = $state("resolving");
+  let loadingStatus = $state("One moment");
   let firstRun = $state(true);
   let runtimeDialog: HTMLElement | null = $state(null);
   let dialogInitialFocus: HTMLButtonElement | null = $state(null);
@@ -64,6 +74,7 @@
   let workbenchPromise: Promise<void> | null = null;
   let viewNonce = $state(0);
   let installedModelIds: Set<string> | null = null;
+  let fetched = false;
   const initialUrl = new URL(window.location.href);
   let shownEntry = `${initialUrl.pathname}${initialUrl.search}`;
   const requestedModelPicker = initialUrl.searchParams.get("choose") === "1";
@@ -84,7 +95,7 @@
         : takeoverPhase,
   );
   const dialogOpen = $derived(dialogKey !== null);
-  const route = $derived(Workbench ? "workbench" : shellSnapshot === null ? "resolving" : entryView);
+  const route = $derived(shown ? "workbench" : shellSnapshot === null ? "resolving" : entryView);
   const routeKey = $derived(`${route}:${viewNonce}`);
   let routeMounted = $state(false);
   $effect(() => {
@@ -93,6 +104,45 @@
     if (route === "resolving") document.title = "Opening workspace · Drowse";
     else if (route === "workbench") document.title = "Drowse";
   });
+
+  /** A page comes up a little, and goes at once; over the app it takes its time, for the app is what is seen through it. */
+  const enter = (node: Element) => rise(node, { duration: routeMounted ? IN : 0 });
+  const leave = (node: Element) => (shown ? passes(node) : fadeOut(node, { duration: routeMounted ? OUT : 0 }));
+
+  /** The app stands behind this page: it is let through. */
+  async function show(): Promise<void> {
+    if (shown || !app || !page) return;
+    await settled(app);
+    if (disposed || shown || !Workbench || !app || !page) return;
+    const typing = page.contains(document.activeElement) && document.activeElement?.matches("textarea");
+    if (begun.text.trim() || typing) handover.give(begun.text);
+    begun.text = "";
+    carry(page, app);
+    // (Scrolled down or not, it stays where it is while it goes. The app begins at the top.)
+    if (scrollY > 0) { page.style.top = `${-scrollY}px`; page.classList.add("scrolled"); }
+    pictures.present();
+    gather(page, app, page.parentElement!);
+    shown = true;
+    routeMounted = true;
+    await tick();
+    window.scrollTo({ top: 0, behavior: "instant" });
+    if (!typing && !app?.contains(document.activeElement)) app?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }
+  /** The app is taken down. */
+  function put(): void {
+    Workbench = null;
+    shown = false;
+    void tick().then(() => pictures.present());
+  }
+  /** Its model is gone from under it, taken over by another tab or let go of in the app: the models are shown, where it was. */
+  async function letGo(): Promise<void> {
+    if (disposed || reloading || !Workbench) return;
+    try { await flushConversationAutosave(); } catch { /* (It keeps what it had.) */ }
+    put();
+    showModels(undefined, undefined, "replace");
+    await tick();
+    document.querySelector<HTMLElement>(".app-shell h1")?.focus({ preventScroll: true });
+  }
 
   const FOCUSABLE = [
     "button:not([disabled])",
@@ -133,7 +183,7 @@
     }
   });
 
-  function reloadToOnboarding(chooseModels = false): void {
+  function reloadToOnboarding(): void {
     if (disposed || reloading) return;
     reloading = true;
     const url = new URL("/app", window.location.href);
@@ -149,8 +199,6 @@
       url.searchParams.set("choose", "1");
     } else if (currentUrl.searchParams.get("reopen-after-unload") === "1") {
       url.searchParams.set("reopen", "1");
-    } else if (chooseModels) {
-      url.searchParams.set("choose", "1");
     }
     window.location.replace(url.href);
   }
@@ -204,7 +252,7 @@
     commitEntryUrl(url, mode, conversation
       ? { drowseConversation: { id: conversation.id, modelId: conversation.modelId } }
       : {});
-    entryView = "models";
+    startViewTransition(() => { entryView = "models"; });
   }
 
   function showHome(mode: HistoryMode = "push"): void {
@@ -215,7 +263,7 @@
     url.searchParams.delete("reopen");
     url.searchParams.delete("reopen-after-unload");
     commitEntryUrl(url, mode, {});
-    entryView = "home";
+    startViewTransition(() => { entryView = "home"; });
   }
 
   function focusPageHeading(): void {
@@ -231,6 +279,8 @@
     const target: EntryView = url.searchParams.get("choose") === "1" ? "models" : "home";
     const sameEntry = entryKey(url.href) === shownEntry;
     shownEntry = entryKey(url.href);
+    // (The models' own page of all of them is a step in the same place, which it follows by itself.)
+    if (sameEntry && !Workbench) return;
     if (Workbench) {
       if (sameEntry) return;
       if (!returningHome) void returnToChats(target === "models" ? "models" : "chats");
@@ -287,7 +337,7 @@
     try {
       await appController.prepareForReload();
       await flushConversationAutosave();
-      Workbench = null;
+      put();
       if (destination === "models") showModels(modelVariantId ?? undefined, undefined, "replace");
       else showHome("replace");
       await tick();
@@ -300,13 +350,9 @@
   async function resolveEntryView(): Promise<void> {
     const memory = readEntryMemory();
     let hasSavedChats = false;
-    if (!memory && !requestedModelPicker && !requestedWorkbenchReopen) {
-      try {
-        hasSavedChats = await conversationLibrary.hasAny();
-      } catch {
-        hasSavedChats = false;
-      }
-    }
+    try { hasSavedChats = await conversationLibrary.hasAny(); } catch { /* (Then nothing is known of them.) */ }
+    // Whoever has chats and never chose a view opens in the one they know, as the app itself has it.
+    if (hasSavedChats && keptMode() === null) view.mode = "technical";
     if (disposed || !appController) return;
     // Returning visitors see their chats right away. The device check keeps
     // running in the background; the chats page gates every open on it.
@@ -325,6 +371,23 @@
     const returning = knownReturning || installedModel !== undefined;
     if (!memory && installedModel) rememberCompletedOnboarding(installedModel.id);
     firstRun = !returning;
+
+    // On an active-chat reload (?reopen=1), reopen the installed model directly without flashing
+    // the model picker; fall back to Models only if opening fails.
+    if (requestedWorkbenchReopen && returning && !requestedModelPicker) {
+      const targetModel =
+        checked.models.find((m) => m.setupComplete && m.id === memory?.lastModelVariantId) ??
+        installedModel ??
+        null;
+      if (targetModel && checked.runtime.available) {
+        loadingStatus = targetModel.name;
+        void appController.open(targetModel.id).catch(() => {
+          if (!disposed && !Workbench) entryView = "models";
+        });
+        return;
+      }
+    }
+
     entryView = requestedModelPicker || requestedWorkbenchReopen || !returning
       ? "models"
       : "home";
@@ -340,7 +403,8 @@
     allowingTakeover = true;
     restoreFocusOnClose = false;
     await appController.allowBusyTakeover();
-    reloadToOnboarding(true);
+    allowingTakeover = false;
+    if (Workbench) await letGo();
   }
 
   async function prepareForPwaUpdate(): Promise<void> {
@@ -354,7 +418,7 @@
       Workbench &&
       appController?.current().runtime.phase === "unloaded"
     ) {
-      reloadToOnboarding();
+      void letGo();
     }
   }
 
@@ -391,28 +455,33 @@
     }
   }
 
-  async function mountWorkbench(): Promise<void> {
-    if (!appController || Workbench || workbenchPromise) return;
+  /** What the app runs on is told to it before any of it is loaded. */
+  function install(): boolean {
     const capabilities = appController.capabilities();
-    if (!capabilities) return;
+    if (!capabilities) return false;
+    installRuntimeClient(appController.runtimeClient());
+    installRuntimeCapabilities(capabilities);
+    installHostedController(appController.hostedController());
+    return true;
+  }
+
+  async function mountWorkbench(): Promise<void> {
+    if (!appController?.capabilities() || Workbench || workbenchPromise) return;
     workbenchPromise = (async () => {
       workbenchError = null;
       workbenchNeedsReload = false;
       try {
-        installRuntimeClient(appController.runtimeClient());
-        installRuntimeCapabilities(capabilities);
-        installHostedController(appController.hostedController());
+        install();
         const component = (await import("../../App.svelte")).default;
         if (!disposed) {
           if (appController.current().runtime.phase === "ready") {
+            pictures.prepare();
             Workbench = component;
             completeChunkRecovery("workbench");
             // The models view clears its choice from the query as it opens the workbench, and a
             // recovery reload's marker leaves it just above: read the entry once both are gone.
             shownEntry = entryKey();
-          } else {
-            reloadToOnboarding();
-          }
+          } else entryView = "models";
         }
       } catch (error) {
         if (
@@ -429,6 +498,8 @@
               error,
               "The workbench could not open. Reopen the model and try again.",
             );
+        // (On the way straight back into a chat nothing else is shown yet to say it on.)
+        if (entryView === "resolving") entryView = "models";
       }
     })();
     try {
@@ -476,6 +547,11 @@
     const unsubscribe = appController.subscribe((snapshot) => {
       shellSnapshot = snapshot;
       trackRemovedModels(snapshot);
+      // The app's own files come with the model's, so that nothing has to be waited for once it is open.
+      if (!fetched && (["requesting_persistence", "downloading"].includes(snapshot.download.phase) || snapshot.runtime.phase === "loading")) {
+        // (What goes wrong here goes wrong again when the app is opened, and is told then.)
+        try { if (install()) { fetched = true; void import("../../App.svelte").catch(() => {}); } } catch { fetched = true; }
+      }
       if (snapshot.runtime.phase === "ready") {
         const modelVariantId = snapshot.runtime.modelVariantId ?? snapshot.selectedModelVariantId;
         if (modelVariantId) rememberCompletedOnboarding(modelVariantId);
@@ -492,7 +568,7 @@
         !preparingPwaUpdate &&
         !returningHome
       ) {
-        reloadToOnboarding(true);
+        void letGo();
       }
     });
     void resolveEntryView();
@@ -522,10 +598,18 @@
   />
 
   <div class="route-stage">
+  <!-- (One for all the pages: words that are on their way when one gives way to another go on.) -->
+  <Sheet />
+  {#if Workbench}
+    <div bind:this={app} class="app-route" class:under={!shown} inert={!shown || returningHome} out:fadeOut|global={{ duration: OUT }}>
+      <Workbench onhome={() => returnToChats()} onmodels={() => returnToChats("models")} onready={() => void show()} />
+    </div>
+  {/if}
+  {#if !shown}
   {#key routeKey}
-  <div class="page-route" data-route={route}
-    in:rise={{ duration: routeMounted ? IN : 0 }}
-    out:fadeOut={{ duration: routeMounted ? OUT : 0 }}
+  <div bind:this={page} class="page-route" class:over={Workbench !== null} data-route={route}
+    in:enter|global
+    out:leave|global
     onintrostart={enterPage}
     onintroend={(event) => {
       if (event.currentTarget.dataset.route !== "resolving") routeMounted = true;
@@ -533,17 +617,10 @@
     }}
     onoutrostart={(event) => { event.currentTarget.inert = true; }}
   >
-  {#if Workbench}
-    <div class="workbench-route" inert={returningHome}>
-      <Workbench onhome={() => returnToChats()} onmodels={() => returnToChats("models")} />
-    </div>
-  {:else if entryView === "resolving" || shellSnapshot === null}
+  {#if entryView === "resolving" || shellSnapshot === null}
     <div class="entry-loading">
-      <SiteHeader variant="app" siteNavigation={false} />
-      <main aria-busy="true" aria-live="polite">
-        <p class="loading-placeholder">Opening your local workspace…</p>
-      </main>
-      <PageFooter />
+      <DoorHeader controller={appController} places={false} />
+      <main aria-busy="true" aria-live="polite"><h1>{loadingStatus}</h1></main>
     </div>
   {:else if entryView === "home"}
     <div class="home-route">
@@ -571,6 +648,7 @@
   {/if}
   </div>
   {/key}
+  {/if}
   </div>
 </div>
 
@@ -590,7 +668,7 @@
       aria-busy={takeoverPhase === "allowing"}
       tabindex="-1"
       onkeydown={onDialogKeydown}
-      in:rise
+      in:fadeIn
       out:fadeOut
       onintrostart={(event) => { event.currentTarget.inert = false; }}
       onoutrostart={(event) => { event.currentTarget.inert = true; }}
@@ -598,14 +676,14 @@
       {#key dialogKey}
         <div
           class="runtime-dialog-content"
-          in:rise
+          in:fadeIn
           out:fadeOut
         >
           {#if runtimeRecovery}
             <h1 id="runtime-dialog-title">Reload Drowse to recover</h1>
             <div id="runtime-dialog-description">
               <p>{runtimeRecovery}</p>
-              <p>Your installed model and saved conversation remain on this device.</p>
+              <p>Your model and your saved chat stay on this device.</p>
             </div>
             <div class="runtime-dialog-actions">
               <button
@@ -621,7 +699,7 @@
               <p>{takeoverReason}</p>
               <p>{takeoverForDownload
                 ? "Pause the download here and let the other tab continue. Files already downloaded are kept."
-                : "Stop the current task, unload the model, and move it to the other tab."}</p>
+                : "This stops the current task and moves the model to the other tab."}</p>
             </div>
             <div class="runtime-dialog-actions">
               <button
@@ -634,13 +712,13 @@
                 type="button"
                 class="dw-button"
                 onclick={() => void allowTakeover()}
-              >{takeoverForDownload ? "Pause and release" : "Release runtime"}</button>
+              >{takeoverForDownload ? "Let it go on there" : "Let it have the model"}</button>
             </div>
           {:else}
-            <h1 id="runtime-dialog-title">Releasing the local runtime</h1>
+            <h1 id="runtime-dialog-title">Moving the model to the other tab</h1>
             <div id="runtime-dialog-description" role="status" aria-live="polite">
               <p>{takeoverReason}</p>
-              <p>Drowse is stopping the current task and unloading the model before returning to setup.</p>
+              <p>Drowse stops the current task and unloads the model here. Then it goes back to setup.</p>
             </div>
           {/if}
         </div>
@@ -654,11 +732,16 @@
 
   .route-stage { position: relative; display: grid; min-width: 0; }
   .route-stage > :global(*) { grid-area: 1 / 1; min-width: 0; }
-  .page-route { min-width: 0; }
-  .workbench-route, .home-route { min-width: 0; }
+  .page-route, .home-route { min-width: 0; }
+  /* (The app is laid out behind the page that lets it in, as large as it is going to be, and seen through it as it goes.) */
+  .under { position: fixed; inset: 0; overflow: hidden; }
+  .over { position: relative; z-index: 40; background: var(--paper); pointer-events: none; }
+  .over:global(.scrolled) { position: fixed; inset: 0; bottom: auto; }
 
-  .entry-loading { display: flex; flex-direction: column; justify-content: space-between; min-height: 100dvh; }
-  .entry-loading > main { display: grid; place-content: center; min-height: 50dvh; padding: var(--s6) var(--gutter); }
+  .entry-loading { min-height: 100dvh; }
+  /* (Where the model's name is going to stand.) */
+  .entry-loading main { padding: clamp(16px, 9vh, 112px) var(--gutter) 0; }
+  .entry-loading h1 { margin: 0; color: var(--ink3); font: 600 clamp(38px, 4.6vw, 68px)/1.06 var(--display); letter-spacing: -0.02em; text-align: center; outline: 0; }
 
   /* A dialog over the page: the dashboard's scrim and a paper sheet, no line or shadow. */
   .runtime-dialog-backdrop {
@@ -670,7 +753,7 @@
     padding: max(var(--s5), env(safe-area-inset-top)) max(var(--s5), env(safe-area-inset-right)) max(var(--s5), env(safe-area-inset-bottom)) max(var(--s5), env(safe-area-inset-left));
     overflow-y: auto;
     overscroll-behavior: contain;
-    background: color-mix(in oklab, var(--wash2) 88%, transparent);
+    background: var(--veil);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
   }

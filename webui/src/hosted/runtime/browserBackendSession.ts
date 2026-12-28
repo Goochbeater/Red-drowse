@@ -1,10 +1,11 @@
 // What a browser model backend tells the loom about its session, and the small helpers every
 // backend's load and request paths share.
 
-import type { InstrumentFamilyBlock, SessionInfo } from "../../lib/types";
+import type { InstrumentFamilyBlock, ModelArchitectureJSON, SessionInfo } from "../../lib/types";
 import { defaultOutputTokenCount, outputTokenLimitForRuntime } from "../../lib/runtime/outputTokenPolicy";
-import type { BrowserModelLoadRequest } from "./modelBackend";
+import type { BlockSitesCapabilities, BrowserModelLoadRequest } from "./modelBackend";
 import type { BrowserInstrumentRuntime } from "./browserInstrumentRuntime";
+import { layerSpec } from "./units/blockSpec";
 import {
   type RuntimeCapabilities,
   type ThinkingProfile,
@@ -17,6 +18,7 @@ export function browserSession(
   instruments?: BrowserInstrumentRuntime,
   runtimeCapabilities?: RuntimeCapabilities,
   thinkingProfile: ThinkingProfile | null = null,
+  architecture: ModelArchitectureJSON | null = null,
 ): SessionInfo {
   const supportsThinking = thinkingProfile !== null;
   return {
@@ -65,6 +67,28 @@ export function browserSession(
       runtimeCapabilities?.baseModel === true ? false : runtimeCapabilities?.sceneStitching === true,
     thinking_input_supported: supportsThinking,
     strips_history_thinking: supportsThinking,
+    ...(architecture === null ? {} : { architecture }),
+  };
+}
+
+/** The loaded model's shape, as native `model_architecture` tells it: read from the blocks where
+ *  the engine describes them, else its layers and width alone. */
+export function browserArchitecture(
+  info: { model_type: string; num_layers: number; hidden_size: number },
+  capabilities: BlockSitesCapabilities | null,
+): ModelArchitectureJSON {
+  const spec = capabilities?.blockSpec ?? null;
+  const layers = Array.from({ length: info.num_layers }, (_, layer) => (spec === null ? null : layerSpec(spec, layer)));
+  const widest = (of: (layer: NonNullable<(typeof layers)[number]>) => number) =>
+    spec === null ? null : Math.max(...layers.map((layer) => of(layer!)));
+  const attention = layers.map((layer) => (layer?.mixerGated ? layer.nHeads * layer.headDim : 0));
+  return {
+    model_type: info.model_type,
+    layers: info.num_layers,
+    hidden_size: info.hidden_size,
+    neurons_per_layer: widest((layer) => layer.dFF),
+    heads_per_layer: widest((layer) => layer.nHeads),
+    ...(attention.some((count) => count > 0) ? { attention_neurons: attention } : {}),
   };
 }
 

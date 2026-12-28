@@ -1,6 +1,26 @@
 // Small host-side linear algebra for the units ports (fp64): eigenvalues of a real square
 // matrix (the head copy score's `eigvals(Bᵀ A)`, `[hd, hd]`), a dense solve (the pursuit's tiny
-// least squares) and row-major products.
+// least squares), row-major products and the top of a long list.
+
+/** The `n` of `0…length − 1` with the greatest `score`, greatest first, the lower index first where
+ *  they tie: a full sort's head, without sorting a layer stack's units for a few of them. */
+export function topIndices(length: number, n: number, score: (index: number) => number): number[] {
+  const top: number[] = [];
+  const scores: number[] = [];
+  for (let i = 0; i < length; i += 1) {
+    const value = score(i);
+    if (top.length === n && !(value > scores[n - 1])) continue;
+    let at = top.length;
+    while (at > 0 && value > scores[at - 1]) at -= 1;
+    top.splice(at, 0, i);
+    scores.splice(at, 0, value);
+    if (top.length > n) {
+      top.pop();
+      scores.pop();
+    }
+  }
+  return top;
+}
 
 /** `a [m, k] @ b [k, n]`. */
 export function matmul(a: ArrayLike<number>, b: ArrayLike<number>, m: number, k: number, n: number): Float64Array {

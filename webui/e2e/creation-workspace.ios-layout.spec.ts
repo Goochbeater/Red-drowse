@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { devUrl, selectRoom, sourceUrl } from "./workbench-navigation";
+import { devUrl, preferView, selectRoom, sourceUrl } from "./workbench-navigation";
 
 // The hosted builder: Artifacts › Build, generating examples and fitting them through the hosted
 // controller (the runtime's generate and fit are replaced by a harness the test drives).
@@ -8,6 +8,7 @@ const registryUrl = sourceUrl("lib/runtime/registry.ts");
 
 async function prepare(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await preferView(page);
   await page.goto(`${devUrl}/app?layoutFixture=instruments`);
   await expect(page.locator(".shell")).toBeVisible({ timeout: 30_000 });
   await page.evaluate(async url => {
@@ -31,7 +32,10 @@ async function prepare(page: Page) {
     };
   }, registryUrl);
   await selectRoom(page, "Artifacts");
-  await page.getByRole("group", { name: "Artifacts sections", exact: true }).getByRole("button", { name: "Build", exact: true }).click();
+  // A wide room lists its sections with what each holds; a narrow one has them as tabs.
+  await page.getByRole("navigation", { name: "Artifacts sections", exact: true }).getByRole("button", { name: /^Build / })
+    .or(page.getByRole("group", { name: "Artifacts sections", exact: true }).getByRole("button", { name: "Build", exact: true }))
+    .first().click();
   await expect(builder(page)).toBeVisible();
 }
 

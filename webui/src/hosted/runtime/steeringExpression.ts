@@ -16,7 +16,7 @@ const constants = core.constants();
 /** Namespaces that name instruments rather than fitted manifolds (`naming.RESERVED_NAMESPACES`). */
 export const RESERVED_NAMESPACES: ReadonlySet<string> = new Set(constants.RESERVED_NAMESPACES);
 
-/** `naming.is_unit_namespace`: a unit's layer, `L<digits>` (`L8` of `L8/mlp344`). */
+/** `naming.is_unit_namespace`: a unit's layer, `L<digits>` (`L8` of `L8/n344`). */
 export function isUnitNamespace(namespace: string): boolean {
   return /^L[0-9]+$/u.test(namespace);
 }
@@ -38,7 +38,7 @@ export type SteeringPhase =
 export interface SteeringProbeGate { probe: string; operator: SteeringComparisonOperator; threshold: number }
 /** A term's window and optional probe gate; `null` is `@both` without a gate. */
 export interface SteeringTrigger { phase: SteeringPhase; gate: SteeringProbeGate | null }
-/** An atom of a folded key: the name canonical as the IR keys it (`L8/mlp344`, `calm.anxious`). */
+/** An atom of a folded key: the name canonical as the IR keys it (`L8/n344`, `calm.anxious`). */
 export interface SteeringAtom { namespace: string | null; concept: string; variant: string }
 export interface SteeringSelector {
   base: SteeringAtom;
@@ -200,7 +200,7 @@ export function canonicalConceptName(concept: string): string {
   return grammar(() => core.canonicalConceptName(concept));
 }
 
-/** `naming.parse_unit_ref`: `{kind, layer, index, deltanet, name}` of a unit's name (`L8/mlp344`). */
+/** `naming.parse_unit_ref`: `{kind, layer, index, deltanet, name}` of a unit's name (`L8/n344`). */
 export function parseUnitRef(name: string): UnitRef {
   return grammar(() => core.parseUnitRef(name));
 }

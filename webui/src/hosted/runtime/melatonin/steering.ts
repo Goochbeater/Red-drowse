@@ -107,11 +107,19 @@ export function melatoninSites(
   const layers = model.info.num_layers;
   const headDim = new Array<number>(layers).fill(0);
   const names = new Set<string>();
+  const siteByName = new Map<string, { name: string; layer: number | null; unit_width: number | null }>();
   for (const site of model.sites()) {
     names.add(site.name);
-    if (site.layer !== null && site.name === `blocks.${site.layer}.attn.z`) {
-      headDim[site.layer] = site.unit_width ?? 0;
-    }
+    siteByName.set(site.name, site);
+  }
+  for (let l = 0; l < layers; l += 1) {
+    // On gated SoftmaxAttn and GatedDeltaNet, melatonin sets `attn.z.unit_width = 1` (for OV
+    // neurons). Read the head dimension from `attn.z_pre_gate`, `attn.v`, or `attn.o` first.
+    const zPre = siteByName.get(`blocks.${l}.attn.z_pre_gate`)?.unit_width ?? 0;
+    const v = siteByName.get(`blocks.${l}.attn.v`)?.unit_width ?? 0;
+    const o = siteByName.get(`blocks.${l}.attn.o`)?.unit_width ?? 0;
+    const z = siteByName.get(`blocks.${l}.attn.z`)?.unit_width ?? 0;
+    headDim[l] = zPre > 1 ? zPre : v > 1 ? v : o > 1 ? o : z;
   }
   return {
     dModel: model.info.hidden_size,

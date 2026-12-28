@@ -7,9 +7,13 @@ export const siteAccent = "#6a4fe0";
 // Browser chrome follows the page surface, not the accent: Logprob's paper in each theme, as
 // theme-init.js and @stdlogits/logprob/tokens.css write it.
 export const themeColors = { dark: "#0b0d12", light: "#ffffff" };
-export const socialImagePath = "/social/drowse.png?v=harbour";
-export const socialImageType = "image/png";
-export const socialImageAlt = "The name drowse over a painted harbour at dusk, with the steering term 0.4 calm and a reply, the harbour goes quiet as the last boats come in, whose words are tinted by how calm the model reads them. A lamp on the quay for each of the model's layers lays a reflection as long as one word reads calm there, and a last boat comes in.";
+// What a link to the site shows: the card (scripts/art.mjs), its name and one line. A new card gets a new query, so that
+// whatever has kept the last one asks again.
+export const socialTitle = siteName;
+export const socialDescription = "Run a language model in your browser and look inside it while it writes.";
+export const socialImagePath = "/social/drowse.jpg?v=sea";
+export const socialImageType = "image/jpeg";
+export const socialImageAlt = "The name drowse over a sea of light at night, mirrored in its waves.";
 export const projectOwner = { "@type": "Person", name: "a9lim", url: "https://github.com/a9lim" };
 
 export function publicOrigin(value = "") {

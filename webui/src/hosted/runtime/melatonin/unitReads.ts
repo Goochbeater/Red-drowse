@@ -65,7 +65,7 @@ export function unitTapActions(units: readonly UnitRef[], sites: MelatoninSites)
       site: `blocks.${unit.layer}.${unit.kind === "mlp" ? "mlp.act" : "attn.z"}`,
       tag,
       indices: [unit.index],
-      unit_width: unit.kind === "mlp" ? 1 : layer.headDim,
+      unit_width: unit.kind === "head" ? layer.headDim : 1,
       positions: { kind: "last" },
       before_writes: true,
     });
@@ -103,7 +103,7 @@ export function unitReading(tap: UnitProbeTap, raw: number, nLayers: number): Sc
     depth: { center: [roundReading(tap.unit.layer / Math.max(nLayers - 1, 1))], spread: [0], basis: "single_layer" },
     meta: {
       unit: unitName(tap.unit),
-      [tap.unit.kind === "mlp" ? "activation" : "write_norm"]: Math.round(Math.fround(raw) * 1e6) / 1e6,
+      [tap.unit.kind === "head" ? "write_norm" : "activation"]: Math.round(Math.fround(raw) * 1e6) / 1e6,
       scale: tap.scale.source,
     },
   };
@@ -165,7 +165,7 @@ export function rawUnitGateSpecs(
 ): Map<string, { readonly unit: UnitRef; readonly scale: readonly number[] }> {
   const specs = new Map<string, { unit: UnitRef; scale: number[] }>();
   for (const { unit } of probes.values()) {
-    specs.set(unitName(unit), { unit, scale: unit.kind === "mlp" ? [1, 1] : [1] });
+    specs.set(unitName(unit), { unit, scale: unit.kind === "head" ? [1] : [1, 1] });
   }
   return specs;
 }

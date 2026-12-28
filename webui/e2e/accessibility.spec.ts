@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import {
-  chooseFixtureModel, composer, devUrl, openFixtureWorkbench, openMenuItem, selectRoom, sendMessage,
+  arrived,
+  downloadButton, composer, devUrl, exampleShown, openFixtureWorkbench, openMenuItem, selectRoom, sendMessage,
   setAppearance, settle, storesUrl, toolDialog,
 } from "./workbench-navigation";
 
@@ -17,7 +18,8 @@ async function expectAccessible(page: Page, include?: string): Promise<void> {
   let builder = new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]);
   if (include) builder = builder.include(include);
   const results = await builder.analyze();
-  expect(results.violations.map(({ id, impact, nodes }) => ({
+  // Soft, so one page's finding doesn't keep the pages after it from being checked.
+  expect.soft(results.violations.map(({ id, impact, nodes }) => ({
     id, impact, nodes: nodes.map(node => ({ target: node.target, html: node.html, failureSummary: node.failureSummary })),
   }))).toEqual([]);
 }
@@ -25,15 +27,15 @@ async function expectAccessible(page: Page, include?: string): Promise<void> {
 test("landing, onboarding, and workbench meet automated WCAG checks", async ({ page }) => {
   await page.goto(devUrl);
   await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await exampleShown(page);
   await expectAccessible(page);
 
   await page.goto(`${devUrl}/app?fixture=1`);
-  await expect(page.getByRole("heading", { name: "Choose your first model" })).toBeVisible();
+  await expect(downloadButton(page)).toBeVisible();
   await expectAccessible(page);
 
-  await chooseFixtureModel(page);
-  await page.getByRole("button", { name: "Download and open", exact: true }).click();
-  await expect(composer(page)).toBeVisible();
+  await downloadButton(page).click();
+  await arrived(page);
   await expectAccessible(page);
   for (const theme of ["Dark", "Light"]) {
     await setAppearance(page, theme);
@@ -43,9 +45,10 @@ test("landing, onboarding, and workbench meet automated WCAG checks", async ({ p
 
   await page.goto(devUrl);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await exampleShown(page);
   await expectAccessible(page);
   await page.goto(`${devUrl}/app?fixture=1&choose=1`);
-  await expect(page.getByRole("heading", { name: "Models" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
   await expectAccessible(page);
 });
 
@@ -54,7 +57,7 @@ test("every room of the populated workbench meets automated WCAG checks", async 
   await sendMessage(page, "Create inspectable context");
   for (const theme of ["Light", "Dark"]) {
     await setAppearance(page, theme);
-    for (const room of ["Workbench", "Lens", "Probes", "Artifacts", "Model"]) {
+    for (const room of ["Workbench", "Units", "Lens", "Probes", "Artifacts", "Model"]) {
       await selectRoom(page, room);
       await expectAccessible(page, "main");
     }

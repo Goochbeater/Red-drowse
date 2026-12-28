@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { siteTitle } from "../scripts/site-metadata.mjs";
+import { siteTitle, socialTitle } from "../scripts/site-metadata.mjs";
 import { devUrl, setAppearance, settle } from "./workbench-navigation";
 
 // The hosted site's own pages: Credits, share metadata and icons, and the landing's copy.
@@ -16,20 +16,33 @@ async function expectWebGpuRequirement(page: Page) {
   const note = page.locator("main [data-webgpu]");
   await expect(note).toHaveAttribute("data-webgpu", /^(available|unavailable)$/);
   await expect(note).toHaveText(await note.getAttribute("data-webgpu") === "available"
-    ? "WebGPU is available in this browser. Drowse checks your device's memory next."
-    : "This browser can't run Drowse yet. Try a current version of Chrome, Edge or Safari 26 or later on a computer with a graphics processor.");
+    ? "This browser has it."
+    : "This browser doesn't have it yet.");
 }
 
-test("Credits lists the team and thanks, reflows, and links to ways to contribute", async ({ page, browserName }, testInfo) => {
+/** (A public page is there before its script is, so a first press may come too early.) */
+async function openMenu(page: Page): Promise<void> {
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await expect(async () => {
+    if (await menu.getAttribute("aria-expanded") !== "true") await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
+  }).toPass();
+}
+
+test("Credits lists the team and thanks, reflows, and links to ways to contribute", async ({ page, browserName, isMobile }, testInfo) => {
   test.slow();
   const errors: string[] = [];
-  page.on("pageerror", error => errors.push(error.message));
+  // (WebKit reports the shell's own check as an error where leaving the page cut it short.)
+  page.on("pageerror", error => { if (!/app-recovery=\d+ due to access control checks/.test(error.message)) errors.push(error.message); });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Primary navigation" });
-  await expect(nav.getByRole("link", { name: "Contribute", exact: true })).toHaveAttribute("href", "/contribute");
+  // On a phone the public pages' links are in the menu.
+  if (isMobile) await openMenu(page);
+  const link = (name: string) => isMobile ? page.getByRole("menuitem", { name, exact: true }) : page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link", { name, exact: true });
+  if (isMobile) await expect(link("Contribute")).toBeVisible();
+  else await expect(link("Contribute")).toHaveAttribute("href", "/contribute");
   await expect(page.getByRole("link", { name: /^(Source|View source)$/ })).toHaveCount(0);
-  await nav.getByRole("link", { name: "Credits", exact: true }).click();
+  await link("Credits").click();
   await expect(page).toHaveURL(/\/credits$/);
   await expect(page).toHaveTitle("Credits · Drowse");
   await expect(page.getByRole("heading", { name: "Credits.", exact: true })).toBeVisible();
@@ -68,7 +81,7 @@ test("Credits lists the team and thanks, reflows, and links to ways to contribut
         .filter(element => !element.closest('nav[aria-label="Primary navigation"], .citation pre code'))
         .filter(element => element.getBoundingClientRect().right > innerWidth + 1)
         .map(element => `${element.tagName}.${element.className}: ${element.getBoundingClientRect().right}`))).toEqual([]);
-      for (const link of await nav.getByRole("link").all()) {
+      for (const link of await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("link").all()) {
         await link.scrollIntoViewIfNeeded();
         const box = (await link.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
@@ -81,7 +94,9 @@ test("Credits lists the team and thanks, reflows, and links to ways to contribut
   await page.reload();
   await expect(page.getByRole("heading", { name: "Credits.", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Drowse home", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
+  // Still at a phone's width: the pages are in the menu.
+  await openMenu(page);
+  await expect(page.getByRole("menuitem", { name: "Contribute", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });
@@ -91,15 +106,15 @@ test("pages have static share metadata and the brand icons", async ({ page, requ
   expect(response.status()).toBe(200);
   const html = await response.text();
   expect(html).toContain(`<title>${siteTitle}</title>`);
-  expect(html).toContain(`property="og:title" content="${siteTitle}"`);
-  expect(html).toContain(`name="twitter:title" content="${siteTitle}"`);
+  expect(html).toContain(`property="og:title" content="${socialTitle}"`);
+  expect(html).toContain(`name="twitter:title" content="${socialTitle}"`);
   expect(html).toContain('property="og:site_name" content="Drowse"');
   expect(html).toContain('name="twitter:card" content="summary_large_image"');
   expect(html).toContain('property="og:image:width" content="1200"');
   expect(html).not.toContain("__DROWSE_");
-  const image = await request.get("/social/drowse.png");
+  const image = await request.get("/social/drowse.jpg");
   expect(image.ok()).toBe(true);
-  expect(image.headers()["content-type"]).toContain("image/png");
+  expect(image.headers()["content-type"]).toContain("image/jpeg");
   await page.goto("/");
   await expect(page).toHaveTitle(siteTitle);
   expect(await page.locator('link[rel="icon"]').evaluateAll(links => links.map(link => link.getAttribute("href")))).toEqual(["/favicon.ico", "/favicon.svg"]);
@@ -154,7 +169,7 @@ test("landing browser copy is consistent across platforms and action labels stay
     const returningAction = page.locator(".closing-action");
     await expect(returningAction.getByRole("link")).toHaveText("Open Drowse");
     await expect(returningAction.getByRole("link")).toHaveAttribute("href", "/app");
-    await expect(returningAction.locator("p")).toHaveText("Choose your model and tools inside the app.");
+    await expect(returningAction.locator("p")).toHaveText("You choose a model inside.");
     for (const width of [320, 390, 768, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       for (const element of [action, recommendation]) {
@@ -180,7 +195,7 @@ test("landing explains the workbench and separates chat and base model uses", as
   const features = page.locator(".capabilities");
   await expect(features.getByRole("heading", { level: 2 })).toHaveText("Test what shapes a reply.");
   await expect(features.locator("li")).toHaveCount(3);
-  await expect(features).toContainText("The R and S lenses");
+  await expect(features).toContainText("layer by layer");
   const models = page.locator(".models");
   await expect(models).not.toContainText("Best quality");
   await expect(models).not.toContainText("Larger");
@@ -189,7 +204,7 @@ test("landing explains the workbench and separates chat and base model uses", as
   await expect(models.getByRole("region", { name: "Chat models", exact: true })).toContainText("Gemma 3 4B");
   const base = models.getByRole("region", { name: "Base models", exact: true });
   await expect(base.locator(".model-row")).toHaveCount(4);
-  await expect(base).toContainText("Continue raw text.");
+  await expect(base).toContainText("They go on with whatever you write.");
   await expect(models).not.toContainText("M means million parameters");
   await expect(models).not.toContainText("These candidates have existing");
   await expect(models).not.toContainText("validation needed");
@@ -198,7 +213,7 @@ test("landing explains the workbench and separates chat and base model uses", as
     await expect(link).toHaveAttribute("href", /^\/app\?choose=1&model=[^&]+$/);
   }
   await expect(page.locator(".closing-action").getByRole("link", { name: "Open Drowse", exact: true })).toHaveAttribute("href", "/app");
-  await expect(page.locator(".closing-action p")).toHaveText("Choose your model and tools inside the app.");
+  await expect(page.locator(".closing-action p")).toHaveText("You choose a model inside.");
   for (const theme of ["Light", "Dark"]) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await setAppearance(page, theme);

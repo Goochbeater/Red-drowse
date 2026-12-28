@@ -28,6 +28,8 @@ import { launchReleaseToolContext, releaseToolGpuArgs } from "./release-tool-sto
 import { readRuntimeLock } from "./runtime-lock-document.mjs";
 import { repositoryPath, drowseVersion } from "./repository.mjs";
 
+/** `build_hosted_packs.py` writes v2 for a hybrid model: its head tensors are per layer. */
+const STATISTICS_FORMATS = ["drowse-neutral-statistics-v1", "drowse-neutral-statistics-v2"];
 const options = parseArguments(process.argv.slice(2));
 if (options.help) {
   process.stdout.write(
@@ -500,7 +502,7 @@ async function readNeutralStatistics(directory) {
   const recordBytes = await readFile(resolve(directory, "neutral-statistics.json"));
   const record = JSON.parse(recordBytes.toString("utf8"));
   if (
-    record?.format !== "drowse-neutral-statistics-v1" || record.tensor_file !== "neutral-statistics.safetensors" ||
+    !STATISTICS_FORMATS.includes(record?.format) || record.tensor_file !== "neutral-statistics.safetensors" ||
     !/^[0-9a-f]{64}$/u.test(record.tensor_sha256 ?? "") || !/^[0-9a-f]{64}$/u.test(record.runtime_identity_sha256 ?? "")
   ) {
     throw new Error("neutral-statistics.json is not a neutral statistics record");
@@ -544,7 +546,7 @@ async function readPublishedCore(directory, lock) {
   }
   const record = await readJson(resolve(directory, "neutral-statistics.json"));
   if (
-    record?.format !== "drowse-neutral-statistics-v1" || record.tensor_file !== "neutral-statistics.safetensors" ||
+    !STATISTICS_FORMATS.includes(record?.format) || record.tensor_file !== "neutral-statistics.safetensors" ||
     !/^[0-9a-f]{64}$/u.test(record.neutral?.rows_sha256 ?? "") ||
     record.whitener?.rows_sha256 !== record.neutral.rows_sha256 ||
     Object.values(record.whitener?.tensors_sha256 ?? {}).some((digest) => digest !== sha256(whitener.tensorBytes))

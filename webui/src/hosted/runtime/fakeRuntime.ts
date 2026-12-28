@@ -1,3 +1,4 @@
+import type { CircuitOptions } from "../../lib/circuit";
 import { RuntimeRequestJournal, replayRequest } from "../../lib/runtime/requestJournal";
 import type {
   CatalogInstrumentPack,
@@ -266,6 +267,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
         clone(this.preparations[this.preparedFamily(family)]),
       cancelPreparation: async (family: InstrumentFamily) =>
         this.cancelPreparation(family),
+      readingFiles: async () => ({ missingBytes: 0, totalBytes: 0 }),
       tokenReadout: async (family: InstrumentFamily) => ({
         measurements: this.tokenReadout(family),
       }),
@@ -277,12 +279,18 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       // The units members run the real host ports over the tiny fixture model on the CPU
       // reference backend (units/fixtureUnits.ts): drowse-shaped, deterministic answers.
       tokenAnatomy: async (...args: unknown[]) => this.units().request("tokenAnatomy", args) as never,
+      tokenAttention: async (...args: unknown[]) => this.units().request("tokenAttention", args) as never,
       unitActivity: async (...args: unknown[]) => this.units().request("unitActivity", args) as never,
+      lensGrid: async (...args: unknown[]) => this.units().request("lensGrid", args) as never,
+      // (The words the fixture writes have ids its tiny model doesn't know: each stands for one of the model's bytes.)
+      circuit: async (nodeId: string, options: CircuitOptions) => this.units().request("circuit", [nodeId, { ...options, tokenId: options.tokenId == null ? null : options.tokenId % 256 }]) as never,
+      headPattern: async (...args: unknown[]) => this.units().request("headPattern", args) as never,
       unitRead: async (...args: unknown[]) => this.units().request("unitRead", args) as never,
       unitTop: async (...args: unknown[]) => this.units().request("unitTop", args) as never,
       unitFind: async (...args: unknown[]) => this.units().request("unitFind", args) as never,
       unitCatalog: async (...args: unknown[]) => this.units().request("unitCatalog", args) as never,
       unitLabels: async (...args: unknown[]) => this.units().request("unitLabels", args) as never,
+      unitCatalogEntry: async (...args: unknown[]) => this.units().request("unitCatalogEntry", args) as never,
     } satisfies RuntimeInstrumentsService;
     this.events = new FakeEventChannel(
       (request, emit) => this.generate(request, emit),
@@ -804,6 +812,10 @@ export class DeterministicFakeRuntime implements RuntimeClient {
         label: validated.label,
         max_act: validated.max_act,
       };
+    } else if (/^(neurons|heads)\/L\d+[a-zQ]+\d+$/u.test(selector)) {
+      const unit = selector.slice(selector.indexOf("/") + 1), [layer, index] = unit.match(/\d+/gu)!.map(Number);
+      const kind = selector.startsWith("heads/") ? "head" : "mlp";
+      probe = { family: "units", name, unit, kind, layer, index, layers: [layer], intrinsic_dim: 1, feature_space: "unit-readout" };
     } else {
       probe = {
         family: "geometry",
@@ -1010,6 +1022,7 @@ class DeterministicGenerationPort implements BrowserGenerationPort<FixtureProgra
         : this.tokenText.get(forcedId) ?? originalText;
       const logprob = topAlts?.find((row) => row.id === tokenId)?.logprob ?? -0.1;
       emitted.push(text);
+      const odds = topAlts ? fixtureTokenOdds(topAlts, tokenId, text) : undefined;
       const measurements = this.measurements(text, index, "token");
       // As the WebLLM port: each token offers the reply's aggregate its view while the request
       // returns probe readings (a stopped reply pools it), and none otherwise.
@@ -1024,6 +1037,7 @@ class DeterministicGenerationPort implements BrowserGenerationPort<FixtureProgra
         perplexity: Math.exp(0.1),
         rawIndex: index,
         topAlts,
+        odds,
         measurements,
       });
       await onToken({
@@ -1035,6 +1049,7 @@ class DeterministicGenerationPort implements BrowserGenerationPort<FixtureProgra
         perplexity: Math.exp(0.1),
         rawIndex: index,
         topAlts,
+        odds,
         measurements,
         ...(aggregateMeasurements === undefined ? {} : { aggregateMeasurements }),
       });
@@ -1374,6 +1389,19 @@ function fixtureTokenAlternatives(
       };
     }),
   ].slice(0, count);
+}
+
+/** A plausible temperature-1 distribution over the fixture's alternatives, the written token after
+ *  them when it is not one of them. */
+function fixtureTokenOdds(
+  alternatives: ReadonlyArray<{ id: number; text: string }>,
+  writtenId: number,
+  writtenText: string,
+): Array<{ id: number; text: string; logprob: number }> {
+  const mass = [0.46, 0.21, 0.12, 0.08, 0.05];
+  const odds = alternatives.map(({ id, text }, index) => ({ id, text, logprob: Math.log(mass[index]) }));
+  if (!odds.some((row) => row.id === writtenId)) odds.push({ id: writtenId, text: writtenText, logprob: Math.log(0.02) });
+  return odds;
 }
 
 function nextFixtureIdCounter(tree: LoomTreeJSON): number {

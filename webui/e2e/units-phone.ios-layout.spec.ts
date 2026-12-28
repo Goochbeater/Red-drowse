@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { inspectToken, openLayoutWorkbench, selectRoom, sendMessage } from "./workbench-navigation";
 
 // The Units room and a token's anatomy on a phone (the layout fixture's units; units.spec has the
-// wide screen): reached from the Menu, contained in the width, every read reachable.
+// wide screen): reached from the rooms' row, contained in the width, every read reachable.
 
 test.use({ hasTouch: true });
 
@@ -18,8 +18,8 @@ test("a phone reads units in the Units room and a token's anatomy in the sheet",
   const selected = page.getByRole("region", { name: "Selected unit", exact: true });
   const results = page.getByRole("region", { name: "Results", exact: true });
   await expect(results).toContainText("Most active in this reply");
-  const row = results.getByRole("button", { name: /^L[0-3] mlp\d{1,2} [−-]?\d/ }).nth(2);
-  const id = (await row.innerText()).match(/^L\d mlp\d+/)![0];
+  const row = results.getByRole("button", { name: /^L[0-3]n\d{1,3} [−-]?\d/ }).nth(2);
+  const id = (await row.innerText()).match(/^L\dn\d+/)![0];
   await row.scrollIntoViewIfNeeded();
   await row.click();
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText(id);
@@ -39,7 +39,7 @@ test("a phone reads units in the Units room and a token's anatomy in the sheet",
   await selectRoom(page, "Workbench");
   const token = await inspectToken(page, "deterministic");
   const pushed = token.getByRole("region", { name: "Units that pushed the token", exact: true });
-  await expect(pushed.getByRole("button", { name: /^L[0-3](?: mlp|Q)\d{1,2} [+−]\d/ })).toHaveCount(8);
+  await expect(pushed.getByRole("button", { name: /^L[0-3][nQ]\d{1,2}[+−]? [+−]\d/ })).toHaveCount(8);
   const layers = token.getByRole("region", { name: "Layer by layer", exact: true });
   await layers.scrollIntoViewIfNeeded();
   await expect(layers.getByRole("button", { name: /^L[0-3] / })).toHaveCount(4);

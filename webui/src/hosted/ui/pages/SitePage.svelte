@@ -5,7 +5,7 @@
   import PageFooter from "../PageFooter.svelte";
   import PwaUpdatePrompt from "../PwaUpdatePrompt.svelte";
 
-  // A reading page (About, Learn, Privacy, Contribute, the licences): a title and a lead, then the
+  // A reading page (About, Privacy, Contribute, the licences): a title and a lead, then the
   // page's parts, as neuron-lens.com draws its own.
   let { title, heading, lede, children, markdown, current }: {
     title: string;
@@ -14,7 +14,7 @@
     children: Snippet;
     /** Path of the page's Markdown twin, when it has one. */
     markdown?: string;
-    current?: "learn" | "privacy" | "about" | "contribute";
+    current?: "privacy" | "about" | "contribute";
   } = $props();
 
   $effect(() => { document.title = title; });

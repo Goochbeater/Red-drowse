@@ -214,6 +214,27 @@ try {
     assert.deepEqual(model.forwards.slice(1).map((entry) => entry.ids), [[2], [1]]);
   }
 
+  // With `return_top_k`, each token carries the model's temperature-1 odds beside the sampler's
+  // alternatives, the forced token among them; without it, neither.
+  {
+    const model = new ScriptedModel({ next: () => 0 });
+    const { tokens } = await run(streamMelatoninGeneration, engineFor(model, PreparedSteering), {
+      input: { kind: "raw", prompt: "a" },
+      sampling: { temperature: 0, max_tokens: 2, return_top_k: 3 },
+      replay: { forcedPrefixTokenIds: [2] },
+    });
+    const total = Math.exp(4) + 7 * Math.exp(-4);
+    assert.deepEqual(tokens[0].odds.map((row) => [row.id, row.text]), [[0, "a"], [1, "b"], [2, "c"]]);
+    assert.ok(Math.abs(tokens[0].odds[0].logprob - Math.log(Math.exp(4) / total)) < 1e-9);
+    assert.deepEqual(tokens[0].topAlts, [{ id: 0, text: "a", logprob: 0 }]);
+    assert.equal(tokens[1].odds.length, 3);
+    const off = await run(streamMelatoninGeneration, engineFor(new ScriptedModel({ next: () => 0 }), PreparedSteering), {
+      input: { kind: "raw", prompt: "a" },
+      sampling: { temperature: 0, max_tokens: 1 },
+    });
+    assert.equal("odds" in off.tokens[0], false);
+  }
+
   // Position targeting needs a steering program.
   {
     const model = new ScriptedModel({ next: () => 0 });
@@ -239,7 +260,7 @@ try {
     const composer = new core.Composer(2, { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0] }, factors.finish());
     composer.addVector("a", { 0: [1, 0, 0, 0], 1: [1, 0, 0, 0] }, 0.8, { control: { ...both, prompt: false } });
     composer.addVector("b", { 0: [0, 1, 0, 0], 1: [0, 1, 0, 0] }, 0.5, {
-      control: { ...both, gate: { probe: "L1/mlp0", op: ">=", threshold: 0.5 } },
+      control: { ...both, gate: { probe: "L1/n0", op: ">=", threshold: 0.5 } },
     });
     const program = composer.finish();
     const gate = new core.UnitGate("mlp", [1, 1]);
@@ -247,7 +268,7 @@ try {
     const units = [1, 0, 1, 1, 0, 0, 0, 0];
     const model = new ScriptedModel({ next: (step) => (step < 4 ? 1 : EOS), unit: (forward) => units[forward] });
     const engine = engineFor(model, PreparedSteering, { chunk: 8 });
-    const compiled = { program, gates: { units: new Map([["L1/mlp0", gate]]) } };
+    const compiled = { program, gates: { units: new Map([["L1/n0", gate]]) } };
     const { tokens } = await run(streamMelatoninGeneration, engine, {
       input: { kind: "raw", prompt: "ab" },
       sampling: greedy,
@@ -262,7 +283,7 @@ try {
     // prefill's last row alone (2: that row samples the first token) and on every decode step
     // after, "b"'s fires iff the last forward read ≥ 0.5 (prefill opens no gate).
     assert.equal(program.controls.length, 3);
-    assert.equal(program.controls[2].gate.probe, "L1/mlp0");
+    assert.equal(program.controls[2].gate.probe, "L1/n0");
     assert.deepEqual(records.map((record) => record.endsPrompt), [true, false, false, false, false]);
     const expected = [1, 0, 1, 1, 0].map((_, index) => index === 0
       ? [1, 2, 0]
@@ -301,7 +322,7 @@ try {
     const composer = new core.Composer(2, { 0: [0, 0, 0, 0], 1: [0, 0, 0, 0] }, factors.finish());
     composer.addVector("a", { 0: [1, 0, 0, 0], 1: [1, 0, 0, 0] }, 0.8, { control: both });
     composer.addVector("b", { 0: [0, 1, 0, 0], 1: [0, 1, 0, 0] }, 0.5, {
-      control: { ...both, gate: { probe: "L1/mlp0", op: ">=", threshold: 0.5 } },
+      control: { ...both, gate: { probe: "L1/n0", op: ">=", threshold: 0.5 } },
     });
     const program = composer.finish();
     const gate = new core.UnitGate("mlp", [1, 1]);
@@ -310,7 +331,7 @@ try {
     const { tokens } = await run(streamMelatoninGeneration, engine, {
       input: { kind: "raw", prompt: "abcabc" },
       sampling: greedy,
-      hookProgram: { program, gates: { units: new Map([["L1/mlp0", gate]]) } },
+      hookProgram: { program, gates: { units: new Map([["L1/n0", gate]]) } },
       position_spans: [[1, 3], [7, 8]],
     });
     assert.equal(tokens.length, 3);

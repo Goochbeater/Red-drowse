@@ -1,0 +1,314 @@
+import { expect, test, type Page } from "@playwright/test";
+import { composer, devUrl, preferView, storesUrl } from "./workbench-navigation";
+
+// The Simple view over the in-page fixture model: a chat, the reading of a word, the loom, Steer,
+// the Chats panel, and the way to Technical and back.
+
+async function openSimple(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await preferView(page, "simple");
+  await page.goto(`${devUrl}/app?layoutFixture=instruments&view=simple`);
+  await expect(page.getByRole("heading", { name: "Drowse Simple", exact: true })).toBeAttached({ timeout: 30_000 });
+}
+
+const conversation = (page: Page) => page.getByRole("region", { name: "Conversation", exact: true });
+const reply = (page: Page) => conversation(page).getByRole("group", { name: /^Reply\./ }).last();
+// (Beside the chat on a wide screen, a sheet on a phone.)
+const reading = (page: Page) => page.getByRole("region", { name: /^Reading of / }).or(page.getByRole("dialog", { name: /^Reading of / }));
+const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one.effect?.getComputedTiming().iterations !== Infinity).map((one) => one.finished.catch(() => undefined))));
+const steerPanel = (page: Page) => page.getByRole("region", { name: "Steer the next answer", exact: true });
+const view = (page: Page, name: string) => page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name, exact: true }).click();
+const noOverflow = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+
+async function ask(page: Page, question: string) {
+  const replies = conversation(page).getByRole("group", { name: /^Reply\./ });
+  const before = await replies.count();
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill(question);
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(replies).toHaveCount(before + 1, { timeout: 15_000 });
+  await expect(reply(page)).toContainText("runtime fixture.", { timeout: 15_000 });
+  await expect(conversation(page).getByRole("button", { name: "Ask again", exact: true })).toHaveCount(before + 1);
+}
+
+test("chat, the reading of a word, another word, steering, the loom, Chats and Technical", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSimple(page);
+
+  await ask(page, "Why does ice float?");
+  await expect(reply(page)).toContainText("This is a deterministic local Drowse runtime fixture.");
+  const column = async () => (await reply(page).boundingBox())!.width;
+  const widthBefore = await column();
+
+  // A word opens its reading beside the chat, which keeps its column.
+  await reply(page).locator(".w").nth(2).click();
+  await expect(reading(page)).toBeVisible();
+  await expect.poll(async () => Math.abs(await column() - widthBefore)).toBeLessThan(2);
+  const ways = reading(page).getByRole("group", { name: "Ways to read this word", exact: true });
+  const way = (name: string) => ways.getByRole("button", { name, exact: true });
+  await expect(way("Instead")).toHaveAttribute("aria-pressed", "true");
+  const instead = reading(page).getByRole("list", { name: "Words that could have stood here", exact: true });
+  await expect(instead.getByRole("button", { name: /what it wrote$/ })).toHaveCount(1);
+  expect(await instead.getByRole("button", { name: /%/ }).count()).toBeGreaterThan(1);
+
+  await way("Layers").click();
+  await expect(way("Layers")).toHaveAttribute("aria-pressed", "true");
+  await expect(reading(page).getByRole("slider", { name: "Layer", exact: true })).toBeVisible();
+  await expect(reading(page).getByRole("listitem").first()).toContainText("%");
+
+  await way("Neurons").click();
+  await expect(way("Neurons")).toHaveAttribute("aria-pressed", "true");
+  await expect(reading(page).getByRole("button", { name: /L\d+(n|ov)\d+ .*of the hardest push/ }).first()).toBeVisible();
+
+  await way("Attention").click();
+  await expect(way("Attention")).toHaveAttribute("aria-pressed", "true");
+  const drew = reading(page).getByRole("list", { name: "The earlier words it drew on, the strongest first", exact: true }).getByRole("button");
+  await expect(drew.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(drew.first()).toContainText("%");
+  // What it looked for, what that was found by and what it brought back, each with the neuron that did the most. They are
+  // fitted here, so the page says why they are gold.
+  const told = (name: string) => reading(page).getByRole("button", { name: new RegExp(`^${name}`) });
+  await expect(told("It looked for words like")).toContainText(/L\dq\d+/);
+  await expect(told("It was marked as one like")).toContainText(/L\dk\d+/);
+  await expect(told("And brought back")).toContainText(/L\dov\d+/);
+  await reading(page).getByRole("button", { name: "Why these are gold", exact: true }).click();
+  await expect(reading(page)).toContainText("The gold ones are synthetic.");
+  await drew.nth(1).click();
+  await expect(drew.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(drew.first()).toHaveAttribute("aria-pressed", "false");
+  await expect(told("It looked for words like")).toBeVisible();
+
+  // Another word of one's own: the reply goes on from there, and the first way is kept.
+  await way("Instead").click();
+  await reading(page).getByRole("textbox", { name: "Put in a word of your own", exact: true }).fill("steam");
+  await reading(page).getByRole("button", { name: "Go on", exact: true }).click();
+  await expect(reply(page)).toContainText("This is steam", { timeout: 15_000 });
+  await expect(reply(page)).toContainText("runtime fixture.");
+  await expect(conversation(page)).toContainText("2 of 2");
+  await conversation(page).getByRole("button", { name: "The way before", exact: true }).click();
+  await expect(reply(page)).toContainText("This is a deterministic");
+  await conversation(page).getByRole("button", { name: "The way after", exact: true }).click();
+  await expect(reply(page)).toContainText("This is steam");
+  await page.keyboard.press("Escape");
+  await expect(reading(page)).toHaveCount(0);
+
+  // The share card of an answer.
+  await conversation(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Share as a picture" }).click();
+  const share = page.getByRole("dialog", { name: "Share this answer", exact: true });
+  await expect(share.getByLabel("A picture of the question and the answer")).toBeVisible();
+  await expect(share.getByRole("button", { name: "Copy text", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveCount(0);
+
+  // The loom has both ways; one press takes the chat down another.
+  await view(page, "Loom");
+  const passages = page.getByRole("tree", { name: "Passages", exact: true }).getByRole("treeitem");
+  const first = passages.filter({ hasText: "a deterministic local Drowse" }).filter({ hasNotText: "steam" });
+  await expect(passages.filter({ hasText: "steamdeterministic" })).toHaveAttribute("aria-selected", "true");
+  await expect(first).toHaveCount(1);
+  await page.getByRole("button", { name: "See it on a globe", exact: true }).click();
+  await page.getByRole("button", { name: "Back to the map", exact: true }).click();
+  // The drawing takes the press for the passage under it, once it has flown back to the map.
+  await expect(async () => {
+    const box = (await first.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(first).toHaveAttribute("aria-selected", "true", { timeout: 1_000 });
+  }).toPass();
+  await view(page, "Chat");
+  await expect(reply(page)).toContainText("This is a deterministic");
+
+  // Steer: find a neuron, turn it up, and the next answer is asked with it.
+  const steer = page.getByRole("button", { name: /^Steer( \d+)?$/ });
+  await steer.click();
+  await expect(steerPanel(page)).toBeVisible();
+  await steerPanel(page).getByRole("textbox", { name: "Find something to turn", exact: true }).fill("L0n20");
+  const dial = steerPanel(page).getByRole("slider", { name: "Less or more of this", exact: true });
+  await dial.focus();
+  await dial.press("ArrowRight");
+  await dial.press("ArrowRight");
+  await expect(dial).toHaveValue("1");
+  await page.keyboard.press("Escape");
+  await expect(steerPanel(page)).toHaveCount(0);
+  // The composer then says what is turned up.
+  await expect(page.getByRole("button", { name: "Stop steering by L0n20", exact: true })).toBeVisible();
+  await ask(page, "Say it again.");
+  const steering = () => page.evaluate(async url => {
+    const { loomTree } = await import(url);
+    return [...loomTree.nodes.values()].filter((node: any) => node.role === "assistant").map((node: any) => JSON.stringify(node.recipe?.steering ?? null));
+  }, storesUrl);
+  const sent: string[] = await steering();
+  expect(sent.at(-1)).toMatch(/L0\D*20/);
+  expect(sent.slice(0, -1).join()).not.toMatch(/L0\D*20/);
+  await page.getByRole("button", { name: "Stop steering by L0n20", exact: true }).click();
+  await expect(steer).toHaveAccessibleName("Steer");
+
+  // The Chats panel lists this chat.
+  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  const chats = page.getByRole("dialog", { name: "Chats", exact: true });
+  await expect(chats.getByRole("button", { name: "New chat", exact: true })).toBeVisible();
+  await expect(chats.getByRole("button", { name: /^Why does ice float\? / })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(chats).toHaveCount(0);
+
+  // Technical and back: the same conversation in both, and the choice is kept.
+  const face = (name: string) => page.getByRole("group", { name: "Interface", exact: true }).getByRole("button", { name, exact: true }).click();
+  await face("Technical");
+  await expect(composer(page)).toBeVisible();
+  await expect(page.locator("main h1")).toHaveText("Workbench");
+  await expect(page.locator(".chat .msg:not(.user)")).toHaveCount(2);
+  await expect(page.locator(".chat")).toContainText("Say it again.");
+  expect(await page.evaluate(() => localStorage.getItem("drowse.mode"))).toBe("technical");
+  await face("Simple");
+  await expect(conversation(page).getByRole("article").filter({ hasText: "Say it again." })).toBeVisible();
+  await expect(conversation(page).getByRole("group", { name: /^Reply\./ })).toHaveCount(2);
+  expect(await page.evaluate(() => localStorage.getItem("drowse.mode"))).toBe("simple");
+
+  expect(errors).toEqual([]);
+});
+
+test("Circuits: the words of an answer, what led to one of them, and every way in", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSimple(page);
+
+  // Without an answer it says what comes here, and leads back.
+  await view(page, "Circuits");
+  await expect(page.getByRole("heading", { name: "Nothing to follow yet", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ask something", exact: true }).click();
+  await ask(page, "Why does ice float?");
+
+  // All of the answer's words, and the neurons that did the most over all of them.
+  await view(page, "Circuits");
+  const map = page.getByRole("application", { name: /^The words of the answer and what led to each/ }), title = (name: string) => page.getByRole("heading", { level: 2, name, exact: true });
+  await expect(page.getByRole("heading", { name: /^Did the most in this answer/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /L\d+(n|ov)\d+ .*of what raised its words/ }).first()).toBeVisible();
+
+  // The arrow keys go from word to word, and through the layers of one.
+  await map.focus();
+  await map.press("ArrowRight");
+  await expect(title("This")).toBeVisible();
+  await expect(page.getByText(/^The word it wrote/)).toBeVisible();
+  await map.press("ArrowRight");
+  await expect(title("is")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What led to it", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/came from neurons and .* from earlier words\./)).toBeVisible({ timeout: 30_000 });
+  await map.press("ArrowDown");
+  await expect(page.getByText(/^(At|Already there at) layer \d+/)).toBeVisible();
+  await map.press("ArrowUp");
+  await expect(page.getByText(/^The word it wrote/)).toBeVisible();
+
+  // One that led to it can be taken in hand: said what it read, turned down, silenced.
+  const led = page.locator(".circuits .row").getByRole("button", { name: /^.*L\d+(n|ov)\d+/ }).first();
+  await led.click();
+  await expect(page.getByText(/of what raised it\./)).toBeVisible();
+  const silence = page.getByRole("button", { name: "Silence it", exact: true });
+  await silence.click();
+  await expect(page.getByRole("button", { name: "Silenced", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Silenced", exact: true }).click();
+  await expect(silence).toBeVisible();
+
+  // Escape lets go of the word, and the whole answer is there again.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: /^Did the most in this answer/ })).toBeVisible();
+
+  // From the chat: the word that is being read there is the one it opens at.
+  await view(page, "Chat");
+  await reply(page).locator(".w").nth(3).click();
+  await expect(reading(page)).toBeVisible();
+  const word = (await reply(page).locator(".w").nth(3).innerText()).trim();
+  await view(page, "Circuits");
+  await expect(title(word)).toBeVisible();
+  await expect(page.getByText(/^The word it wrote/)).toBeVisible();
+
+  // And from what the lens read of it at a layer: the word that is pressed is the one that is followed, also where another was written.
+  await view(page, "Chat");
+  await reply(page).locator(".w").nth(3).click();
+  const ways = reading(page).getByRole("group", { name: "Ways to read this word", exact: true });
+  await ways.getByRole("button", { name: "Layers", exact: true }).click();
+  const read = reading(page).getByRole("listitem").first().getByRole("button");
+  const said = (await read.locator(".word").innerText()).trim();
+  await read.click();
+  await expect(title(said)).toBeVisible();
+  await expect(page.getByText(said === word ? /^The word it wrote/ : `In place of “${word}”`)).toBeVisible();
+
+  // With a second answer there is a way from one to the other.
+  await view(page, "Chat");
+  await page.keyboard.press("Escape");
+  await ask(page, "Say it again.");
+  await view(page, "Circuits");
+  await expect(title("Answer 2 of 2")).toBeVisible();
+  await page.getByRole("button", { name: "The answer before", exact: true }).click();
+  await expect(title("Answer 1 of 2")).toBeVisible();
+  await noOverflow(page);
+  expect(errors).toEqual([]);
+});
+
+test("a dial's thumb stays under the pointer, and what it is set to goes in steps", async ({ page }) => {
+  await openSimple(page);
+  await page.getByRole("button", { name: /^Steer( \d+)?$/ }).click();
+  await steerPanel(page).getByRole("textbox", { name: "Find something to turn", exact: true }).fill("L0n20");
+  const dial = steerPanel(page).getByRole("slider", { name: "Less or more of this", exact: true }), thumb = steerPanel(page).locator(".dial .thumb");
+  await expect(dial).toBeVisible();
+  await settled(page);
+  const box = (await dial.boundingBox())!, y = box.y + box.height / 2, at = (share: number) => box.x + 10 + (box.width - 20) * share;
+  const [min, max, step] = await Promise.all(["min", "max", "step"].map(async (what) => Number(await dial.getAttribute(what)))), stepped = async () => Number(await dial.inputValue()) / step;
+  const middle = () => thumb.evaluate((el) => { const b = el.getBoundingClientRect(); return b.left + b.width / 2; });
+  await page.mouse.move(at(0.6), y);
+  await page.mouse.down();
+  for (const share of [0.623, 0.6313, 0.744, 0.7486]) {
+    await page.mouse.move(at(share), y);
+    await expect.poll(async () => Math.abs((await middle()) - at(share)), { timeout: 2_000 }).toBeLessThan(0.6);
+    expect(await stepped()).toBeCloseTo(Math.round(await stepped()), 6);
+  }
+  // Out of the dial's own height the pointer still has it; let go of, the thumb stands where its strength is.
+  await page.mouse.move(at(0.8), y + 90);
+  await expect.poll(async () => Math.abs((await middle()) - at(0.8)), { timeout: 2_000 }).toBeLessThan(0.6);
+  await page.mouse.up();
+  const value = Number(await dial.inputValue());
+  await expect.poll(async () => Math.abs((await middle()) - at((value - min) / (max - min))), { timeout: 2_000 }).toBeLessThan(0.6);
+  // And without a pointer it goes a step at a time, as before.
+  await dial.focus();
+  await dial.press("ArrowRight");
+  await expect.poll(async () => Number(await dial.inputValue())).toBeCloseTo(value + step, 6);
+});
+
+test("on a phone the reading of a word comes up without horizontal overflow", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  await noOverflow(page);
+  await reply(page).locator(".w").first().click();
+  await expect(reading(page)).toBeInViewport();
+  const box = (await reading(page).boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(-1);
+  expect(box.x + box.width).toBeLessThanOrEqual(391);
+  await noOverflow(page);
+});
+
+test("a message that is being written goes along to Technical and back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const interfaceTo = (name: string) => page.getByRole("group", { name: "Interface", exact: true }).getByRole("button", { name, exact: true }).click();
+
+  await openSimple(page);
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("How cold does it have");
+  await interfaceTo("Technical");
+  await expect(composer(page)).toHaveValue("How cold does it have");
+  await composer(page).fill("How cold does it have to be?");
+  await interfaceTo("Simple");
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("How cold does it have to be?");
+
+  // A base model's text is one text: what is being added to it stands at its end.
+  await page.goto(`${devUrl}/app?layoutFixture=base&view=simple`);
+  const beginning = page.getByRole("textbox", { name: /The beginning of a text|More of the text/ });
+  await beginning.fill("Once upon a time");
+  await interfaceTo("Technical");
+  const text = page.getByRole("textbox", { name: "Editable completion buffer", exact: true });
+  await expect(text).toHaveValue(/Once upon a time$/);
+  await text.press("End");
+  await text.pressSequentially(" there was");
+  await interfaceTo("Simple");
+  await expect(beginning).toHaveValue("Once upon a time there was");
+});

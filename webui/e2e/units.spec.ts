@@ -11,10 +11,10 @@ import {
 // the reads are drowse-shaped and deterministic, not a model's.
 
 const registryUrl = sourceUrl("lib/runtime/registry.ts");
-const NEURON = /^L[0-3] mlp\d{1,2}$/;
+const NEURON = /^L[0-3]n\d{1,2}$/;
 const HEAD = /^L[0-3]Q[0-3]$/;
-/** A unit's row: its ID, then its value ("L2 mlp84 −3.4"). */
-const ROW = /^L[0-3](?: mlp|Q)\d{1,2} [−-]?\d/;
+/** A unit's row: its ID, then its value ("L2n84 −3.4"). */
+const ROW = /^L[0-3][nQ]\d{1,2} [−-]?\d/;
 
 test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -62,16 +62,17 @@ test("the Units room reads the reply's neurons and heads", async ({ page }) => {
   await expect(results).toContainText("Most active in this reply");
   await expect(results).toContainText("384 units");
   const rows = results.getByRole("button", { name: ROW });
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(16);
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText(NEURON);
   for (const action of ["Push +", "Push −", "Silence"]) await expect(selected.getByRole("button", { name: action, exact: true })).toBeVisible();
   await expect(selected).toContainText("write norm");
-  // Its activation on every token of the replayed reply.
-  await expect(selected.getByRole("group", { name: /on each of the 48 tokens/ }).getByRole("button")).toHaveCount(48);
+  // Its activation on every token of the replayed reply, one mark each.
+  const trace = selected.getByRole("img", { name: /on each of the 48 tokens/ });
+  await expect(trace.locator(":scope > span")).toHaveCount(48);
   await expect(selected.getByRole("heading", { name: "Writes", exact: true })).toBeVisible();
 
   // Another row chooses that unit.
-  const second = (await rows.nth(1).getAttribute("aria-label") ?? await rows.nth(1).innerText()).match(/^L\d(?: mlp|Q)\d+/)![0];
+  const second = (await rows.nth(1).getAttribute("aria-label") ?? await rows.nth(1).innerText()).match(/^L\d[nQ]\d+/)![0];
   await rows.nth(1).click();
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText(second);
   await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
@@ -80,15 +81,22 @@ test("the Units room reads the reply's neurons and heads", async ({ page }) => {
   await page.getByRole("group", { name: "Units", exact: true }).getByRole("button", { name: "Heads", exact: true }).click();
   await expect(results).toContainText("16 units");
   await expect(rows.first()).toHaveAccessibleName(/^L[0-3]Q[0-3] /);
-  // The chosen neuron stays chosen until a head is.
-  await expect(selected.getByRole("heading", { level: 2 })).toHaveText(second);
-  await rows.first().click();
+  // The strongest of them is the chosen one until another is.
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText(HEAD);
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
   await expect(selected.getByRole("heading", { name: "Copies", exact: true })).toBeVisible();
-  await expect(selected).toContainText("on the neutral text");
+  // What its readings are scaled by is told on the number itself.
+  await expect(selected.getByText(/^typical write /)).toHaveAttribute("data-tip", /neutral/);
   await expect(selected.getByRole("button", { name: /^Push/ })).toHaveCount(0);
   await expect(selected.getByRole("button", { name: "Silence", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Writes a word", exact: true })).toHaveCount(0);
+
+  // A press on the chosen unit's trace reads at that token; Whole reply goes back.
+  const whole = page.getByRole("button", { name: "Whole reply", exact: true });
+  await trace.locator(":scope > span").nth(3).click();
+  await expect(whole).toHaveAttribute("aria-pressed", "false");
+  await whole.click();
+  await expect(whole).toHaveAttribute("aria-pressed", "true");
 
   // A token of the reply: the room reads there instead of the whole reply.
   await page.getByRole("region", { name: "Tokens", exact: true }).getByRole("button", { name: /^deterministic \(token \d+\)$/ }).click();
@@ -127,9 +135,9 @@ test("the Units room's search finds a word's writers and a unit by its ID", asyn
   await expect(results).toContainText("1 unit");
   await expect(selected.getByRole("heading", { level: 2 })).toHaveText("L1Q2");
   await expect(selected.getByRole("heading", { name: "Copies", exact: true })).toBeVisible();
-  await search.fill("L2 mlp7");
+  await search.fill("L2n7");
   await search.press("Enter");
-  await expect(selected.getByRole("heading", { level: 2 })).toHaveText("L2 mlp7");
+  await expect(selected.getByRole("heading", { level: 2 })).toHaveText("L2n7");
 
   await page.getByRole("button", { name: "Clear the search", exact: true }).click();
   await expect(search).toHaveValue("");
@@ -145,10 +153,10 @@ test("without a catalog the units carry no labels and the Artifacts room says so
     .toHaveText(["Active here", "Writes a word"]);
 
   await selectRoom(page, "Artifacts");
-  await page.getByRole("group", { name: "Artifacts sections", exact: true }).getByRole("button", { name: "Units", exact: true }).click();
+  await page.getByRole("navigation", { name: "Artifacts sections", exact: true }).getByRole("button", { name: /^Units / }).click();
   const catalog = page.getByRole("region", { name: "Unit catalog", exact: true });
   await expect(catalog).toContainText("no labels");
-  await expect(catalog).toContainText("no neuron-lens catalog for this model");
+  await expect(catalog).toContainText("Neuron Lens has no labels for this model.");
   await catalog.getByRole("button", { name: "Read units", exact: true }).click();
   await expect(page.locator("main h1")).toHaveText("Units");
   await expect(page).toHaveURL(/#\/units$/);
@@ -158,13 +166,13 @@ test("without a catalog the units carry no labels and the Artifacts room says so
   const answers = await page.evaluate(async (url) => {
     const units = (await import(url)).getRuntimeClient().instruments;
     const catalog = await units.unitCatalog();
-    const labels = await units.unitLabels(["L0/mlp1", "L1/Q2"]);
+    const labels = await units.unitLabels(["L0/n1", "L1/Q2"]);
     const find = await units.unitFind({ vector: Array.from({ length: 64 }, (_, k) => Math.sin(k)), layer: 1 });
     return {
       catalog: [catalog.available, catalog.bound],
       labels: [labels.catalog.bound, labels.labels.length, labels.catalog.reason],
       find: [find.target, Object.keys(find.layers), find.layers["1"].neurons.length > 0, find.layers["1"].neurons.every((hit: { unit: string; label: unknown }) =>
-        /^L1\/mlp\d+$/.test(hit.unit) && hit.label === null)],
+        /^L1\/n\d+$/.test(hit.unit) && hit.label === null)],
     };
   }, registryUrl);
   expect(answers.catalog).toEqual([false, false]);
@@ -181,13 +189,13 @@ test("a token's anatomy and a unit's activity show in the Token view", async ({ 
   // The units that pushed the token, signed, each with Push (a neuron, on the side it fired) and Silence.
   const pushed = token.getByRole("region", { name: "Units that pushed the token", exact: true });
   await expect(pushed).toContainText("Pushed toward deterministic");
-  await expect(pushed.getByRole("button", { name: /^L[0-3](?: mlp|Q)\d{1,2} [+−]\d/ })).toHaveCount(8);
-  await expect(pushed.getByRole("button", { name: /^Silence L\d(?: mlp|Q)\d+$/ })).toHaveCount(8);
-  await expect(pushed.getByRole("button", { name: /^Push L\d mlp\d+/ }).first()).toBeVisible();
+  await expect(pushed.getByRole("button", { name: /^L[0-3][nQ]\d{1,2}[+−]? [+−]\d/ })).toHaveCount(8);
+  await expect(pushed.getByRole("button", { name: /^Silence L\d[nQ]\d+$/ })).toHaveCount(8);
+  await expect(pushed.getByRole("button", { name: /^Push L\dn\d+/ }).first()).toBeVisible();
   await expect(pushed.getByRole("button", { name: /^Push L\dQ\d+/ })).toHaveCount(0);
-  // Where the top heads read from, the token's probability by depth, and each layer's reads:
-  // the S lens early, the R lens late.
-  await expect(token.getByRole("region", { name: "Where the top heads read from", exact: true }).getByRole("button", { name: HEAD }).first()).toBeVisible();
+  // The heads by the tokens they looked at (attention's own test reads on from there), the token's probability by
+  // depth, and each layer's reads: the S lens early, the R lens late.
+  await expect(token.getByRole("region", { name: "Attention", exact: true }).getByRole("button", { name: HEAD }).first()).toBeVisible();
   await expect(token.getByRole("region", { name: "By depth", exact: true }).getByRole("img", { name: "Probability of deterministic by layer" })).toBeVisible();
   const layers = token.getByRole("region", { name: "Layer by layer", exact: true }).getByRole("button", { name: /^L[0-3] / });
   await expect(layers).toHaveCount(4);
@@ -195,14 +203,70 @@ test("a token's anatomy and a unit's activity show in the Token view", async ({ 
   await expect(layers.last()).toHaveAccessibleName(/^L3 R /);
 
   // A unit's ID selects it into the Inspector: its reads and its activation on the reply.
-  const neuron = pushed.getByRole("button", { name: /^L[0-3] mlp\d{1,2} [+−]\d/ }).first();
-  const id = (await neuron.getAttribute("aria-label") ?? await neuron.innerText()).match(/^L\d mlp\d+/)![0];
+  const neuron = pushed.getByRole("button", { name: /^L[0-3]n\d{1,2}[+−]? [+−]\d/ }).first();
+  const id = (await neuron.getAttribute("aria-label") ?? await neuron.innerText()).match(/^L\dn\d+/)![0];
   await neuron.click();
   await expect(inspector(page).getByRole("heading", { level: 2, name: id, exact: true })).toBeVisible();
   for (const heading of ["Writes", "Fires on"]) await expect(inspector(page).getByRole("heading", { name: heading, exact: true })).toBeVisible();
   const activity = inspector(page).getByRole("region", { name: "On this conversation", exact: true });
   await expect(activity).toContainText(/fires on \d+ of 48 tokens/);
   await expect(activity.getByRole("img", { name: `${id} on each of the 48 tokens of the reply` })).toBeVisible();
+});
+
+test("attention neurons show in the Token view and the Units room, and steer", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await openLayoutWorkbench(page, "instruments");
+  await recordSubmits(page);
+  await sendMessage(page, "What did you look at?");
+
+  // A token's looks, the strongest token first: what each head looked for, what it was found by, what it brought.
+  const token = await inspectToken(page, "deterministic");
+  const attention = token.getByRole("region", { name: "Attention", exact: true });
+  const looked = attention.locator(".word");
+  await expect(looked).toHaveCount(6);
+  await expect(looked.first()).toHaveAttribute("aria-expanded", "true");
+  const part = (kind: string) => attention.getByRole("button", { name: new RegExp(`^L[0-3]${kind}\\d+[+−]`) });
+  for (const kind of ["q", "k", "ov"]) await expect(part(kind).first()).toBeVisible();
+  // The test model's are fitted, and the page says what gold means.
+  await expect(attention).toContainText("Gold neurons are synthetic");
+  await looked.nth(1).click();
+  await expect(looked.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(looked.nth(1)).toHaveAttribute("aria-expanded", "true");
+  await expect(attention.locator(".looks")).toHaveCount(1);
+  const brought = part("ov").first();
+  const id = (await brought.innerText()).match(/^L\dov\d+/)![0];
+  await brought.click();
+  await expect(inspector(page).getByRole("heading", { level: 2, name: id, exact: true })).toBeVisible();
+
+  // The Units room lists each side of them, at the token that was opened.
+  await selectRoom(page, "Units");
+  const { results, selected, search } = room(page);
+  await page.getByRole("group", { name: "Units", exact: true }).getByRole("button", { name: "Attention", exact: true }).click();
+  const side = page.getByRole("group", { name: "Which side of attention", exact: true });
+  for (const [name, kind] of [["Key", "k"], ["Query", "q"], ["Output", "ov"]]) {
+    await side.getByRole("button", { name, exact: true }).click();
+    const rows = results.getByRole("button", { name: new RegExp(`^L[0-3]${kind}\\d+`) });
+    await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(selected.getByRole("heading", { level: 2 })).toHaveText(new RegExp(`^L[0-3]${kind}\\d+$`));
+  }
+  await expect(results).toContainText("Most active here");
+
+  // One is pushed or silenced as any other unit is, and the next reply is written with it.
+  const chosen = (await selected.getByRole("heading", { level: 2 }).innerText()).trim();
+  const [, layer, index] = chosen.match(/^L(\d+)ov(\d+)$/)!;
+  await selected.getByRole("button", { name: "Push +", exact: true }).click();
+  await expect.poll(() => expression(page)).toBe(`3 L${layer}/ov${index}`);
+  await search.fill("L2q5");
+  await search.press("Enter");
+  await expect(results).toContainText("Matches");
+  await expect(selected.getByRole("heading", { level: 2 })).toHaveText("L2q5");
+  await selected.getByRole("button", { name: "Silence", exact: true }).click();
+  await expect.poll(() => expression(page)).toBe(`3 L${layer}/ov${index} + !L2/q5`);
+  await selectRoom(page, "Workbench");
+  await sendMessage(page, "And now?");
+  expect((await submittedSteering(page)).at(-1)).toBe(`3 L${layer}/ov${index} + !L2/q5`);
+  expect(errors).toEqual([]);
 });
 
 test("neurons and heads steer from the picker, the recipe and the rooms", async ({ page }) => {
@@ -216,25 +280,25 @@ test("neurons and heads steer from the picker, the recipe and the rooms", async 
   await add.click();
   await expect(page.getByRole("group", { name: "Steer with", exact: true }).getByRole("button", { name: "Neuron or head", exact: true }))
     .toHaveAttribute("aria-pressed", "true");
-  await unit.fill("L1 mlp5");
+  await unit.fill("L1n5");
   await page.getByRole("button", { name: "Push", exact: true }).click();
-  await expect.poll(() => expression(page)).toBe("3 L1/mlp5");
+  await expect.poll(() => expression(page)).toBe("3 L1/n5");
   await page.keyboard.press("Escape");
   await add.click();
   await unit.fill("L2Q1");
   await expect(page.getByRole("button", { name: "Push", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Silence", exact: true }).click();
-  await expect.poll(() => expression(page)).toBe("3 L1/mlp5 + !L2/Q1");
-  await expect(steering.getByRole("button", { name: /L1 mlp5/ })).toHaveAccessibleName(/^3 L1 mlp5 /);
+  await expect.poll(() => expression(page)).toBe("3 L1/n5 + !L2/Q1");
+  await expect(steering.getByRole("button", { name: /L1n5/ })).toHaveAccessibleName(/^3 L1n5 /);
   await expect(steering.getByRole("button", { name: /L2Q1/ })).toHaveAccessibleName(/^without L2Q1 /);
 
   // The generation carries the expression, and the reply records it.
   await sendMessage(page, "Steer with units.");
-  expect((await submittedSteering(page)).at(-1)).toBe("3 L1/mlp5 + !L2/Q1");
+  expect((await submittedSteering(page)).at(-1)).toBe("3 L1/n5 + !L2/Q1");
   const reply = page.locator(".chat .msg:not(.user)").last();
   const marker = reply.locator(".dw-under span").filter({ hasText: /^(steered|unsteered)$/ });
   await expect(marker).toHaveText("steered");
-  await expect(marker).toHaveAttribute("data-tip", "3 L1/mlp5 + !L2/Q1");
+  await expect(marker).toHaveAttribute("data-tip", "3 L1/n5 + !L2/Q1");
   // The stored reply node: the steering it ran with and its recipe (what a replay or a saved chat
   // reads back).
   const stored = await page.evaluate(async (url) => {
@@ -242,13 +306,13 @@ test("neurons and heads steer from the picker, the recipe and the rooms", async 
     const reply = tree.nodes.find((node: any) => node.id === tree.active_node_id);
     return [reply.role, reply.applied_steering, reply.recipe?.steering];
   }, registryUrl);
-  expect(stored).toEqual(["assistant", "3 L1/mlp5 + !L2/Q1", "3 L1/mlp5 + !L2/Q1"]);
+  expect(stored).toEqual(["assistant", "3 L1/n5 + !L2/Q1", "3 L1/n5 + !L2/Q1"]);
 
   // A typed recipe from elsewhere (an agent's, a saved chat's) becomes the same chips.
-  await page.evaluate(async url => (await import(url)).applyRecipe("0.3 L0/mlp1 + !L3/mlp86"), storesUrl);
-  await expect.poll(() => expression(page)).toBe("0.3 L0/mlp1 + !L3/mlp86");
-  await expect(steering.getByRole("button", { name: /L0 mlp1/ })).toHaveAccessibleName(/^0\.3 L0 mlp1 /);
-  await expect(steering.getByRole("button", { name: /L3 mlp86/ })).toHaveAccessibleName(/^without L3 mlp86 /);
+  await page.evaluate(async url => (await import(url)).applyRecipe("0.3 L0/n1 + !L3/n86"), storesUrl);
+  await expect.poll(() => expression(page)).toBe("0.3 L0/n1 + !L3/n86");
+  await expect(steering.getByRole("button", { name: /L0n1/ })).toHaveAccessibleName(/^0\.3 L0n1 /);
+  await expect(steering.getByRole("button", { name: /L3n86/ })).toHaveAccessibleName(/^without L3n86 /);
 
   // The Units room's Silence and the Token view's Push land in the same strip.
   await page.evaluate(async url => (await import(url)).applyRecipe(""), storesUrl);
@@ -257,18 +321,20 @@ test("neurons and heads steer from the picker, the recipe and the rooms", async 
   const { selected } = room(page);
   const chosen = (await selected.getByRole("heading", { level: 2 }).innerText()).trim();
   await selected.getByRole("button", { name: "Silence", exact: true }).click();
-  const [layer, index] = chosen.match(/^L(\d+) mlp(\d+)$/)!.slice(1);
-  const silenced = `!L${layer}/mlp${index}`;
+  const [layer, index] = chosen.match(/^L(\d+)n(\d+)$/)!.slice(1);
+  const silenced = `!L${layer}/n${index}`;
   await expect.poll(() => expression(page)).toBe(silenced);
   await selectRoom(page, "Workbench");
   const token = await inspectToken(page, "deterministic");
-  const push = token.getByRole("region", { name: "Units that pushed the token", exact: true }).getByRole("button", { name: /^Push L\d mlp\d+/ }).first();
+  const push = token.getByRole("region", { name: "Units that pushed the token", exact: true }).getByRole("button", { name: /^Push L\dn\d+/ }).first();
   const label = (await push.getAttribute("aria-label"))!;
-  const [, pushLayer, pushIndex] = label.match(/^Push L(\d+) mlp(\d+)/)!;
+  const [, pushLayer, pushIndex] = label.match(/^Push L(\d+)n(\d+)/)!;
+  // (A row's Push and Silence show while the pointer is on the row.)
+  await push.locator("xpath=ancestor::div[contains(@class,'unit')][1]").hover();
   await push.click();
   // UNIT_PUSH_ALPHA (3), negative on a neuron's − pole; a push on the silenced neuron replaces it.
   const negative = label.endsWith("on its − pole");
-  const unitName = `L${pushLayer}/mlp${pushIndex}`;
+  const unitName = `L${pushLayer}/n${pushIndex}`;
   await expect.poll(() => expression(page)).toBe(pushLayer === layer && pushIndex === index
     ? `${negative ? "-" : ""}3 ${unitName}`
     : `${silenced} ${negative ? "-" : "+"} 3 ${unitName}`);
@@ -313,10 +379,10 @@ test("a model without unit sites refuses every unit read with the lock's refusal
       reads: [
         await refused(() => units.tokenAnatomy(tree.active_node_id, 0)),
         await refused(() => units.unitActivity(tree.active_node_id)),
-        await refused(() => units.unitRead("L0/mlp1")),
+        await refused(() => units.unitRead("L0/n1")),
         await refused(() => units.unitTop("a")),
         await refused(() => units.unitFind({ vector: Array.from({ length: 64 }, (_, k) => Math.sin(k)), layer: 1 })),
-        await refused(() => units.unitLabels(["L0/mlp1"])),
+        await refused(() => units.unitLabels(["L0/n1"])),
       ],
       catalog: await units.unitCatalog().then((catalog: any) => [catalog.available, catalog.bound]),
     };
@@ -345,4 +411,20 @@ test("the refusal reads as the model's refusal, not another tab's lock", async (
   await selectRoom(page, "Workbench");
   const token = await inspectBaseToken(page);
   await expect(token.getByRole("region", { name: "Anatomy", exact: true }).getByRole("alert")).toHaveText(QWEN35_REFUSAL);
+});
+
+test("a label that can't be looked up is asked for once by a view, not over and over", async ({ page }) => {
+  await openLayoutWorkbench(page, "instruments");
+  await sendMessage(page, "Why does ice float?");
+  await page.evaluate(async url => {
+    const { getRuntimeClient } = await import(url);
+    (window as any).asked = 0;
+    getRuntimeClient().instruments.unitCatalogEntry = async () => { (window as any).asked += 1; throw new Error("offline"); };
+  }, registryUrl);
+  await selectRoom(page, "Units");
+  await expect(room(page).selected.getByRole("heading", { name: NEURON })).toBeVisible();
+  await page.waitForTimeout(700);
+  const asked = await page.evaluate(() => (window as any).asked as number);
+  expect(asked).toBeGreaterThan(0);
+  expect(asked).toBeLessThanOrEqual(3);
 });

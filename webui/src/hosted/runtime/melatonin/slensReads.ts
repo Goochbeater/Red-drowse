@@ -62,12 +62,22 @@ export interface SlensSource {
   statistics(): Promise<SlensStatistics>;
   /** The model's raw embedding rows `[ids, d]` (dequantized, before `s_E`). */
   embedRows(tokenIds: readonly number[]): Promise<Float32Array>;
+  /** The norm its scaled embedding goes through before block 0, or null (most models have none). */
+  embedNorm(): Promise<EmbeddingNorm | null>;
+}
+
+/** An RMSNorm over embedding rows (Olmicro's `embed_norm`). */
+interface EmbeddingNorm {
+  readonly weight: Float32Array;
+  readonly eps: number;
 }
 
 /** The slice of a loaded melatonin model an S read takes embedding rows from. */
 export interface SlensModelPort {
   readonly info: { readonly hidden_size: number; readonly num_layers: number };
   embedRows(tokenIds: number[] | Uint32Array): Promise<Float32Array>;
+  normSites?(): string[];
+  normWeights?(site: string): Promise<EmbeddingNorm>;
 }
 
 /** Native `LensNotFittedError` for an S use with no S lens (404), or one without an `out` site. */
@@ -124,6 +134,7 @@ export function slensSource(
       };
     },
     embedRows: (tokenIds) => model.embedRows(Uint32Array.from(tokenIds)),
+    embedNorm: async () => model.normSites?.().includes("embed_norm") ? model.normWeights!("embed_norm") : null,
   };
 }
 
@@ -164,17 +175,22 @@ export class SlensReader {
     );
   }
 
-  /** `ẽ_v = s_E·E[v] − mean_E` in fp32 (native `TokenEmbeddings.centred`). */
+  /** `ẽ_v = s_E·E[v] − mean_E` in fp32 (native `TokenEmbeddings.centred`), the scaled row through the embedding's norm
+   *  where the model has one. */
   centred(tokenId: number): Promise<Float32Array> {
     let row = this.centredRows.get(tokenId);
     if (row === undefined) {
       row = (async () => {
-        const [stats, raw] = await Promise.all([this.source.statistics(), this.source.embedRows([tokenId])]);
+        const [stats, raw, norm] = await Promise.all([this.source.statistics(), this.source.embedRows([tokenId]), this.source.embedNorm()]);
         const d = this.source.hiddenSize;
         if (raw.length < d) throw new Error(`melatonin returned ${raw.length} embedding values for token ${tokenId}`);
         const scale = Math.fround(stats.embeddingScale);
-        const out = new Float32Array(d);
-        for (let i = 0; i < d; i += 1) out[i] = Math.fround(Math.fround(raw[i] * scale) - stats.meanE[i]);
+        const out = Float32Array.from({ length: d }, (_, i) => raw[i] * scale);
+        if (norm !== null) {
+          const r = 1 / Math.sqrt(out.reduce((sum, x) => sum + x * x, 0) / d + norm.eps);
+          for (let i = 0; i < d; i += 1) out[i] *= r * norm.weight[i];
+        }
+        for (let i = 0; i < d; i += 1) out[i] -= stats.meanE[i];
         return out;
       })();
       row.catch(() => this.centredRows.delete(tokenId));

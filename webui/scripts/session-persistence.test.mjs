@@ -277,12 +277,14 @@ try {
     input.tree.nodes[1].tokens = [{
       token_id: 7, text: "Hello", logprob: -Math.log(count),
       top_alts: Array.from({ length: count }, (_, id) => ({ id, text: "token", logprob: -Math.log(count) })),
+      odds: Array.from({ length: count }, (_, id) => ({ id, text: "token", logprob: -Math.log(count) })),
     }];
     await persistence.save(input, "owner-a");
     const restored = await persistence.claim(binding("fastest", "owner-a"));
     assert.equal(restored.status, "compatible");
     assert.equal(restored.record.tree.nodes[1].recipe.sampling.return_top_k, count);
     assert.equal(restored.record.tree.nodes[1].tokens[0].top_alts.length, count);
+    assert.equal(restored.record.tree.nodes[1].tokens[0].odds.length, count);
   });
 
   test("reads the 6.0 slim token row and refuses unknown or retired row fields", () => {
@@ -660,7 +662,7 @@ function fakeIndexedDb() {
       this.handles.push(handle);
       const request = { result: handle, error: null };
       queueMicrotask(() => {
-        if (!storeCreated) request.onupgradeneeded?.({ oldVersion: 0, newVersion: 3 });
+        if (!storeCreated) request.onupgradeneeded?.({ oldVersion: 0, newVersion: 4 });
         request.onsuccess?.();
       });
       return request;

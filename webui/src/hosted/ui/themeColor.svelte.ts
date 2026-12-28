@@ -1,8 +1,7 @@
 import { theme } from "../../lib/theme";
 
-// The browser's theme colour follows the page's paper. index.html carries one meta per system look
-// and theme-init.js points them at a stored choice before first paint; this keeps them on the paper
-// the page has as the theme button or the system changes it.
+// The browser's theme colour follows the page's paper. theme-init.js sets it before first paint; this keeps
+// it on the paper the page has as the theme button changes it.
 export function followThemeColor(): () => void {
   return $effect.root(() => {
     $effect(() => {

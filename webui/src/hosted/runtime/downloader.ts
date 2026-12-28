@@ -340,24 +340,37 @@ export function selectOptionalPackManifest(
   };
 }
 
-/** One on-demand layer file of an installed pack, as a selection that also names every file the
- *  install already holds, so the install record grows by that file and nothing else. */
-export function selectOptionalPackFile(
+/** One or more on-demand layer files of an installed pack, downloaded in parallel and merged
+ *  into the pack's install record in one commit. */
+export function selectOptionalPackFiles(
   catalog: CatalogDocument,
   modelVariantId: string,
   packId: string,
-  path: string,
+  paths: readonly string[],
   installedHashes: readonly string[],
 ): OptionalPackDownloadManifestSelection {
   const selection = selectOptionalPackManifest(catalog, modelVariantId, packId);
-  const file = selection.pack.files.find((candidate) => candidate.path === path);
-  if (file === undefined || packFileResidency(selection.pack, selection.variant, path) !== "on_demand") {
+  const uniquePaths = [...new Set(paths)];
+  if (uniquePaths.length === 0) {
     throw downloadError(
       "OPTIONAL_PACK_FILE_NOT_FOUND",
-      `${path} is not a layer file of instrument pack ${packId}`,
-      404,
+      `No layer files requested for instrument pack ${packId}`,
+      400,
       false,
     );
+  }
+  const files: CatalogFile[] = [];
+  for (const path of uniquePaths) {
+    const file = selection.pack.files.find((candidate) => candidate.path === path);
+    if (file === undefined || packFileResidency(selection.pack, selection.variant, path) !== "on_demand") {
+      throw downloadError(
+        "OPTIONAL_PACK_FILE_NOT_FOUND",
+        `${path} is not a layer file of instrument pack ${packId}`,
+        404,
+        false,
+      );
+    }
+    files.push(file);
   }
   if (!packInstallCovers(selection.pack, selection.variant, installedHashes)) {
     throw downloadError(
@@ -367,9 +380,19 @@ export function selectOptionalPackFile(
       true,
     );
   }
-  // The record grows by this file, merged into the record as it stands at commit (another tab's
-  // fetch may have added a layer since `installedHashes` was read).
-  return { ...selection, files: [file], totalBytes: file.bytes, mergeInstall: true };
+  return { ...selection, files, totalBytes: sumBytes(files), mergeInstall: true };
+}
+
+/** One on-demand layer file of an installed pack, as a selection that also names every file the
+ *  install already holds, so the install record grows by that file and nothing else. */
+export function selectOptionalPackFile(
+  catalog: CatalogDocument,
+  modelVariantId: string,
+  packId: string,
+  path: string,
+  installedHashes: readonly string[],
+): OptionalPackDownloadManifestSelection {
+  return selectOptionalPackFiles(catalog, modelVariantId, packId, [path], installedHashes);
 }
 
 export class VerifiedArtifactDownloader {
@@ -474,6 +497,20 @@ export class VerifiedArtifactDownloader {
     options: ArtifactDownloadOptions,
   ): Promise<ArtifactDownloadResult> {
     const selection = selectOptionalPackFile(catalog, modelVariantId, packId, path, installedHashes);
+    return this.downloadSelection(selection, options);
+  }
+
+  /** Fetch a batch of on-demand layer files of an installed pack in parallel (`maxParallelDownloads`),
+   *  with a single GC sweep and one install-record merge commit. */
+  async downloadPackFiles(
+    catalog: CatalogDocument,
+    modelVariantId: string,
+    packId: string,
+    paths: readonly string[],
+    installedHashes: readonly string[],
+    options: ArtifactDownloadOptions,
+  ): Promise<ArtifactDownloadResult> {
+    const selection = selectOptionalPackFiles(catalog, modelVariantId, packId, paths, installedHashes);
     return this.downloadSelection(selection, options);
   }
 
@@ -1362,6 +1399,7 @@ export class VerifiedArtifactDownloader {
     };
     const updateEta = (): void => {
       const now = this.monotonicNow();
+      if (now - lastEtaAt < ETA_TICK_MS * 0.75) return;
       const remainingBytes = remainingContentBytes(
         selection.files,
         (index) => files[index].bytesReceived,
@@ -1370,7 +1408,7 @@ export class VerifiedArtifactDownloader {
         downloadedBytes,
         downloadedBytes + remainingBytes,
         now,
-        activeNetworkRequests > 0 && this.isOnline(),
+        this.isOnline() && (activeNetworkRequests > 0 || remainingBytes > 0),
       );
       lastEtaAt = now;
       emit();

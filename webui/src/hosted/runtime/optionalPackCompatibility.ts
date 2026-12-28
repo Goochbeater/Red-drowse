@@ -48,14 +48,16 @@ export function lensReadoutLayers(layerMap: readonly number[], hiddenSize: numbe
 export type PackLayerShard =
   /** `input` is a v8 shard's; a v7 shard serves both and names none. */
   | { readonly kind: "lens"; readonly site: "out" | "mid"; readonly layer: number; readonly input?: "write" | "read" }
-  | { readonly kind: "units"; readonly part: "reads" | "contrast"; readonly layer: number };
+  | { readonly kind: "units"; readonly part: "reads" | "contrast"; readonly layer: number }
+  | { readonly kind: "attention"; readonly layer: number };
 
 const LENS_SHARD = /^(out|mid)(?:\.(write|read))?\.layer-(0|[1-9]\d{0,4})\.safetensors$/u;
 const UNITS_SHARD = /^(reads|contrast)\.layer-(0|[1-9]\d{0,4})\.safetensors$/u;
+const ATTENTION_SHARD = /^layer-(0|[1-9]\d{0,4})\.safetensors$/u;
 
 /** The per-layer shard a pack file is, by its path: a lens pack's `<kind>/<site>.layer-<L>` (v7)
- *  or `<kind>/<site>.<write|read>.layer-<L>` (v8), or a units pack's `units/<part>.layer-<L>`
- *  (`null` for every other file and kind). */
+ *  or `<kind>/<site>.<write|read>.layer-<L>` (v8), a units pack's `units/<part>.layer-<L>` or an
+ *  attention pack's `attention/layer-<L>` (`null` for every other file and kind). */
 export function packLayerShard(
   pack: Pick<CatalogInstrumentPack, "kind">,
   path: string,
@@ -75,6 +77,10 @@ export function packLayerShard(
     return match === null
       ? null
       : { kind: "units", part: match[1] as "reads" | "contrast", layer: Number(match[2]) };
+  }
+  if (pack.kind === "attention") {
+    const match = ATTENTION_SHARD.exec(name);
+    return match === null ? null : { kind: "attention", layer: Number(match[1]) };
   }
   return null;
 }
@@ -99,6 +105,18 @@ export function packInstallFiles(
   variant: Pick<ModelVariant, "runtimeIdentity">,
 ): CatalogFile[] {
   return pack.files.filter((file) => packFileResidency(pack, variant, file.path) === "install");
+}
+
+/** The files an install leaves for later that looking inside a word goes through: every layer of the lenses, the units
+ *  and the attention. (What the atlas alone reads, a unit layer's contrast, comes when it is asked for.) */
+export function packReadingFiles(
+  pack: Pick<CatalogInstrumentPack, "kind" | "files">,
+  variant: Pick<ModelVariant, "runtimeIdentity">,
+): CatalogFile[] {
+  return pack.files.filter((file) => {
+    const shard = packLayerShard(pack, file.path);
+    return packFileResidency(pack, variant, file.path) === "on_demand" && !(shard?.kind === "units" && shard.part !== "reads");
+  });
 }
 
 /** Whether an install record holds a pack: every install file, and nothing outside the closure
@@ -151,7 +169,7 @@ export function optionalPackHardwareBlock(
   return {
     code: "OPTIONAL_PACK_RESIDENT_BUDGET_EXCEEDED",
     message:
-      "These model tools need more graphics memory than Drowse can safely reserve at once. Remove one installed tool, or choose a smaller model or tool.",
+      "These model tools need more graphics memory than Drowse can safely reserve at once. Remove one of the installed tools or choose a smaller one.",
     requiredBytes,
     limitBytes: OPTIONAL_PACK_RESIDENT_BUDGET_BYTES,
     packIds,
@@ -212,6 +230,7 @@ function conservativeResidentBytes(
       variant.runtimeIdentity.model.hiddenSize * variant.runtimeIdentity.model.hiddenSize * FP32_BYTES;
     return installBytes(pack, variant) + oneMatrixBytes;
   }
+  if (pack.kind === "attention") return pack.bytes;
   if (pack.kind === "units") {
     const largestLayer = pack.files
       .filter((file) => packLayerShard(pack, file.path) !== null)

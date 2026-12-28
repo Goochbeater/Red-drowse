@@ -44,6 +44,9 @@ for (const root of sourceRoots) {
     for (const match of source.matchAll(/style:(--[a-zA-Z0-9_-]+)\s*=/g)) {
       declarations.set(match[1], relative);
     }
+    for (const match of source.matchAll(/(?:@property\s+|setProperty\(\s*")(--[a-zA-Z0-9_-]+)/g)) {
+      declarations.set(match[1], relative);
+    }
     for (const match of source.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
       const locations = references.get(match[1]) ?? new Set();
       locations.add(relative);
