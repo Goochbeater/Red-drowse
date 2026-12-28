@@ -133,7 +133,8 @@ def test_the_written_model_opens_again(parts: tuple, tmp_path: Path) -> None:
     with torch.no_grad():
         truth = convert_q4.distributions(convert_q4.load_network(source, None, "cpu"), text)
         again = convert_q4.distance(mlc_q4.build_source_model(output), text, truth)
-    assert again == pytest.approx(entry["conversion"]["heldOut"], rel=1e-4)
+    # A divergence is a sum of float32 differences: its last digits depend on the machine and its threads.
+    assert again == pytest.approx(entry["conversion"]["heldOut"], rel=1e-4, abs=1e-6)
 
 
 def test_rounding_for_a_text_beats_rounding_each_weight() -> None:
