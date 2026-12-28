@@ -67,7 +67,7 @@
   });
 </script>
 
-<footer class="status-footer" aria-label="Generation status">
+<footer class="status-footer" class:idle={!genStatus.active && pendingCount === 0 && !savedEdit} aria-label="Generation status">
   <div class="status-details">
     <span class="text lifecycle" class:done-label={!genStatus.active} role="status"><MorphText text={savedEdit ? "Edit saved" : !hasRun && !genStatus.active ? "Ready" : preparingContinuation ? "Preparing continuation…" : genStatus.active ? genStatus.replay ? "Continuing" : "Writing" : finishLabel ?? (genStatus.finishReason === "stop" ? "Complete" : "Ended")} numbers={false} /></span>
     {#if !savedEdit && (hasRun || genStatus.active)}
@@ -96,6 +96,8 @@
 
 <style>
   /* A thin meta line over the composer: what the model is doing, how far and how fast. */
+  /* (On a very low screen it is there only while there is something to say.) */
+  @media (max-height: 520px) { .status-footer.idle { display: none; } }
   .status-footer { display: flex; align-items: center; min-height: 20px; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .status-details { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); min-width: 0; }
   .text { white-space: nowrap; }

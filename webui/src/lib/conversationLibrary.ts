@@ -13,8 +13,8 @@ const isConversationAccent = (value: unknown): value is ConversationAccent =>
   CONVERSATION_ACCENTS.some(accent => accent === value);
 
 const DATABASE_NAME = "drowse-saved-conversations";
-/** 2: drowse 6.2.1's unit names (`renameStoredUnitRefs`). */
-const DATABASE_VERSION = 2;
+/** 2 and 3: the unit names of the day (`renameStoredUnitRefs`). */
+const DATABASE_VERSION = 3;
 const CONVERSATIONS_STORE = "conversations";
 const CONVERSATION_LOCK = "drowse-saved-conversations-v1";
 const MAX_RECORD_BYTES = 64 * 1024 * 1024;
@@ -319,7 +319,12 @@ export class ConversationLibrary {
     });
   }
 
-  async autosave(snapshot: ConversationSnapshotV8, activeId: string | null, modelType?: "chat" | "base"): Promise<SavedConversationRecord | null> {
+  async autosave(
+    snapshot: ConversationSnapshotV8,
+    activeId: string | null,
+    modelType?: "chat" | "base",
+    suggestedName?: string | null,
+  ): Promise<SavedConversationRecord | null> {
     validateConversationSnapshot(snapshot, this.samplingKeys);
     await this.initialize();
     return this.runExclusive(async () => {
@@ -327,8 +332,9 @@ export class ConversationLibrary {
       if (activeId) {
         const value = await this.store.read(activeId);
         if (value === undefined) throw new ConversationLibraryError("NOT_FOUND", "This chat was deleted. Save as new to keep your current work.");
-        validateSavedConversationRecord(value, this.samplingKeys);
-        if (value.modelId === snapshot.model_id && value.snapshot.tree.root_id === snapshot.tree.root_id) current = value;
+        // (Its chat is about to be written over, so what is inside isn't read again.)
+        validateRecordHeader(value);
+        if (value.modelId === snapshot.model_id && value.snapshot.tree?.root_id === snapshot.tree.root_id) current = value;
       }
       if (!current) {
         const match = (row: SavedConversationStoreRow): SavedConversationRecord | null => {
@@ -346,16 +352,18 @@ export class ConversationLibrary {
       if (current && current.snapshot.tree.rev > snapshot.tree.rev) {
         throw new ConversationLibraryError("INVALID_RECORD", "A newer version of this chat is already saved. Open it from Your chats, or save this version as new.");
       }
-      if (current && (modelType === undefined || current.modelType === modelType) && JSON.stringify({ ...current.snapshot, savedAt: "" }) === JSON.stringify({ ...snapshot, savedAt: "" })) {
+      if (current && current.snapshot.tree.rev === snapshot.tree.rev && (modelType === undefined || current.modelType === modelType) && JSON.stringify({ ...current.snapshot, savedAt: "" }) === JSON.stringify({ ...snapshot, savedAt: "" })) {
         return structuredClone(current);
       }
       const timestamp = this.now();
       const id = current?.id ?? this.randomId();
       if (!current && await this.store.read(id) !== undefined) throw invalid("Unable to allocate a unique saved conversation id");
+      const trimmedSuggestion = suggestedName?.trim() || "";
+      const fallbackName = trimmedSuggestion ? normalizeName(trimmedSuggestion) : defaultConversationName(timestamp);
       const record: SavedConversationRecord = {
         schemaVersion: SAVED_CONVERSATION_SCHEMA_VERSION,
         id,
-        name: current?.name ?? defaultConversationName(timestamp),
+        name: current?.name ?? fallbackName,
         avatarSeed: current?.avatarSeed ?? normalizeAvatarSeed(this.randomId()),
         ...(current?.accent === undefined ? {} : { accent: current.accent }),
         modelId: snapshot.model_id,
@@ -364,7 +372,9 @@ export class ConversationLibrary {
         updatedAt: timestamp,
         snapshot: structuredClone(snapshot),
       };
-      validateSavedConversationRecord(record, this.samplingKeys);
+      // (The snapshot was read through on the way in.)
+      validateRecordHeader(record);
+      validateRecordSize(record);
       await this.store.write(record);
       this.revision += 1;
       return structuredClone(record);
@@ -581,6 +591,13 @@ export function validateSavedConversationRecord(
   value: unknown,
   samplingKeys: readonly string[],
 ): asserts value is SavedConversationRecord {
+  validateRecordHeader(value);
+  validateConversationSnapshot(value.snapshot, samplingKeys);
+  validateRecordSize(value);
+}
+
+/** Everything about a record but the inside of its chat. */
+function validateRecordHeader(value: unknown): asserts value is SavedConversationRecord {
   if (!isPlainObject(value)) throw invalid("Saved conversation is not an object");
   exactKeys(value, [
     ...("modelType" in value ? ["modelType"] : []),
@@ -606,10 +623,12 @@ export function validateSavedConversationRecord(
   validateTimestamp(value.createdAt, "creation time");
   validateTimestamp(value.updatedAt, "update time");
   if (value.updatedAt < value.createdAt) throw invalid("Saved conversation update time is invalid");
-  validateConversationSnapshot(value.snapshot, samplingKeys);
-  if (value.snapshot.model_id !== value.modelId) {
+  if (!isPlainObject(value.snapshot) || value.snapshot.model_id !== value.modelId) {
     throw invalid("Saved conversation model does not match its snapshot");
   }
+}
+
+function validateRecordSize(value: SavedConversationRecord): void {
   let bytes: number;
   try {
     bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -715,7 +734,7 @@ async function openDatabase(): Promise<IDBDatabase> {
       if (!database.objectStoreNames.contains(CONVERSATIONS_STORE)) {
         database.createObjectStore(CONVERSATIONS_STORE, { keyPath: "id" });
       }
-      if (event.oldVersion >= 1 && event.oldVersion < 2) renameStoredUnitRefs(request.transaction!, CONVERSATIONS_STORE, "snapshot");
+      if (event.oldVersion >= 1 && event.oldVersion < 3) renameStoredUnitRefs(request.transaction!, CONVERSATIONS_STORE, "snapshot");
     };
     request.onsuccess = () => {
       if (settled) {
@@ -738,7 +757,7 @@ async function openDatabase(): Promise<IDBDatabase> {
       settled = true;
       reject(new ConversationLibraryError(
         "INDEXEDDB_BLOCKED",
-        "Close other Drowse tabs, then try again",
+        "Close other Drowse tabs and try again",
       ));
     };
   });

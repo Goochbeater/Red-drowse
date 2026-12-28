@@ -64,13 +64,12 @@
         if (r.id) {
           resolved = r.id;
         } else if (r.matches.length === 0) {
-          exportError = `no node matches prefix "${id}"`;
+          exportError = `No node's ID begins with “${id}”.`;
           return;
         } else {
           const preview = r.matches.slice(0, 6).map((s) => s.slice(0, 8)).join(", ");
           exportError =
-            `ambiguous: ${r.matches.length} matches (${preview}` +
-            (r.matches.length > 6 ? ", …" : "") + ")";
+            `${r.matches.length} nodes' IDs begin with that: ${preview}${r.matches.length > 6 ? " and more" : ""}.`;
           return;
         }
       }
@@ -318,14 +317,14 @@
 </section>
 
 <style>
-  .drawer-shell { display: flex; flex-direction: column; gap: var(--s3); height: 100%; min-height: 0; padding: var(--s5) var(--s6) 0; color: var(--ink2); font: var(--type-small); }
+  .drawer-shell { display: flex; flex-direction: column; gap: var(--s3); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); font: var(--type-small); }
   .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
   /* Export and import as Logprob's tabs: text only, the chosen one in ink. */
   .tabs { display: flex; gap: var(--s1) 20px; }
   .tab { height: 32px; padding: 0; border: 0; background: transparent; color: var(--ink3); font: var(--type-control); cursor: pointer; transition: color var(--fast) var(--ease); }
   .tab[aria-selected="true"] { color: var(--ink); }
   @media (hover: hover) { .tab:hover { color: var(--ink); } }
-  .body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0 -4px; padding: 4px 4px var(--s6); overflow-y: auto; overscroll-behavior: contain; }
+  .body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0 -4px; padding: 4px 4px var(--s5); overflow-y: auto; overscroll-behavior: contain; }
   .tab-panel { display: flex; flex-direction: column; gap: var(--s4); }
   .tab-panel:focus { outline: none; }
   .field { display: grid; gap: var(--s1); }

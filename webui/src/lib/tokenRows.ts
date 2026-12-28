@@ -22,7 +22,7 @@ import type {
 
 /** The keys a token row may carry (the loom reader refuses any other). */
 export const TOKEN_ROW_KEYS: ReadonlySet<string> = new Set([
-  "token_id", "text", "logprob", "sampler_entropy", "perplexity", "raw_index", "top_alts", "measurements",
+  "token_id", "text", "logprob", "sampler_entropy", "perplexity", "raw_index", "top_alts", "odds", "measurements",
 ]);
 
 /** The envelope version a row's ``measurements`` carries. */

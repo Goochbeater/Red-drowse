@@ -1350,7 +1350,7 @@ mod tests {
         let mut st = vec![0.0f32; wire.state_len];
         let l0 = &wire.layout.layers[0];
         let l1 = &wire.layout.layers[1];
-        // L0 neurons: n0=-2.0 @ row 1, n1=2.0 @ row 3 (tie in |val| -> L0/mlp0 wins!), n2=never seen
+        // L0 neurons: n0=-2.0 @ row 1, n1=2.0 @ row 3 (tie in |val| -> L0/n0 wins!), n2=never seen
         st[l0.neuron_peak_off as usize] = -2.0;
         st[l0.neuron_peak_off as usize + 3] = 2.0; // row 1 + 1
         st[l0.neuron_peak_off as usize + 1] = 2.0;
@@ -1386,10 +1386,10 @@ mod tests {
         assert_eq!(
             summary,
             vec![
-                ("L1/mlp1".to_owned(), 3.5, 4),
-                ("L0/mlp0".to_owned(), -2.0, 1),
-                ("L0/mlp1".to_owned(), 2.0, 3),
-                ("L1/mlp0".to_owned(), 0.0, 0),
+                ("L1/n1".to_owned(), 3.5, 4),
+                ("L0/n0".to_owned(), -2.0, 1),
+                ("L0/n1".to_owned(), 2.0, 3),
+                ("L1/n0".to_owned(), 0.0, 0),
                 ("L0/Q0".to_owned(), 1.5, 2),
                 ("L1/V0".to_owned(), 1.5, 0),
             ]

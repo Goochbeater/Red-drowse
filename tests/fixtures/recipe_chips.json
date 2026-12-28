@@ -123,7 +123,7 @@
           "enabled": true
         },
         {
-          "name": "L8/mlp344",
+          "name": "L8/n344",
           "mode": "unit",
           "ablate": true,
           "alpha": 1,
@@ -139,7 +139,7 @@
           "enabled": true
         }
       ],
-      "expression": "!default/verbose.concise + !jlens/storm{20-30} + !slens/#12 + !sae/7@response + !L8/mlp344 + !L20/Q3",
+      "expression": "!default/verbose.concise + !jlens/storm{20-30} + !slens/#12 + !sae/7@response + !L8/n344 + !L20/Q3",
       "parts": [
         {
           "text": "!default/verbose.concise",
@@ -214,9 +214,9 @@
           "projection": null
         },
         {
-          "text": "!L8/mlp344",
+          "text": "!L8/n344",
           "op": "ablate",
-          "target": "L8/mlp344",
+          "target": "L8/n344",
           "coeff": 1.0,
           "onto": 0.0,
           "position": null,
@@ -427,7 +427,7 @@
           "enabled": true
         },
         {
-          "name": "L31/mlp4410",
+          "name": "L31/n4410",
           "mode": "unit",
           "ablate": false,
           "alpha": -0.35,
@@ -475,7 +475,7 @@
           "enabled": true
         }
       ],
-      "expression": "0.5 default/verbose.concise%verbose + 0.3 jlens/storm{20-22} - 0.2 slens/tower + 0.4 sae/7@response - 0.35 L31/mlp4410 + 0.35 default/emotions%wonder{14-24}@response + 0.5,0.2 default/months_loop%6",
+      "expression": "0.5 default/verbose.concise%verbose + 0.3 jlens/storm{20-22} - 0.2 slens/tower + 0.4 sae/7@response - 0.35 L31/n4410 + 0.35 default/emotions%wonder{14-24}@response + 0.5,0.2 default/months_loop%6",
       "parts": [
         {
           "text": "0.5 default/verbose.concise%verbose",
@@ -542,9 +542,9 @@
           "projection": null
         },
         {
-          "text": "-0.35 L31/mlp4410",
+          "text": "-0.35 L31/n4410",
           "op": "push",
-          "target": "L31/mlp4410",
+          "target": "L31/n4410",
           "coeff": -0.35,
           "onto": 0.0,
           "position": null,
@@ -994,13 +994,13 @@
           "enabled": true
         },
         {
-          "name": "L31/mlp4410",
+          "name": "L31/n4410",
           "mode": "unit",
           "ablate": false,
           "alpha": 0.2,
           "trigger": "BOTH",
           "gate": {
-            "probe": "L8/mlp344",
+            "probe": "L8/n344",
             "op": ">=",
             "threshold": -0.5
           },
@@ -1040,7 +1040,7 @@
           "enabled": true
         }
       ],
-      "expression": "0.5 default/calm.anxious%calm{3-5}@when:default/calm.anxious<0 + 0.3 jlens/storm@when:default/verbose.concise>1 + 0.2 slens/tower@after:4 + 0.4 sae/7@first:16&when:jlens/storm<=0.05 + 0.2 L31/mlp4410@both&when:L8/mlp344>=-0.5 + !L20/Q3@thinking&when:default/emotions:fraction>0.3 + 0.35 default/emotions%wonder@after:2&when:default/emotions@wonder>-1",
+      "expression": "0.5 default/calm.anxious%calm{3-5}@when:default/calm.anxious<0 + 0.3 jlens/storm@when:default/verbose.concise>1 + 0.2 slens/tower@after:4 + 0.4 sae/7@first:16&when:jlens/storm<=0.05 + 0.2 L31/n4410@both&when:L8/n344>=-0.5 + !L20/Q3@thinking&when:default/emotions:fraction>0.3 + 0.35 default/emotions%wonder@after:2&when:default/emotions@wonder>-1",
       "parts": [
         {
           "text": "0.5 default/calm.anxious%calm{3-5}@when:default/calm.anxious<0",
@@ -1119,19 +1119,19 @@
           "projection": null
         },
         {
-          "text": "0.2 L31/mlp4410@both&when:L8/mlp344>=-0.5",
+          "text": "0.2 L31/n4410@both&when:L8/n344>=-0.5",
           "op": "push",
-          "target": "L31/mlp4410",
+          "target": "L31/n4410",
           "coeff": 0.2,
           "onto": 0.0,
           "position": null,
           "layers": null,
-          "trigger": "both&when:L8/mlp344>=-0.5",
+          "trigger": "both&when:L8/n344>=-0.5",
           "phase": "both",
           "first_n": null,
           "after_n": null,
           "gate": {
-            "probe": "L8/mlp344",
+            "probe": "L8/n344",
             "op": ">=",
             "threshold": -0.5
           },
@@ -1262,12 +1262,39 @@
           }
         }
       ]
-    }
-  ],
-  "readOnly": [
+    },
     {
+      "name": "flat terms with their own strengths",
+      "subspaceAlong": 0.5,
+      "rack": [
+        {
+          "name": "default/verbose.concise",
+          "mode": "subspace",
+          "ablate": false,
+          "coords": [
+            1
+          ],
+          "label": "verbose",
+          "variant": "raw",
+          "along": 0.5,
+          "trigger": "BOTH",
+          "enabled": true
+        },
+        {
+          "name": "default/calm.anxious",
+          "mode": "subspace",
+          "ablate": false,
+          "coords": [
+            1
+          ],
+          "label": "calm",
+          "variant": "raw",
+          "along": 0.25,
+          "trigger": "BOTH",
+          "enabled": true
+        }
+      ],
       "expression": "0.5 default/verbose.concise%verbose + 0.25 default/calm.anxious%calm",
-      "problem": "different strengths",
       "parts": [
         {
           "text": "0.5 default/verbose.concise%verbose",
@@ -1300,15 +1327,17 @@
           "projection": null
         }
       ]
-    },
+    }
+  ],
+  "readOnly": [
     {
-      "expression": "-!L8/mlp344",
+      "expression": "-!L8/n344",
       "problem": "negative",
       "parts": [
         {
-          "text": "-!L8/mlp344",
+          "text": "-!L8/n344",
           "op": "ablate",
-          "target": "L8/mlp344",
+          "target": "L8/n344",
           "coeff": -1.0,
           "onto": 0.0,
           "position": null,

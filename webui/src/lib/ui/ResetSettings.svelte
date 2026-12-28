@@ -31,12 +31,13 @@
 
 <div class="reset-settings" class:full>
   {#if confirming}
-    <p class="ask">Generation settings, the system prompt, roles, steering and readings go back to how they started. Chats and downloads stay.</p>
+    <p class="ask">The generation settings, the system prompt, the roles, steering and the readings go back to how they started. Chats and downloads stay.</p>
     <div class="actions">
       <Button variant="solid" disabled={settingsResetState.busy || genStatus.active} onclick={() => void reset()}>Reset</Button>
       <Button variant="flat" disabled={settingsResetState.busy} onclick={() => confirming = false}>Cancel</Button>
     </div>
   {:else}
+    {#if full}<p class="ask">Generation settings, the system prompt, roles, steering and readings can go back to how they started.</p>{/if}
     <div class="actions">
       <Button variant={full ? "ghost" : "flat"} size={full ? "md" : "sm"}
         disabled={!modelDefaultsState.info || settingsResetState.busy || genStatus.active}
@@ -52,6 +53,7 @@
 <style>
   .reset-settings { display: grid; justify-items: start; gap: var(--s1); min-width: 0; }
   .reset-settings.full { gap: var(--s3); }
+  .full :global(.ghost) { background: var(--wash2); }
   .ask { max-width: 520px; color: var(--ink2); font: var(--type-small); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
   .error { color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }

@@ -153,7 +153,7 @@ try {
   assert.equal(tokenReadoutCacheEpoch("lens"), epoch + 1, "ancestor edits invalidate descendant replays");
   applyTreeSnapshot({ ...snapshot, rev: 4 });
   assert.equal(tokenReadoutCacheEpoch("lens"), epoch + 2, "same node IDs in restored chats are not cache hits");
-  applyTreeSnapshot({ ...snapshot, rev: 5, model_id: "other-model" }, { reconcileEdgeLabels: true });
+  applyTreeSnapshot({ ...snapshot, rev: 5, model_id: "other-model" }, { reconcile: true });
   assert.equal(tokenReadoutCacheEpoch("lens"), epoch + 3, "model swaps invalidate every family");
 
   const { highlightScoreFor } = await server.ssrLoadModule("/src/lib/highlight.ts");
@@ -230,7 +230,7 @@ try {
   {
     const { sessionState } = await server.ssrLoadModule("/src/lib/stores/session.svelte.ts");
     const { beginTokenHover, endTokenHover } = await server.ssrLoadModule("/src/lib/stores/instruments.svelte.ts");
-    probeRack.entries.set("star", { info: { family: "units", name: "star", unit: "L3/mlp3", kind: "mlp", layer: 3, layers: [3] },
+    probeRack.entries.set("star", { info: { family: "units", name: "star", unit: "L3/n3", kind: "mlp", layer: 3, layers: [3] },
       current: 0, previous: 0, sparkline: [], reading: null, aggregate: null });
     probeRack.active = [...probeRack.active, "star"];
     tokenHoverState.active = true;
@@ -284,9 +284,9 @@ try {
     topAlts: [{ text: "x", id: 1, logprob: Math.log(0.9996) }] };
   const altProps = { canBranch: true, busy: false, onbranch() {} };
   const logitHtml = render(Alternatives, { props: { token: chosen, ...altProps } }).body;
-  assert.match(logitHtml, /not a measure of factual accuracy/);
+  assert.match(logitHtml, /A likely word can still be wrong/);
   assert.doesNotMatch(render(Alternatives, { props: { token: { ...chosen, tokenId: 2 }, ...altProps } }).body,
-    /factual accuracy/, "a top alternative's probability is not the chosen token's probability");
+    /can still be wrong/, "a top alternative's probability is not the chosen token's probability");
   assert.doesNotMatch(logitHtml, /Branch with/, "the chosen token offers no branch to itself");
   const alts = { text: " sky", tokenId: 2, logprob: Math.log(0.3), topAlts: [
     { text: " moon", id: 1, logprob: Math.log(0.5) }, { text: " sky", id: 2, logprob: Math.log(0.3) },
@@ -445,9 +445,9 @@ try {
     token: { text: " sky", tokenId: 2, logprob: Math.log(0.3), topAlts: [{ id: 2, text: " sky", logprob: Math.log(0.3) }] },
     anchor: {}, isCurrent: () => true, contextChanged: true, onclose() {},
   } }).body;
-  assert.match(popover, /data-tip="Model token · sampled probabilities, not raw logits"/);
+  assert.match(popover, /data-tip="Model token · probabilities after the sampling settings"/);
   assert.match(popover, /data-tip-sub="Recorded before your edit, with the original text before it"/);
-  assert.doesNotMatch(popover, /<p class="meta[^"]*">[^<]*(not raw logits|Recorded before your edit)/,
+  assert.doesNotMatch(popover, /<p class="meta[^"]*">[^<]*(after the sampling settings|Recorded before your edit)/,
     "what the numbers are goes in the title's tip, not a line in the working view");
 
   // A probe's trace is the latest generated reply's token rows (what the reply is tinted by), so it

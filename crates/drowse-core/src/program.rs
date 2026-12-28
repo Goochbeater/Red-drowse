@@ -161,11 +161,15 @@ impl ResidualWrite {
 }
 
 /// Where a dense unit write applies: the input of the layer's MLP down
-/// projection (`mlp.act`) or of its attention output projection (`attn.z`).
+/// projection (`mlp.act`), of its attention output projection (`attn.z`), or
+/// the queries and keys its heads compare (`attn.q`, `attn.k`, before any
+/// rotation).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SitePoint {
     MlpAct,
     AttnZ,
+    AttnQ,
+    AttnK,
 }
 
 impl SitePoint {
@@ -173,6 +177,8 @@ impl SitePoint {
         match self {
             SitePoint::MlpAct => "mlp.act",
             SitePoint::AttnZ => "attn.z",
+            SitePoint::AttnQ => "attn.q",
+            SitePoint::AttnK => "attn.k",
         }
     }
 
@@ -180,6 +186,8 @@ impl SitePoint {
         match text {
             "mlp.act" => Some(SitePoint::MlpAct),
             "attn.z" => Some(SitePoint::AttnZ),
+            "attn.q" => Some(SitePoint::AttnQ),
+            "attn.k" => Some(SitePoint::AttnK),
             _ => None,
         }
     }
@@ -199,6 +207,24 @@ pub struct DenseUnits {
     pub coords: Vec<u32>,
     pub keep: Vec<f32>,
     pub shift: Vec<f32>,
+    pub from_position: u32,
+}
+
+/// One fitted unit's mean-ablation. A unit fitted to a head is a direction of
+/// its input rather than a coordinate: `read` finds it in the coordinates
+/// from `start` on and `write` is what it adds there, so taking it out is
+/// `x ← x − amount·(read·x − mean)·write`, at positions from `from_position`
+/// on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AxisUnit {
+    pub control: ControlId,
+    pub point: SitePoint,
+    pub width: u32,
+    pub start: u32,
+    pub read: Vec<f32>,
+    pub write: Vec<f32>,
+    pub amount: f32,
+    pub mean: f32,
     pub from_position: u32,
 }
 
@@ -239,6 +265,7 @@ pub struct SparseUnits {
 #[derive(Clone, Debug, PartialEq)]
 pub enum UnitWrite {
     Dense(DenseUnits),
+    Axis(AxisUnit),
     Sparse(SparseUnits),
 }
 
@@ -246,6 +273,7 @@ impl UnitWrite {
     pub fn control(&self) -> ControlId {
         match self {
             UnitWrite::Dense(d) => d.control,
+            UnitWrite::Axis(a) => a.control,
             UnitWrite::Sparse(s) => s.control,
         }
     }

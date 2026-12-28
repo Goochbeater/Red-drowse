@@ -79,7 +79,7 @@
     try {
       templates = (await apiTemplates.list()).templates;
     } catch (e) {
-      pushToast(`couldn't load templates: ${describeError(e)}`, {
+      pushToast(`The templates could not be loaded: ${describeError(e)}`, {
         kind: "error",
       });
     } finally {
@@ -176,7 +176,7 @@
     try {
       await hostedController.cancelFitting();
     } catch (e) {
-      pushToast(`Couldn't cancel the fit: ${describeError(e)}`, {
+      pushToast(`The fit could not be cancelled: ${describeError(e)}`, {
         kind: "error",
         ttlMs: null,
       });
@@ -205,7 +205,7 @@
       template_ref: `${selected.namespace}/${selected.name}`,
       hyperparams,
     };
-    const toastId = pushToast(`authoring ${namespace}/${name}…`, {
+    const toastId = pushToast(`Making ${namespace}/${name}…`, {
       kind: "info",
       ttlMs: null,
     });
@@ -231,7 +231,7 @@
               }
             },
           );
-          pushToast(`fit ${namespace}/${name} (${tuning.fitMode})`, {
+          pushToast(`${namespace}/${name} is fitted (${tuning.fitMode}).`, {
             kind: "info",
           });
         } catch (e) {
@@ -241,7 +241,7 @@
               { kind: "info" },
             );
           } else {
-            pushToast(`Couldn't fit the manifold: ${describeError(e)}`, {
+            pushToast(`The manifold could not be fitted: ${describeError(e)}`, {
               kind: "error",
               ttlMs: null,
             });
@@ -261,7 +261,7 @@
       else { closeDrawer(); openDrawer("manifolds"); }
     } catch (e) {
       dismissToast(toastId);
-      pushToast(`Couldn't create the manifold: ${describeError(e)}`, {
+      pushToast(`The manifold could not be made: ${describeError(e)}`, {
         kind: "error",
         ttlMs: null,
       });

@@ -9,6 +9,7 @@
   import { loomUiState } from "../../lib/stores/loomUi.svelte";
   import { loomNodeSnippet } from "../../lib/loomSearch";
   import { rememberWay, wayDown } from "../../lib/threadPath";
+  import ChatName from "../ChatName.svelte";
   import ConversationFormat from "./ConversationFormat.svelte";
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
@@ -16,7 +17,7 @@
   import { conversationLibrary, onConversationLibraryChanged, savedConversationState } from "../../lib/stores/savedConversations.svelte";
   import { openDrawer } from "../../lib/stores/drawers.svelte";
   import { showLoom } from "../../lib/stores/workbench.svelte";
-  import { openSavedChat } from "../../lib/savedChatOpen";
+  import { openSavedChat, startNewChat } from "../../lib/savedChatOpen";
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import type { LoomNodeJSON } from "../../lib/types";
@@ -117,6 +118,11 @@
     } finally { opening = null; }
   }
 
+  async function begin(): Promise<void> {
+    try { await startNewChat(); }
+    catch (error) { pushToast(userFacingError(error, "A new chat could not be started."), { kind: "error" }); }
+  }
+
   function view(next: "map" | "weave"): void {
     loomUiState.view = next;
     showLoom();
@@ -124,8 +130,8 @@
 </script>
 
 <div class="dw-sec-head">
-  <span class="dw-thread-name">{name}</span>
-  <span class="meta">{branches} {branches === 1 ? "branch" : "branches"}</span>
+  <ChatName {name} lines={2} />
+  {#if branches > 0}<span class="meta">{branches} {branches === 1 ? "branch" : "branches"}</span>{/if}
 </div>
 {#if format}<ConversationFormat />{/if}
 
@@ -160,7 +166,10 @@
       {/each}
     </div>
   {/if}
-  <button type="button" class="dw-text all" onclick={() => openDrawer("load_conversation")}>Saved chats</button>
+  <div class="dw-row all">
+    <button type="button" class="dw-text" disabled={genStatus.active || loomTree.nodes.size <= 1} onclick={() => void begin()}>New chat</button>
+    <button type="button" class="dw-text" onclick={() => openDrawer("load_conversation")}>Saved chats</button>
+  </div>
 </div>
 
 <style>

@@ -28,6 +28,7 @@
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { steerPicker, type SteerKind } from "../../lib/stores/workbench.svelte";
   import {
+    fitsAttention,
     latestReply,
     nodeActivity,
     requestNodeActivity,
@@ -37,20 +38,20 @@
     unitLabelFor,
     unitsAvailable,
     unitsForWord,
+    unitsState,
   } from "../../lib/stores/units.svelte";
   import { fitGeometry } from "../../lib/manifolds/fitKind";
   import { manifoldSelectorOptions, selectedManifoldOption } from "../../lib/manifolds/selectors";
   import { pushConcept, pushFeature, pushLensToken, pushPosition, pushUnit, silenceUnit } from "../../lib/steerActions";
   import { labelText, parseQuery, signedValue, unitTitle, type UnitKind, type UnitRef } from "../../lib/units";
-  import { UNIT_NOUNS, canPush, isTapped } from "../../lib/unitTerms";
-  import { UnitLabels } from "../../drawers/token/labels.svelte";
+  import { UNIT_NOUNS, canPush, canSilence } from "../../lib/unitTerms";
   import type { UnitLabelJSON, Variant } from "../../lib/types";
 
   let { onpicked }: { onpicked: () => void } = $props();
 
   type Kind = SteerKind;
   const KINDS: readonly { value: Kind; label: string; placeholder: string }[] = [
-    { value: "unit", label: "Neuron or head", placeholder: "An ID like L20 n512, or a word" },
+    { value: "unit", label: "Neuron or head", placeholder: "An ID like L20n512, or a word" },
     { value: "lens", label: "Lens token", placeholder: "A word" },
     { value: "concept", label: "Concept", placeholder: "Find a concept" },
     { value: "position", label: "Manifold position", placeholder: "Find a position" },
@@ -127,19 +128,13 @@
   });
   const writers = $derived(word ? unitsForWord(word, "writes", 48) : null);
   const labelOf = (id: string, pole: "+" | "-", label?: UnitLabelJSON | null) => labelText(label) ?? unitLabelFor(id, pole);
-  /** The catalog's label for a unit named by its ID (a search hit carries its own). */
-  const catalog = new UnitLabels();
-  const named = $derived(uq?.mode === "id" && uq.ref && exists(uq.ref) ? uq.ref : null);
-  $effect(() => {
-    if (named) catalog.want([{ unit: named.id }]);
-  });
 
   const unitPicks = $derived.by((): UnitPick[] => {
     if (!uq) return [];
     if (uq.mode === "id") {
       if (!uq.ref || !exists(uq.ref)) return [];
       const id = uq.ref.id;
-      return [{ id, kind: uq.ref.kind, pole: "+", label: catalog.label(id, uq.ref.kind, "+")?.text ?? unitLabelFor(id), value: null }];
+      return [{ id, kind: uq.ref.kind, pole: "+", label: labelOf(id, "+"), value: null }];
     }
     if (uq.mode === "word") {
       return (writers?.value?.hits ?? []).slice(0, 8).map((h) => {
@@ -165,7 +160,7 @@
     if (uq.mode === "active" && !reply) return null;
     if (genStatus.active && !loaded?.value) return { text: "Waiting for the reply to finish." };
     if (loaded?.status === "loading") return { text: "Reading…" };
-    if (loaded?.status === "error") return { text: loaded.error ?? "This could not be read.", retry: true };
+    if (loaded?.status === "error") return { text: loaded.error ?? "This could not be read.", retry: !loaded.never };
     if (uq.mode === "word" && loaded?.status === "ready") return { text: "No neuron writes it." };
     return null;
   });
@@ -188,7 +183,7 @@
       const validated = await apiInstruments.validateLensToken(bare);
       picked(pushLensToken({ word: validated.word }, namespace));
     } catch (e) {
-      pushToast(`Couldn't steer by ${namespace}/${bare}: ${describeError(e)}`, { kind: "error" });
+      pushToast(userFacingError(e, `${bare} could not be added. Try again.`), { kind: "error" });
     } finally {
       busy = false;
     }
@@ -303,7 +298,7 @@
     {#if kind === "unit"}
       {#if unitHead}<span class="head">{unitHead}</span>{/if}
       {#if unitPicks.length > 0}
-        <div class="picks" role="list">
+        <div class="picks dw-more" role="list">
           {#each unitPicks as u (u.id)}
             <div class="pick" role="listitem">
               <span class="pid">{unitTitle(u.id)}</span>
@@ -313,7 +308,7 @@
                 {#if canPush(u.kind)}
                   <button type="button" class="dw-text" onclick={() => picked(pushUnit(u.id, u.pole))}>Push{u.pole === "-" ? " −" : ""}</button>
                 {/if}
-                {#if isTapped(u.kind)}
+                {#if canSilence(u.kind, fitsAttention())}
                   <button type="button" class="dw-text" onclick={() => picked(silenceUnit(u.id))}>Silence</button>
                 {/if}
               </span>
@@ -338,7 +333,7 @@
       {/if}
     {:else if kind === "concept" || kind === "position"}
       {#if fitGroups.length > 0}
-        <div class="groups">
+        <div class="groups dw-more">
           {#each fitGroups as group (group.key)}
             <div class="group">
               <span class="head" data-tip={group.key}>{group.title}</span>
@@ -361,7 +356,7 @@
       </div>
     {:else if kind === "feature"}
       {#if featurePicks.length > 0}
-        <div class="picks" role="list">
+        <div class="picks dw-more" role="list">
           {#each featurePicks as f (f.id)}
             <div class="pick" role="listitem">
               <span class="pid">{f.id}</span>
@@ -376,8 +371,9 @@
 </section>
 
 <style>
-  /* The term editor's surface: a wash panel under the chips. */
-  .picker { display: grid; gap: var(--s3); min-width: 0; padding: var(--s4) var(--s5) var(--s5); border-radius: var(--r-row); background: var(--wash); }
+  /* On the term editor's surface, a wash panel under the chips. (Its list scrolls between the field and what is under it.) */
+  .picker { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; min-height: 0; padding: var(--s4) var(--s5) var(--s5); }
+  .picker > :global(*) { flex: none; }
   .find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); min-width: 0; }
   .find input {
     flex: 1 1 200px;
@@ -392,13 +388,12 @@
   }
   .find input::placeholder { color: var(--ink3); }
   .find input::-webkit-search-cancel-button { display: none; }
-  .find input:focus { outline: none; }
-  .find input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .find :global(.seg) { background: var(--wash2); }
   .find .dw-quiet { background: var(--paper); }
   .find .dw-quiet:hover:not(:disabled) { background: var(--wash2); }
 
-  .picks { display: grid; gap: 2px; }
+  .picker > :is(.picks, .groups) { flex: 0 1 auto; grid-auto-rows: max-content; min-height: 104px; max-height: 336px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .picks { display: grid; gap: 2px; margin-inline: calc(-1 * var(--s2)); }
   .pick { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; min-height: 40px; padding: 0 var(--s2) 0 var(--s3); border-radius: var(--r-box); transition: background-color var(--fast) var(--ease); }
   .pick:hover { background: var(--wash2); }
   .pid { color: var(--ink); font: 600 14px/20px var(--display); letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -408,7 +403,7 @@
   .acts .dw-text { height: 32px; color: var(--ink2); }
   .acts .dw-text:hover:not(:disabled) { color: var(--ink); }
 
-  .groups { display: grid; gap: var(--s4); max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+  .groups { display: grid; align-content: start; gap: var(--s4); }
   .group { display: grid; gap: var(--s2); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; }
   .node { height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-small); white-space: pre; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
@@ -421,7 +416,7 @@
   .foot .dw-text { font: var(--type-meta); }
 
   @media (max-width: 720px) {
-    .picker { padding: var(--s3) var(--s4) var(--s4); max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; }
+    .picker { padding: var(--s3) var(--s4) var(--s4); }
     .find input { height: 44px; }
     .pick { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "id acts" "label label"; gap: 0 var(--s3); padding: var(--s1) var(--s2); }
     .pick .pid { grid-area: id; }
@@ -429,6 +424,5 @@
     .pick .pval { display: none; }
     .pick .acts { grid-area: acts; }
     .acts .dw-text, .node, .foot .dw-text, .more { min-height: 44px; }
-    .groups { max-height: none; overflow: visible; }
   }
 </style>

@@ -3,6 +3,7 @@ import {
   CONVERSATION_SAMPLING_KEYS,
   CONVERSATION_SNAPSHOT_VERSION,
   runConversationImportTransaction,
+  settleImportPlan,
   validateConversationSnapshot,
   type ConversationImportPlan,
   type ConversationProbeRow,
@@ -23,6 +24,8 @@ import {
   steerRack,
 } from "./stores.svelte";
 import type { SamplingState } from "./stores.svelte";
+import { pushToast } from "./stores/toasts.svelte";
+import { parseUnit, unitTitle } from "./units";
 import type { LoomTreeJSON, ProbeRackEntry, ProbeRequest, SteerEntry } from "./types";
 
 interface WorkspaceRollback {
@@ -102,6 +105,7 @@ export async function restoreConversationSnapshot(
   const portableSnapshot = clone(snapshot);
   validateConversationSnapshot(portableSnapshot, CONVERSATION_SAMPLING_KEYS);
   const plan = buildConversationImportPlan(portableSnapshot);
+  let off: string[] = [];
   await runConversationImportTransaction({
     capture: captureWorkspace,
     async preflight() {
@@ -109,14 +113,14 @@ export async function restoreConversationSnapshot(
       if (!info || portableSnapshot.model_id !== info.model_id) {
         throw new Error("This conversation belongs to a different model");
       }
-      const validation = await apiSessions.validateSteering(
-        plan.steeringExpression,
-        undefined,
-        runtimeClient.mode === "browser"
-          ? { probeRequests: plan.probeRequests, tree: plan.snapshot.tree }
-          : undefined,
-      );
-      if (!validation.valid) throw new Error(validation.error ?? "Steering preflight failed");
+      off = await settleImportPlan(plan, async (expression, probeRequests) => {
+        const validation = await apiSessions.validateSteering(
+          expression,
+          undefined,
+          runtimeClient.mode === "browser" ? { probeRequests, tree: plan.snapshot.tree } : undefined,
+        );
+        return validation.valid ? null : validation.error ?? "Its steering could not be checked.";
+      });
     },
     async apply() {
       await apiTree.restore(plan.snapshot.tree);
@@ -126,6 +130,10 @@ export async function restoreConversationSnapshot(
     },
     rollback: rollbackWorkspace,
   });
+  if (off.length) {
+    const names = [...new Set(off.map((name) => parseUnit(name) ? unitTitle(name) : name.split("/").at(-1)!))], one = names.length === 1;
+    pushToast(`${new Intl.ListFormat("en").format(names)} ${one ? "doesn't" : "don't"} work in this model now, so ${one ? "it is" : "they are"} off in this chat.`, { kind: "warning", ttlMs: 9000 });
+  }
   return {
     turns: portableSnapshot.tree.nodes.filter((node) => node.parent_id !== null).length,
     terms: portableSnapshot.steerRack.length,

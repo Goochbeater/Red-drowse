@@ -31,13 +31,16 @@ export interface HostedModelOption {
   remainingDownloadBytes: number;
   firstRunPacks: Array<{
     id: string;
-    kind: "jlens" | "slens" | "units" | "sae";
+    kind: "jlens" | "slens" | "units" | "attention" | "sae";
     name: string;
     bytes: number;
     requiredForSetup: boolean;
     selected: boolean;
     installed: boolean;
   }>;
+  /** The files that looking inside a word goes through. They come once the model is open, beside the first chat, unless
+   *  they aren't wanted here. */
+  reading?: { held: number; total: number; wanted: boolean };
   toolNotice?: string;
   setupIssue?: string;
   setupComplete: boolean;
@@ -106,6 +109,8 @@ export interface HostedShellController {
     packId: string,
     selected: boolean,
   ): void;
+  /** Whether the files that looking inside a word goes through come with a model. */
+  setReadingWanted(modelVariantId: string, wanted: boolean): void;
   cancelDownload(): Promise<void>;
   deleteModel(modelVariantId: string): Promise<void>;
   /** Present only when the runtime can remove kept partial download files. */

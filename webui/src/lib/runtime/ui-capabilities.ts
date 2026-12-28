@@ -27,6 +27,7 @@ const DRAWER_REQUIREMENTS: Record<
   health: [],
   session_admin: ["session_admin"],
   local_runtime: [],
+  settings: [],
   help: [],
   feedback: [],
   node_compare: [],

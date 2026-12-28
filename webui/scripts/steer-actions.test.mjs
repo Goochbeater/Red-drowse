@@ -43,7 +43,14 @@ try {
   // A lens term that removes its token turns into a push at the atom's default.
   patchSteerEntry("jlens/stars", { ablate: true, alpha: 1 }, ["jlens"]);
   actions.pushLensToken({ word: "stars" }, "jlens");
-  assert.deepEqual([steerRack.entries.get("jlens/stars").ablate, steerRack.entries.get("jlens/stars").alpha], [false, 0.3]);
+  assert.deepEqual([steerRack.entries.get("jlens/stars").ablate, steerRack.entries.get("jlens/stars").alpha], [false, 0.15]);
+  // A push adds up over its layers: the more a lens is fitted at, the less at each.
+  const { lensSourceState } = await server.ssrLoadModule("/src/lib/stores/instruments.svelte.ts"), before = lensSourceState.sources;
+  lensSourceState.sources = [{ family: "R", active: true, layers: { out: [0, 4, 7, 11, 15, 19, 22, 26] } }, { family: "S", active: true, layers: { out: Array.from({ length: 27 }, (_, i) => i) } }, { family: "S", active: false, layers: { out: [3] } }];
+  assert.deepEqual(["jlens", "slens", "sae"].map(actions.atomStrength), [0.15, 0.04, 0.3]);
+  lensSourceState.sources = [{ family: "R", active: true, layers: { out: [20] } }];
+  assert.equal(actions.atomStrength("jlens"), 0.3);
+  lensSourceState.sources = before;
   assert.equal(actions.pushFeature(17), "sae/17");
   assert.equal(opened(), "sae/17");
   assert.equal(actions.pushFeature(-1), null);
@@ -65,22 +72,22 @@ try {
   assert.deepEqual([steerRack.entries.get("default/emotions").label, steerRack.entries.get("default/emotions").coords], ["glad", [0, 1]]);
   actions.pushPosition("default/emotions", "raw", "angry");
   assert.equal(steerRack.entries.get("default/emotions").label, "angry", "a racked position moves to the node");
-  assert.equal(actions.pushUnit("L3/mlp7", "-"), "L3/mlp7");
+  assert.equal(actions.pushUnit("L3/n7", "-"), "L3/n7");
   assert.equal(actions.silenceUnit("L2Q1"), "L2/Q1");
   assert.equal(currentSteeringExpression(),
-    "0.5 default/formal.casual%casual + 0.3 jlens/stars + 0.3 slens/#282 + 0.3 sae/17 - 3 L3/mlp7 + !L2/Q1 + 0.5 default/emotions%angry",
+    "0.5 default/formal.casual%casual + 0.15 jlens/stars + 0.15 slens/#282 + 0.3 sae/17 - 3 L3/n7 + !L2/Q1 + 0.5 default/emotions%angry",
     "the expression keeps its canonical order (the chips sort by priority)");
 
   // ---- a Push or Silence from the Inspector's token or unit view opens the chip and keeps the view
   // (W6 review: the term had been a selection, so pushing from a token threw the token away).
   const token = { kind: "token", params: { turnIdx: 1, seg: "response", tokenIdx: 2 } };
   select(token);
-  actions.pushUnit("L3/mlp9", "+");
-  assert.deepEqual([selection.current, opened()], [token, "L3/mlp9"], "the token stays selected, the chip opens");
+  actions.pushUnit("L3/n9", "+");
+  assert.deepEqual([selection.current, opened()], [token, "L3/n9"], "the token stays selected, the chip opens");
   select({ kind: "unit", id: "L2/Q4" });
   actions.silenceUnit("L2/Q4");
   assert.deepEqual([selection.current, opened()], [{ kind: "unit", id: "L2/Q4" }, "L2/Q4"]);
-  removeSteerEntry("L3/mlp9");
+  removeSteerEntry("L3/n9");
   removeSteerEntry("L2/Q4");
 
   // ---- the strip: units, lens tokens, flat terms, curved terms, SAE features
@@ -89,8 +96,9 @@ try {
   closeTermEditor();
   const { default: RecipeBar } = await server.ssrLoadModule("/src/panels/RecipeBar.svelte");
   const strip = render(RecipeBar, {}).body;
-  const names = [...strip.matchAll(/<span class="dw-term-name[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["L2Q1", "L3 mlp7", "stars", "of", "casual", "angry", "feature 17"]);
+  const names = [...strip.matchAll(/<span class="dw-term-name[^"]*">(.*?)<\/span>/gs)].map((m) => m[1]);
+  assert.deepEqual(names.map((name) => name.replace(/<i class="mark .*?<\/i>|<!--.*?-->/gs, "")), ["L2Q1", "L3n7", "stars", "of", "casual", "angry", "feature 17"]);
+  assert.deepEqual(names.map((name) => name.includes('<i class="mark ')), [true, true, false, false, false, false, false], "a unit wears its mark, and nothing else does");
   assert.match(strip, /class="dw-term[^"]*\bis-unit\b/, "a unit's chip names it as every unit row does");
 
   // ---- "+ Steer": every kind this runtime reads, in the priority order
@@ -119,11 +127,11 @@ try {
     instruments: [{ family: "sae", source: "s", live: { layer: 12 } }],
   };
 
-  // ---- the instruments: Units, Lens, Probes, Features; the panels add no term of their own
+  // ---- the instruments, each folded to a line with what it reads now; the panels add no term of their own
   const { default: Instruments } = await server.ssrLoadModule("/src/panels/inspector/Instruments.svelte");
   const inst = render(Instruments, {}).body;
-  const heads = [...inst.matchAll(/<span class="head[^"]*" id="instrument-[a-z]+-head">([^<]+)<\/span>/g)].map((m) => m[1]);
-  assert.deepEqual(heads.slice(0, 4), ["Units", "Lens", "Probes", "Features"]);
+  const lines = [...inst.matchAll(/<section[^>]* id="instrument-([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(lines, ["lens", "units", "probes", "sae", "sampling", "sources"]);
   for (const file of ["JLensPanel", "SaePanel"]) {
     const source = readFileSync(new URL(`../src/panels/${file}.svelte`, import.meta.url), "utf8");
     assert.doesNotMatch(source, />Steer</, `${file} has no Steer field: "+ Steer" picks, a row pushes`);
@@ -156,7 +164,7 @@ try {
   // The unit view's actions put a term in and open it; only the strip takes one out.
   const unitView = readFileSync(new URL("../src/panels/inspector/UnitView.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(unitView, /toggleUnitTerm/);
-  assert.ok(unitView.indexOf('class="dw-sec acts"') < unitView.indexOf('class="dw-sec reads"'), "what a unit can do comes first");
+  assert.ok(unitView.indexOf('class="acts"') > 0 && unitView.indexOf('class="acts"') < unitView.indexOf('class="reads"'), "what a unit can do comes first");
 
   // ---- behind a running reply the last click wins (W6 review): Silence then Push + on a pushed
   // neuron ends pushed, Push then Silence ends silenced, and Push − then Push + on a silenced one
@@ -172,28 +180,35 @@ try {
     const entry = steerRack.entries.get(id);
     return entry ? [entry.ablate, entry.alpha] : null;
   };
-  actions.pushUnit("L4/mlp2", "+");
-  patchSteerEntry("L4/mlp2", { alpha: 0.7 }, ["unit"]);
+  actions.pushUnit("L4/n2", "+");
+  patchSteerEntry("L4/n2", { alpha: 0.7 }, ["unit"]);
   genStatus.active = true;
-  actions.silenceUnit("L4/mlp2");
-  actions.pushUnit("L4/mlp2", "+");
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 0.7], "nothing lands while the reply runs");
+  actions.silenceUnit("L4/n2");
+  actions.pushUnit("L4/n2", "+");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 0.7], "nothing lands while the reply runs");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 3], "Silence then Push +: pushed, at the default (it was silenced when the push landed)");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 3], "Silence then Push +: pushed, at the default (it was silenced when the push landed)");
   genStatus.active = true;
-  actions.pushUnit("L4/mlp2", "-");
-  actions.silenceUnit("L4/mlp2");
+  actions.pushUnit("L4/n2", "-");
+  actions.silenceUnit("L4/n2");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [true, 1], "Push then Silence: silenced");
+  assert.deepEqual(unitTerm("L4/n2"), [true, 1], "Push then Silence: silenced");
   genStatus.active = true;
-  actions.pushUnit("L4/mlp2", "-");
-  actions.pushUnit("L4/mlp2", "+");
+  actions.pushUnit("L4/n2", "-");
+  actions.pushUnit("L4/n2", "+");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 3], "Push − then Push +: the + pole, keeping the strength the first push set");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 3], "Push − then Push +: the + pole, keeping the strength the first push set");
   genStatus.active = true;
-  actions.pushUnit("L4/mlp2", "+");
+  actions.pushUnit("L4/n2", "+");
   await drain();
-  assert.deepEqual(unitTerm("L4/mlp2"), [false, 3], "a push the unit already holds changes nothing");
+  assert.deepEqual(unitTerm("L4/n2"), [false, 3], "a push the unit already holds changes nothing");
+
+  // A flat term's own strength waits for the reply like every rack edit.
+  genStatus.active = true;
+  steering.setSteerAlong("default/formal.casual", 0.2);
+  assert.equal(steerRack.entries.get("default/formal.casual").along, undefined);
+  await drain();
+  assert.equal(steerRack.entries.get("default/formal.casual").along, 0.2);
 
   for (const name of [...steerRack.entries.keys()]) removeSteerEntry(name);
   sessionState.info = null;

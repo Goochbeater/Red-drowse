@@ -147,16 +147,19 @@ impl Parser {
             .as_deref()
             .filter(|ns| is_unit_namespace(ns))
             .and_then(|ns| parse_unit_ref(ns, &base.concept).ok())
-            .and_then(|unit| unit.kind.unpushable_reason());
-        if let (Some(why), false) = (unpushable, ablation) {
-            return Err(CoreError::expr_at(
+            .and_then(|unit| Some((unit.kind, unit.kind.unpushable_reason()?)));
+        if let (Some((kind, why)), false) = (unpushable, ablation) {
+            // (Python cannot silence a QK neuron, so nobody is told to.)
+            let advice = if kind == crate::naming::UnitKind::Qk {
+                String::new()
+            } else {
                 format!(
-                    "{why}; silence it with !{}/{}",
+                    "; silence it with !{}/{}",
                     base.namespace.as_deref().unwrap_or_default(),
                     base.concept
-                ),
-                base.col,
-            ));
+                )
+            };
+            return Err(CoreError::expr_at(format!("{why}{advice}"), base.col));
         }
         let mut layers = None;
         if self.peek_kind() == Kind::Layers {
@@ -490,7 +493,7 @@ impl Parser {
 
     /// The namespace and the name after `<namespace>/`: a feature id after
     /// `sae/`, a vocab id `#<int>` after `jlens/`/`slens/`, a unit's id after
-    /// its layer (both canonical: `L08/mlp0344` is `L8/mlp344`), else an
+    /// its layer (both canonical: `L08/n0344` is `L8/n344`), else an
     /// identifier.
     fn namespaced(&mut self, namespace: String) -> Result<(String, String)> {
         if is_unit_namespace(&namespace) {
@@ -521,7 +524,7 @@ impl Parser {
         let tok = self.peek().clone();
         if tok.kind != Kind::Ident {
             return Err(CoreError::expr_at(
-                format!("'{namespace}/' takes a unit, e.g. '{namespace}/mlp344'; {UNIT_FORM}"),
+                format!("'{namespace}/' takes a unit, e.g. '{namespace}/n344'; {UNIT_FORM}"),
                 tok.col,
             ));
         }

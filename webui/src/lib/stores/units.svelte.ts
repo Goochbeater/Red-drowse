@@ -8,10 +8,12 @@
 // ask with the matching ``request*`` from an ``$effect``; nothing is asked while a generation runs
 // (the model is busy), so a view asks again once it ends. A runtime without unit reads
 // (``unitReadsAvailable``) has none of this, and the views that need it hide.
+import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
-import { unitReadsAvailable } from "../runtime/contracts";
-import { userFacingError } from "../runtime/userFacingError";
+import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
+import { replayCapabilities, unitReadsAvailable } from "../runtime/contracts";
+import { readingError, UNITS_UNAVAILABLE, unreadable, userFacingError } from "../runtime/userFacingError";
 import type {
   TokenScore,
   UnitReadJSON,
@@ -24,15 +26,22 @@ import { sessionState } from "./session.svelte";
 import { attachProbe, detachProbe, probeRack } from "./probes.svelte";
 import { patchSteerEntry, steerRack } from "./steering.svelte";
 import { pushToast } from "./toasts.svelte";
-import { isPoledRead, labelText } from "../units";
-import { type UnitTerm, UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA } from "../unitTerms";
+import type { AttentionActivity, AttentionKind, FittedReadJSON } from "../attention";
+import { isFitted, isFittedRead, isPoledRead, labelText, parseUnit } from "../units";
+import { depthTint, depthTint2 } from "../charts/depth";
+import { patternOf, type HeadPattern } from "../headPattern";
+import { type UnitKind, type UnitTerm, UNIT_ABLATE_ALPHA, UNIT_NOUNS, UNIT_PUSH_ALPHA } from "../unitTerms";
 
-export type UnitRead = UnitReadJSON;
+export type UnitRead = UnitReadJSON | FittedReadJSON;
 
 export interface Loaded<T> {
   status: "loading" | "ready" | "error";
   value: T | null;
   error: string | null;
+  /** It can't be read here, whoever asks again. */
+  never?: boolean;
+  /** How much of the files it waits for has come, in bytes. */
+  fetched?: { done: number; total: number } | null;
 }
 
 /** Whether this runtime reads units (the unit view, the Units room). */
@@ -45,35 +54,53 @@ export function unitActivityAvailable(): boolean {
   return typeof runtimeClient.instruments.unitActivity === "function";
 }
 
-export const unitsState: { catalog: UnitCatalogJSON | null; catalogRead: boolean; fetching: boolean } = $state({
+/** Whether this runtime has neurons that were fitted to attention without any of its own. */
+export function fitsAttention(): boolean {
+  return replayCapabilities(runtimeClient.instruments).tokenAttention;
+}
+
+/** ``unread``: this model's units turned out to be unreadable (it has no statistics for them). */
+export const unitsState: { catalog: UnitCatalogJSON | null; catalogRead: boolean; fetching: boolean; unread: boolean } = $state({
   catalog: null,
   catalogRead: false,
   fetching: false,
+  unread: false,
 });
 
 const LIMIT = 48;
 const reads = new SvelteMap<string, Loaded<UnitRead>>();
-const activity = new SvelteMap<string, Loaded<UnitActivityJSON>>();
+const activity = new SvelteMap<string, Loaded<UnitActivityJSON & { attention?: AttentionActivity }>>();
 const tops = new SvelteMap<string, Loaded<UnitTopJSON>>();
+const patterns = new SvelteMap<string, Loaded<HeadPattern>>();
+const entries = new SvelteMap<string, UnitCatalogEntryJSON | null>();
 /** Labels learned from reads and top hits, by unit and pole (a head's under ``+``). */
 const labels = new SvelteMap<string, string>();
 const labelKey = (id: string, pole: "+" | "-") => `${id}|${pole}`;
+
+/** What a failed read says about the model. */
+export function noteUnread(error: unknown): void {
+  if (UNITS_UNAVAILABLE.test(error instanceof Error ? error.message : String(error))) unitsState.unread = true;
+}
 
 /** Forget every read (another model's units are other units). */
 export function forgetUnits(): void {
   reads.clear();
   activity.clear();
   tops.clear();
+  patterns.clear();
+  entries.clear();
   labels.clear();
+  asked.clear();
   unitsState.catalog = null;
   unitsState.catalogRead = false;
+  unitsState.unread = false;
 }
 
 let model: string | null | undefined;
 
 /** One keyed load into ``map``, unless the entry is there (loading, ready, or failed: a failure
  *  waits for ``retry``) or a generation holds the model. A new model forgets the old one's reads. */
-function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: () => Promise<T>, onReady?: (value: T) => void): void {
+function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgress: (event: RuntimeProgressEvent) => void) => Promise<T>, onReady?: (value: T) => void): void {
   const current = sessionState.info?.model_id ?? null;
   if (model !== undefined && model !== current) forgetUnits();
   model = current;
@@ -84,20 +111,24 @@ function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: () => Prom
     if (first === undefined || first === key) break;
     map.delete(first);
   }
-  run().then(
+  run((event) => {
+    const { phase, completed, total } = event.data as { phase?: string; completed?: number; total?: number };
+    if (phase === "fetching" && total && map.get(key)?.status === "loading") map.set(key, { status: "loading", value: null, error: null, fetched: { done: completed ?? 0, total } });
+  }).then(
     (value) => {
       map.set(key, { status: "ready", value, error: null });
       onReady?.(value);
     },
     (error) => {
-      map.set(key, { status: "error", value: null, error: userFacingError(error, "This could not be read. Try again.") });
+      noteUnread(error);
+      map.set(key, { status: "error", value: null, error: readingError(error, "This could not be read. Try again."), never: unreadable(error) !== null });
     },
   );
 }
 
 /** Forget a failed read, so the view's next ask goes to the server again. */
 export function retryUnits(): void {
-  for (const map of [reads, activity, tops] as SvelteMap<string, Loaded<unknown>>[]) {
+  for (const map of [reads, activity, tops, patterns] as SvelteMap<string, Loaded<unknown>>[]) {
     for (const [key, entry] of [...map.entries()]) if (entry.status === "error") map.delete(key);
   }
 }
@@ -117,7 +148,8 @@ export function unitRead(id: string, hideHubs: boolean): Loaded<UnitRead> | null
 export function requestUnitRead(id: string, hideHubs: boolean): void {
   const read = runtimeClient.instruments.unitRead;
   if (!read) return;
-  load(reads, readKey(id, hideHubs), () => read(id, { k: 10, hideHubs }), (value) => {
+  load(reads, readKey(id, hideHubs), (onProgress) => read(id, { k: 10, hideHubs }, undefined, onProgress), (value) => {
+    if (isFittedRead(value)) return;
     if (!isPoledRead(value)) {
       const label = labelText(value.label);
       if (label) labels.set(labelKey(id, "+"), label);
@@ -130,10 +162,44 @@ export function requestUnitRead(id: string, hideHubs: boolean): void {
   });
 }
 
+/** The units whose label has been asked for by itself. */
+const asked = new Set<string>();
+let asking: string[] = [];
+
+/** Ask the catalog for a unit's label: what is asked for at once goes in one request. */
+function askLabel(id: string): void {
+  if (asked.has(id) || !parseUnit(id) || !runtimeClient.instruments.unitLabels) return;
+  asked.add(id);
+  if (asking.push(id) > 1) return;
+  queueMicrotask(() => {
+    const ids = asking, own = sessionState.info?.model_id;
+    asking = [];
+    runtimeClient.instruments.unitLabels!(ids).then(({ labels: rows }) => {
+      if (sessionState.info?.model_id !== own) return;
+      for (const { unit, pole, label } of rows) {
+        const text = labelText(label);
+        if (text) labels.set(labelKey(unit, pole === "-" ? "-" : "+"), text);
+      }
+    }).catch(() => { /* A row without its label says what kind of unit it is. */ });
+  });
+}
+
 /** The catalog label of a unit's ``pole`` (a neuron's; a head has one), once a read or a hit carried
- *  it. A neuron's ID wears its + pole's; a row or summary on the side that fired asks for that side. */
+ *  it, or the catalog answered for it. A neuron's ID wears its + pole's; a row or summary on the side
+ *  that fired asks for that side. */
 export function unitLabelFor(id: string, pole: "+" | "-" = "+"): string | null {
-  return labels.get(labelKey(id, pole)) ?? null;
+  const known = labels.get(labelKey(id, pole));
+  if (known === undefined) askLabel(id);
+  return known ?? null;
+}
+
+/** The mark a unit is known by (lib/ui/UnitMark), and what it is in a word: its layer's color, or gold where it was made
+ *  for this model. */
+export function unitMark(id: string): { kind: UnitKind; tint: string; fitted: boolean; noun: string } | null {
+  const ref = parseUnit(id), shape = sessionState.info?.architecture;
+  if (!ref) return null;
+  const fitted = isFitted(ref, shape), depth = ref.layer / Math.max(1, (shape?.layers ?? ref.layer + 1) - 1);
+  return { kind: ref.kind, tint: (fitted ? depthTint2 : depthTint)(depth) ?? "var(--tint)", fitted, noun: `${fitted ? "synthetic " : ""}${UNIT_NOUNS[ref.kind]}` };
 }
 
 /** The catalog label of the pole a racked unit term pushes (a head's, and an ablation's, under
@@ -148,15 +214,17 @@ export interface ActivityRequest {
   units?: readonly string[];
   rawIndex?: number | null;
   top?: number;
+  /** The attention neurons at work as well (`fitsAttention`). */
+  attention?: AttentionKind;
 }
 
 function activityKey(nodeId: string, req: ActivityRequest): string {
-  return `${nodeId}|${req.top ?? 32}|${[...(req.units ?? [])].sort().join(",")}|${req.rawIndex ?? ""}`;
+  return `${nodeId}|${req.top ?? 32}|${[...(req.units ?? [])].sort().join(",")}|${req.rawIndex ?? ""}${req.attention ? `|${req.attention}` : ""}`;
 }
 
 /** A loom node's unit activity, as far as it has come: its top units, the traces of ``units`` and,
  *  with ``rawIndex``, that token's population. */
-export function nodeActivity(nodeId: string, req: ActivityRequest = {}): Loaded<UnitActivityJSON> | null {
+export function nodeActivity(nodeId: string, req: ActivityRequest = {}): Loaded<UnitActivityJSON & { attention?: AttentionActivity }> | null {
   return activity.get(activityKey(nodeId, req)) ?? null;
 }
 
@@ -167,7 +235,37 @@ export function requestNodeActivity(nodeId: string, req: ActivityRequest = {}): 
     top: req.top ?? 32,
     units: req.units && req.units.length > 0 ? [...req.units] : undefined,
     rawIndex: req.rawIndex ?? undefined,
+    ...(req.attention ? { attention: req.attention } : {}),
   }));
+}
+
+/** Whether this runtime reads a head's whole pattern. */
+export function headPatternAvailable(): boolean {
+  return typeof runtimeClient.instruments.headPattern === "function";
+}
+
+/** A Q head's attention from every position of a node to every position before it. */
+export function headPattern(nodeId: string, unit: string): Loaded<HeadPattern> | null {
+  return patterns.get(`${nodeId}|${unit}`) ?? null;
+}
+
+export function requestHeadPattern(nodeId: string, unit: string): void {
+  const read = runtimeClient.instruments.headPattern;
+  if (read) load(patterns, `${nodeId}|${unit}`, async () => patternOf(await read(nodeId, unit)));
+}
+
+/** A unit's whole entry in the model's neuron-lens catalog, once asked for and there. (It is a read of the catalog, not of
+ *  the model, so it waits for nothing; one that fails is left out and asked again with the next view.) */
+export function unitEntry(id: string): UnitCatalogEntryJSON | null {
+  return entries.get(id) ?? null;
+}
+
+export function requestUnitEntry(id: string): void {
+  const read = runtimeClient.instruments.unitCatalogEntry;
+  // (Not something the view that asks waits on: a failure would have it ask again at once, and on and on.)
+  if (!read || untrack(() => entries.has(id))) return;
+  entries.set(id, null);
+  read(id).then((entry) => { if (entry) entries.set(id, entry); }, () => { entries.delete(id); });
 }
 
 export interface Reply {

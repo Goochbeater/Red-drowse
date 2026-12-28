@@ -75,11 +75,11 @@
     ev.preventDefault();
     const target = targetName.trim();
     if (selected.size < 2) {
-      pushToast("pick >= 2 discover manifolds to merge", { kind: "error" });
+      pushToast("Choose two or more manifolds to merge.", { kind: "error" });
       return;
     }
     if (!target) {
-      pushToast("target name required", { kind: "error" });
+      pushToast("Name the merged manifold first.", { kind: "error" });
       return;
     }
     const sources = [...selected].map((k) => {
@@ -106,7 +106,7 @@
       closeDrawer();
     } catch (e) {
       dismissToast(toastId);
-      pushToast(`Couldn't merge the manifolds: ${describeError(e)}`, {
+      pushToast(`The manifolds could not be merged: ${describeError(e)}`, {
         kind: "error",
         ttlMs: null,
       });

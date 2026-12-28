@@ -174,10 +174,10 @@
       if (pinnedId(validated.token_id, namespace)) return true;
       const validatedSelector = `${namespace}/${validated.word}`;
       await attachProbe(validatedSelector);
-      pushToast(`pinned ${validatedSelector}`, { kind: "info" });
+      pushToast(`Following ${validatedSelector}.`, { kind: "info" });
       return true;
     } catch (e) {
-      pushToast(`Couldn't pin ${selector}: ${describeError(e)}`, { kind: "error" });
+      pushToast(`${selector} could not be followed: ${describeError(e)}`, { kind: "error" });
       return false;
     } finally {
       busy = false;
@@ -193,9 +193,9 @@
     const selector = `${namespace}/#${id}`;
     try {
       await attachProbe(selector);
-      pushToast(`pinned ${selector}`, { kind: "info" });
+      pushToast(`Following ${selector}.`, { kind: "info" });
     } catch (e) {
-      pushToast(`Couldn't pin ${selector}: ${describeError(e)}`, { kind: "error" });
+      pushToast(`${selector} could not be followed: ${describeError(e)}`, { kind: "error" });
     } finally {
       busy = false;
     }
@@ -221,8 +221,9 @@
       <div class="dw-row">
         <span class="live" inert={lensState.busy}>
           <Switch checked={liveOn} onchange={() => void setLiveLens(!liveOn)} label="Lens readout"
-            hint="Read the predicted words at every layer while the model writes. Pinned words stay when it finishes." />
+            hint="Read the predicted words at every layer while the model writes. Slows live replies slightly; clicking any finished word still replays without this." />
         </span>
+        <span class="meta">Slows decode slightly while on</span>
       </div>
     {/if}
 
@@ -296,7 +297,7 @@
   .lnum { display: flex; align-items: center; gap: 6px; color: var(--ink3); font: var(--type-meta); cursor: default; }
   .dot { width: 8px; height: 8px; border-radius: 2px; background: var(--tint); transition: background-color var(--glide) var(--ease); }
 
-  .rows { display: grid; gap: 2px; }
+  .rows { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s3)); }
 
   /* The field: a wash well, then quiet text actions. */
   .ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
@@ -314,8 +315,6 @@
   }
   .ask input::placeholder { color: var(--ink3); }
   .ask input:hover { background: var(--wash2); }
-  .ask input:focus { outline: none; }
-  .ask input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* On the phone's sheet (itself a wash) the well steps up to wash2, and hover steps one further. */
   :global(.sheet) .ask input { background: var(--wash2); }
   :global(.sheet) .ask input:hover { background: color-mix(in oklab, var(--wash2), var(--ink) 6%); }

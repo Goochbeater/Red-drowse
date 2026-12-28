@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** A beginning that is being typed: it stays while the loom is seen another way. */
+  const start = $state({ text: "" });
+</script>
+
 <script lang="ts">
   import { Expander } from "@stdlogits/logprob";
   import Select from "../../lib/Select.svelte";
@@ -18,7 +23,6 @@
 
   let anchorId = $state<string | null>(null);
   let count = $state(3);
-  let prompt = $state("");
   let startingPrompt = $state<string | null>(null);
   const expandedTokens = new SvelteSet<string>();
   let dispatching = $state(false);
@@ -68,12 +72,12 @@
     error = "";
     try {
       if (empty) {
-        if (!prompt.trim()) {
+        if (!start.text.trim()) {
           error = "Enter some starting text before generating alternatives.";
           return;
         }
-        startingPrompt = prompt;
-        await sendSubmit(prompt, "user", "assistant", {
+        startingPrompt = start.text;
+        await sendSubmit(start.text, "user", "assistant", {
           parent_node_id: anchorId, n: count, raw: effectiveRawMode(),
         });
       } else {
@@ -86,7 +90,7 @@
       }
     } catch (cause) {
       startingPrompt = null;
-      error = userFacingError(cause, "Could not generate alternatives. Please try again.");
+      error = userFacingError(cause, "The alternatives could not be written. Try again.");
     } finally { dispatching = false; }
   }
 
@@ -104,7 +108,7 @@
     try {
       await sendFork(node.id, token.raw_index, token.token_id, true);
     } catch (cause) {
-      error = userFacingError(cause, "Could not continue this text. Please try again.");
+      error = userFacingError(cause, "The text could not be continued. Try again.");
     } finally { dispatching = false; }
   }
 
@@ -113,7 +117,7 @@
   $effect(() => {
     if (startingPrompt === null) return;
     const first = choices.find(node => node.role === "user" && node.text === startingPrompt);
-    if (first) { anchorId = first.id; prompt = ""; startingPrompt = null; }
+    if (first) { anchorId = first.id; start.text = ""; startingPrompt = null; }
   });
 </script>
 
@@ -167,7 +171,7 @@
     <form onsubmit={generate}>
       {#if empty}
         <label class="sr-only" for="weave-prompt">Starting text</label>
-        <textarea id="weave-prompt" name="prompt" dir="auto" bind:value={prompt} required rows="5"
+        <textarea id="weave-prompt" name="prompt" dir="auto" bind:value={start.text} required rows="5"
           placeholder="Starting text" disabled={busy}
           onkeydown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
@@ -255,13 +259,11 @@
    * rather than past its edges. */
   @container loom (max-width: 640px) {
     .weave { display: block; overflow-y: auto; }
-    section { margin: 0; overflow: visible; }
-    section + section { margin-top: var(--s5); }
+    section { margin: 0; padding-bottom: var(--s4); overflow: visible; }
   }
   @media (max-height: 700px) {
     .weave { display: block; overflow-y: auto; }
-    section { margin: 0; overflow: visible; }
-    section + section { margin-top: var(--s5); }
+    section { margin: 0; padding-bottom: var(--s4); overflow: visible; }
   }
   @media (max-width: 720px) {
     textarea { font-size: 16px; }

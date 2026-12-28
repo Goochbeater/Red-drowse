@@ -178,10 +178,10 @@
     const name = probeName;
     try {
       await detachProbe(name);
-      pushToast(`${geometric ? "detached" : "unpinned"} ${name}`, { kind: "info" });
+      pushToast(`${name} removed.`, { kind: "info" });
       clearSelection();
     } catch (e) {
-      pushToast(userFacingError(e, `Unable to remove ${name}. Try again.`), { kind: "error", ttlMs: null });
+      pushToast(userFacingError(e, `${name} could not be removed. Try again.`), { kind: "error", ttlMs: null });
     } finally {
       removing = false;
     }
@@ -264,7 +264,7 @@
         <div class="dw-sec-head"><span class="head">Where it sits</span>{#if nearest}<span class="meta">nearest {nearest[0]}{#if Number.isFinite(nearest[1])}, {nearest[1].toFixed(2)} away{/if}</span>{/if}</div>
         <div class="coords">
           {#if fraction !== null}
-            <div class="coord" data-tip="The share of the centred activation in this subspace (0 to 1, not a confidence)">
+            <div class="coord" data-tip="The share of the centered activation that lies in this subspace, from 0 to 1. It says nothing about confidence.">
               <span class="cl">in subspace</span><Bar value={fraction} max={1} width={200} height={4} percentage /><span class="cv">{fraction.toFixed(2)}</span>
             </div>
           {/if}

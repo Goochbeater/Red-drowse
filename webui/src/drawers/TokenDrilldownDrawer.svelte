@@ -1,8 +1,8 @@
 <script lang="ts">
   // The selected token, in the Inspector (and the phone's sheet): the token and its probability
   // line, the alternatives the sampler had, then the readings at this token in one order: the lens
-  // by depth and layer by layer, the probes, the SAE features. Branching from the token is one
-  // quiet action at the end. (The Main and Phone canvases, token selected.)
+  // by depth and layer by layer, the probes, the SAE features. What one can do with the token (probe
+  // its word, steer toward it, branch there, open the grid or its Neuron Lens page) follows its odds.
   //
   // Navigation is the shared token cursor (lib/stores/tokenCursor.svelte.ts, walking the
   // conversation as drawers/token/cursor.ts does): ←/→ step tokens and roll across segment and turn
@@ -18,7 +18,7 @@
   // it cannot replay (no lens ready, no replay record) keeps the lens readout's captured view.
   // "Unsteered" replays everything without the recipe's steering; the alternatives stay as
   // sampled, since a replay has no sampler.
-  import { IconButton, MorphText, Segmented, expand, tokenParts } from "@stdlogits/logprob";
+  import { Icon, IconButton, MorphText, Segmented, expand, tokenParts } from "@stdlogits/logprob";
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { showLoom } from "../lib/stores/workbench.svelte";
   import { pushLensToken } from "../lib/steerActions";
@@ -64,11 +64,16 @@
   import { replayCapabilities } from "../lib/runtime/contracts";
   import { getRuntimeClient } from "../lib/runtime/registry";
   import TokenAnatomy from "./token/TokenAnatomy.svelte";
+  import TokenAttention from "./token/TokenAttention.svelte";
   import { UnitLabels } from "./token/labels.svelte";
   import { branchAfter, clampCursor, jumpTurn, segmentTokens, segmentsOf, stepCursor, type SegmentKind, type TokenCursor } from "./token/cursor";
   import { moveCursor, turnNodeId } from "../lib/stores/tokenCursor.svelte";
   import { selectionStep } from "../lib/stores/selection.svelte";
-  import { route } from "../lib/stores/rooms.svelte";
+  import { goto, route } from "../lib/stores/rooms.svelte";
+  import { checkReadingData, readingData, readingDataMissing } from "../lib/stores/readingData.svelte";
+  import ReadingData from "../lib/ui/ReadingData.svelte";
+  import { loadCatalog, unitsState } from "../lib/stores/units.svelte";
+  import { tokenPage } from "../lib/neuronLens";
   import { ReplayReadout, type GeometryTokenReadout } from "./token/readout.svelte";
   import { drilldownUi, type DrilldownTab } from "./token/drilldown.svelte";
   import Alternatives from "./token/Alternatives.svelte";
@@ -367,8 +372,9 @@
   const geometryReadout = new ReplayReadout<GeometryTokenReadout>();
   /** The token layer by layer (the node replay): one request in place of the lens readout, where
    *  the runtime has it (drowse.ai does not, and keeps the lens readout). */
-  const anatomyAvailable = replayCapabilities(getRuntimeClient().instruments).tokenAnatomy;
+  const anatomyAvailable = replayCapabilities(getRuntimeClient().instruments).tokenAnatomy, attentionAvailable = replayCapabilities(getRuntimeClient().instruments).tokenAttention;
   const anatomyReadout = new ReplayReadout<TokenAnatomyRecord>();
+  $effect(() => { if (active) void checkReadingData(); });
   const unitLabels = typeof getRuntimeClient().instruments.unitLabels === "function" ? new UnitLabels() : null;
   onDestroy(() => {
     lensReadout.dispose();
@@ -537,7 +543,8 @@
     void genStatus.active;
     const nodeId = loomNodeId;
     const rawIndex = replayAt;
-    if (!anatomyShown || !nodeId || rawIndex == null) { anatomyReadout.clear(); return; }
+    // (Its files are offered in its place until they are here; asking now would fetch them unasked.)
+    if (!anatomyShown || !nodeId || rawIndex == null || readingData.state === "unknown" || readingDataMissing()) { anatomyReadout.clear(); return; }
     anatomyReadout.anatomy(nodeId, rawIndex, { k: Math.min(256, Math.max(1, readoutTopK)), units: 8, patterns: 4, steered: lensSteered, raw: effectiveRawMode() }, (m) => {
       const anatomy = m.anatomy;
       if (!anatomy) throw new Error("No anatomy came back for this token. Select it again to retry.");
@@ -659,6 +666,10 @@
   onMount(() => {
     if (lensSourceState.sources.length === 0) void refreshLensSources();
   });
+  /** The whole grid (the Lens room, which opens on this token), and the token's page in Neuron Lens where the model is there. */
+  const gridAvailable = replayCapabilities(getRuntimeClient().instruments).lensGrid;
+  $effect(() => { if (active && !unitsState.catalogRead) void loadCatalog(); });
+  const lensPage = $derived(unitsState.catalog?.slug && token?.tokenId != null ? tokenPage(unitsState.catalog.slug, token.tokenId) : null);
   let probing = $state(false);
   const tokenProbed = $derived(token?.tokenId != null && probeRack.active.some((name) => {
     const info = probeRack.entries.get(name)?.info;
@@ -692,7 +703,7 @@
   {#if token && effCursor}
     <section class="dw-sec top" use:sectionRef={"logits"} aria-label="This token">
       <div class="title-row">
-        <h2 class="dw-title" data-tip={`id ${token.tokenId ?? "–"}${token.rawIndex != null ? ` · position ${token.rawIndex}` : ""}`}>
+        <h2 class="dw-title" style:--long={[...(named.empty ? "∅" : named.text)].length + 1} data-tip={`id ${token.tokenId ?? "–"}${token.rawIndex != null ? ` · position ${token.rawIndex}` : ""}`}>
           <span class="dw-ws">{named.lead ? "·" : ""}</span><MorphText text={named.empty ? "∅" : named.text} numbers={false} {identity} />
         </h2>
         <span class="steps">
@@ -702,7 +713,7 @@
       </div>
       <div class="dw-facts">
         <span>token <b><MorphText text={String(effCursor.tokenIdx + 1)} /></b> of {tokenList.length}</span>
-        {#if chosenP !== null}<span data-tip={`sampled p · log p ${token.logprob?.toFixed(3)} · after the sampler's temperature and top-k/top-p, not the model's own probability`}>p <b><MorphText text={formatP(chosenP)} {identity} /></b></span>{/if}
+        {#if chosenP !== null}<span data-tip={`sampled p · log p ${token.logprob?.toFixed(3)} · after temperature, top-k and top-p. The model's own probability can differ.`}>p <b><MorphText text={formatP(chosenP)} {identity} /></b></span>{/if}
         {#if chosenRank !== null}<span>rank <b>{chosenRank}</b></span>{/if}
         {#if otherSeg}
           <button type="button" class="fact" onclick={toggleSeg} aria-label={`Show the ${otherSeg}`}>{effCursor.seg}</button>
@@ -715,38 +726,10 @@
       {/if}
       {#if context.length > 1}
         <!-- Mouse targets only (the arrow keys walk the same tokens), so focus stays on the view. -->
-        <p class="ctx" aria-hidden="true">{#each context as item (item.i)}{#if item.i === effCursor.tokenIdx && item.text.startsWith(" ")}{" "}{/if}<button type="button" class="ctok" class:here={item.i === effCursor.tokenIdx} tabindex="-1" onclick={() => { if (effCursor) moveCursor({ ...effCursor, tokenIdx: item.i }); }}>{item.i === effCursor.tokenIdx && item.text.startsWith(" ") ? item.text.slice(1) : item.text}</button>{/each}</p>
+        <p class="ctx" aria-hidden="true">{#each context as item (item.i)}{@const spaced = item.text.startsWith(" ") && item.text.trim() !== ""}{#if spaced}{" "}{/if}<button type="button" class="ctok" class:here={item.i === effCursor.tokenIdx} tabindex="-1" onclick={() => { if (effCursor) moveCursor({ ...effCursor, tokenIdx: item.i }); }}>{spaced ? item.text.slice(1) : item.text}</button>{/each}</p>
       {/if}
       <Alternatives {token} canBranch={canBranch} busy={branching} onbranch={(id) => void branchWith(id)} />
     </section>
-
-    {#if steeringUnreplayable}
-      <p class="meta readings-note">A replay can't reproduce where this reply's steering fired, so these readings are replayed without it.</p>
-    {:else if showSteering}
-      <div class="dw-row readings-switch">
-        <Segmented label="Readings" value={steeredAll ? "steered" : "unsteered"} onchange={setSteered}
-          options={[{ value: "steered", label: "Steered", hint: recipeSteering ?? undefined }, { value: "unsteered", label: "Unsteered", hint: "Replayed without the steering" }]} />
-      </div>
-    {/if}
-
-    <div class="part" use:sectionRef={"lens"}>
-      {#if anatomyShown}
-        <TokenAnatomy readout={anatomyReadout} tokenText={token.text} labels={unitLabels} />
-      {:else}
-        <!-- The capture, or why there is none: no lens ready, or no replay record. -->
-        <LensReading readout={lensReadout} tokenText={token.text} jlensFitted={lensGate.ready} {hasReplayContext}
-          modelId={sessionState.info?.model_id ?? null} replayAvailable={lensReplayAvailable} />
-      {/if}
-    </div>
-    <div class="part" use:sectionRef={"geometry"}>
-      <ProbeReadings readout={geometryReadout} {pinned} {hasGeometryProbes} {hasReplayContext}
-        replayAvailable={geometryTokenReplayAvailable}
-        returnToToken={{ turnIdx: effCursor.turnIdx, tokenIdx: effCursor.tokenIdx, isThinking: effCursor.seg === "thinking" }} />
-    </div>
-    <div class="part" use:sectionRef={"sae"}>
-      <FeatureReadings readout={saeReadout} saeLoaded={saeResident} availability={saeAvailability} {hasReplayContext}
-        replayAvailable={saeTokenReplayAvailable} lastLayer={deepest} />
-    </div>
 
     <section class="dw-sec" aria-label="Act on this token">
       {#if branchOpen}
@@ -774,10 +757,45 @@
           <button type="button" class="dw-quiet" disabled={!canBranch || branching}
             data-tip={canBranch ? "Keep the text up to here and write a new ending; the original stays" : genStatus.active ? "Finish or stop the generation first" : "This token has no replay boundary"}
             onclick={() => void openBranch()}>Branch here</button>
+          {#if gridAvailable && token.tokenId != null}<button type="button" class="dw-quiet" data-tip="Every layer's word at every position, opened on this one" onclick={() => goto("lens")}>Lens grid</button>{/if}
+          {#if lensPage}<a class="dw-text out" href={lensPage} target="_blank" rel="noopener" data-tip="This token in Neuron Lens: what its embedding leads to, and what it is said after">Neuron Lens<Icon name="external" /></a>{/if}
         </div>
       {/if}
       {#if branchError}<p class="meta" role="alert">{branchError}</p>{/if}
     </section>
+
+    {#if steeringUnreplayable}
+      <p class="meta readings-note">A replay can't reproduce where this reply's steering fired, so these readings are replayed without it.</p>
+    {:else if showSteering}
+      <div class="dw-row readings-switch">
+        <Segmented label="Readings" value={steeredAll ? "steered" : "unsteered"} onchange={setSteered}
+          options={[{ value: "steered", label: "Steered", hint: recipeSteering ?? undefined }, { value: "unsteered", label: "Unsteered", hint: "Replayed without the steering" }]} />
+      </div>
+    {/if}
+
+    <div class="part" use:sectionRef={"lens"}>
+      {#if anatomyShown && readingDataMissing()}
+        <ReadingData />
+      {:else if anatomyShown}
+        <TokenAnatomy readout={anatomyReadout} tokenText={token.text} labels={unitLabels} told={attentionAvailable} />
+      {:else}
+        <!-- The capture, or why there is none: no lens ready, or no replay record. -->
+        <LensReading readout={lensReadout} tokenText={token.text} jlensFitted={lensGate.ready} {hasReplayContext}
+          modelId={sessionState.info?.model_id ?? null} replayAvailable={lensReplayAvailable} />
+      {/if}
+    </div>
+    {#if attentionAvailable && loomNodeId && replayAt != null && readingData.state !== "unknown" && !readingDataMissing()}
+      <div class="part"><TokenAttention nodeId={loomNodeId} rawIndex={replayAt} steered={lensSteered} raw={effectiveRawMode()} labels={unitLabels} /></div>
+    {/if}
+    <div class="part" use:sectionRef={"geometry"}>
+      <ProbeReadings readout={geometryReadout} {pinned} {hasGeometryProbes} {hasReplayContext}
+        replayAvailable={geometryTokenReplayAvailable}
+        returnToToken={{ turnIdx: effCursor.turnIdx, tokenIdx: effCursor.tokenIdx, isThinking: effCursor.seg === "thinking" }} />
+    </div>
+    <div class="part" use:sectionRef={"sae"}>
+      <FeatureReadings readout={saeReadout} saeLoaded={saeResident} availability={saeAvailability} {hasReplayContext}
+        replayAvailable={saeTokenReplayAvailable} lastLayer={deepest} />
+    </div>
   {:else}
     <p class="meta">{params ? "This token is gone; select another" : "Select a token"}</p>
   {/if}
@@ -805,8 +823,10 @@
   .readings-switch { margin-bottom: calc(-1 * var(--s4)); }
   .readings-note { margin: 0; }
 
-  .title-row { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+  .title-row { container-type: inline-size; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
   .title-row .dw-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; cursor: help; }
+  /* (In a narrow column a long word is set smaller before any of it is cut.) */
+  @container (max-width: 340px) { .title-row .dw-title { font-size: clamp(16px, calc((100cqw - 104px) / var(--long) / 0.58), 28px); } }
   .steps { display: flex; flex: none; gap: var(--s1); }
   .fact {
     padding: 0;
@@ -837,6 +857,7 @@
   @media (hover: hover) { .ctok:hover { color: var(--ink); } }
   .ctok.here { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 2px var(--ink); }
 
+  .out { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--s2); text-decoration: none; }
   .branch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }
   .branch input { flex: 1 1 12rem; min-width: 0; background: var(--token-fill); color: var(--ink); white-space: pre; }
   /* The field meets the Inspector's scroll edge, so its ring sits inside it. */

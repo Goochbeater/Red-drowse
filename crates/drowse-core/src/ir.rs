@@ -509,7 +509,7 @@ impl Position {
 
 /// One term of a [`Steering`]. On the wire an object tagged by `kind`
 /// (`vector`, `projected`, `ablation`, `unit_ablation`, `manifold`) with the
-/// variant's fields; a unit is its qualified name (`L8/mlp344`).
+/// variant's fields; a unit is its qualified name (`L8/n344`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Term {
@@ -537,7 +537,7 @@ pub enum Term {
         target: String,
         layers: LayerScope,
     },
-    /// `!L8/mlp344` and the other unit kinds: the unit's activation replaced
+    /// `!L8/n344` and the other unit kinds: the unit's activation replaced
     /// by its neutral mean.
     UnitAblation {
         unit: crate::naming::UnitRef,

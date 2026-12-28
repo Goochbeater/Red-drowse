@@ -18,7 +18,7 @@
   // stop: the arrows move along a column and across the layers (lib/units.ts::atlasStep).
   import { tick } from "svelte";
   import { hideTip, showTip } from "@stdlogits/logprob";
-  import { depthTint } from "../../lib/charts/depth";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import {
     SHADES,
     atlasStep,
@@ -44,6 +44,7 @@
     field = null,
     hits = [],
     pin = null,
+    gold = null,
     label,
   }: {
     columns: AtlasBar[][];
@@ -61,11 +62,13 @@
     hits?: readonly { layer: number; index: number }[];
     /** All mode: the selected neuron, pinned by an ink bar. */
     pin?: { layer: number; index: number } | null;
+    /** Whether a layer's units were fitted to the model. */
+    gold?: ((layer: number) => boolean) | null;
     label: string;
   } = $props();
 
   const count = $derived(columns.length);
-  const depth = (L: number) => depthTint(count > 1 ? L / (count - 1) : 0) ?? "var(--tint)";
+  const depth = (L: number) => (gold?.(L) ? depthTint2 : depthTint)(count > 1 ? L / (count - 1) : 0) ?? "var(--tint)";
 
   let plot: HTMLDivElement | null = $state(null);
   let canvas: HTMLCanvasElement | null = $state(null);
@@ -264,10 +267,12 @@
     else onlayer(L);
   }
 
-  const ends = $derived(Array.from({ length: count }, (_, L) => {
-    const on = L === layer;
-    return { on, text: on || ((L === 0 || L === count - 1) && Math.abs(L - layer) > 2) ? `L${L}` : "" };
-  }));
+  // Every layer's number where a column has room for it, else every second, fourth or eighth; the chosen one's always, the
+  // ones it would touch then left out.
+  const ends = $derived.by(() => {
+    const each = width / Math.max(1, count), every = [1, 2, 4, 8].find((n) => each * n >= 20) ?? 16, clear = Math.ceil(26 / Math.max(1, each));
+    return Array.from({ length: count }, (_, L) => { const on = L === layer; return { on, text: on || (L % every === 0 && Math.abs(L - layer) >= Math.min(clear, every === 1 ? 1 : clear)) ? `${on && every > 1 ? "L" : ""}${L}` : "" }; });
+  });
 </script>
 
 <div class="atlas" style:--count={count} role="group" aria-label={label}>
@@ -291,7 +296,7 @@
     {#if pinBox}<span class="pin" aria-hidden="true" style:width="{pinBox.w}px" style:height="{bar}px" style:transform="translate({pinBox.x}px, {pinBox.y}px)"></span>{/if}
     {#if cursorBox}<span class="cursor" aria-hidden="true" style:width="{cursorBox.side}px" style:height="{cursorBox.side}px" style:transform="translate({cursorBox.x}px, {cursorBox.y}px)"></span>{/if}
   </div>
-  <div class="scale" aria-hidden="true">
+  <div class="scale" class:narrow aria-hidden="true">
     {#each ends as t, L (L)}<span class:on={t.on}><b>{t.text}</b></span>{/each}
   </div>
 </div>
@@ -326,6 +331,9 @@
   .scale > span { position: relative; }
   .scale b { position: absolute; left: 50%; top: 0; translate: -50% 0; color: var(--ink3); font: var(--type-meta); font-weight: 400; white-space: nowrap; transition: color var(--glide) var(--ease); }
   .scale .on b { color: var(--ink); font-weight: 600; }
+  /* (Where a column is narrower than its number the first and the last end with the chart.) */
+  .scale.narrow > span:first-child b { left: 0; translate: 0; }
+  .scale.narrow > span:last-child b { left: auto; right: 0; translate: 0; }
   @media (prefers-reduced-motion: reduce) { .u > i { animation: none; } }
   @media (forced-colors: active) { .u > i { background: CanvasText; } .u.sel > i { background: Highlight; } }
 </style>

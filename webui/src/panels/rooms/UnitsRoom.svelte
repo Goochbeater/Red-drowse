@@ -1,60 +1,50 @@
 <script lang="ts">
-  // The Units room (the Units canvas): the model's neurons and heads on this conversation, read at
+  // The Units room (the Units canvas): the model's neurons, its attention's and its heads on this conversation, read at
   // the token cursor (TokenStrip: a token of any turn, prompt tokens included, or the whole reply).
   // The atlas draws every layer as a column of its units (UnitAtlas): the strongest of each layer at
   // the token (at their peak over the reply, whole), or every neuron of it at the token; the units
   // most active there, the clearest writers of a word, or the units the catalog labels; a bar (All:
   // a cell) chooses its unit. The search names a word (the units that write it) or a unit's ID.
-  // Below, the units as rows (ID, label, a meter, the value) and the chosen one in brief: its value
-  // here and its peak, its activation token by token (a bar moves the cursor there), what it writes,
-  // its Push and Silence (lib/steerActions.ts: the term lands in the recipe's strip, its chip opened
-  // for the strength), and the way to the workbench (which selects it) or to its Neuron Lens page.
+  // Below, the units as rows (ID, label, a meter, the value) and the chosen one whole, as the
+  // inspector shows it and arranged as its Neuron Lens page is (UnitView).
   // Without a bound catalog, one link leads to the Artifacts room's unit catalog.
+  import { sessionState } from "../../lib/stores/session.svelte";
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { Icon, MorphText, Segmented, Swap, Token, formatValue, tokenParts } from "@stdlogits/logprob";
+  import { Icon, MorphText, Segmented, Token, tokenParts } from "@stdlogits/logprob";
   import UnitAtlas, { type AtlasField } from "./UnitAtlas.svelte";
   import TokenStrip from "./TokenStrip.svelte";
-  import LensAbsent from "../inspector/LensAbsent.svelte";
-  import { depthTint } from "../../lib/charts/depth";
+  import UnitView from "../inspector/UnitView.svelte";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
+  import type { AttentionActivity, AttentionKind } from "../../lib/attention";
+  import { ALIKE, known, telling } from "../../lib/simple/looks";
+  import { UnitLabels } from "../../drawers/token/labels.svelte";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
-  import { select } from "../../lib/stores/selection.svelte";
-  import { cursorAtIndex, moveCursor, settled, tokenCursor } from "../../lib/stores/tokenCursor.svelte";
+  import { settled, tokenCursor } from "../../lib/stores/tokenCursor.svelte";
   import {
+    fitsAttention,
     loadCatalog,
     nodeActivity,
     requestNodeActivity,
-    requestUnitRead,
     requestUnitsForWord,
     retryUnits,
     unitActivityAvailable,
     unitLabelFor,
-    unitRead,
     unitsAvailable,
     unitsForWord,
     unitsState,
-    unitTerm,
   } from "../../lib/stores/units.svelte";
-  import { steerRack } from "../../lib/stores/steering.svelte";
-  import { pushUnit, silenceUnit } from "../../lib/steerActions";
-  import { formatUnitTerm } from "../../lib/expression";
-  import { canPush, isPoled, isTapped, type UnitTerm } from "../../lib/unitTerms";
   import {
     decileCuts,
     decodeFloat16,
     FIRES_AT,
     labelText,
-    lensText,
-    isPoledRead,
-    orderedHalves,
     parseQuery,
+    absentUnit,
+    isFitted,
     parseUnit,
-    peakIndex,
-    peakPole,
-    poleOf,
-    primaryPlace,
-    readLabel,
     scaleText,
     signedValue as signed,
     strongestColumns,
@@ -63,20 +53,24 @@
     type AtlasBar,
     type UnitKind,
   } from "../../lib/units";
+  import { isPoled } from "../../lib/unitTerms";
   import type { ActivityPeak, UnitActivityJSON, UnitLabelJSON } from "../../lib/types";
 
-  type Kind = "mlp" | "head";
+  type Kind = "mlp" | "attention" | "head";
   type Filter = "active" | "writes" | "labelled";
 
   let kind = $state<Kind>("mlp");
+  /** Which side of attention is read. */
+  let side = $state<AttentionKind>("ov");
   let every = $state(false);
   let filter = $state<Filter>("active");
   let query = $state("");
   let committed = $state("");
   let sel = $state<string | null>(null);
   let layer = $state<number | null>(null);
-  let shown = $state(8);
-  let picks = $state(0);
+  /** Rows at first: as many as stand beside the unit, fewer where it stands under them. */
+  const FEW = () => (matchMedia("(max-width: 1080px)").matches ? 6 : 16);
+  let shown = $state(16);
   let search: HTMLInputElement | null = $state(null);
   /** A narrow window takes the search's short placeholder. */
   const narrow = new MediaQuery("max-width: 520px");
@@ -86,7 +80,7 @@
     if (!unitsState.catalogRead) void loadCatalog();
   });
   const bound = $derived(unitsState.catalog?.bound === true);
-  const credit = $derived(bound ? unitsState.catalog?.credit ?? null : null);
+  const credit = $derived(bound && !unitsState.unread ? unitsState.catalog?.credit ?? null : null);
   /** The catalog this model has and has not bound: its labels are fetched in the Artifacts room. */
   const catalogMissing = $derived(unitsState.catalog?.available === true && !bound);
 
@@ -128,6 +122,20 @@
     // Whole, a held token's population is not the reply's.
     return whole && value.population ? (loading?.value ?? null) : value;
   });
+
+  // ---------- the attention's neurons there, of the side chosen
+  const attends = $derived(fitsAttention() && kind === "attention");
+  const heed = $derived(attends && target ? { top: 1, rawIndex: focusRaw, attention: side } : null);
+  $effect(() => { if (target && heed && !genStatus.active) requestNodeActivity(target.nodeId, heed); });
+  const heeding = $derived(target && heed ? nodeActivity(target.nodeId, heed) : null);
+  /** The last that arrived, held while the next token's loads. */
+  let heard = $state.raw<{ value: AttentionActivity; whole: boolean } | null>(null);
+  $effect(() => { const value = heeding?.value?.attention; if (value) heard = { value, whole }; else if (!target) heard = null; });
+  const attended = $derived(heeding?.value?.attention ?? (heard?.whole === whole && heard.value.kind === side ? heard.value : null));
+
+  /** The layers whose neurons were fitted. */
+  const golden = $derived(new Set((attended?.top ?? []).filter(({ fitted }) => fitted).map(({ layer }) => layer)));
+
   const focusToken = $derived(whole ? null : data?.tokens.find(t => t.raw_index === (data.population?.raw_index ?? focusRaw)) ?? null);
 
   const pop = $derived.by(() => {
@@ -147,7 +155,7 @@
   const nLayers = $derived(pop?.neurons.length ?? Math.max(0, ...(data?.top ?? []).map(t => t.layer + 1)));
 
   /** The strongest ``perLayer`` units of each layer at the token, as peaks (each its value there). */
-  function strongestAt(values: Float32Array[], layers: number[], unitKind: Kind, perLayer: number): ActivityPeak[] {
+  function strongestAt(values: Float32Array[], layers: number[], unitKind: "mlp" | "head", perLayer: number): ActivityPeak[] {
     const out: ActivityPeak[] = [];
     values.forEach((row, i) => {
       const L = layers[i];
@@ -186,6 +194,7 @@
   const q = $derived(parseQuery(committed));
   /** The word whose writers show: the searched word, else (Writes a word) the token the atlas reads. */
   const word = $derived.by((): { ask: string; shown: string } | null => {
+    if (kind === "attention") return null;
     if (q.mode === "word") return { ask: q.word, shown: q.word };
     if (q.mode === "active" && filter === "writes" && focusToken) return { ask: `#${focusToken.token_id}`, shown: focusToken.token };
     return null;
@@ -197,7 +206,7 @@
 
   // ---------- the rows
   /** A unit as a row; ``pole`` is the side the row is about (a peak's sign, a writer's pole). */
-  interface Row { id: string; layer: number; kind: UnitKind; value: number | null; label: string | null; pole: "+" | "-" }
+  interface Row { id: string; layer: number; kind: UnitKind; value: number | null; label: string | null; pole: "+" | "-"; /** It was fitted to its head; `loose`: the words it is told by have little in common. */ fitted?: boolean; loose?: boolean }
   const labelOf = (id: string, pole: "+" | "-", label?: UnitLabelJSON | null) => labelText(label) ?? unitLabelFor(id, pole);
   const activeRows = $derived<Row[]>([...peaks].sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak)).map(t => {
     const pole = t.kind === "mlp" && t.peak < 0 ? "-" : "+";
@@ -210,24 +219,38 @@
     const pole = h.pole === "-" ? "-" : "+";
     return { id: h.unit, layer: h.layer, kind: "mlp", value: h.score, label: labelOf(h.unit, pole, h.label), pole };
   }));
+  const attentionRows = $derived<Row[]>((attended?.top ?? []).map((one) => {
+    const pole = one.peak < 0 ? "-" : "+", told = one.facts ? telling(one.kind, one.facts) : null;
+    return { id: one.unit, layer: one.layer, kind: one.kind, value: one.peak, label: told ? known(told.tokens, 5).join(", ") || null : unitLabelFor(one.unit, pole), pole, fitted: one.fitted, loose: told !== null && told.alike < ALIKE };
+  }));
+  const missing = $derived(q.mode === "id" && q.ref ? absentUnit(q.ref, sessionState.info?.architecture, fitsAttention()) : null);
+  /** Two units this model has, as they are typed. */
+  const like = $derived(kind === "attention" ? `L14${side}392` : `L14n392 or ${sessionState.info?.architecture?.attention_neurons ? "L3ov165" : "L3Q2"}`);
   const rows = $derived.by((): Row[] => {
     if (q.mode === "id") {
-      if (!q.ref) return [];
+      if (!q.ref || missing) return [];
       const id = q.ref.id;
-      const hit = activeRows.find(r => r.id === id);
-      return [hit ?? { id, layer: q.ref.layer, kind: q.ref.kind, value: null, label: unitLabelFor(id), pole: "+" }];
+      const hit = attentionRows.find(r => r.id === id) ?? activeRows.find(r => r.id === id);
+      return [hit ?? { id, layer: q.ref.layer, kind: q.ref.kind, value: null, label: unitLabelFor(id), pole: "+", fitted: isFitted(q.ref, sessionState.info?.architecture) }];
+    }
+    if (kind === "attention") {
+      const said = q.mode === "word" ? q.word.trim().toLowerCase() : null;
+      return attentionRows.filter((r) => said ? r.label?.toLowerCase().includes(said) : filter !== "labelled" || (r.label !== null && !r.loose));
     }
     if (word) return kind === "mlp" ? writerRows : [];
     const mine = activeRows.filter(r => r.kind === kind);
     return filter === "labelled" ? mine.filter(r => r.label) : mine;
   });
-  const rowsLoading = $derived(word ? writers?.status === "loading" || writers === null : (loading === null || loading.status === "loading") && !data);
-  const rowsError = $derived(word ? (writers?.status === "error" ? writers.error : null) : loading?.status === "error" ? loading.error : null);
+  const rowsLoading = $derived(kind === "attention" ? !attended && heeding?.status !== "error" : word ? writers?.status === "loading" || writers === null : (loading === null || loading.status === "loading") && !data);
+  const rowsFrom = $derived(kind === "attention" ? heeding : word ? writers : loading);
+  const rowsError = $derived(rowsFrom?.status === "error" ? rowsFrom.error : null);
   const top = $derived(Math.max(1e-9, ...rows.map(r => Math.abs(r.value ?? 0))));
   const visible = $derived(rows.slice(0, shown));
+  const labels = new UnitLabels();
+  $effect(() => { if (visible.length > 0) labels.want(visible.filter((r) => !r.fitted).map((r) => ({ unit: r.id }))); });
   $effect(() => {
     void committed; void filter;
-    untrack(() => { shown = 8; });
+    untrack(() => { shown = FEW(); });
   });
 
   // The list's count is always its rows; the model's whole population at the token, and the scale
@@ -235,11 +258,14 @@
   const heading = $derived.by((): { pre: string; word: string | null; meta: string } => {
     const units = (n: number) => `${n.toLocaleString()} ${n === 1 ? "unit" : "units"}`;
     if (q.mode === "id") return { pre: "Matches", word: null, meta: units(rows.length) };
+    if (kind === "attention" && q.mode === "word") return { pre: "Told by ", word: q.word, meta: units(rows.length) };
+    if (kind === "attention" && filter === "labelled") return { pre: whole ? "Named in this reply" : "Named here", word: null, meta: units(rows.length) };
     if (word) return { pre: "Writes ", word: word.shown, meta: writers?.value ? units(rows.length) : "" };
     if (filter === "labelled") return { pre: whole ? "Labelled in this reply" : "Labelled here", word: null, meta: units(rows.length) };
     return { pre: whole ? "Most active in this reply" : "Most active here", word: null, meta: units(rows.length) };
   });
-  const headingTip = $derived([
+  const SIDES = { ov: "output", q: "query", k: "key" } as const;
+  const headingTip = $derived(kind === "attention" ? attended ? `of ${attended.total.toLocaleString()} ${attended.synthetic === attended.total ? "synthetic " : ""}${SIDES[side]} neurons${attended.synthetic && attended.synthetic < attended.total ? `, ${attended.synthetic.toLocaleString()} of them synthetic` : ""} · values over each one's ${attended.synthetic || side !== "ov" ? "strongest" : "typical"} firing on ordinary text` : "" : [
     !whole && pop && nLayers ? `of ${(nLayers * (kind === "mlp" ? pop.nNeurons : pop.nHeads)).toLocaleString()} ${kind === "mlp" ? "neurons" : "heads"}` : "",
     data?.scale && scaleText(data.scale.source) ? `values over each unit's ${scaleText(data.scale.source)}` : "",
     data?.scale?.detail ?? "",
@@ -252,10 +278,9 @@
   let detail: HTMLElement | null = $state(null);
   const phone = new MediaQuery("max-width: 720px");
   function pick(row: Row): void {
-    if (row.id !== selected) picks += 1;
     sel = row.id;
     layer = row.layer;
-    if (row.kind === "mlp" || row.kind === "head") kind = row.kind;
+    turnTo(row.kind);
     if (phone.current) {
       void tick().then(() => detail?.scrollIntoView({
         block: "start",
@@ -263,22 +288,27 @@
       }));
     }
   }
+  /** The kind of unit the room shows, for one that was chosen. */
+  function turnTo(own: UnitKind): void {
+    if (own === "mlp" || own === "head") kind = own;
+    else if (fitsAttention() && (own === "q" || own === "k" || own === "ov" || own === "qk")) { kind = "attention"; if (own !== "qk") side = own; else if (side === "ov") side = "q"; }
+  }
   /** A unit chosen in the atlas: it and its layer, the list and the summary left where they are. */
   function pickInAtlas(id: string, L: number): void {
-    if (id !== selected) picks += 1;
     sel = id;
     layer = L;
   }
   // A search by ID chooses its unit, as choosing its row does.
   $effect(() => {
     const ref = q.mode === "id" ? q.ref : null;
-    if (ref) untrack(() => { if (ref.id !== selected) picks += 1; sel = ref.id; layer = ref.layer; if (ref.kind === "mlp" || ref.kind === "head") kind = ref.kind; });
+    if (ref) untrack(() => { sel = ref.id; layer = ref.layer; turnTo(ref.kind); });
   });
   const atLayer = $derived(layer ?? selRef?.layer ?? 0);
 
   // ---------- the atlas
   const columns = $derived.by((): AtlasBar[][] => {
     if (!nLayers) return [];
+    if (kind === "attention") return strongestColumns((attended?.top ?? []).filter((one) => filter !== "labelled" || q.mode !== "active" || rows.some(({ id }) => id === one.unit)), nLayers, attended?.each ?? 40);
     if (kind === "head") {
       return strongestColumns(peaks.filter(t => t.kind === "head"), nLayers, pop?.nHeads ?? Math.max(1, ...peaks.filter(t => t.kind === "head").map(t => t.index + 1)));
     }
@@ -291,6 +321,7 @@
   const lit = $derived.by((): Set<string> | null => {
     if (q.mode === "id") return q.ref ? new Set([q.ref.id]) : new Set();
     if (q.mode === "word" && kind === "head") return new Set();
+    if (q.mode === "word" && kind === "attention") return new Set(rows.map(({ id }) => id));
     return null;
   });
   const showAll = $derived(every && kind === "mlp" && pop !== null && !whole);
@@ -304,6 +335,7 @@
   const subset = $derived.by(() => {
     if (!pop) return "";
     if (kind === "head") return `all ${pop.nHeads} heads a layer`;
+    if (kind === "attention") return attended ? `the ${attended.each} most active of ${attended.channels.toLocaleString()} a layer` : "";
     const n = pop.nNeurons.toLocaleString();
     if (showAll) return `all ${n} a layer, in neuron order`;
     if (word && q.mode !== "id") return `the clearest writers of ${n} a layer`;
@@ -311,6 +343,7 @@
     return `the 40 most active of ${n} a layer`;
   });
   const layerFact = $derived.by(() => {
+    if (kind === "attention") return attended ? `L${atLayer}` : "";
     if (!pop) return "";
     const values = kind === "head" ? pop.heads[atLayer] : pop.neurons[atLayer];
     if (!values) return "";
@@ -325,80 +358,6 @@
     return `L${atLayer} · ${n.toLocaleString()} of ${values.length.toLocaleString()} active here`;
   });
 
-  // ---------- the selected unit, in brief
-  $effect(() => {
-    if (selected && available && !genStatus.active) requestUnitRead(selected, true);
-  });
-  $effect(() => {
-    if (selected && target && !genStatus.active) requestNodeActivity(target.nodeId, { units: [selected], top: 1 });
-  });
-  const selRead = $derived(selected ? (unitRead(selected, true)?.value ?? null) : null);
-  const selTrace = $derived(selected && target ? nodeActivity(target.nodeId, { units: [selected], top: 1 })?.value ?? null : null);
-  const trace = $derived(selected ? selTrace?.traces[selected] ?? null : null);
-  const tokens = $derived(selTrace?.tokens ?? []);
-  const peakAt = $derived(trace ? peakIndex(trace) : -1);
-  const peakMag = $derived(trace && peakAt >= 0 ? Math.abs(trace[peakAt] ?? 0) : 0);
-  /** The cursor's token in the trace. */
-  const hereAt = $derived(focusRaw === null ? -1 : tokens.findIndex(t => t.raw_index === focusRaw));
-  /** A bar of the trace moves the cursor to its token. */
-  function toToken(rawIndex: number | undefined): void {
-    if (rawIndex === undefined || !target) return;
-    moveCursor(cursorAtIndex(target.turnIdx, rawIndex));
-  }
-  /** The side of a neuron the summary reads, as the unit view opens it: the side that fired here
-   *  (its trace's peak; the row's sign while the trace loads), or, for a writer of the searched
-   *  word, the side that writes it. Its writes, label and link all come from that side. */
-  const selRow = $derived(selected ? rows.find(r => r.id === selected) ?? null : null);
-  const selPole = $derived.by((): "+" | "-" => {
-    if (!selRef || !isPoled(selRef.kind)) return "+";
-    if (word && q.mode !== "id" && selRow) return selRow.pole;
-    if (trace && peakAt >= 0) return peakPole(trace);
-    return selRow?.pole ?? "+";
-  });
-  const selSide = $derived(selRead && isPoledRead(selRead) ? poleOf(selRead, selPole) : null);
-  const selLabel = $derived(selRead ? labelText(readLabel(selRead, selPole)) : selected ? unitLabelFor(selected, selPole) : null);
-  const selLink = $derived(selRead ? (isPoledRead(selRead) ? selSide?.label?.url ?? (selRead.catalog.bound ? selRead.catalog.url : null) : selRead.label?.url ?? null) : null);
-  const writes = $derived.by(() => {
-    if (!selRead) return null;
-    const place = primaryPlace(selRead, selPole);
-    if (!place) return null;
-    const { primary } = orderedHalves(place);
-    return { lens: lensText(primary), family: primary.family, absent: primary.absent, tokens: primary.tokens };
-  });
-  const isHit = (t: string) => word !== null && t.trim().toLowerCase() === word.shown.trim().toLowerCase();
-  const selFact = $derived.by((): { b: string; pre: string; post: string } | null => {
-    if (!selRead) return null;
-    if (selRead.kind === "head" || selRead.kind === "expert") {
-      const v = selRead.firing.scale?.top;
-      const post = selRead.firing.scale?.source === "neutral" ? " on the neutral text" : "";
-      return typeof v === "number" ? { pre: selRead.kind === "head" ? "typical write " : "typical output ", b: formatValue(v), post } : null;
-    }
-    const rate = selSide?.firing.rate;
-    if (typeof rate === "number") return { pre: "fires on ", b: `${(rate * 100).toFixed(rate >= 0.1 ? 0 : 1)}%`, post: " of tokens" };
-    return selRead.kind === "qk" ? null : { pre: "write norm ", b: formatValue(selRead.scalars.w_norm), post: "" };
-  });
-  const tint = $derived(selRef && nLayers > 1 ? depthTint(selRef.layer / (nLayers - 1)) : null);
-
-  // ---------- the recipe: the chosen unit pushed (a neuron, either pole) or silenced, as the unit view
-  const selTerm = $derived(selected ? unitTerm(selected) : null);
-  const selEntry = $derived(selected ? steerRack.entries.get(selected) : undefined);
-  const selExpression = $derived(selected && selTerm && selEntry?.mode === "unit" ? formatUnitTerm(selected, selEntry) : null);
-  const selActions = $derived<{ term: UnitTerm; label: string }[]>(!selRef || !isTapped(selRef.kind)
-    ? []
-    : canPush(selRef.kind)
-      ? [{ term: "plus", label: "Push +" }, { term: "minus", label: "Push −" }, { term: "silence", label: "Silence" }]
-      : [{ term: "silence", label: "Silence" }]);
-  function act(term: UnitTerm): void {
-    if (!selected) return;
-    if (term === "silence") silenceUnit(selected);
-    else pushUnit(selected, term === "minus" ? "-" : "+");
-  }
-
-  function open(): void {
-    if (!selected) return;
-    select({ kind: "unit", id: selected });
-    goto("workbench");
-  }
   function onKey(event: KeyboardEvent): void {
     if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
     const target = event.target as HTMLElement | null;
@@ -416,18 +375,22 @@
   {:else}
     <TokenStrip />
     <div class="tools">
-      <Segmented label="Units" value={kind} onchange={(v) => { kind = v; if (v === "head" && filter === "writes") filter = "active"; }} options={[{ value: "mlp", label: "Neurons" }, { value: "head", label: "Heads" }]} />
-      <span class="seg-wrap" class:off={kind === "head" || whole} inert={kind === "head" || whole}>
+      <Segmented label="Units" value={kind} onchange={(v) => { kind = v; if (v !== "mlp" && filter === "writes") filter = "active"; sel = null; }} options={[{ value: "mlp", label: "Neurons" }, ...(fitsAttention() ? [{ value: "attention" as const, label: "Attention" }] : []), { value: "head", label: "Heads" }]} />
+      {#if kind === "attention"}
+        <Segmented label="Which side of attention" value={side} onchange={(v) => { side = v; sel = null; }}
+          options={[{ value: "ov", label: "Output", hint: "What was carried to it" }, { value: "q", label: "Query", hint: "What it looked for" }, { value: "k", label: "Key", hint: "What later tokens found it by" }]} />
+      {/if}
+      {#if kind === "mlp" && !whole}
         <Segmented label="Which neurons" value={every ? "all" : "strongest"} onchange={(v) => (every = v === "all")}
-          options={[{ value: "strongest", label: "Strongest" }, { value: "all", label: "All" }]} />
-      </span>
+          options={[{ value: "strongest", label: "Strongest" }, { value: "all", label: "All", hint: "Every neuron of every layer, in neuron order" }]} />
+      {/if}
       <Segmented label="Units shown" value={filter} onchange={(v) => (filter = v)}
-        options={[{ value: "active", label: "Active here" }, ...(kind === "mlp" ? [{ value: "writes" as const, label: "Writes a word" }] : []), ...(bound ? [{ value: "labelled" as const, label: "Labelled" }] : [])]} />
+        options={[{ value: "active", label: "Active here" }, ...(kind === "mlp" ? [{ value: "writes" as const, label: "Writes a word" }] : []), ...(kind === "attention" ? [{ value: "labelled" as const, label: "Named", hint: "Its words belong together" }] : bound ? [{ value: "labelled" as const, label: "Labelled" }] : [])]} />
       <div class="search">
         <Icon name="search" size={18} />
         <label class="sr-only" for="unit-q">Search units</label>
         <input id="unit-q" type="search" autocomplete="off" spellcheck="false" bind:this={search} value={query}
-          placeholder={narrow.current ? "A word, or an ID like L20 n344" : "Search a word, or an ID like L20 n344"}
+          placeholder={narrow.current ? `A word, or L14${kind === "attention" ? side : "n"}392` : `Search a word, or an ID like ${like}`}
           oninput={(e) => typed((e.currentTarget as HTMLInputElement).value)}
           onkeydown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape" && query) { e.preventDefault(); clear(); } }} />
         {#if query}
@@ -447,14 +410,15 @@
       </div>
       {#if columns.length > 0}
         <UnitAtlas {columns} rows={rowsPerColumn} {lit} selected={selected} layer={atLayer} onlayer={(L) => (layer = L)} onunit={pickInAtlas}
-          {field} {hits} {pin} label="Layers" />
-      {:else if loading?.status === "error"}
-        <div class="dw-row"><span class="meta">{loading.error}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
+          {field} {hits} {pin} gold={kind === "attention" ? (L) => golden.has(L) : null} label="Layers" />
+      {:else if (kind === "attention" ? heeding : loading)?.status === "error"}
+        <div class="dw-row"><span class="meta">{(kind === "attention" ? heeding : loading)?.error}</span>{#if !(kind === "attention" ? heeding : loading)?.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
       {:else if unreachable}
         <div class="ghost-atlas none"><span class="meta">This token has no replay record.</span></div>
       {:else if !target}
         <div class="ghost-atlas none">
           <span class="head">No reply yet</span>
+          <p class="meta">Send a message to map active neurons across layers, or search a word or neuron ID (like {like}) above.</p>
           <button type="button" class="dw-quiet" onclick={() => goto("workbench")}>Workbench<Icon name="right" /></button>
         </div>
       {:else}
@@ -471,23 +435,28 @@
         {#if visible.length > 0}
           <div class="rows">
             {#each visible as r (r.id)}
-              <button type="button" class="row" aria-pressed={r.id === selected}
-                style:--tint={depthTint(nLayers > 1 ? r.layer / (nLayers - 1) : null) ?? undefined} onclick={() => pick(r)}>
-                <span class="uid">{unitTitle(r.id)}</span>
-                <span class="ulabel">{r.label ?? ""}</span>
+              {@const tint = (r.fitted ? depthTint2 : depthTint)(nLayers > 1 ? r.layer / (nLayers - 1) : null) ?? undefined}
+              <button type="button" class="row" class:marked={kind === "attention"} aria-pressed={r.id === selected}
+                style:--tint={tint} onclick={() => pick(r)}>
+                <span class="uid">{#if kind === "attention"}<UnitMark kind={r.kind} tint={tint ?? "var(--tint)"} fitted={r.fitted} size={10} />{/if}{unitTitle(r.id)}</span>
+                <span class="ulabel" class:loose={r.loose}>{r.label ?? labels.label(r.id, r.kind, isPoled(r.kind) ? r.pole : null)?.text ?? ""}</span>
                 <span class="meter" class:neg={(r.value ?? 0) < 0}><i style:width="{Math.round((Math.abs(r.value ?? 0) / top) * 100)}%"></i></span>
                 <span class="uval">{r.value === null ? "–" : signed(r.value)}</span>
               </button>
             {/each}
           </div>
+        {:else if unitsState.unread}
+          <!-- (The atlas says why.) -->
         {:else if rowsError}
-          <div class="dw-row"><span class="meta">{rowsError}</span><button type="button" class="dw-text" onclick={retryUnits}>Try again</button></div>
+          <div class="dw-row"><span class="meta">{rowsError}</span>{#if !rowsFrom?.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
         {:else if rowsLoading}
           <div class="ghost-rows" aria-hidden="true">{#each [0, 1, 2, 3] as k (k)}<i></i>{/each}</div>
         {:else if q.mode === "id"}
-          <p class="meta none">No unit {committed.trim()}</p>
+          <p class="meta none">{missing ?? `No unit ${committed.trim()}`}</p>
         {:else if word}
           <p class="meta none">No unit writes <Token token={word.shown} /></p>
+        {:else if kind === "attention"}
+          <p class="meta none">{attended?.read === 0 ? "Nothing has looked back at this token yet" : q.mode === "word" ? "None of the strongest here is told by that word" : filter === "labelled" ? "No neuron here has words that belong together" : "No neuron fired here"}</p>
         {:else if data}
           <p class="meta none">{filter === "labelled" ? "No unit here has a label" : kind === "head" ? "No head wrote here" : "No neuron fired here"}</p>
         {/if}
@@ -500,56 +469,7 @@
       </section>
 
       {#if selected}
-        <Swap key={`${selected}:${picks}`}>
-          <section class="sum" aria-label="Selected unit" style:--tint={tint ?? undefined} bind:this={detail}>
-            <div class="name">
-              <h2 class="dw-title">{unitTitle(selected)}</h2>
-              {#if selLabel}<p class="label">{selLabel}</p>{/if}
-            </div>
-            <div class="acts">
-              <div class="dw-row">
-                {#each selActions as a (a.term)}
-                  <button type="button" class="dw-quiet act" aria-pressed={selTerm === a.term} onclick={() => act(a.term)}>
-                    {#if selTerm === a.term}<Icon name="check" />{/if}{a.label}
-                  </button>
-                {/each}
-              </div>
-              {#if selExpression}<span class="meta expr">{selExpression}</span>{/if}
-            </div>
-            <div class="dw-facts">
-              {#if trace && hereAt >= 0}<span>at <Token token={tokens[hereAt]?.token ?? ""} /> <b>{signed(trace[hereAt] ?? 0)}</b></span>{/if}
-              {#if trace && peakAt >= 0}<span>peak here <b>{signed(trace[peakAt] ?? 0)}</b> on <Token token={tokens[peakAt]?.token ?? ""} /></span>{/if}
-              {#if selFact}<span>{selFact.pre}<b>{selFact.b}</b>{selFact.post}</span>{/if}
-            </div>
-            {#if trace && trace.length > 0}
-              <div class="strip" style:--n={trace.length} role="group" aria-label={`${unitTitle(selected)} on each of the ${trace.length} tokens; choose one to read the atlas there`}>
-                {#each trace as v, i (i)}
-                  {@const a = Math.abs(v ?? 0)}
-                  <button type="button" class="s" class:on={i === hereAt} aria-label={`${tokens[i]?.token ?? ""} ${signed(v ?? 0)}`}
-                    onclick={() => toToken(tokens[i]?.raw_index)}>
-                    <i class:neg={(v ?? 0) < 0} class:lit={peakMag > 0 && a >= 0.4 * peakMag} style:height="{Math.max(2, peakMag > 0 ? (a / peakMag) * 32 : 2)}px"></i>
-                  </button>
-                {/each}
-              </div>
-            {/if}
-            {#if writes}
-              <div class="group">
-                <div class="dw-row"><h3 class="head">{selRef?.kind === "head" ? "Copies" : "Writes"}</h3><span class="meta">{writes.lens}</span></div>
-                {#if writes.absent}
-                  <LensAbsent family={writes.family} reason={writes.absent} />
-                {:else}
-                  <div class="toks">{#each writes.tokens.slice(0, 8) as t, i (`${i}:${t.token}`)}<Token token={t.token} flags={isHit(t.token) ? 1 : 0} {i} />{/each}</div>
-                {/if}
-              </div>
-            {:else}
-              <div class="ghost-toks" aria-hidden="true">{#each [56, 72, 48, 64, 80] as w, j (j)}<i style:width="{w}px"></i>{/each}</div>
-            {/if}
-            <div class="dw-row">
-              <button type="button" class="dw-quiet" onclick={open}>Open in workbench<Icon name="right" /></button>
-              {#if selLink}<a class="out" href={selLink} target="_blank" rel="noopener">Open in Neuron Lens<Icon name="external" /></a>{/if}
-            </div>
-          </section>
-        </Swap>
+        <section class="one" aria-label="Selected unit" bind:this={detail}><UnitView id={selected} lean={rows.find((r) => r.id === selected)?.pole ?? null} /></section>
       {/if}
     </div>
   {/if}
@@ -558,8 +478,6 @@
 <style>
   .units { gap: var(--s6); }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-  .seg-wrap { display: inline-flex; transition: opacity var(--fast) var(--ease); }
-  .seg-wrap.off { opacity: 0.4; }
   .search { flex: 1 1 320px; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: 44px; padding: 0 var(--s2) 0 var(--s4); border-radius: var(--r-pill); background: var(--wash); color: var(--ink3); transition: background-color var(--fast) var(--ease); }
   .search:focus-within { background: var(--wash2); }
   .search input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: var(--type-body); }
@@ -574,14 +492,19 @@
   .ghost-atlas { display: grid; place-items: center; height: 214px; border-radius: var(--r-box); background: var(--wash); }
   .ghost-atlas.none { padding: var(--s4); }
 
-  .below { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s7); }
-  .list { flex: 999 1 520px; max-width: 760px; min-width: 0; display: grid; gap: var(--s3); }
-  .rows { display: grid; gap: 2px; }
-  .row { display: grid; grid-template-columns: 88px minmax(0, 1fr) 56px 44px; gap: var(--s3); align-items: center; height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .below { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 8fr); align-items: start; gap: var(--s7); }
+  /* The list stays beside the unit it opened, however long that is, so the next one is a press away. */
+  .list { container-type: inline-size; position: sticky; top: var(--s4); min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); max-height: calc(100dvh - 2 * var(--s4)); }
+  .rows { display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .row { display: grid; grid-template-columns: 78px minmax(0, 1fr) 44px 40px; gap: var(--s3); align-items: center; height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .row:hover { background: var(--wash); }
   .row[aria-pressed="true"] { background: var(--wash2); }
   .row:active { scale: 0.99; }
   .uid { color: var(--ink); font: 600 14px/20px var(--display); letter-spacing: -0.01em; white-space: nowrap; }
+  .marked { grid-template-columns: 106px minmax(0, 1fr) 44px 40px; }
+  .marked .uid { display: flex; align-items: center; gap: 8px; }
+  .marked .uid > :global(.mark) { justify-self: center; margin: 0 1px; }
+  .ulabel.loose { color: var(--ink3); }
   .ulabel { overflow: hidden; color: var(--ink2); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
   .row[aria-pressed="true"] .ulabel { color: var(--ink); }
   .meter { position: relative; height: 4px; border-radius: 2px; background: var(--wash2); }
@@ -597,37 +520,27 @@
   .ghost-rows { display: grid; gap: 2px; }
   .ghost-rows > i { display: block; height: 36px; border-radius: var(--r-box); background: var(--wash); }
 
-  .sum { flex: 1 1 360px; max-width: 520px; min-width: 0; display: grid; gap: var(--s4); align-content: start; }
-  .name { display: grid; gap: var(--s1); }
-  .acts { display: grid; gap: var(--s2); }
-  .act[aria-pressed="true"] { background: var(--wash2); }
-  .expr { overflow-wrap: anywhere; }
-  .label { margin: 0; color: var(--ink); font: var(--type-label); }
-  .strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); align-items: end; height: 40px; }
-  .s { display: flex; align-items: flex-end; justify-content: center; height: 100%; min-width: 0; padding: 0 0 4px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; transition: background-color var(--fast) var(--ease); }
-  .s:hover, .s.on { background: var(--wash); }
-  .s > i { display: block; width: 62%; min-height: 2px; border-radius: 2px; background: var(--tint); opacity: 0.4; transition: height var(--glide) var(--ease), opacity var(--glide) var(--ease); }
-  .s > i.lit { opacity: 1; }
-  .s > i.neg { background: var(--ink3); opacity: 0.4; }
-  .group { display: grid; gap: var(--s2); min-width: 0; }
-  .group h3 { margin: 0; }
-  .ghost-toks { display: flex; flex-wrap: wrap; gap: var(--s1); }
-  .ghost-toks > i { display: block; height: 24px; border-radius: var(--r-chip); background: var(--wash); }
-  .out { display: inline-flex; align-items: center; gap: 6px; height: 36px; color: var(--ink2); font: var(--type-control); text-decoration: none; transition: color var(--fast) var(--ease); }
-  .out:hover { color: var(--ink); }
+  .one { min-width: 0; scroll-margin-top: var(--s4); }
+  /* (A label is read whole: where there is no room beside the name it goes under it.) */
+  @container (max-width: 480px) {
+    .row { grid-template-columns: minmax(0, 1fr) 44px 40px; gap: 2px var(--s2); height: auto; padding: 9px var(--s3); }
+    .row .ulabel { grid-area: 2 / 1 / 3 / 4; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+    .row .ulabel:empty { display: none; }
+  }
+  @media (max-width: 1080px) { .below { grid-template-columns: minmax(0, 1fr); } .list { position: static; max-height: none; } }
 
   /* Phone sizes and touch: every target 44 px (a token's bar is a column of the strip, so the strip
    * grows instead), and no key hint where there is no keyboard. */
   @media (max-width: 720px), (pointer: coarse) {
-    .row { height: 44px; }
+    .row { min-height: 44px; }
     .clear { width: 44px; height: 44px; }
-    .strip { height: 48px; }
     .split .dw-text { min-height: 44px; }
+  }
+  @media (max-width: 520px) {
+    .tools > :global(.seg) { width: 100%; }
+    .tools > :global(.seg button) { flex: 1 1 auto; min-width: 0; padding: 0 var(--s2); }
   }
   @media (pointer: coarse) {
     .search kbd { display: none; }
-  }
-  @media (max-width: 520px) {
-    .row { grid-template-columns: 80px minmax(0, 1fr) 40px 40px; gap: var(--s2); }
   }
 </style>

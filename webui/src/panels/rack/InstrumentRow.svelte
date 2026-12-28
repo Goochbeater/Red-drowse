@@ -89,9 +89,9 @@
   .mark :global(.bar) { width: 100%; }
   .value { color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
-  /* A narrow column (a phone, the Inspector beside a tablet's page): a shorter mark, a tighter value
-   * and inset, so a probe's name keeps its width. */
+  /* A narrow column (a phone, the Inspector beside a tablet's page): a shorter mark and a tighter value,
+   * so a probe's name keeps its width. */
   @container (max-width: 360px) {
-    .main { grid-template-columns: minmax(0, 1fr) 72px 40px; gap: var(--s2); padding: var(--s2); }
+    .main { grid-template-columns: minmax(0, 1fr) 72px 40px; gap: var(--s2); }
   }
 </style>

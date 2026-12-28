@@ -18,7 +18,7 @@ use crate::fit::linalg::symmetric_eigen;
 use crate::fit::math;
 use crate::fit::subspace::{CurvedSurface, Matrix, dot, eval_rbf, eval_rbf_jet};
 use crate::program::{
-    Curved, DenseUnits, Fire, Program, ResidualWrite, Rows, SitePoint, UnitWrite,
+    AxisUnit, Curved, DenseUnits, Fire, Program, ResidualWrite, Rows, SitePoint, UnitWrite,
 };
 
 /// The principal-angle guard: a plane whose `sin θ` (or a column whose
@@ -134,7 +134,7 @@ pub fn apply_residual(
     Ok(())
 }
 
-/// Apply `layer`'s dense unit writes at `point`, in order, to the rows `x`
+/// Apply `layer`'s dense and fitted unit writes at `point`, in order, to the rows `x`
 /// (`T × width`) of one forward; the row `sink_column` keeps its own
 /// activation.
 pub fn apply_units(
@@ -150,18 +150,24 @@ pub fn apply_units(
         return Ok(());
     };
     for write in &ops.units {
-        let UnitWrite::Dense(dense) = write else {
-            continue;
+        let at = match write {
+            UnitWrite::Dense(dense) => dense.point,
+            UnitWrite::Axis(axis) => axis.point,
+            UnitWrite::Sparse(_) => continue,
         };
-        if dense.point != point {
+        if at != point {
             continue;
         }
-        let rows = match frame[dense.control as usize] {
+        let rows = match frame[write.control() as usize] {
             Fire::Off => continue,
             Fire::All => 0..x.rows,
             Fire::Last => x.rows.saturating_sub(1)..x.rows,
         };
-        apply_dense(dense, x, rows, sink_column)?;
+        match write {
+            UnitWrite::Dense(dense) => apply_dense(dense, x, rows, sink_column)?,
+            UnitWrite::Axis(axis) => apply_axis(axis, x, rows, sink_column)?,
+            UnitWrite::Sparse(_) => {}
+        }
     }
     Ok(())
 }
@@ -186,6 +192,33 @@ fn apply_dense(
         for ((coord, keep), shift) in dense.coords.iter().zip(&dense.keep).zip(&dense.shift) {
             let slot = &mut row[*coord as usize];
             *slot = *slot * f64::from(*keep) + f64::from(*shift);
+        }
+    }
+    Ok(())
+}
+
+fn apply_axis(
+    axis: &AxisUnit,
+    x: &mut Matrix,
+    rows: std::ops::Range<usize>,
+    sink_column: Option<usize>,
+) -> Result<()> {
+    let start = axis.start as usize;
+    if x.cols != axis.width as usize || start + axis.read.len() > x.cols {
+        return Err(CoreError::new(
+            ErrorKind::Value,
+            format!("unit input has width {}, the write {}", x.cols, axis.width),
+        ));
+    }
+    let (read, write) = (vector(&axis.read), vector(&axis.write));
+    for t in rows {
+        if sink_column == Some(t) {
+            continue;
+        }
+        let span = &mut x.row_mut(t)[start..start + read.len()];
+        let out = f64::from(axis.amount) * (dot(span, &read) - f64::from(axis.mean));
+        for (slot, w) in span.iter_mut().zip(&write) {
+            *slot -= out * w;
         }
     }
     Ok(())

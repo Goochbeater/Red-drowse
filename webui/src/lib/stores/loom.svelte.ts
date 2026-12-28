@@ -19,7 +19,6 @@ import { pushToast } from "./toasts.svelte";
 import { chatLog, genStatus } from "./chat.svelte";
 import { reconcileTokenSelection } from "./selection.svelte";
 import { authoredRowIndex, rowGeometry } from "../tokenRows";
-import { invalidateEdgeLabels } from "./loomUi.svelte";
 import { hydrateProbeRackFromActiveNode } from "./probes.svelte";
 import { sessionState } from "./session.svelte";
 import { sendGenerate } from "./ws.svelte";
@@ -100,6 +99,7 @@ export function recomputeActivePath(): void {
     cursor = node?.parent_id ?? null;
   }
   loomTree.activePath = reversed.reverse();
+  for (const id of loomTree.activePath) ended.set(id, loomTree.activePath.at(-1)!);
 }
 
 /** Snake_case server token row → camelCase client ``TokenScore``.  Used
@@ -118,6 +118,7 @@ export function tokenRowToScore(row: NonNullable<LoomNodeJSON["tokens"]>[number]
   if (row.sampler_entropy !== undefined) out.samplerEntropy = row.sampler_entropy;
   if (row.perplexity !== undefined) out.perplexity = row.perplexity;
   if (row.top_alts) out.topAlts = row.top_alts;
+  if (row.odds) out.odds = row.odds;
   if (row.raw_index !== undefined) out.rawIndex = row.raw_index;
   if (m?.scores) out.probes = m.scores;
   if (m) out.measurements = m;
@@ -336,30 +337,6 @@ export function syncChatLogFromTree(preserveLiveTokens = true): void {
   reconcileTokenSelection();
 }
 
-function invalidateChangedEdgeLabels(nextNodes: readonly LoomNodeJSON[], removed: readonly string[]): void {
-  const changedEdges = new Set<string>();
-  const invalidateNodeEdges = (node: LoomNodeJSON): void => {
-    if (node.parent_id) changedEdges.add(`${node.parent_id}|${node.id}`);
-    for (const childId of loomTree.children_of.get(node.id) ?? []) {
-      changedEdges.add(`${node.id}|${childId}`);
-    }
-  };
-  for (const next of nextNodes) {
-    const previous = loomTree.nodes.get(next.id);
-    if (!previous || previous.parent_id !== next.parent_id ||
-      (previous.applied_steering ?? previous.recipe?.steering ?? null) !==
-        (next.applied_steering ?? next.recipe?.steering ?? null)) {
-      if (previous) invalidateNodeEdges(previous);
-      invalidateNodeEdges(next);
-    }
-  }
-  for (const id of removed) {
-    const node = loomTree.nodes.get(id);
-    if (node) invalidateNodeEdges(node);
-  }
-  invalidateEdgeLabels(changedEdges);
-}
-
 function replayContextChanged(nextNodes: readonly LoomNodeJSON[], removed: readonly string[]): boolean {
   return removed.length > 0 || nextNodes.some((next) => {
     const previous = loomTree.nodes.get(next.id);
@@ -382,7 +359,7 @@ export function applyTreeSnapshot(
   options: {
     preserveLiveTokens?: boolean;
     allowRevisionRegression?: boolean;
-    reconcileEdgeLabels?: boolean;
+    reconcile?: boolean;
   } = {},
 ): boolean {
   if (
@@ -406,14 +383,12 @@ export function applyTreeSnapshot(
       finishReason: null,
     });
   }
-  if (options.reconcileEdgeLabels && snap.model_id === loomTree.modelId &&
+  if (options.reconcile && snap.model_id === loomTree.modelId &&
     snap.session_id === loomTree.session_id && snap.root_id === loomTree.root_id) {
     const nextIds = new Set(snap.nodes.map((node) => node.id));
     const removed = [...loomTree.nodes.keys()].filter((id) => !nextIds.has(id));
-    invalidateChangedEdgeLabels(snap.nodes, removed);
     if (replayContextChanged(snap.nodes, removed)) invalidateTokenReadoutCache();
   } else {
-    invalidateEdgeLabels();
     invalidateTokenReadoutCache();
   }
   loomTree.loaded = true;
@@ -489,7 +464,6 @@ export function applyTreeDelta(ev: {
   // First event after bootstrap is the rev=1 mutation; accept rev > 0
   // when our local rev is 0 (cold start) without claiming a gap.
   if (loomTree.loaded && ev.rev > loomTree.rev + 1) return false;
-  invalidateChangedEdgeLabels([...(ev.added ?? []), ...(ev.updated ?? [])], ev.removed ?? []);
   if (replayContextChanged(ev.updated ?? [], ev.removed ?? [])) invalidateTokenReadoutCache();
   // ``added``: inject node + extend its parent's children list.  Node
   // payloads from the server may include a ``children`` field
@@ -550,22 +524,22 @@ export async function refreshLoomTree(strict = false): Promise<void> {
   if (genStatus.active && loomTree.loaded) return;
   try {
     const snap = await apiTree.get();
-    applyTreeSnapshot(snap, { reconcileEdgeLabels: true });
+    applyTreeSnapshot(snap, { reconcile: true });
   } catch (e) {
     const msg = userFacingError(e, "The conversation map could not be refreshed.");
     // A refresh failure after the initial snapshot is transient. Keep the
     // last authoritative map usable instead of replacing it with the empty
     // fatal-error state.
     if (!loomTree.loaded) loomTree.error = msg;
-    pushToast(`tree: ${msg}`, { kind: "error" });
+    pushToast(msg, { kind: "error" });
     if (strict) throw e;
   }
 }
 
 /** Surface mutation failures without invalidating the loaded tree. */
-function _captureLoomError(op: string, e: unknown): void {
+function _captureLoomError(e: unknown): void {
   const msg = userFacingError(e, "That conversation change could not be saved.");
-  pushToast(`${op}: ${msg}`, { kind: "error" });
+  pushToast(msg, { kind: "error" });
 }
 
 export const LOOM_DELETE_DURING_GENERATION_MESSAGE =
@@ -600,7 +574,20 @@ export async function loomNavigate(node_id: string): Promise<void> {
     await apiTree.navigate(node_id);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("navigate", e);
+    _captureLoomError(e);
+  }
+}
+
+/** Where the conversation through a node was left off last, else the end of what was written latest below it. */
+const ended = new Map<string, string>();
+export function endBelow(node_id: string): string {
+  const known = ended.get(node_id);
+  for (let up = known ? loomTree.nodes.get(known) : undefined; up; up = up.parent_id ? loomTree.nodes.get(up.parent_id) : undefined) if (up.id === node_id && known !== node_id) return known!;
+  let end = node_id;
+  for (;;) {
+    const below = (loomTree.children_of.get(end) ?? []).flatMap((id) => loomTree.nodes.get(id) ?? []);
+    if (!below.length) return end;
+    end = below.reduce((latest, one) => (one.created_at >= latest.created_at ? one : latest)).id;
   }
 }
 
@@ -609,7 +596,7 @@ export async function loomEdit(node_id: string, text: string): Promise<void> {
     await apiTree.edit(node_id, text);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("edit", e);
+    _captureLoomError(e);
   }
 }
 
@@ -623,7 +610,7 @@ export async function loomBranch(
     await refreshLoomTree();
     return r.node_id;
   } catch (e) {
-    _captureLoomError("branch", e);
+    _captureLoomError(e);
     return null;
   }
 }
@@ -652,7 +639,7 @@ export async function loomDelete(node_id: string): Promise<boolean> {
     await refreshLoomTree();
     return true;
   } catch (e) {
-    _captureLoomError("delete", e);
+    _captureLoomError(e);
     return false;
   }
 }
@@ -662,7 +649,7 @@ export async function loomStar(node_id: string, on: boolean): Promise<void> {
     await apiTree.star(node_id, on);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("star", e);
+    _captureLoomError(e);
   }
 }
 
@@ -671,7 +658,7 @@ export async function loomNote(node_id: string, text: string): Promise<void> {
     await apiTree.note(node_id, text);
     await refreshLoomTree();
   } catch (e) {
-    _captureLoomError("note", e);
+    _captureLoomError(e);
   }
 }
 
@@ -698,7 +685,7 @@ export async function loomRegenerateNode(
       generate_seat: node.role,
     });
   } catch (e) {
-    _captureLoomError("regenerate", e);
+    _captureLoomError(e);
   }
 }
 
@@ -731,6 +718,6 @@ export async function loomContinueFromCommitted(
       generate_seat: node.role === "user" ? "assistant" : "user",
     });
   } catch (e) {
-    _captureLoomError("regenerate", e);
+    _captureLoomError(e);
   }
 }

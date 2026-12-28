@@ -10,7 +10,7 @@
   // never typed: a recipe from elsewhere (an agent's, a saved conversation's, the command line's)
   // becomes chips when they can hold it, and otherwise shows as one read-only chip that says why and
   // can be cleared.
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { MorphText, expand, reducedMotion } from "@stdlogits/logprob";
   import TermEditor from "./rack/TermEditor.svelte";
   import SteerPicker from "./rack/SteerPicker.svelte";
@@ -24,14 +24,15 @@
   } from "../lib/stores/steering.svelte";
   import { closeTermEditor, openTermEditor, termOpen } from "../lib/stores/selection.svelte";
   import { sessionState } from "../lib/stores/session.svelte";
-  import { unitTermLabel } from "../lib/stores/units.svelte";
+  import { unitMark, unitTermLabel } from "../lib/stores/units.svelte";
   import { rackEditQueued } from "../lib/stores/pending.svelte";
   import { steerPicker } from "../lib/stores/workbench.svelte";
   import { UnitLabels } from "../drawers/token/labels.svelte";
   import { isPoled, unitKindOf } from "../lib/unitTerms";
+  import UnitMark from "../lib/ui/UnitMark.svelte";
   import { depthSpan, layerRunsText } from "../lib/steering/layers";
   import { placeOf } from "../lib/steering/termLayers.svelte";
-  import { chipStrength, termSource, termTitle, triggerWord, unitLayer, wrapPieces } from "../lib/steering/terms";
+  import { chipStrength, termSource, termTitle, triggerWord, wrapPieces } from "../lib/steering/terms";
   import type { SteerEntry } from "../lib/types";
 
   /** The order families show in, as everywhere an order is chosen: units (neurons and heads), lens
@@ -56,16 +57,17 @@
     .sort(([a, x], [b, y]) => ORDER[x.mode] - ORDER[y.mode] || a.localeCompare(b))
     .map(([name, entry]) => {
       const place = placeOf(name, entry, model);
-      const unitAt = entry.mode === "unit" ? unitLayer(name) : null;
       const scoped = entry.mode !== "unit" && entry.layers != null;
-      const layers = unitAt !== null ? `${unitAt}` : scoped ? (place.selected.length ? layerRunsText(place.selected) : "no layers") : "";
+      // (A unit's name says its layer.)
+      const layers = scoped ? (place.selected.length ? layerRunsText(place.selected) : "no layers") : "";
       return {
         name,
         enabled: entry.enabled,
         strength: chipStrength(name, entry, steerRack.subspaceAlong),
         title: termTitle(name, entry, entry.mode === "manifold" ? manifoldByName(name) : null, lensTokenText),
         unit: entry.mode === "unit",
-        source: unitChipLabel(name, entry) ?? termSource(name, entry),
+        mark: entry.mode === "unit" ? unitMark(name) : null,
+        source: unitChipLabel(name, entry) ?? (entry.mode === "unit" ? unitMark(name)?.noun : null) ?? termSource(name, entry),
         span: place.where ? depthSpan(place.selected, place.where.nLayers) : null,
         meta: [layers, triggerWord(entry)].filter(Boolean).join(" · "),
       };
@@ -74,6 +76,17 @@
   const note = $derived(steerRack.recipeNote);
   const open = $derived(termOpen.name !== null && steerRack.entries.has(termOpen.name) ? termOpen.name : null);
   const openEntry = $derived(open === null ? undefined : steerRack.entries.get(open));
+
+  /** The chips. On a phone they are one line to swipe through, which stops at the one that is open. */
+  let terms: HTMLElement | null = $state(null);
+  $effect(() => {
+    if (open === null || !terms) return;
+    const strip = terms;
+    void tick().then(() => {
+      const chip = strip.querySelector('[aria-pressed="true"]');
+      if (chip && strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: strip.scrollLeft + chip.getBoundingClientRect().left - strip.getBoundingClientRect().left - 24, behavior: reducedMotion() ? "auto" : "smooth" });
+    });
+  });
 
   $effect(() => {
     // A term taken off the rack elsewhere (a recipe from an agent, a tool) leaves nothing to edit. A
@@ -153,6 +166,7 @@
 
 <div class="recipe">
   <div class="dw-recipe" role="group" aria-label="Steering">
+    {#if recipe !== null || chips.length || removed}<div class="terms" bind:this={terms}>
     {#if recipe !== null}
       <!-- The tip says what the open panel says at length: it goes while the panel shows, so a tap
            (which shows a tip on touch) never leaves it over the read-only reason. -->
@@ -165,9 +179,9 @@
         <button type="button" class="dw-term" class:is-off={!chip.enabled} class:is-unit={chip.unit} aria-pressed={open === chip.name}
           aria-expanded={open === chip.name} data-tip={chip.name} onclick={() => toggle(chip.name)}>
           <span class="dw-alpha"><MorphText text={chip.strength} /></span>
-          <span class="dw-term-name">{chip.title}</span>
-          {#if chip.source}<span class="meta">{chip.source}</span>{/if}
-          <span class="dw-span" aria-hidden="true">{#if chip.span}<i style:left="{chip.span.left}%" style:width="{chip.span.width}%" style:background={chip.span.background}></i>{/if}</span>
+          <span class="dw-term-name">{#if chip.mark}<UnitMark kind={chip.mark.kind} tint={chip.mark.tint} fitted={chip.mark.fitted} size={10} />{/if}{chip.title}</span>
+          {#if chip.source}<span class="meta source">{chip.source}</span>{/if}
+          <span class="dw-span" aria-hidden="true">{#if chip.span}<i style:left="{chip.span.left}%" style:width="{chip.span.width}%" style:background={chip.mark?.fitted ? chip.mark.tint : chip.span.background}></i>{/if}</span>
           {#if chip.meta}<span class="meta">{chip.meta}</span>{/if}
         </button>
       {/each}
@@ -176,6 +190,7 @@
         <button type="button" class="dw-text undo" onclick={undo}>Undo</button>
       {/if}
     {/if}
+    </div>{/if}
     <button type="button" class="dw-add" aria-expanded={adding} onclick={toggleAdding}>+ Steer</button>
   </div>
 
@@ -209,15 +224,21 @@
 </div>
 
 <style>
-  .recipe { display: grid; gap: var(--s2); min-width: 0; }
+  .recipe { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+  .dw-recipe { flex: none; }
+  .terms { display: contents; }
   .held .dw-term-name { max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* A unit's chip names it by its ID, as every unit row does. */
-  .is-unit .dw-term-name { font: 600 14px/20px var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .is-unit .dw-term-name { display: inline-flex; align-items: center; gap: 8px; flex: none; font: 600 14px/20px var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .source { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .dw-recipe > .dw-add:first-child:not([aria-expanded="true"]) { margin-left: calc(-1 * var(--s3)); }
   .gone { padding: 0 var(--s2) 0 var(--s3); white-space: nowrap; }
   .undo { height: 36px; padding: 0 var(--s2); }
   .dw-span > i { transition: left var(--glide) var(--ease), width var(--glide) var(--ease); }
-  .editor { min-width: 0; padding-top: var(--s2); }
-  .adding { min-width: 0; padding-top: var(--s2); }
+  /* (What is being steered stays in sight over it.) */
+  .editor, .adding, .held-recipe { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .editor { min-width: 0; max-height: max(300px, calc(100dvh - 460px)); margin-top: var(--s2); border-radius: var(--r-row); }
+  .adding { display: flex; flex-direction: column; min-width: 0; margin-top: var(--s2); border-radius: var(--r-row); background: var(--wash); }
   /* The read-only recipe, open: the term editor's surface, its expression on paper. */
   .held-recipe { display: grid; gap: var(--s3); min-width: 0; padding: var(--s5); border-radius: var(--r-row); background: var(--wash); }
   .held-recipe .meta { margin: 0; overflow-wrap: anywhere; }
@@ -225,16 +246,21 @@
   .text { flex: 1 1 0; min-width: 0; margin: 0; color: var(--ink); font: var(--type-body); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
   .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
   @media (max-width: 720px) {
-    .dw-recipe { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4); }
-    .dw-recipe::-webkit-scrollbar { display: none; }
-    .dw-recipe > * { flex: none; }
+    /* The chips are one line to swipe through, and "+ Steer" stays beside it. */
+    .dw-recipe { flex-wrap: nowrap; }
+    .terms { display: flex; flex: 0 1 auto; align-items: center; gap: var(--s1); min-width: 0; margin-left: calc(-1 * var(--s4)); padding-left: var(--s4); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+    .terms::-webkit-scrollbar { display: none; }
+    .terms > *, .dw-recipe > .dw-add { flex: none; }
+    .terms > .dw-term { max-width: min(100%, 268px); }
+    .is-unit .dw-span, .dw-term:not(.is-unit) > .source { display: none; }
+    @supports (animation-timeline: scroll()) {
+      .terms { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--more-above) calc(100% - var(--more-below)), transparent); animation: more-above linear both, more-below linear both; animation-timeline: scroll(self inline); animation-range: 0 28px, calc(100% - 40px) 100%; }
+    }
     .dw-recipe .dw-term, .dw-recipe .dw-add, .undo { height: 44px; }
-    /* "+ Steer" stays at the strip's end in view while the chips scroll under it. */
-    .dw-recipe > .dw-add { position: sticky; right: 0; z-index: 1; background: var(--paper); }
-    .dw-recipe > .dw-add:hover, .dw-recipe > .dw-add[aria-expanded="true"] { background: var(--wash); }
     /* The open editor is taller than a phone's dock can hold, and the workbench does not scroll:
      * it scrolls on its own, so Where, the expression, Remove and Done stay reachable. */
     .editor { max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain; }
+    @media (max-height: 520px) { .terms .dw-span { display: none; } }
     .held-recipe { padding: var(--s4); }
     .held-recipe .dw-text { position: relative; }
     .held-recipe .dw-text::after { content: ""; position: absolute; inset: -14px -8px; }

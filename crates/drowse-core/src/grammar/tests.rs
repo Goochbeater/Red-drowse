@@ -62,6 +62,17 @@ fn plain_terms_merge_and_default() {
     );
 }
 
+/// Nothing is advised that would be refused too: a QK neuron can't be silenced either.
+#[test]
+fn a_qk_push_is_refused_without_advice() {
+    let refused = error("0.5 L7/qk440");
+    assert_eq!(
+        refused.message,
+        "a QK neuron writes its layer's recurrent state, not the residual"
+    );
+    assert_eq!(refused.col, Some(4));
+}
+
 #[test]
 fn atoms_canonicalize() {
     let s = parse("0.5 High-Context + 0.5 alice/Foo_Bar:sae + jlens/Paris + slens/#12 + sae/7");
@@ -104,7 +115,7 @@ fn bare_atoms_climb_the_ladder() {
 
 #[test]
 fn ablations_projections_and_units() {
-    let s = parse("!a + 0.5 !b{4,5}@response - !L08/mlp0344 + 0.3 a~b - 0.2 c|d{workspace}");
+    let s = parse("!a + 0.5 !b{4,5}@response - !L08/n0344 + 0.3 a~b - 0.2 c|d{workspace}");
     assert_eq!(
         s.get("!a"),
         Some(&Term::Ablation {
@@ -116,7 +127,7 @@ fn ablations_projections_and_units() {
     );
     assert!(s.get("!b{4-5}").is_some());
     assert_eq!(
-        s.get("!L8/mlp344"),
+        s.get("!L8/n344"),
         Some(&Term::UnitAblation {
             unit: UnitRef {
                 kind: UnitKind::Mlp,
@@ -134,7 +145,7 @@ fn ablations_projections_and_units() {
     ));
     assert_eq!(
         format_expr(&s).unwrap(),
-        "!a + 0.5 !b{4-5}@response - !L8/mlp344 + 0.3 a~b - 0.2 c|d{workspace}"
+        "!a + 0.5 !b{4-5}@response - !L8/n344 + 0.3 a~b - 0.2 c|d{workspace}"
     );
 }
 
@@ -148,7 +159,7 @@ fn triggers_round_trip() {
         "0.5 x@when:angry.calm>0.4",
         "0.5 x@when:default/emotions@happy>-1.5",
         "0.5 x@after&when:p[3]<=0",
-        "0.5 x@both&when:L8/mlp344>=-0.5",
+        "0.5 x@both&when:L8/n344>=-0.5",
         "0.5 x@first:16&when:jlens/#12<0.05",
         "0.5 x@when:m:fraction>0.3",
         "0.5 x@when:m~a>0.3",
@@ -204,9 +215,9 @@ fn errors_point_at_columns() {
         ("x{4}{5}", "a term takes one layer clause", Some(4)),
         ("x@response{4}", "the layer clause goes before", Some(10)),
         (
-            "L8/mlp344{4}",
+            "L8/n344{4}",
             "a unit ('L8/…') carries its own layer",
-            Some(9),
+            Some(7),
         ),
         (
             "0.5 L20/Q3",
@@ -220,11 +231,11 @@ fn errors_point_at_columns() {
         ),
         ("L21/QK9", "'L21/QK9' names no unit", Some(4)),
         (
-            "L8/mlp344.x",
-            "'L8/mlp344' is a whole unit and takes no '.'",
-            Some(9),
+            "L8/n344.x",
+            "'L8/n344' is a whole unit and takes no '.'",
+            Some(7),
         ),
-        ("L8/mlp344~a", "a unit ('L8/mlp344', 'L20/Q17', …)", Some(9)),
+        ("L8/n344~a", "a unit ('L8/n344', 'L20/Q17', …)", Some(7)),
         (
             "jlens/a:raw",
             "'jlens/' atoms name instrument units and take no ':raw' variant",
@@ -253,9 +264,9 @@ fn errors_point_at_columns() {
             Some(8),
         ),
         (
-            "x@when:L8/mlp344:fraction>1",
-            "a unit probe ('L8/mlp344') is one scalar and takes no channel suffix (':')",
-            Some(16),
+            "x@when:L8/n344:fraction>1",
+            "a unit probe ('L8/n344') is one scalar and takes no channel suffix (':')",
+            Some(14),
         ),
         (
             "x@when:m:frac>1",
@@ -453,7 +464,7 @@ fn probe() -> impl Strategy<Value = String> {
             .prop_map(|(a, m, l)| format!("{a}{m}{l}")),
         (0u32..9999).prop_map(|n| format!("jlens/#{n}")),
         (0u32..9999).prop_map(|n| format!("sae/{n}")),
-        Just("L8/mlp344".to_owned()),
+        Just("L8/n344".to_owned()),
     ]
 }
 
@@ -641,7 +652,7 @@ fn ir_json_reads_fields_in_any_order() {
                                 "along": -0.0, "manifold": "m", "layers": "workspace"}},
         {"key": "a~b", "term": {"onto": "b", "kind": "projected", "coeff": 0.5,
                                 "operator": "~", "base": "a", "layers": [3, 1]}},
-        {"key": "!L8/mlp344", "term": {"kind": "unit_ablation", "unit": "L8/mlp344",
+        {"key": "!L8/n344", "term": {"kind": "unit_ablation", "unit": "L8/n344",
                                            "coeff": 1.0, "control": {"prompt": false}}},
         {"key": "x", "term": {"kind": "vector", "coeff": 2}}
     ]}"#;
@@ -667,7 +678,7 @@ fn ir_json_reads_fields_in_any_order() {
     assert_eq!(s.control, Control::BOTH);
     assert_eq!(
         format_expr(&s).unwrap(),
-        "-0 m%0.5,-0{workspace} + 0.5 a~b{1,3} + !L8/mlp344@response + 2 x"
+        "-0 m%0.5,-0{workspace} + 0.5 a~b{1,3} + !L8/n344@response + 2 x"
     );
     let bad = r#"{"terms": [{"key": "x", "term": {"kind": "unit_ablation", "unit": "neuron/8", "coeff": 1}}]}"#;
     let error = serde_json::from_str::<Steering>(bad)

@@ -13,6 +13,7 @@ import type {
 } from "../../lib/types";
 import { formatP } from "./layers";
 import type { UnitKind } from "../../lib/unitTerms";
+import { unitTitle } from "../../lib/units";
 
 export type AnatomyColumn = "reads_as" | "attention" | "mlp" | "steering";
 
@@ -163,13 +164,8 @@ export function anatomyLead(layers: readonly AnatomyLayer[], tokenId: number): n
   return lead;
 }
 
-/** A unit as the catalog writes it: a unit spaced from its layer (`L31/mlp4410` → `L31 mlp4410`), a
- *  block, whose token is in capitals, joined to it (`L28/Q12` → `L28Q12`). */
-export function unitShort(unit: string): string {
-  const match = /^(L\d+)\/(mlp|ov|qk|Q|V|MLP)(\d+)$/.exec(unit);
-  if (!match) return unit;
-  return `${match[1]}${/^[A-Z]/.test(match[2]) ? "" : " "}${match[2]}${match[3]}`;
-}
+/** A unit as the catalog writes it: `L31/n4410` is `L31n4410`. */
+export { unitTitle as unitShort } from "../../lib/units";
 
 export interface PushRow {
   unit: string;
@@ -214,7 +210,7 @@ export function pushRows(units: readonly AnatomyUnit[], layers: readonly Anatomy
     const overScale = u.activation_over_scale ?? own?.activation_over_scale ?? null;
     return {
       unit: u.unit,
-      short: unitShort(u.unit),
+      short: unitTitle(u.unit),
       kind: u.kind,
       layer: u.layer,
       contribution: u.contribution,
@@ -299,7 +295,7 @@ export function patternRows(
   context: readonly string[] | null,
 ): { unit: string; short: string; layer: number; contribution: number; pieces: HeatPiece[]; sink: number }[] {
   if (!patterns || !context) return [];
-  return patterns.map(p => ({ unit: p.unit, short: unitShort(p.unit), layer: p.layer, contribution: p.contribution, ...heatRow(p.weights, context) }));
+  return patterns.map(p => ({ unit: p.unit, short: unitTitle(p.unit), layer: p.layer, contribution: p.contribution, ...heatRow(p.weights, context) }));
 }
 
 /** A unit's label as a row shows it: what it writes, else what it fires on or attends to, else a

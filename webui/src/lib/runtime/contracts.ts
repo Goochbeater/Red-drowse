@@ -1,3 +1,5 @@
+import type { AttentionActivity, AttentionKind, FittedReadJSON, TokenAttention, TokenAttentionOptions } from "../attention";
+import type { Circuit, CircuitOptions } from "../circuit";
 import type {
   CorrelationData,
   CreateDiscoverManifoldRequest,
@@ -7,10 +9,13 @@ import type {
   FilterMatchesJSON,
   FitManifoldRequest,
   GenerateManifoldRequest,
+  HeadPatternJSON,
   InstallManifoldRequest,
   InstrumentFamily,
   InstrumentLiveState,
   LensTokenValidationJSON,
+  LensGridJSON,
+  LensGridTrack,
   LoomNodeJSON,
   LoomTreeJSON,
   ManifoldInfo,
@@ -39,6 +44,7 @@ import type {
   UnitActivityJSON,
   UnitCatalogJSON,
   UnitFindJSON,
+  UnitLabelJSON,
   UnitLabelsJSON,
   UnitTopJSON,
   VectorInfo,
@@ -279,7 +285,7 @@ export interface ModelThinkingProfile {
 
 export interface CatalogInstrumentPack {
   id: string;
-  kind: "core" | "jlens" | "slens" | "units" | "sae";
+  kind: "core" | "jlens" | "slens" | "units" | "attention" | "sae";
   displayName: string;
   license: string;
   sourceRepository: string;
@@ -604,9 +610,18 @@ export interface RuntimeInstrumentsService {
     body: InstalledInstrumentPackActivationRequest,
     id?: string,
   ): Promise<InstalledInstrumentPackActivationResult>;
+  /** In the browser, `("lens", { operation: "fetch" })` without a `source` makes a word's reading
+   *  quick ahead of time: the lens files the installed packs left for later, then their matrices on
+   *  the GPU, out of a reply's way. */
   startPreparation(family: InstrumentFamily, body: { operation: PreparationOp } & Record<string, unknown>, id?: string): Promise<PreparationStatusJSON>;
   preparationStatus(family: InstrumentFamily, id?: string): Promise<PreparationStatusJSON>;
   cancelPreparation(family: InstrumentFamily, id?: string): Promise<PreparationStatusJSON>;
+  /**
+   * How much of what a word's reading fetches is still to download on this
+   * device, of how much (the files `startPreparation("lens")` would bring).
+   * Optional: a runtime whose lenses are all local may leave it undefined.
+   */
+  readingFiles?(id?: string): Promise<{ missingBytes: number; totalBytes: number }>;
   tokenReadout(
     family: InstrumentFamily,
     nodeId: string,
@@ -622,14 +637,29 @@ export interface RuntimeInstrumentsService {
    * One loom token, every layer: the replay envelope's `anatomy` (what the
    * residual reads as, what attention and the MLP added, the units that
    * pushed the token, the top heads' attention). Optional: a runtime without
-   * it leaves it undefined (`replayCapabilities` tells the UI).
+   * it leaves it undefined (`replayCapabilities` tells the UI). The first may
+   * wait for the lenses; `onProgress` gets the token readout's events, with
+   * `phase` `fetching` (bytes) or `loading` (matrices).
    */
   tokenAnatomy?(
     nodeId: string,
     rawIndex: number,
     options?: TokenAnatomyOptions,
     id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
   ): Promise<{ measurements: MeasurementsEnvelopeJSON }>;
+  /**
+   * Which earlier words one loom token looked at, and through which neurons:
+   * the replay envelope's `attention` (lib/attention.ts). Optional, as
+   * `tokenAnatomy`; `onProgress` as there.
+   */
+  tokenAttention?(
+    nodeId: string,
+    rawIndex: number,
+    options?: TokenAttentionOptions,
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<{ measurements: MeasurementsEnvelopeJSON & { attention: TokenAttention } }>;
   /**
    * Every neuron's and head's activity over a loom node's tokens: the top
    * units by peak, traces of the requested units and one token's packed
@@ -639,7 +669,39 @@ export interface RuntimeInstrumentsService {
     nodeId: string,
     options?: UnitActivityOptions,
     id?: string,
-  ): Promise<UnitActivityJSON>;
+  ): Promise<UnitActivityJSON & { attention?: AttentionActivity }>;
+  /**
+   * The lens at every layer of a run of positions: the grid a J-space is read as.
+   * Columns are positions of the node's own forward (its prompt, then its
+   * tokens), rows the layers the family reads. The last layer of the R family
+   * is what the model put out there. Optional, as `tokenAnatomy`; `onProgress`
+   * as there.
+   */
+  lensGrid?(
+    nodeId: string,
+    options?: LensGridOptions,
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<LensGridJSON>;
+  /**
+   * What led up to one box of `lensGrid`: how far its word stands above an
+   * average one, as what the neurons, the attention neurons and the words
+   * before gave it, a few steps back
+   * (lib/circuit.ts). Optional, as `tokenAnatomy`; `onProgress` as there.
+   */
+  circuit?(
+    nodeId: string,
+    options: CircuitOptions,
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<Circuit>;
+  /** One attention head's whole pattern over a node's positions. Optional, as `tokenAnatomy`. */
+  headPattern?(
+    nodeId: string,
+    unit: string,
+    options?: { steered?: boolean; raw?: boolean },
+    id?: string,
+  ): Promise<HeadPatternJSON>;
   /**
    * Unit reads (optional: a runtime without them omits these members, and
    * `unitReadsAvailable` hides the unit views). `unitRead` is one unit from
@@ -647,9 +709,16 @@ export interface RuntimeInstrumentsService {
    * its copies, suppressions and inputs, per OV neuron pole its write
    * and value row (and its gate), per QK neuron pole its key and query
    * rows, each through the depth rule's S/R pair, with firing statistics and
-   * the catalog label; an expert's firing and label.
+   * the catalog label; an expert's firing and label. A first read may wait
+   * for its layer's lens files; `onProgress` then gets `phase` `fetching`
+   * events in bytes.
    */
-  unitRead?(unit: string, options?: { k?: number; hideHubs?: boolean }, id?: string): Promise<UnitReadJSON>;
+  unitRead?(
+    unit: string,
+    options?: { k?: number; hideHubs?: boolean },
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<UnitReadJSON | FittedReadJSON>;
   /** Neuron poles that write (`by: "writes"`) or fire on (`"fires"`) a token. */
   unitTop?(token: string, options?: { by?: "writes" | "fires"; layers?: string; k?: number }, id?: string): Promise<UnitTopJSON>;
   /** A direction (a selector, or a vector at a layer) split over each layer's neuron writes. */
@@ -658,6 +727,28 @@ export interface RuntimeInstrumentsService {
   unitCatalog?(id?: string): Promise<UnitCatalogJSON>;
   /** The catalog's labels for some units (both poles of a neuron, a head once; disk only). Optional, as the reads. */
   unitLabels?(units: string[], id?: string): Promise<UnitLabelsJSON>;
+  /** One unit's whole entry in the model's neuron-lens catalog: every label, how often and how hard it fires in real text,
+   *  and its top firings there. Null without a catalog, or without an entry. Optional, as the reads. */
+  unitCatalogEntry?(unit: string, id?: string): Promise<UnitCatalogEntryJSON | null>;
+}
+
+export interface UnitCatalogEntryJSON {
+  unit: string;
+  url: string;
+  credit: string;
+  /** A neuron's two poles, a head's one row (`pole` null). */
+  poles: {
+    pole: "+" | "-" | null;
+    label: UnitLabelJSON | null;
+    /** The share of tokens it fires on in real text, over all of it and by kind (`web`, `chinese`, `code`, `chat`). */
+    rate: number | null;
+    slices: Record<string, number>;
+    /** Its typical and its largest firing there. */
+    top: number | null;
+    max: number | null;
+    /** Its top firings: the text around, the token marked ⟦ ⟧, where a head looked ⟪ ⟫. */
+    contexts: string[];
+  }[];
 }
 
 export interface TokenAnatomyOptions {
@@ -671,15 +762,35 @@ export interface TokenAnatomyOptions {
   raw?: boolean;
 }
 
+export interface LensGridOptions {
+  /** `R`: what the state is disposed to say (default). `S`: what it has read. */
+  family?: "R" | "S";
+  /** `out`: a block's output (default). `mid`: after its attention, before its MLP. */
+  site?: "out" | "mid";
+  /** The positions `[start, stop)` read, at most 64 a call (default: the last 32); a `stop` past the end is the end. */
+  start?: number;
+  stop?: number;
+  /** Tokens a cell (1-16, default 4). */
+  k?: number;
+  /** Vocabulary ids whose value and rank every cell reads as well (at most 8). */
+  watch?: number[];
+  steered?: boolean;
+  raw?: boolean;
+}
+
+export type { HeadPatternJSON, LensGridJSON, LensGridTrack };
+
 export interface UnitActivityOptions {
   /** Units across the node by peak |value| (1-1024, default 32). */
   top?: number;
-  /** Units to trace token by token (`L8/mlp344`, `L20/Q3`). */
+  /** Units to trace token by token (`L8/n344`, `L20/Q3`). */
   units?: string[];
   /** One token whose whole population to return (packed float16). */
   rawIndex?: number;
   /** The population's layers (a layer selector; default every layer). */
   layers?: string;
+  /** The attention neurons at work as well, of one kind: at `rawIndex`, else each at its peak. Only where `tokenAttention` is. */
+  attention?: AttentionKind;
   steered?: boolean;
   raw?: boolean;
 }
@@ -687,7 +798,11 @@ export interface UnitActivityOptions {
 /** Which node-replay reads a runtime's instruments service offers. */
 export interface RuntimeReplayCapabilities {
   tokenAnatomy: boolean;
+  tokenAttention: boolean;
   unitActivity: boolean;
+  lensGrid: boolean;
+  circuit: boolean;
+  headPattern: boolean;
 }
 
 export function replayCapabilities(
@@ -695,7 +810,11 @@ export function replayCapabilities(
 ): RuntimeReplayCapabilities {
   return {
     tokenAnatomy: typeof instruments.tokenAnatomy === "function",
+    tokenAttention: typeof instruments.tokenAttention === "function",
     unitActivity: typeof instruments.unitActivity === "function",
+    lensGrid: typeof instruments.lensGrid === "function",
+    circuit: typeof instruments.circuit === "function",
+    headPattern: typeof instruments.headPattern === "function",
   };
 }
 
@@ -824,17 +943,23 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
     startPreparation: true,
     preparationStatus: true,
     cancelPreparation: true,
+    readingFiles: true,
     tokenReadout: true,
     validateLensToken: true,
     validateSaeFeature: true,
     saeFeaturesMetadata: true,
     tokenAnatomy: true,
+    tokenAttention: true,
     unitActivity: true,
+    lensGrid: true,
+    circuit: true,
+    headPattern: true,
     unitRead: true,
     unitTop: true,
     unitFind: true,
     unitCatalog: true,
     unitLabels: true,
+    unitCatalogEntry: true,
   }),
 }) satisfies {
   [Service in RuntimeServiceName]: Readonly<
@@ -847,6 +972,15 @@ export function isRuntimeServiceMethod(
   method: string,
 ): method is Extract<keyof RuntimeServiceMap[typeof service], string> {
   return Object.hasOwn(RUNTIME_SERVICE_METHODS[service], method);
+}
+
+/** What one installed model keeps on this device. */
+export interface ModelHoldings {
+  modelVariantId: string;
+  /** The model and what installs with it. */
+  bytes: number;
+  /** The files that looking inside a word goes through, a layer at a time: what is here of them, of how much. */
+  reading: { held: number; total: number };
 }
 
 export interface HostedController {
@@ -875,6 +1009,10 @@ export interface HostedController {
   cancelFitting(): Promise<void>;
   deleteModel(modelVariantId: string): Promise<void>;
   deletePack(packId: string): Promise<void>;
+  /** What each installed model keeps here. */
+  holdings(): Promise<ModelHoldings[]>;
+  /** Delete the files looking inside a word goes through; the model stays, open or not. */
+  deleteReading(modelVariantId: string): Promise<void>;
   clearAll(): Promise<void>;
   requestPersistence(onLateGranted?: () => void): Promise<boolean>;
   refreshStorage(): Promise<RuntimeCapabilities["storage"]>;
@@ -898,6 +1036,7 @@ export type WorkerCommandName =
   | "clear"
   | "persist"
   | "storage"
+  | "holdings"
   | "load"
   | "unload"
   | "takeover"
@@ -926,10 +1065,12 @@ type WorkerCommandPayloads = {
   };
   cancel: undefined;
   cancel_fitting: undefined;
-  delete: { kind: "model" | "pack"; id: string };
+  /** "reading": the files that looking inside a word of this model variant goes through. */
+  delete: { kind: "model" | "pack" | "reading"; id: string };
   clear: undefined;
   persist: undefined;
   storage: undefined;
+  holdings: undefined;
   load: {
     modelVariantId: string;
     contextTokens: number;

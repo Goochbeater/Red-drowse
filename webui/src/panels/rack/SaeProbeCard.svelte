@@ -68,9 +68,9 @@
     const featureName = name;
     try {
       await detachProbe(featureName);
-      pushToast(`unpinned ${featureName}`, { kind: "info" });
+      pushToast(`${featureName} removed.`, { kind: "info" });
     } catch (e) {
-      pushToast(userFacingError(e, `Unable to unpin ${featureName}. Try again.`), { kind: "error", ttlMs: null });
+      pushToast(userFacingError(e, `${featureName} could not be removed. Try again.`), { kind: "error", ttlMs: null });
     } finally {
       unpinBusy = false;
     }

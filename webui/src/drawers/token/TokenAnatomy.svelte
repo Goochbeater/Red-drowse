@@ -6,7 +6,7 @@
   // residual reads as and what attention and the MLP added (and steering, where it injected), each
   // cell the depth-picked read: S early, R late, both in the crossover band. A unit's ID selects it
   // into the Inspector. (The Main and Phone canvases, token selected.)
-  import { Token, tokenParts } from "@stdlogits/logprob";
+  import { Icon, Token, tokenParts } from "@stdlogits/logprob";
   import type { AnatomyLayer, AnatomyUnit, TokenAnatomy } from "../../lib/types";
   import { select } from "../../lib/stores/selection.svelte";
   import type { ReplayReadout } from "./readout.svelte";
@@ -34,12 +34,14 @@
   } from "./anatomy";
   import type { UnitLabels } from "./labels.svelte";
 
-  let { readout, tokenText, labels = null }: {
+  let { readout, tokenText, labels = null, told = false }: {
     readout: ReplayReadout<TokenAnatomy>;
     /** The inspected token's text, for the heads. */
     tokenText: string;
     /** The catalog's labels, when the runtime reads them. */
     labels?: UnitLabels | null;
+    /** Where it looked is told by itself (TokenAttention.svelte), look by look. */
+    told?: boolean;
   } = $props();
 
   const data = $derived(readout.data);
@@ -140,7 +142,9 @@
 {/snippet}
 
 {#snippet unitActs(unit: string, kind: "mlp" | "head", pole: "+" | "-" | null)}
+  {@const url = labels?.rawRow(unit, kind, pole)?.url}
   <span class="uacts">
+    {#if url}<a class="dw-text" href={url} target="_blank" rel="noopener" aria-label="Open {unitShort(unit)} in Neuron Lens" data-tip="Open in Neuron Lens"><Icon name="external" size={15} /></a>{/if}
     {#if kind === "mlp"}
       <SteerButton label={pole === "-" ? "Push −" : "Push"} aria={`Push ${unitShort(unit)}${pole === "-" ? " on its − pole" : ""}`}
         tip={pole === "-" ? "Push on its − pole, the side that fired here" : "Push along its write"} onclick={() => pushUnit(unit, pole ?? "+")} />
@@ -154,7 +158,7 @@
   <div class="unit" class:bare={label === null} style:--tint={depthTint(layer, last)}>
     <button type="button" class="umain" data-tip={unitTip(unit, contribution, kind, pole, activation, overScale, label?.tip)}
       onclick={() => select({ kind: "unit", id: unit })}>
-      <span class="uid">{unitShort(unit)}</span>
+      <span class="uid">{unitShort(unit)}{#if kind === "mlp" && pole}<small>{pole === "+" ? "+" : "−"}</small>{/if}</span>
       {#if label}<span class="ulabel">{label.text}</span>{/if}
       <span class="umeter" class:neg={contribution < 0}><i style:width="{Math.max(2, share * 100)}%"></i></span>
       <span class="uval">{formatContribution(contribution)}</span>
@@ -188,15 +192,15 @@
     </section>
   {/if}
 
-  {#if heads.length > 0}
+  {#if heads.length > 0 && !told}
     <section class="dw-sec" aria-label="Where the top heads read from">
       <div class="dw-sec-head"><span class="head">Heads read from</span></div>
       <div class="heat">
         {#each heads as row (row.unit)}
           {@const label = labels?.label(row.unit, "head", null) ?? null}
           <div class="hrow" style:--tint={depthTint(row.layer, last)}>
-            <button type="button" class="uid hid" data-tip={[`${row.unit} · ${formatContribution(row.contribution)} to the logit`, `${formatP(row.sink)} on the first token`, label?.text ?? ""].filter(Boolean).join(" · ")}
-              onclick={() => select({ kind: "unit", id: row.unit })}>{row.short}</button>
+            <button type="button" class="hid" data-tip={[`${row.unit} · ${formatContribution(row.contribution)} to the logit`, `${formatP(row.sink)} on the first token`].filter(Boolean).join(" · ")}
+              onclick={() => select({ kind: "unit", id: row.unit })}><span class="uid">{row.short}</span>{#if label}<span class="ulabel">{label.text}</span>{/if}</button>
             <p class="hline">{#each row.pieces as piece, i (i)}{#if piece.pos < 0}<span class="gap">{" … "}</span>{:else}<span class="ht" class:here={piece.here} style:--a="{piece.tint}%" data-tip={`${formatP(piece.weight)}`}>{piece.text.replace(/\n/g, "⏎")}</span>{/if}{/each}</p>
             {@render unitActs(row.unit, "head", null)}
           </div>
@@ -367,8 +371,9 @@
    * then Push (a neuron) and Silence, into the recipe's strip. */
   .units { display: grid; gap: 2px; }
   .unit {
+    position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
     min-width: 0;
     border-radius: var(--r-box);
@@ -396,10 +401,15 @@
   .unit.bare .umain { grid-template-columns: 88px minmax(0, 1fr) 48px; }
   @media (hover: hover) { .unit:hover { background: var(--token-fill); } }
   .umain:active { scale: 0.99; }
-  /* One width for every row's actions (a head has no Push), so the meters and values line up. */
-  .uacts { display: flex; align-items: center; justify-content: flex-end; width: 112px; padding-right: var(--s1); }
+  /* A row's actions stand over its meter and value while it is pointed at (or tabbed to); on touch the row opens the unit,
+   * where they are. */
+  .uacts { position: absolute; right: var(--s1); top: 1px; display: flex; align-items: center; justify-content: flex-end; padding-left: var(--s2); border-radius: inherit; background: var(--token-fill); opacity: 0; pointer-events: none; transition: opacity var(--fast) var(--ease); }
+  .unit:focus-within .uacts, .hrow:focus-within .uacts { opacity: 1; pointer-events: auto; }
+  @media (hover: hover) { .unit:hover .uacts, .hrow:hover .uacts { opacity: 1; pointer-events: auto; } }
+  @media (hover: none) { .uacts { display: none; } }
   .uid { color: var(--ink); font: 600 14px/20px var(--display); letter-spacing: -0.01em; white-space: nowrap; }
-  .ulabel { overflow: hidden; color: var(--ink2); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
+  .uid small { margin-left: 3px; color: var(--ink3); font: var(--type-meta); }
+  .ulabel { overflow: hidden; color: var(--ink2); font: var(--type-small); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .umeter { position: relative; height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
   .unit.bare .umeter { max-width: 160px; }
   .umeter > i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: var(--tint); transition: width var(--glide) var(--ease); }
@@ -408,11 +418,11 @@
 
   /* Where a head reads from: its ID, then its strongest places in the context, the heat as a tint
    * up to Logprob's 9% for a token a head attended to, the query position in ink, the rest elided. */
-  .heat { display: grid; gap: var(--s2); }
-  .hrow { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: var(--s3); align-items: baseline; padding: 0 var(--s1) 0 var(--s3); }
-  .hrow .uacts { align-self: center; padding-right: 0; }
-  .hid { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; transition: color var(--fast) var(--ease); }
-  @media (hover: hover) { .hid:hover { color: var(--ink2); } }
+  .heat { display: grid; gap: 2px; }
+  .hrow { position: relative; display: grid; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--r-box); transition: background-color var(--fast) var(--ease); }
+  .hid { display: flex; align-items: baseline; gap: var(--s3); min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+  .hid .ulabel { -webkit-line-clamp: 1; line-clamp: 1; }
+  @media (hover: hover) { .hrow:hover { background: var(--token-fill); } }
   .hline { margin: 0; min-width: 0; color: var(--ink2); font: var(--type-small); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
   /* The highlight grows with a same-colour spread, not padding, so the token stays joined to its word. */
   .ht { --heat: color-mix(in oklch, var(--tint) var(--a), transparent); border-radius: 4px; background: var(--heat); box-shadow: 0 0 0 2px var(--heat); cursor: help; }
@@ -434,8 +444,7 @@
     .unit .ulabel { grid-area: label; }
     .unit.bare .umeter { max-width: none; }
     .detail .units { margin: 0 calc(-1 * var(--s2)); }
-    .hrow { grid-template-columns: minmax(0, 1fr) auto; padding: 0 var(--s1) 0 var(--s2); }
-    .hrow .hline { grid-column: 1 / -1; grid-row: 2; }
+    .hrow { padding: var(--s1) var(--s2); }
   }
 
   /* Full width against the Inspector's scroll edge: the ring sits inside. */

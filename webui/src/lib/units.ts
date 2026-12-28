@@ -4,12 +4,14 @@
 // the views draw. The atlas, the activity and the word search are neurons' and heads'; the other
 // kinds are named by ID and read in the unit view.
 //
-// A unit's reference is the engine's, its neuron-lens.com address (``L31/mlp4410``, ``L3/ov165``,
-// ``L7/qk440``, ``L28/Q12``, ``L21/V19``, ``L5/MLP12``), and its ID as the views write it is the
-// catalog's: a unit ``L31 mlp4410``, a block ``L28Q12``.
+// A unit's reference is the engine's, its neuron-lens.com address (``L31/n4410``, ``L3/ov165``,
+// ``L7/qk440``, ``L28/Q12``, ``L21/V19``, ``L5/N12``), and its ID as the views write it is the
+// catalog's, the same without its stroke: ``L31n4410``, ``L28Q12``.
 import { formatValue, stem } from "@stdlogits/logprob";
 import { UNIT_TOKENS, type UnitKind } from "./unitTerms";
+import type { FittedReadJSON } from "./attention";
 import type {
+  ModelArchitectureJSON,
   ActivityPeak,
   OvNeuronPoleJSON,
   OvNeuronReadJSON,
@@ -34,29 +36,54 @@ export interface UnitRef {
   kind: UnitKind;
   layer: number;
   index: number;
-  /** The engine's reference: ``L31/mlp4410``. */
+  /** The engine's reference: ``L31/n4410``. */
   id: string;
 }
 
-/** A unit's reference from what a person types or a route names: its name (``L31/mlp4410``,
- *  ``L28/Q12``), the views' ID (``L31 mlp4410``, ``L28Q12``) or anything between (``l31 mlp4410``).
- *  The kind token's case is exact, as the name's is (``mlp`` a neuron, ``MLP`` an expert). Null
- *  when it names no unit. */
+const TOKEN_OF: Record<UnitKind, string> = { mlp: "n", ov: "ov", qk: "qk", q: "q", k: "k", head: "Q", expert: "N" };
+
+/** A unit's reference from what a person types or a route names: its name (``L31/n4410``,
+ *  ``L28/Q12``), the views' ID (``L31n4410``, ``L28Q12``), anything between (``l31 n4410``), or a
+ *  neuron without its L or its n (``31n4410``, ``L31 4410``). The kind token's case is exact, as the
+ *  name's is (``n`` a neuron, ``N`` an expert); the ones before it (``mlp``, ``MLP``) are read, too.
+ *  Null when it names no unit. */
 export function parseUnit(text: string): UnitRef | null {
-  const m = /^[Ll]\s*(\d{1,3})\s*\/?\s*(mlp|ov|qk|MLP|Q|V)\s*(\d{1,6})$/.exec(text.trim());
+  const own = text.trim(), m = /^[Ll]\s*(\d{1,3})\s*\/?\s*(n|ov|qk|q|k|Q|V|N|mlp|MLP)\s*(\d{1,6})$/.exec(own) ?? /^(\d{1,3})(n)(\d{1,6})$/.exec(own) ?? /^[Ll](\d{1,3})( )(\d{1,6})$/.exec(own);
   if (!m) return null;
-  const layer = Number(m[1]);
-  const index = Number(m[3]);
-  return { kind: UNIT_TOKENS[m[2]], layer, index, id: `L${layer}/${m[2]}${index}` };
+  const layer = Number(m[1]), index = Number(m[3]), kind = UNIT_TOKENS[m[2]] ?? "mlp";
+  return { kind, layer, index, id: `L${layer}/${kind === "head" ? m[2] : TOKEN_OF[kind]}${index}` };
 }
 
-/** The ID as the views write it, the catalog's: a unit ``L31 mlp4410``, a block ``L28Q12``. A
- *  reference that does not parse comes back as is. */
+/** The ID as the views write it, the catalog's: ``L31n4410``, ``L28Q12``. A reference that does not
+ *  parse comes back as is. */
 export function unitTitle(id: string): string {
-  const ref = parseUnit(id);
-  if (!ref) return id;
-  const [layer, name] = ref.id.split("/");
-  return ref.kind === "head" || ref.kind === "expert" ? `${layer}${name}` : `${layer} ${name}`;
+  return parseUnit(id)?.id.replace("/", "") ?? id;
+}
+
+/** Whether a neuron was fitted to the model's attention afterwards, and isn't one of its own. (A gate in a layer's attention
+ *  makes neurons of what that layer carries; what a word looks for and is found by has none anywhere.) */
+export function isFitted(ref: Pick<UnitRef, "kind" | "layer">, shape: ModelArchitectureJSON | null | undefined): boolean {
+  return ref.kind === "q" || ref.kind === "k" || (ref.kind === "ov" && !shape?.attention_neurons?.[ref.layer]);
+}
+
+/** What a model of this shape has none of, in a sentence; null where it has the unit, or where its shape doesn't tell.
+ *  `fits`: this runtime has neurons that were fitted to the layers without any. */
+export function absentUnit(ref: UnitRef, shape: ModelArchitectureJSON | null | undefined, fits = false): string | null {
+  if (!shape) return null;
+  const count = (n: number) => n.toLocaleString("en-US"), no = `There is no ${unitTitle(ref.id)} in this model.`;
+  if (ref.layer >= shape.layers) return `${no} It has ${shape.layers} layers, 0 to ${shape.layers - 1}.`;
+  const each = (n: number | null | undefined, noun: string) => (n != null && ref.index >= n ? `${no} A layer has ${count(n)} ${noun}, 0 to ${count(n - 1)}.` : null);
+  if (ref.kind === "mlp") return each(shape.neurons_per_layer, "neurons");
+  if (ref.kind === "head") return each(shape.heads_per_layer, "attention heads");
+  // (How many were fitted to a layer the runtime knows: it says so when one is read.)
+  if (fits && isFitted(ref, shape)) return null;
+  if (ref.kind === "q" || ref.kind === "k") return `This model has no ${ref.kind === "q" ? "query" : "key"} neurons. Its attention is read head by head, like L${ref.layer}Q0.`;
+  if (ref.kind === "ov" || ref.kind === "qk") {
+    if (!shape.attention_neurons) return `This model has no ${ref.kind.toUpperCase()} neurons. Its attention is read head by head, like L${ref.layer}Q0.`;
+    const own = shape.attention_neurons[ref.layer] ?? 0;
+    if (ref.kind === "ov" && ref.index >= own) return own ? `${no} Layer ${ref.layer} has ${count(own)} OV neurons, 0 to ${count(own - 1)}.` : `${no} Layer ${ref.layer} has no OV neurons.`;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------- reads
@@ -111,6 +138,12 @@ export function withAgreement(groups: readonly (readonly UnitTokenJSON[])[]): Re
   const seen = new Map<string, number>();
   for (const group of merged) for (const key of new Set(group.map(t => t.key))) seen.set(key, (seen.get(key) ?? 0) + 1);
   return merged.map(group => group.map(({ token, count, value, key }) => ({ token, count, value, agree: (seen.get(key) ?? 0) > 1 })));
+}
+
+/** Whether a neuron is told by the words it was seen with (one that was fitted afterwards, or a QK neuron), not from the
+ *  model's weights. */
+export function isFittedRead(read: UnitReadJSON | FittedReadJSON): read is FittedReadJSON {
+  return "fitted" in read;
 }
 
 /** Whether a read has two poles (an MLP, OV or QK neuron). */
@@ -354,9 +387,7 @@ export function fieldCellAt(layout: FieldLayout, x: number, y: number, totals: r
   return index < total ? { layer, index } : null;
 }
 
-const TOKEN_OF: Record<UnitKind, string> = { mlp: "mlp", ov: "ov", qk: "qk", head: "Q", expert: "MLP" };
-
-/** A unit's engine reference from its kind, layer and index: ``L31/mlp4410``; a head on a Gated
+/** A unit's engine reference from its kind, layer and index: ``L31/n4410``; a head on a Gated
  *  DeltaNet layer (``deltanet``) is a V head, ``L21/V19``. */
 export function unitRef(kind: UnitKind, layer: number, index: number, deltanet = false): string {
   return `L${layer}/${kind === "head" && deltanet ? "V" : TOKEN_OF[kind]}${index}`;
@@ -396,14 +427,13 @@ export type UnitQuery =
   | { mode: "word"; word: string };
 
 /** What the room's search names: nothing (the most active units), a unit's ID, or a word (the units
- *  that write it). A word keeps its leading space when typed with one or a ·, so ``·stars`` asks
- *  for the word start. */
+ *  that write it). The word goes bare: both runtimes look for it at the start of a word first
+ *  (``·stars``) and refuse one that brings its own space. */
 export function parseQuery(raw: string): UnitQuery {
   const text = raw.trim();
   if (!text) return { mode: "active" };
   const ref = parseUnit(text);
   if (ref) return { mode: "id", ref, text };
   if (/^[Ll]\s*\d+\s*\/?\s*[A-Za-z]{0,3}\s*\d*$/.test(text)) return { mode: "id", ref: null, text };
-  const word = text.replace(/^·/, " ");
-  return { mode: "word", word: raw.startsWith(" ") || text.startsWith("·") ? ` ${word.trim()}` : word };
+  return { mode: "word", word: text.replace(/^·\s*/, "") };
 }

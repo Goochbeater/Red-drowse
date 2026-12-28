@@ -117,7 +117,7 @@
       await apiInstruments.validateSaeFeature(id);
       await attachProbe(`sae/${id}`);
     } catch (error) {
-      pushToast(userFacingError(error, "Unable to pin that feature. Try again."), { kind: "error" });
+      pushToast(userFacingError(error, "That feature could not be followed. Try again."), { kind: "error" });
     } finally {
       busy = false;
     }
@@ -134,7 +134,7 @@
         field = "";
       }
     } catch (error) {
-      pushToast(userFacingError(error, "Unable to add that feature reading. Try again."), { kind: "error" });
+      pushToast(userFacingError(error, "That feature could not be added. Try again."), { kind: "error" });
     } finally {
       busy = false;
     }
@@ -147,8 +147,9 @@
     <div class="dw-row">
       <span class="live" inert={saeState.busy}>
         <Switch checked={saeState.live} onchange={() => void setLiveSae(!saeState.live)} label="Feature readout"
-          hint="Read which features fire while the model writes. Pinned features stay when it finishes." />
+          hint="Read which features fire while the model writes. Slows live replies slightly; clicking any finished word still replays without this." />
       </span>
+      <span class="meta">Slows decode slightly while on</span>
     </div>
 
     {#if tokenHoverState.active && (tokenHoverState.saeLoading || tokenHoverState.saeError || rows.length === 0)}
@@ -211,7 +212,7 @@
 <style>
   .sae { display: grid; gap: var(--s3); min-width: 0; }
   .live[inert] { opacity: 0.4; }
-  .rows { display: grid; gap: 2px; }
+  .rows { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s3)); }
 
   /* The field: a wash well, then quiet text actions. */
   .ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
@@ -229,8 +230,6 @@
   }
   .ask input::placeholder { color: var(--ink3); }
   .ask input:hover { background: var(--wash2); }
-  .ask input:focus { outline: none; }
-  .ask input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* On the phone's sheet (itself a wash) the well steps up to wash2, and hover steps one further. */
   :global(.sheet) .ask input { background: var(--wash2); }
   :global(.sheet) .ask input:hover { background: color-mix(in oklab, var(--wash2), var(--ink) 6%); }

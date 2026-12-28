@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { IconButton, fadeIn, fadeOut, rise, stagger, tokenParts } from "@stdlogits/logprob";
+  import { IconButton, fadeIn, fadeOut, stagger, tokenParts } from "@stdlogits/logprob";
   import type { TokenScore } from "../types";
   import { tokenProbabilityRows } from "../tokenProbabilities";
   import { samplingState } from "../stores/sampling.svelte";
@@ -23,7 +23,7 @@
   const title = $derived(tokenParts(token.text));
   const alternativeCount = tokenAlternativeDefault(getRuntimeClient().mode);
   /** What the numbers are, for the title's tip and the dialog's description (not a visible line). */
-  const about = $derived(`${source} · sampled probabilities, not raw logits`);
+  const about = $derived(`${source} · probabilities after the sampling settings`);
   const beforeEdit = "Recorded before your edit, with the original text before it";
   let panel: HTMLDivElement;
   let closing = false;
@@ -104,7 +104,7 @@
       <thead class="sr-only"><tr><th scope="col">Token</th><th scope="col">Probability</th></tr></thead>
       <tbody>{#each rows as row, index (index)}
         {@const parts = tokenParts(row.text)}
-        <tr class:chosen={row.chosen} in:rise|global={{ delay: stagger(index) }}>
+        <tr class:chosen={row.chosen} in:fadeIn|global={{ delay: stagger(index) }}>
           <td><span class="tok"><span class="ws">{parts.lead ? "·" : ""}</span>{parts.empty ? "∅" : parts.text}</span>{#if row.chosen}<span class="sr-only"> (this token)</span>{/if}</td>
           <td {...{ "aria-description": (`log probability ${row.logprob.toFixed(4)}`) }}>{Math.exp(row.logprob) >= 0.001 ? Math.exp(row.logprob).toFixed(3) : Math.exp(row.logprob).toExponential(2)}</td>
         </tr>

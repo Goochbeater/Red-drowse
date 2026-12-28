@@ -1,7 +1,7 @@
 <script lang="ts">
   // The contact and feedback form (drowse.ai's contact page shares it): wash fields with no lines,
   // an invalid field darkened toward ink with its reason under it, and the send action on the right.
-  import { Expander, Icon, MorphText, fadeOut, rise } from "@stdlogits/logprob";
+  import { Expander, Icon, MorphText, fadeOut, fadeIn } from "@stdlogits/logprob";
   import { tick } from "svelte";
   import Select from "../Select.svelte";
   import Button from "./Button.svelte";
@@ -50,7 +50,7 @@
 <svelte:window onbeforeunload={beforeLeave} />
 
 {#if draft.status === "sent"}
-  <section class="success" bind:this={result} tabindex="-1" aria-labelledby={`${uid}-success`} in:rise out:fadeOut>
+  <section class="success" bind:this={result} tabindex="-1" aria-labelledby={`${uid}-success`} in:fadeIn out:fadeOut>
     <div class="success-icon"><Icon name="check" size={24} /></div>
     <div role="status">
       <h2 id={`${uid}-success`}>Message sent</h2>
@@ -97,7 +97,7 @@
     </label>
     <div class="honeypot" aria-hidden="true" inert><label>Website<input name="website" bind:value={draft.fields.website} tabindex="-1" autocomplete="off" /></label></div>
     {#if draft.message}
-      <div class="notice" bind:this={result} tabindex="-1" in:rise out:fadeOut>
+      <div class="notice" bind:this={result} tabindex="-1" in:fadeIn out:fadeOut>
         <p role="alert">{draft.message}</p>
         {#if draft.requestId}<div class="reference"><Expander label="Message reference"><code>{draft.requestId}</code></Expander></div>{/if}
         <div class="recovery-actions"><Button onclick={copyDraft}><MorphText text={copied ? "Draft copied" : "Copy draft"} /></Button><a class="prose-link" href={`mailto:${CONTACT_ADDRESS}`}>Email us directly</a></div>

@@ -3,8 +3,8 @@
 // A steering vector is the K=2 flat case of a manifold, so every term is a
 // position on a fitted geometry — one ``entries`` map of tagged
 // ``SteerEntry`` (``mode: "subspace" | "manifold" | "jlens" | "slens" | "sae" | "unit"``), one
-// card, and one serializer.  Subspace (flat) terms share the rack-level
-// ``subspaceAlong`` master (the merged affine subspace slides once);
+// card, and one serializer.  Subspace (flat) terms take the rack-level
+// ``subspaceAlong`` strength unless they hold their own ``along``;
 // manifold (curved) terms keep their per-card along/onto; the two
 // single-direction atom families share one mutator set.
 //
@@ -56,9 +56,8 @@ export interface SteerRack {
   /** Why ``readOnlyRecipe`` is not chips (``null`` while that is being checked), and whether
    *  checking again could change it (the check could not run). */
   recipeNote: { text: string; retry: boolean } | null;
-  /** Shared "subspace along" master — the single slide magnitude every
-   *  subspace (flat) term serializes with (the merged affine subspace has one
-   *  slide).  Unclamped (a high-share layer is meant to overshoot; the engine
+  /** Shared "subspace along" master — the strength every subspace (flat) term
+   *  without its own ``along`` serializes with.  Unclamped (a high-share layer is meant to overshoot; the engine
    *  bounds it via ``norm_cap``).  Defaults to the ~0.5 coherent sweet spot. */
   subspaceAlong: number;
   /** Per-profile metadata fetched from GET /profiles/{name}.
@@ -177,7 +176,7 @@ function defaultSubspaceEntry(
 
 type EntryOf<M extends SteerEntry["mode"]> = Extract<SteerEntry, { mode: M }>;
 type SteerPatch = { [K in Exclude<keyof SteerEntry, keyof SteerTiming>]?: SteerEntry[K] }
-  & Partial<Pick<SubspaceSteerEntry, "ablate" | "coords" | "label" | "layers">>
+  & Partial<Pick<SubspaceSteerEntry, "ablate" | "along" | "coords" | "label" | "layers">>
   & Partial<Pick<ManifoldSteerEntry, "blend" | "onto">>
   & Partial<Pick<AtomSteerEntry | UnitSteerEntry | ProjectionSteerEntry, "alpha">>;
 
@@ -205,6 +204,8 @@ export function patchSteerEntry<M extends SteerEntry["mode"]>(
     const entry = steerRack.entries.get(name);
     if (!entry || (modes && !modes.includes(entry.mode as M))) return;
     const next = { ...entry, ...patch } as SteerEntry;
+    // No own strength means no field: the term follows the shared one again.
+    if (next.mode === "subspace" && next.along === undefined) delete next.along;
     // A unit's edit keeps to the one rule (a head is not pushed, an ablation not negative).
     if (next.mode === "unit" && unitTermProblem(name, next) !== null) return;
     steerRack.entries.set(name, next);
@@ -258,11 +259,12 @@ function flatPoleOnSide(info: ManifoldInfo | null, sign: number): number {
  *  (``operator`` ``~``), or all but that part (``|``); ``null`` pushes all of it again. The term's
  *  key is its selector, so a relation re-keys it (``base~onto``): ``onselect`` gets the new key
  *  once the change has applied (queued behind a running generation like every rack edit). A
- *  projection keeps its own signed strength toward the first pole: the shared flat strength times
- *  the side its position sat on (a pole's, or a free coordinate's). All of it again rejoins the
- *  shared strength at the pole on the side that strength over the shared one's sign points to, so
- *  the round trip keeps its direction at either sign of the shared strength. Nothing changes when
- *  the new key is already a chip. */
+ *  projection keeps its own signed strength toward the first pole: the term's flat strength (its
+ *  own, else the shared one) times the side its position sat on (a pole's, or a free coordinate's).
+ *  All of it again rejoins the shared strength at the pole on the side that strength over the
+ *  shared one's sign points to, so the round trip keeps its direction at either sign of the shared
+ *  strength. A strength of another size than the shared one comes back as the term's own. Nothing
+ *  changes when the new key is already a chip. */
 export function relateSteerEntry(
   name: string,
   relation: { operator: "~" | "|"; onto: string } | null,
@@ -284,13 +286,16 @@ export function relateSteerEntry(
       const coords = info?.node_coords[pole] ? [...info.node_coords[pole]] : [];
       // The rack keys a concept by its catalog name (an agent may have written it bare).
       key = info ? `${info.namespace}/${info.name}` : entry.base;
-      next = { mode: "subspace", ablate: false, coords, label, variant: "raw", ...common };
+      // The projection's size has to survive; the shared strength covers it only when they match.
+      const size = Math.abs(entry.alpha);
+      const own = size === Math.abs(steerRack.subspaceAlong) ? {} : { along: along * size };
+      next = { mode: "subspace", ablate: false, coords, label, variant: "raw", ...own, ...common };
     } else {
       const base = entry.mode === "projection" ? entry.base : name;
       let alpha: number;
       if (entry.mode === "projection") alpha = entry.alpha;
       else {
-        alpha = flatPositionSign(manifoldByName(name), entry.label, entry.coords) * steerRack.subspaceAlong;
+        alpha = flatPositionSign(manifoldByName(name), entry.label, entry.coords) * (entry.along ?? steerRack.subspaceAlong);
       }
       key = `${base}${relation.operator}${relation.onto}`;
       next = { mode: "projection", base, operator: relation.operator, onto: relation.onto, alpha: alpha || 0, ...common };
@@ -320,19 +325,23 @@ export function setSteerLabel(name: string, label: string | null): void {
   patchSteerEntry(name, coords ? { label, coords } : { label }, ["subspace", "manifold"]);
 }
 
-/** The shared "subspace along" master — one slide magnitude for every
- *  subspace (flat) term (the merged affine subspace slides once).  Adjusting
- *  it scales every flat term uniformly. */
+/** The shared "subspace along" master — the strength of every subspace (flat)
+ *  term that holds none of its own. */
 export function setSubspaceAlong(along: number): void {
   enqueueOrApply(`subspace along ${along.toFixed(3)}`, () => {
     steerRack.subspaceAlong = along;
   });
 }
 
+/** Give one flat term its own strength; ``null`` returns it to the shared one. */
+export function setSteerAlong(name: string, along: number | null): void {
+  patchSteerEntry(name, { along: along ?? undefined }, ["subspace"]);
+}
+
 /** Add a flat (subspace) term.  A 1- or 2-node concept defaults to its first
  *  node, the positive pole (label form); a higher-rank flat (personas) to the domain centroid;
- *  an uncatalogued typed name to its positive pole label.  Magnitude is the
- *  shared ``subspaceAlong`` master, not per-card. */
+ *  an uncatalogued typed name to its positive pole label.  It starts at the
+ *  shared ``subspaceAlong`` strength. */
 export function addSubspaceToRack(name: string, variant: Variant = "raw"): void {
   if (steerRack.entries.has(name)) return;
   dropRecipe();
@@ -521,9 +530,11 @@ export function addManifoldToRack(name: string, variant: Variant = "raw"): void 
 // edited through ``patchSteerEntry`` like every other term.  Only the two
 // adds stay family-specific: they differ in key construction and validation.
 
-/** Default α for a fresh atom chip.  Atoms run hotter than concept vectors
- *  (a single sharp direction, not a distributed contrast): ≈0.3 is the
- *  coherent sweet spot, ≥0.5 over-steers into repetition. */
+/** Default α for a fresh atom chip, at one layer (an SAE feature's).  Atoms
+ *  run hotter than concept vectors (a single sharp direction, not a
+ *  distributed contrast): ≈0.3 is the coherent sweet spot, ≥0.5 over-steers
+ *  into repetition.  A lens token acts at many layers and takes less
+ *  (``atomStrength`` in steerActions.ts). */
 export const ATOM_DEFAULT_ALPHA = 0.3;
 
 /** Rack-key prefix per family — the atom's namespace segment in the
@@ -534,14 +545,14 @@ export const ATOM_PREFIX: Record<AtomMode, string> = {
   sae: "sae/",
 };
 
-function addAtomToRack(mode: AtomMode, id: string): void {
+function addAtomToRack(mode: AtomMode, id: string, alpha = ATOM_DEFAULT_ALPHA): void {
   const name = `${ATOM_PREFIX[mode]}${id}`;
   if (steerRack.entries.has(name)) return;
   dropRecipe();
   steerRack.entries.set(name, {
     mode,
     ablate: false,
-    alpha: ATOM_DEFAULT_ALPHA,
+    alpha,
     trigger: "BOTH",
     enabled: true,
   } as AtomSteerEntry);
@@ -557,18 +568,18 @@ export const lensTokenText = new SvelteMap<number, string>();
  *  Dashboard callers validate through ``apiInstruments.validateLensToken``
  *  before this local mutation; the engine revalidates when it resolves the
  *  atom. */
-export function addJLensToRack(word: string): void {
+export function addJLensToRack(word: string, alpha?: number): void {
   const bare = word.trim().replace(/^jlens\//, "");
   if (!bare) return;
-  addAtomToRack("jlens", bare);
+  addAtomToRack("jlens", bare, alpha);
 }
 
 /** Add an S-lens token steering chip (``α slens/<word>``): toward having read the word, where
  *  ``jlens/`` pushes toward saying it.  Accepts a bare word or a full ``slens/…`` atom. */
-export function addSLensToRack(word: string): void {
+export function addSLensToRack(word: string, alpha?: number): void {
   const bare = word.trim().replace(/^slens\//, "");
   if (!bare) return;
-  addAtomToRack("slens", bare);
+  addAtomToRack("slens", bare, alpha);
 }
 
 /** Add a resident-SAE decoder-row steering chip (``α sae/<id>``). */
@@ -582,7 +593,7 @@ export function addSaeToRack(featureId: number): void {
 export type UnitTermValue = { ablate: boolean; alpha: number };
 
 /** Put a unit's one term into the recipe, or take it out (``null``). ``id`` names the unit in any
- *  form ``parseUnit`` reads (``L31/mlp4410``, ``L28 h12``); the rack key is the engine's
+ *  form ``parseUnit`` reads (``L31/n4410``, ``L28 h12``); the rack key is the engine's
  *  reference. A push runs along the neuron's write (``alpha`` signed, the − pole's below zero), an
  *  ablation blends the unit toward its neutral mean (``alpha`` 1 is exact mean-ablation). A unit
  *  holds one term at a time, so a push replaces an ablation and back, keeping its trigger. The one

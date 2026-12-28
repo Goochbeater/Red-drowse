@@ -11,7 +11,8 @@ import { autoRegenState } from "./ab.svelte";
 export const settingsResetState = $state({ busy: false });
 
 export async function resetSettings(full = false): Promise<void> {
-  const original = modelDefaultsState.info;
+  // (Its lists go to the runtime, and a worker takes no reactive ones.)
+  const original = $state.snapshot(modelDefaultsState.info);
   if (settingsResetState.busy || genStatus.active) return;
   if (!original || original.model_id !== sessionState.info?.model_id) {
     throw new Error("Open a model before resetting its settings.");

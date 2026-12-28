@@ -8,7 +8,7 @@
 // navigation and duplicate hover/drilldown requests reuse the same work.
 // This class is the one implementation the three tabs share.
 
-import { describeError } from "../../lib/runtime/services";
+import { readingError } from "../../lib/runtime/userFacingError";
 import type { RuntimeProgressEvent, TokenAnatomyOptions } from "../../lib/runtime/contracts";
 import {
   cachedTokenAnatomy,
@@ -209,7 +209,7 @@ export class ReplayReadout<T> {
       })
       .catch((e) => {
         entry.state = "failed";
-        entry.error = describeError(e);
+        entry.error = readingError(e, "This token can't be read right now. Try again.");
         entry.refused = steeredReplayRefused(e, steered);
         entry.progress = null;
       })

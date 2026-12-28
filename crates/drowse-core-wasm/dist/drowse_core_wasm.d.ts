@@ -210,10 +210,13 @@ export interface TermOptions extends ControlOptions { layers?: LayerScope }
 /** `addManifold` options: also `onto` (default 0) and `term`, the stack key a layer-clause error names (default the name). */
 export interface ManifoldTermOptions extends TermOptions { onto?: number; term?: string }
 /** One unit mean-ablation: coordinates `[start, stop)` of a `width`-wide site at `layer`; on
- *  `"mlp.experts"`, `start` is a neuron, or with `expert` an expert whose `mean` is its mean output. */
+ *  `"mlp.experts"`, `start` is a neuron, or with `expert` an expert whose `mean` is its mean output.
+ *  With `axis` it is a fitted unit: one direction of the span, found by `read` and adding `write`,
+ *  whose one mean reading is `mean`. */
 export interface UnitSpec {
-    layer: number; point: "mlp.act" | "attn.z" | "mlp.experts"; start: number; stop: number;
+    layer: number; point: "mlp.act" | "attn.z" | "attn.q" | "attn.k" | "mlp.experts"; start: number; stop: number;
     width: number; mean: ArrayLike<number>; expert?: boolean;
+    axis?: { read: ArrayLike<number>; write: ArrayLike<number> };
 }
 /** A gate scalar of a probe's reading. */
 export type Channel =
@@ -917,8 +920,8 @@ export function parseGateRef(key: string): GateRef;
 export function parseLayerSelector(text?: string | null, allow_sample?: boolean | null): number[] | "all" | "workspace" | "sample" | null;
 
 /**
- * `{kind, layer, index, deltanet, name}` of a unit's name (`L08/mlp0344`
- * is `L8/mlp344`).
+ * `{kind, layer, index, deltanet, name}` of a unit's name (`L08/n0344`
+ * is `L8/n344`).
  */
 export function parseUnitRef(text: string): UnitRef;
 

@@ -429,8 +429,9 @@
     overflow-y: auto;
     list-style: none;
     border: 0;
-    border-radius: var(--r-box);
-    background: var(--wash2);
+    border-radius: 20px;
+    background: var(--menu);
+    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
     color: var(--ink2);
     outline: none;
     opacity: 0;
@@ -446,7 +447,7 @@
     gap: var(--s2);
     min-height: 40px;
     padding: var(--s2) var(--s3);
-    border-radius: var(--r-col);
+    border-radius: 16px;
     color: var(--ink2);
     font: var(--type-control);
     overflow-wrap: anywhere;
@@ -456,7 +457,7 @@
   .sk-select-text { flex: 1 1 auto; min-width: 0; }
   .sk-select-check { display: grid; flex: none; }
   .sk-select-opt.is-active { color: var(--ink); }
-  .sk-select-opt.is-highlight:not(.is-disabled) { background: var(--paper); color: var(--ink); }
+  .sk-select-opt.is-highlight:not(.is-disabled) { background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink); }
   .sk-select-opt.is-disabled { opacity: 0.4; cursor: default; }
 
   @media (max-width: 720px), (pointer: coarse) {

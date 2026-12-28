@@ -486,8 +486,8 @@ struct UnitWire {
     name: String,
 }
 
-/// `{kind, layer, index, deltanet, name}` of a unit's name (`L08/mlp0344`
-/// is `L8/mlp344`).
+/// `{kind, layer, index, deltanet, name}` of a unit's name (`L08/n0344`
+/// is `L8/n344`).
 #[wasm_bindgen(js_name = parseUnitRef, unchecked_return_type = "UnitRef")]
 pub fn parse_unit_ref(text: &str) -> JsResult<JsValue> {
     let unit = core(naming::parse_unit(text))?;

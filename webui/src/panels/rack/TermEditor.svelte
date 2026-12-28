@@ -5,8 +5,8 @@
   // attached probe's reading), which part of a concept it pushes (all of it, or only or all but the
   // part along a second concept: a projection), its position on its geometry, where it acts by
   // layer (the depth strip), and the term as the expression writes it. A unit (a neuron or a head) follows lib/unitTerms.ts:
-  // its push and its ablation each take their own strength, a head is only ablated, and its strip
-  // shows its own layer, fixed; its catalog label joins the facts, and it opens its unit view. Every change applies at once (through the rack's
+  // its push and its ablation each take their own strength, a head is only ablated, and it has
+  // no strip, for its name says its layer; its catalog label joins the facts, and it opens its unit view. Every change applies at once (through the rack's
   // pending queue while a reply generates); Done closes it.
   import { MorphText, Segmented, Switch } from "@stdlogits/logprob";
   import NumberInput from "../../lib/NumberInput.svelte";
@@ -16,7 +16,6 @@
   import LayerStrip from "./LayerStrip.svelte";
   import { probeTitle } from "./probeRows";
   import {
-    ATOM_DEFAULT_ALPHA,
     manifoldByName,
     patchSteerEntry,
     relateSteerEntry,
@@ -24,16 +23,19 @@
     setSteerLabel,
     setSteerLayers,
     setSteerTiming,
+    setSteerAlong,
     setSubspaceAlong,
     timingOf,
     lensTokenText,
     steerRack,
   } from "../../lib/stores/steering.svelte";
+  import { atomStrength } from "../../lib/steerActions";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { probeRack } from "../../lib/stores/probes.svelte";
   import { fitGeometry } from "../../lib/manifolds/fitKind";
   import { openTermEditor, select } from "../../lib/stores/selection.svelte";
-  import { setUnitOperation, unitTermLabel, unitsAvailable } from "../../lib/stores/units.svelte";
+  import { setUnitOperation, unitMark, unitTermLabel, unitsAvailable } from "../../lib/stores/units.svelte";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { isPoled, unitKindOf } from "../../lib/unitTerms";
   import { formatTerm } from "../../lib/expression";
@@ -75,6 +77,7 @@
   const place = $derived(placeOf(name, entry, sessionState.info?.model_id));
   const where = $derived(place.where);
   const unitAt = $derived(entry.mode === "unit" ? unitLayer(name) : null);
+  const mark = $derived(entry.mode === "unit" ? unitMark(name) : null);
 
   // A unit's catalog label, for the pole its term pushes (a head's under +), once one is known.
   const catalogLabels = new UnitLabels();
@@ -92,11 +95,12 @@
     const at = unitAt !== null
       ? `L${unitAt}`
       : where && where.fitted.length ? `fitted at L${layerRunsText(where.fitted)}` : "";
-    return [termSource(name, entry), termKind(entry, info), at, unitLabel].filter(Boolean).join(" · ");
+    return [mark?.noun ?? termSource(name, entry), termKind(entry, info), at, unitLabel].filter(Boolean).join(" · ");
   });
 
   // The term's colour: the depth where its share peaks among the layers it acts on.
   const tint = $derived.by(() => {
+    if (mark) return mark.tint;
     if (!where) return null;
     const peak = unitAt ?? peakLayer(where.fitted, where.share, place.selected.length ? place.selected : undefined);
     return peak === null ? null : layerTint(peak, where.nLayers);
@@ -112,7 +116,8 @@
     if (!Number.isFinite(raw)) return;
     // ``|| 0``: a −0 would write ``-0`` (and flip a curved term's onto).
     const value = Math.round(Math.min(dial.max, Math.max(dial.min, raw)) * 100) / 100 || 0;
-    if (entry.mode === "subspace") setSubspaceAlong(value);
+    if (entry.mode === "subspace" && entry.along !== undefined) setSteerAlong(name, value);
+    else if (entry.mode === "subspace") setSubspaceAlong(value);
     else if (entry.mode === "manifold") patchSteerEntry(name, { blend: value }, ["manifold"]);
     else patchSteerEntry(name, { alpha: value }, ["projection", "jlens", "slens", "sae", "unit"]);
   }
@@ -165,7 +170,7 @@
     if (remove === removal) return;
     if (entry.mode === "subspace") patchSteerEntry(name, { ablate: remove }, ["subspace"]);
     else if (entry.mode === "unit") setUnitOperation(name, remove);
-    else patchSteerEntry(name, { ablate: remove, alpha: remove ? 1 : ATOM_DEFAULT_ALPHA }, ["jlens", "slens", "sae"]);
+    else if (entry.mode === "jlens" || entry.mode === "slens" || entry.mode === "sae") patchSteerEntry(name, { ablate: remove, alpha: remove ? 1 : atomStrength(entry.mode) }, [entry.mode]);
   }
 
   // ---------- when
@@ -323,7 +328,7 @@
 <section class="term rise" aria-label={title} style:--tint={tint}>
   <div class="top">
     <div class="name">
-      <h2 class="dw-title">{title}</h2>
+      <h2 class="dw-title" class:marked={mark}>{#if mark}<UnitMark kind={mark.kind} tint={mark.tint} fitted={mark.fitted} size={14} />{/if}{title}</h2>
       {#if facts}<span class="meta">{facts}</span>{/if}
     </div>
     <div class="dw-row toggles">
@@ -431,10 +436,7 @@
     </div>
   {/if}
 
-  {#if where && entry.mode === "unit"}
-    <LayerStrip nLayers={where.nLayers} fitted={where.fitted} share={where.share} selected={place.selected}
-      scope={null} note="its own layer" />
-  {:else if where}
+  {#if entry.mode === "unit"}<!-- (It acts at its own layer, which its name says.) -->{:else if where}
     <LayerStrip nLayers={where.nLayers} fitted={where.fitted} share={where.share} selected={place.selected}
       {scope} onchange={(next) => setSteerLayers(name, next)} />
   {:else if place.status === "loading"}
@@ -475,6 +477,7 @@
   }
   .top { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--s3) var(--s5); }
   .name { display: grid; gap: var(--s1); min-width: 0; }
+  .marked { display: flex; align-items: center; gap: var(--s3); }
   .toggles { gap: var(--s4); }
   .toggles :global(.seg) { background: var(--wash2); }
   .controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s5) var(--s7); }
@@ -533,7 +536,9 @@
   .text { flex: 1 1 0; min-width: 0; margin: 0; color: var(--ink); font: var(--type-body); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
   .text.is-empty { color: var(--ink3); }
   .clause { padding: 0 2px; border-radius: 4px; background: color-mix(in oklch, var(--tint) 18%, transparent); transition: background-color var(--fast) var(--ease); }
-  .foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
+  /* (Where the card is higher than its room, it scrolls under its foot, into which it fades.) */
+  .foot::before { content: ""; position: absolute; inset: -18px 0 100%; background: linear-gradient(transparent, var(--wash)); pointer-events: none; }
+  .foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin: calc(-1 * var(--s3)) calc(-1 * var(--s6)) calc(-1 * var(--s6)); padding: var(--s3) var(--s6) var(--s5); background: var(--wash); }
 
   @media (max-width: 720px) {
     .term { padding: var(--s4); gap: var(--s4); }
@@ -542,7 +547,7 @@
     .pick { max-width: 100%; }
     /* 44 px to a finger: each choice reaches its pill's edge (inside the When pill's scroll box, which
        clips at that edge), the switch and the range are that tall. */
-    .term :global(.seg > button) { position: relative; height: 36px; }
+    .term :global(.seg > button) { position: relative; height: 36px; padding-inline: clamp(10px, 3.2vw, 16px); }
     .term :global(.seg > button::after) { content: ""; position: absolute; inset: -4px 0; }
     .toggles :global(.switch) { height: 44px; }
     .range input { height: 44px; }

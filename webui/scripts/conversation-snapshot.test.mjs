@@ -18,6 +18,7 @@ try {
     buildConversationImportPlan,
     isConversationSnapshot,
     runConversationImportTransaction,
+    settleImportPlan,
     validateConversationSnapshot,
   } = await server.ssrLoadModule("/src/lib/conversationSnapshot.ts");
 
@@ -122,6 +123,12 @@ try {
   };
 
   assert.equal(isConversationSnapshot(snapshot, Object.keys(samplingState)), true);
+  // A flat term's own strength is optional (a snapshot without it loads, as above) and a number.
+  for (const [along, valid] of [[0.25, true], [Number.NaN, false], ["0.25", false], [null, false]]) {
+    const value = structuredClone(snapshot);
+    value.steerRack.find(row => row.mode === "subspace").along = along;
+    assert.equal(isConversationSnapshot(value, Object.keys(samplingState)), valid, `flat strength ${String(along)}`);
+  }
 
   const pythonSnapshot = structuredClone(snapshot);
   pythonSnapshot.tree = JSON.parse(readFileSync(new URL(
@@ -323,23 +330,23 @@ try {
   // Unit terms: a neuron pushed either pole or ablated, a head only ablated; the reference exact.
   const unitRows = structuredClone(snapshot);
   unitRows.steerRack.push(
-    { name: "L31/mlp4410", mode: "unit", ablate: false, alpha: -0.2, trigger: "BOTH", enabled: true },
+    { name: "L31/n4410", mode: "unit", ablate: false, alpha: -0.2, trigger: "BOTH", enabled: true },
     { name: "L28/Q12", mode: "unit", ablate: true, alpha: 1, trigger: "RESPONSE", enabled: true },
   );
   assert.equal(isConversationSnapshot(unitRows, Object.keys(samplingState)), true);
   const unitPlan = buildConversationImportPlan(unitRows);
-  assert.match(unitPlan.steeringExpression, /- 0\.2 L31\/mlp4410 \+ !L28\/Q12@response/);
+  assert.match(unitPlan.steeringExpression, /- 0\.2 L31\/n4410 \+ !L28\/Q12@response/);
   for (const [name, ablate, alpha] of [
-    ["L28/Q12", false, 0.2], ["L31/Mlp4", true, 0.2], ["L031/mlp4", false, 0.2], ["neuron/L1n2", true, 0.2],
+    ["L28/Q12", false, 0.2], ["L31/Mlp4", true, 0.2], ["L031/n4", false, 0.2], ["neuron/L1n2", true, 0.2],
     // An ablation blends toward the neutral mean; a negative α would amplify the unit instead.
-    ["L30/mlp637", true, -0.2], ["L28/Q12", true, -1],
+    ["L30/n637", true, -0.2], ["L28/Q12", true, -1],
   ]) {
     const bad = structuredClone(snapshot);
     bad.steerRack.push({ name, mode: "unit", ablate, alpha, trigger: "BOTH", enabled: true });
     assert.equal(isConversationSnapshot(bad, Object.keys(samplingState)), false, `${name} ${ablate} ${alpha}`);
   }
   const blend = structuredClone(snapshot);
-  blend.steerRack.push({ name: "L30/mlp637", mode: "unit", ablate: true, alpha: 0.5, trigger: "BOTH", enabled: true });
+  blend.steerRack.push({ name: "L30/n637", mode: "unit", ablate: true, alpha: 0.5, trigger: "BOTH", enabled: true });
   assert.equal(isConversationSnapshot(blend, Object.keys(samplingState)), true, "a partial ablation blends");
 
   const oldVersion = structuredClone(snapshot);
@@ -351,6 +358,29 @@ try {
   const lostCurveVariant = structuredClone(snapshot);
   delete lostCurveVariant.steerRack[3].variant;
   assert.equal(isConversationSnapshot(lostCurveVariant, Object.keys(samplingState)), false);
+
+  // What the model can't do any more is switched off, and the chat still opens.
+  const settled = async (bad, tree = true) => {
+    const own = buildConversationImportPlan(snapshot), asked = [];
+    const off = await settleImportPlan(own, async (expression, probes) => {
+      asked.push(expression);
+      if (!tree) return "The conversation is damaged";
+      return [expression, ...probes.map(({ selector }) => selector)].some((text) => bad.some((one) => text.includes(one))) ? "no" : null;
+    });
+    return { own, off, asked };
+  };
+  const fine = await settled([]);
+  assert.deepEqual([fine.off, fine.asked.length], [[], 1], "a chat that works is asked about once");
+  const lost = await settled(["sae/17"]);
+  assert.deepEqual(new Set(lost.off), new Set(["latent alias", "sae/17"]));
+  assert.equal(lost.own.steerEntries.get("sae/17").enabled, false, "its row stays, off");
+  assert.equal(lost.own.steerEntries.get("local/calm").enabled, true);
+  assert.deepEqual(lost.own.probeRequests.map(({ name }) => name), ["mood alias"]);
+  assert.equal(lost.own.probeRows.has("latent alias"), false);
+  assert.doesNotMatch(lost.own.steeringExpression, /sae\/17/);
+  const clash = await settled([" + "]);
+  assert.equal(clash.own.steeringExpression, "", "rows that only clash with each other are all off");
+  await assert.rejects(settled([], false), /damaged/);
 
   const preflightOrder = [];
   await assert.rejects(

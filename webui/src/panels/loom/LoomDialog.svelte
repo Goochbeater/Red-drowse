@@ -10,13 +10,10 @@
   import Select from "../../lib/Select.svelte";
   import { containTab } from "../../lib/focusTrap";
   import { fadeIn, fadeOut, rise } from "@stdlogits/logprob";
-  import { apiTree } from "../../lib/runtime/services";
+  import { emptyTree } from "../../lib/savedChatOpen";
   import { userFacingError } from "../../lib/runtime/userFacingError";
-  import { flushConversationAutosave, savedConversationState } from "../../lib/stores/savedConversations.svelte";
   import {
     applyTreeFilter,
-    clearNodeSelection,
-    clearTreeFilter,
     filterState,
     genStatus,
     LOOM_DELETE_DURING_GENERATION_MESSAGE,
@@ -30,20 +27,17 @@
     loomRegenerateActive,
     loomTree,
     pushToast,
-    refreshLoomTree,
   } from "../../lib/stores.svelte";
   import { fanoutConcepts as flatConcepts, fanoutRecipe, parseStrengthList, resolveNodeIdPrefix } from "./loomCommands";
   import { steerRack } from "../../lib/stores/steering.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
 
   let {
-    background = null,
     onsearchmatch,
     onbranchcreated,
     onclosed,
   }: {
     /** The loom panel; it and its workspace siblings go inert while open. */
-    background?: HTMLElement | null;
     /** A search matched: reveal the first match. */
     onsearchmatch?: () => Promise<void>;
     onbranchcreated?: (nodeId: string) => void;
@@ -127,21 +121,16 @@
     ariaHidden: string | null;
   }> = [];
 
+  /** Everything beside the dialog, up to the page itself, can't be reached until it is closed. */
   function hideModalBackground(): void {
-    if (backgroundStates.length > 0) return;
-    const zone = background?.closest<HTMLElement>(".loom-zone");
-    const layout = zone?.parentElement;
-    if (!zone || !layout) return;
-    backgroundStates = Array.from(layout.children)
-      .filter((element): element is HTMLElement => element instanceof HTMLElement && element !== zone)
-      .map((element) => ({
-        element,
-        inert: element.hasAttribute("inert"),
-        ariaHidden: element.getAttribute("aria-hidden"),
-      }));
-    for (const state of backgroundStates) {
-      state.element.setAttribute("inert", "");
-      state.element.setAttribute("aria-hidden", "true");
+    if (backgroundStates.length > 0 || !modalEl) return;
+    const beside: HTMLElement[] = [];
+    for (let at: HTMLElement = modalEl; at !== document.body && at.parentElement; at = at.parentElement)
+      for (const one of at.parentElement.children) if (one !== at && one instanceof HTMLElement && !one.matches(".loom-modal-backdrop, [aria-live], [role=status], script, style")) beside.push(one);
+    backgroundStates = beside.map((element) => ({ element, inert: element.hasAttribute("inert"), ariaHidden: element.getAttribute("aria-hidden") }));
+    for (const { element } of backgroundStates) {
+      element.setAttribute("inert", "");
+      element.setAttribute("aria-hidden", "true");
     }
   }
 
@@ -189,15 +178,11 @@
     };
     await tick();
     focusInitialModalControl();
-    background?.setAttribute("inert", "");
-    background?.setAttribute("aria-hidden", "true");
     hideModalBackground();
   }
 
   function closeModal(): void {
     const trigger = modalTrigger;
-    background?.removeAttribute("inert");
-    background?.removeAttribute("aria-hidden");
     restoreModalBackground();
     modal = {
       kind: null,
@@ -246,14 +231,7 @@
       case "clear":
         if (genStatus.active) { setModalError("Stop the current reply before clearing the loom."); return; }
         try {
-          await flushConversationAutosave();
-          await apiTree.reset();
-          savedConversationState.activeId = null;
-          savedConversationState.avatarSeed = null;
-          savedConversationState.accent = "purple";
-          await refreshLoomTree();
-          clearNodeSelection();
-          clearTreeFilter();
+          await emptyTree();
           pushToast("Loom cleared. The previous conversation is still in Saved chats.", { kind: "info" });
         } catch (error) {
           setModalError(userFacingError(error, "The loom could not be cleared. Your saved chats were not deleted."));
@@ -295,20 +273,19 @@
           break;
         }
         if (r.matches.length === 0) {
-          setModalError(`no node matches '${m.text}'`);
+          setModalError(`No node's ID begins with “${m.text}”.`);
           return;
         }
         const preview = r.matches.slice(0, 6).map((s) => s.slice(0, 8)).join(", ");
         setModalError(
-          `ambiguous: ${r.matches.length} matches (${preview}` +
-            (r.matches.length > 6 ? ", …" : "") + ")",
+          `${r.matches.length} nodes' IDs begin with that: ${preview}${r.matches.length > 6 ? " and more" : ""}.`,
         );
         return;
       }
       case "search": {
         await applyTreeFilter(m.text, "text");
         if (!filterState.matchingIds?.size) {
-          setModalError(`No text match for '${m.text}'.`);
+          setModalError(`No message has “${m.text}” in it.`);
           return;
         }
         closeModal();
@@ -327,8 +304,7 @@
         const alphas = parseStrengthList(m.text);
         if (alphas.length === 0) {
           setModalError(
-            "couldn't parse alphas, try a comma list (0.0, 0.3, 0.7) " +
-            "or linspace(-1, 1, 5)",
+            "Those strengths could not be read. Write them with commas, as in 0.0, 0.3, 0.7, or as linspace(-1, 1, 5).",
           );
           return;
         }
@@ -440,9 +416,9 @@
         </label>
       {:else if modal.kind === "delete"}
         <blockquote>{loomTree.nodes.get(modal.nodeId ?? "")?.text.slice(0, 240) || "Empty turn"}</blockquote>
-        <p>This turn and everything after it go, here and in the saved chat. Earlier turns and sibling branches stay. It cannot be undone.</p>
+        <p>This turn and everything after it are removed here and in the saved chat. Earlier turns and sibling branches stay. This can't be undone.</p>
       {:else if modal.kind === "clear"}
-        <p>The whole conversation, every branch with it, stays in Saved chats; the loom starts empty.</p>
+        <p>The whole conversation stays in Saved chats with every branch. The loom starts empty.</p>
       {:else if modal.kind === "navpicker" || modal.kind === "search"}
         <input
           bind:this={modalInput as HTMLInputElement}
@@ -570,8 +546,8 @@
 {/if}
 
 <style>
-  /* A small dialog: paper over a wash2 scrim, as the shell's dialogs are. */
-  .loom-modal-backdrop { position: fixed; inset: 0; z-index: 100; background: color-mix(in oklab, var(--wash2) 88%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); cursor: pointer; }
+  /* A small dialog: paper over the veil, as the shell's dialogs are. */
+  .loom-modal-backdrop { position: fixed; inset: 0; z-index: 100; background: var(--veil); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); cursor: pointer; }
   .loom-modal {
     position: fixed;
     top: 50%;
@@ -586,6 +562,7 @@
     padding: var(--s5) var(--s6) var(--s6);
     border-radius: var(--r-row);
     background: var(--paper);
+    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
     color: var(--ink2);
     font: var(--type-small);
     transform: translate(-50%, -50%);

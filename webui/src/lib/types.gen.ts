@@ -274,6 +274,24 @@ export interface HeadInputsJSON {
   value: UnitPlaceJSON;
 }
 
+/**
+ * One attention head's whole pattern
+ * (:meth:`NodeReplayer.head_pattern`): ``weights`` is the lower triangle
+ * row by row, packed (:data:`POPULATION_ENCODING`).
+ */
+export interface HeadPatternJSON {
+  node_id: string;
+  steering: string | null;
+  unit: string;
+  layer: number;
+  head: number;
+  total: number;
+  prompt_length: number;
+  columns: LensGridColumn[];
+  encoding: "float16-le-base64";
+  weights: string;
+}
+
 export interface HeadReadJSON {
   unit: string;
   kind: "head";
@@ -401,6 +419,64 @@ export interface LensBandJSON {
 export interface LensBindingJSON {
   sources: Record<string, string | null>;
   steering: string | null;
+}
+
+/**
+ * One position: the token read there and the one that came next, with
+ * that one's raw index (``None`` inside the prompt).
+ */
+export interface LensGridColumn {
+  position: number;
+  token_id: number;
+  token: string;
+  next_id: number;
+  next: string;
+  raw_index: number | null;
+}
+
+/**
+ * The lens at every layer of a run of positions
+ * (:meth:`NodeReplayer.lens_grid`).
+ */
+export interface LensGridJSON {
+  node_id: string;
+  steering: string | null;
+  family: "R" | "S";
+  site: "out" | "mid";
+  unit: string;
+  source: string | null;
+  layers: LensGridLayer[];
+  total: number;
+  prompt_length: number;
+  columns: LensGridColumn[];
+  k: number;
+  ids: number[];
+  values: number[];
+  target: LensGridTrack;
+  watch: LensGridWatch[];
+  tokens: Record<string, string>;
+}
+
+export interface LensGridLayer {
+  layer: number;
+  weight: number;
+  lens: string;
+}
+
+/**
+ * One token's value and rank in every cell, ``[layer][column]``
+ * flattened.
+ */
+export interface LensGridTrack {
+  values: number[];
+  ranks: number[];
+}
+
+export interface LensGridWatch {
+  values: number[];
+  ranks: number[];
+  token_id: number;
+  token: string;
 }
 
 export interface LensInstrumentJSON {
@@ -699,7 +775,12 @@ export interface MlpNeuronReadJSON {
 /**
  * The loaded model's shape, for the Model room: its decoder layers, residual
  * width, neurons and attention heads per layer (``None`` when the config does
- * not name them; the widest when it varies by layer) and parameter count.
+ * not name them; the widest when it varies by layer) and parameter count (left
+ * out by a runtime that does not count them).
+ *
+ * ``attention_neurons`` counts each layer's OV neurons, the channels a mixer's
+ * own gate opens and shuts one by one; it is left out for a model none of
+ * whose layers have such a gate.
  */
 export interface ModelArchitectureJSON {
   model_type: string;
@@ -707,7 +788,8 @@ export interface ModelArchitectureJSON {
   hidden_size: number;
   neurons_per_layer: number | null;
   heads_per_layer: number | null;
-  parameters: number;
+  parameters?: number;
+  attention_neurons?: number[];
 }
 
 export interface NodeDiffJSON {
@@ -1621,7 +1703,7 @@ export interface UnitTopLayerJSON {
 }
 
 /**
- * The units family: attached unit probe readings (``L8/mlp344``, ``L20/Q17``).
+ * The units family: attached unit probe readings (``L8/n344``, ``L20/Q17``).
  * ``binding.source`` is always ``None`` (units are the model's own parts);
  * each reading's ``meta.scale`` names its reading scale's source
  * (``"catalog"``: the bound neuron-lens catalog's ``act_top``;

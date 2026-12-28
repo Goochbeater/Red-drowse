@@ -20,6 +20,8 @@ export class UnitLabels {
   #rows = new SvelteMap<string, UnitLabelJSON | null>();
   #asked = new Set<string>();
   #unboundAt = -Infinity;
+  /** There is no catalog for this model. */
+  #none = $state(false);
 
   /** The label a row shows: a poled unit's by its pole (none when the pole is unknown), a head's or
    *  an expert's. */
@@ -28,26 +30,43 @@ export class UnitLabels {
     return labelText(this.#rows.get(keyOf(unit, isPoled(kind) ? pole : null)), kind);
   }
 
-  /** Ask for the units not asked yet (one request). */
+  /** The raw catalog label record for confidence, URL, and sibling-model attribution. */
+  rawRow(unit: string, kind: UnitKind, pole: "+" | "-" | null): UnitLabelJSON | null {
+    if (isPoled(kind) && pole === null) return null;
+    return this.#rows.get(keyOf(unit, isPoled(kind) ? pole : null)) ?? null;
+  }
+
+  /** It was asked for, and has no label (on either side). */
+  without(unit: string, kind: UnitKind): boolean {
+    if (this.#none || !apiInstruments.unitLabels) return true;
+    const own = (isPoled(kind) ? ["+", "-"] as const : [null]).map((pole) => this.#rows.get(keyOf(unit, pole)));
+    return own.some((row) => row !== undefined) && own.every((row) => !labelText(row, kind));
+  }
+
+  /** Ask for the units not asked yet, as many at a time as a request may name. */
   want(units: readonly { unit: string }[]): void {
     const read = apiInstruments.unitLabels;
     if (!read || Date.now() - this.#unboundAt < RETRY_UNBOUND_MS) return;
-    const fresh = [...new Set(units.map(u => u.unit))].filter(unit => !this.#asked.has(unit)).slice(0, MAX_PER_REQUEST);
-    if (fresh.length === 0) return;
-    for (const unit of fresh) this.#asked.add(unit);
-    read.call(apiInstruments, fresh)
-      .then(answer => {
-        if (!answer.catalog.bound) {
-          this.credit = null;
-          this.#unboundAt = Date.now();
-          for (const unit of fresh) this.#asked.delete(unit);
-          return;
-        }
-        this.credit = answer.catalog.credit;
-        for (const row of answer.labels) this.#rows.set(keyOf(row.unit, row.pole), row.label);
-      })
-      .catch(() => {
-        // Labels are optional: a failed read leaves the rows unlabelled and is not retried.
-      });
+    const all = [...new Set(units.map(u => u.unit))].filter(unit => !this.#asked.has(unit));
+    for (const unit of all) this.#asked.add(unit);
+    for (let at = 0; at < all.length; at += MAX_PER_REQUEST) {
+      const fresh = all.slice(at, at + MAX_PER_REQUEST);
+      read.call(apiInstruments, fresh)
+        .then(answer => {
+          if (!answer.catalog.bound) {
+            this.credit = null;
+            this.#none = true;
+            this.#unboundAt = Date.now();
+            for (const unit of fresh) this.#asked.delete(unit);
+            return;
+          }
+          this.credit = answer.catalog.credit;
+          this.#none = false;
+          for (const row of answer.labels) this.#rows.set(keyOf(row.unit, row.pole), row.label);
+        })
+        .catch(() => {
+          // Labels are optional: a failed read leaves the rows unlabelled and is not retried.
+        });
+    }
   }
 }

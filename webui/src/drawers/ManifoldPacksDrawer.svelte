@@ -135,7 +135,7 @@
       });
       await refreshManifoldList();
       tab = "installed";
-      pushToast(`installed ${installed.namespace}/${installed.name}`, { kind: "info" });
+      pushToast(`${installed.namespace}/${installed.name} is installed.`, { kind: "info" });
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.status === 503) {
@@ -153,7 +153,7 @@
             kind: "error", ttlMs: null,
           });
         } else if (e.status === 409) {
-          pushToast(`${displayTarget} is already installed`, {
+          pushToast(`${displayTarget} is installed already.`, {
             kind: "error", ttlMs: null,
           });
         } else {
@@ -214,7 +214,7 @@
       pendingReplacement = null;
       await refreshLocalPacks();
       await refreshManifoldList();
-      pushToast(`installed ${installed.namespace}/${installed.name}`, { kind: "info" });
+      pushToast(`${installed.namespace}/${installed.name} is installed.`, { kind: "info" });
     } catch (error) {
       const message = describe(error);
       archiveError = message;
@@ -335,7 +335,7 @@
       {#if browserMode}
         <section class="mf-sec" aria-labelledby="archive-tools-title">
           <div class="mf-sec-head">
-            <h3 id="archive-tools-title" class="head" data-tip="Checksums verify archive integrity, not the publisher’s identity">Portable files</h3>
+            <h3 id="archive-tools-title" class="head" data-tip="Checksums show that the archive is whole. They don't show who published it.">Portable files</h3>
             {#if artifactAvailability.available}
               <label class="dw-quiet file-action" class:disabled={archiveBusy !== null}>
                 <MorphText text={archiveBusy === "import" ? "Verifying…" : "Import pack"} />
@@ -415,6 +415,7 @@
               <li class="mf-row stack rise" style:--i={i} {...{ "aria-description": (m.description || key) }}>
                 <span class="mf-id">
                   <span class="mf-name">{key}</span>
+                  {#if m.description}<span class="about">{m.description}</span>{/if}
                   <span class="meta">{m.domain_label} · {m.node_count} {m.node_count === 1 ? "node" : "nodes"}{badge ? ` · ${badge}` : ""}</span>
                 </span>
                 <span class="mf-end">
@@ -485,9 +486,11 @@
 </section>
 
 <style>
-  .views { align-items: center; min-height: 40px; max-width: 760px; }
+  .views { align-items: center; min-height: 40px; }
+  .about { color: var(--ink2); font: var(--type-small); }
+  .panel .mf-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); column-gap: var(--s5); }
   .catalog-count { margin-left: auto; }
-  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; max-width: 760px; }
+  .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; }
   .stage { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .file-action { position: relative; overflow: hidden; }
   .file-action.disabled { opacity: 0.4; cursor: default; }

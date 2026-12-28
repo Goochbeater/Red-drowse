@@ -200,6 +200,7 @@ export function validateConversationSnapshot(
     }
     if (row.mode !== "subspace" && row.mode !== "manifold") invalid(`steering row ${name} mode`);
     if (row.mode === "subspace" && typeof row.ablate !== "boolean") invalid(`steering row ${name} ablation`);
+    if (row.mode === "subspace" && row.along !== undefined) finite(row.along, `steering row ${name} strength`);
     finiteArray(row.coords, `steering row ${name} coordinates`);
     nullableString(row.label, `steering row ${name} label`);
     if (typeof row.variant !== "string" || !VARIANT.test(row.variant)) {
@@ -285,6 +286,39 @@ export function buildConversationImportPlan(
     ),
     probeRows,
   };
+}
+
+/** Switches off what this model can't do in a saved chat, and names it. A chat opens whatever became of a pack, a lens or a
+ *  unit its recipe and probes name: those rows of the recipe are kept, off; the probes are left out. `check` answers what is
+ *  wrong with an expression and probes, or null; what is wrong with neither of them in it is wrong with the chat, and thrown. */
+export async function settleImportPlan(
+  plan: ConversationImportPlan,
+  check: (expression: string, probes: ProbeRequest[]) => Promise<string | null>,
+): Promise<string[]> {
+  if (await check(plan.steeringExpression, plan.probeRequests) === null) return [];
+  const broken = await check("", []);
+  if (broken !== null) throw new Error(broken);
+  const off: string[] = [], probes: ProbeRequest[] = [];
+  for (const request of plan.probeRequests) {
+    if (await check("", [request]) === null) { probes.push(request); continue; }
+    const name = plan.snapshot.probeRack.active[plan.probeRequests.indexOf(request)];
+    plan.probeRows.delete(name);
+    off.push(name);
+  }
+  plan.probeRequests = probes;
+  if (plan.snapshot.readOnlyRecipe) return off;
+  const on = [...plan.steerEntries].filter(([, entry]) => entry.enabled);
+  for (const [name, entry] of on) {
+    if (await check(serializeExpression(new Map([[name, entry]]), plan.snapshot.subspaceAlong), probes) === null) continue;
+    entry.enabled = false;
+    off.push(name);
+  }
+  // (Each may do by itself and they still not do together: a recipe is not half meant, so then none is on.)
+  if (await check(serializeExpression(plan.steerEntries, plan.snapshot.subspaceAlong), probes) !== null) {
+    for (const [name, entry] of on) if (entry.enabled) { entry.enabled = false; off.push(name); }
+  }
+  plan.steeringExpression = serializeExpression(plan.steerEntries, plan.snapshot.subspaceAlong);
+  return off;
 }
 
 export async function runConversationImportTransaction<T>(operations: {

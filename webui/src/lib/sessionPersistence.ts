@@ -13,8 +13,8 @@ import { isRoleSlug } from "./roleSlug";
 import { aggregateMeasurementsProblem, promptCaptureProblem, tokenRowProblem, type CapturedNodeFields } from "./tokenRows";
 
 const DATABASE_NAME = "drowse-hosted-sessions";
-/** 3: drowse 6.2.1's unit names (`renameStoredUnitRefs`). */
-const DATABASE_VERSION = 3;
+/** 3 and 4: the unit names of the day (`renameStoredUnitRefs`). */
+const DATABASE_VERSION = 4;
 const SESSIONS_STORE = "sessions";
 const SESSION_LOCK = "drowse-hosted-session-state-v1";
 export const SESSION_SCHEMA_VERSION = 2 as const;
@@ -432,7 +432,7 @@ export function validatePersistedHostedSession(
   }
   assertJsonValue(value, {
     maxDepth: 48,
-    maxValues: 2_000_000,
+    maxValues: 4_000_000,
     maxStringLength: 4 * 1024 * 1024,
     maxArrayLength: MAX_TOKEN_ROWS,
   });
@@ -798,11 +798,12 @@ function validateTokenRows(value: unknown, label: string): void {
     }
     const problem = tokenRowProblem(row);
     if (problem !== null) throw invalid(`Loom token row: ${problem}`);
-    if (row.top_alts !== undefined) {
-      if (!Array.isArray(row.top_alts) || row.top_alts.length > MAX_TOKEN_ROWS) {
+    for (const list of [row.top_alts, row.odds]) {
+      if (list === undefined) continue;
+      if (!Array.isArray(list) || list.length > MAX_TOKEN_ROWS) {
         throw invalid("Token alternatives are invalid");
       }
-      for (const alternative of row.top_alts) {
+      for (const alternative of list) {
         assertPlainObject(alternative, "Token alternative");
         assertExactKeys(alternative, ["id", "logprob", "text"], "Token alternative");
         validateNonNegativeInteger(alternative.id, "alternative token id");
@@ -813,7 +814,7 @@ function validateTokenRows(value: unknown, label: string): void {
     if (row.measurements !== undefined) {
       assertPlainObject(row.measurements, "token measurement envelope");
     }
-    const { top_alts: _alternatives, ...metadata } = row;
+    const { top_alts: _alternatives, odds: _odds, ...metadata } = row;
     assertJsonValue(metadata, {
       maxDepth: 24,
       maxValues: 131_072,
@@ -1027,7 +1028,7 @@ async function openDatabase(): Promise<IDBDatabase> {
     if (!database.objectStoreNames.contains(SESSIONS_STORE)) {
       database.createObjectStore(SESSIONS_STORE, { keyPath: "modelVariantId" });
     }
-    if (event.oldVersion >= 1 && event.oldVersion < 3) renameStoredUnitRefs(request.transaction!, SESSIONS_STORE, "tree");
+    if (event.oldVersion >= 1 && event.oldVersion < 4) renameStoredUnitRefs(request.transaction!, SESSIONS_STORE, "tree");
   };
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
     let blocked = false;

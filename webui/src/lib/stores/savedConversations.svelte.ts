@@ -9,12 +9,14 @@ export const conversationLibrary = new ConversationLibrary({
 
 export const savedConversationState: {
   activeId: string | null;
+  activeName: string | null;
   avatarSeed: string | null;
   accent: ConversationAccent;
   status: "idle" | "pending" | "saving" | "saved" | "error";
   error: string | null;
 } = $state({
   activeId: null,
+  activeName: null,
   avatarSeed: null,
   accent: "purple",
   status: "idle",

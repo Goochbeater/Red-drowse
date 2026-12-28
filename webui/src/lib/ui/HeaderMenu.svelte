@@ -14,15 +14,17 @@
 
 <script lang="ts">
   import { tick, type Snippet } from "svelte";
-  import { Icon, fadeOut, rise } from "@stdlogits/logprob";
+  import { Icon, fadeOut, rise, type IconName } from "@stdlogits/logprob";
 
   // The header's menu: the conversation's files, settings, help and feedback (and on a phone the
   // rooms), as a wash2 surface under its button. No shadow: the surface's fill sets it apart, as on
   // the phone canvas. Escape, a click outside or picking an item closes it; focus returns to the
   // button.
-  let { groups, label = "Menu", extra }: { groups: MenuGroup[]; label?: string; extra?: Snippet } = $props();
+  let { groups, label = "Menu", icon = "menu", bare = false, extra, lead = false }: { groups: MenuGroup[]; label?: string; icon?: IconName; /** In a row of a list: its button has no ground of its own. */ bare?: boolean; extra?: Snippet; /** What is set in the menu itself comes before what it opens: on a phone, where the end of a long menu is out of sight. */ lead?: boolean } = $props();
 
   let open = $state(false);
+  /** There is no room for it under its button, and there is above. */
+  let up = $state(false);
   let button: HTMLButtonElement | null = $state(null);
   let menu: HTMLElement | null = $state(null);
   const id = $props.id();
@@ -30,8 +32,10 @@
   async function toggle(): Promise<void> {
     open = !open;
     if (!open) return;
+    up = false;
     await tick();
-    menu?.querySelector<HTMLElement>("[role='menuitem']:not(:disabled)")?.focus();
+    if (menu && button) { const { top, bottom } = button.getBoundingClientRect(), high = menu.offsetHeight + 16; up = bottom + high > innerHeight && top > high; }
+    menu?.querySelector<HTMLElement>("[role='menuitem']:not(:disabled)")?.focus({ preventScroll: true });
   }
 
   /** Focus the menu's button (where a dialog its item opened gives focus back). */
@@ -42,6 +46,16 @@
   function close(restore = true): void {
     open = false;
     if (restore) button?.focus({ preventScroll: true });
+  }
+
+  /** Whether there is more of it under its lower edge, which then fades instead of cutting. */
+  function more(node: HTMLElement): { destroy: () => void } {
+    const see = () => node.classList.toggle("more", node.scrollHeight - node.scrollTop - node.clientHeight > 8);
+    const size = new ResizeObserver(see);
+    size.observe(node);
+    node.addEventListener("scroll", see, { passive: true });
+    see();
+    return { destroy: () => size.disconnect() };
   }
 
   function pick(item: MenuItem): void {
@@ -70,14 +84,15 @@
 </script>
 
 <div class="menu-host">
-  <button bind:this={button} type="button" class="menu-button" aria-label={label} data-tip={label}
+  <button bind:this={button} type="button" class="menu-button" data-catch={bare ? undefined : ""} class:bare aria-label={label} data-tip={label}
     aria-haspopup="menu" aria-expanded={open} aria-controls={id} onclick={() => void toggle()}>
-    <Icon name="menu" />
+    <Icon name={icon} />
   </button>
   {#if open}
     <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => close()}></button>
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div bind:this={menu} class="menu" id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} in:rise out:fadeOut>
+    <div bind:this={menu} class="menu" data-catch class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} use:more in:rise out:fadeOut>
+      {#if extra && lead}<div class="extra">{@render extra()}</div>{/if}
       {#each groups as group, g (g)}
         {#if group.items.length}
           <div class="group" role="group" aria-label={group.label}>
@@ -91,7 +106,7 @@
           </div>
         {/if}
       {/each}
-      {#if extra}<div class="extra">{@render extra()}</div>{/if}
+      {#if extra && !lead}<div class="extra">{@render extra()}</div>{/if}
     </div>
   {/if}
 </div>
@@ -111,6 +126,7 @@
     cursor: pointer;
     transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease);
   }
+  .bare { background: none; }
   .menu-button:active { scale: 0.94; }
   .menu-button[aria-expanded="true"] { background: var(--wash2); color: var(--ink); }
   @media (hover: hover) { .menu-button:hover { background: var(--wash2); color: var(--ink); } }
@@ -122,14 +138,19 @@
     z-index: 41;
     display: grid;
     gap: var(--s2);
-    width: 248px;
+    width: max-content;
+    min-width: 248px;
     max-width: calc(100vw - var(--s4) * 2);
     max-height: calc(100dvh - 96px);
     overflow-y: auto;
     padding: var(--s1);
-    border-radius: var(--r-box);
-    background: var(--wash2);
+    border-radius: 20px;
+    background: var(--menu);
+    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
   }
+  .up { top: auto; bottom: calc(100% + var(--s2)); }
+  .menu::after { content: ""; position: sticky; bottom: calc(-1 * var(--s1)); height: 36px; margin: -36px calc(-1 * var(--s1)) calc(-1 * var(--s1)); background: linear-gradient(transparent, var(--menu)); opacity: 0; pointer-events: none; transition: opacity var(--fast) var(--ease); }
+  .menu:global(.more)::after { opacity: 1; }
   .menu:focus { outline: none; }
   .group { display: grid; }
   .head { padding: var(--s2) var(--s3) var(--s1); }
@@ -141,7 +162,7 @@
     min-height: 40px;
     padding: 0 var(--s3);
     border: 0;
-    border-radius: var(--r-col);
+    border-radius: 16px;
     background: transparent;
     color: var(--ink2);
     font: var(--type-control);
@@ -153,7 +174,9 @@
   .item:active:not(:disabled) { scale: 0.97; }
   .item:disabled { opacity: 0.4; cursor: default; }
   .item:focus-visible { outline-offset: -2px; }
-  @media (hover: hover) { .item:hover:not(:disabled) { color: var(--ink); background: var(--paper); } }
-  .extra { display: flex; align-items: center; justify-content: space-between; padding: var(--s1) var(--s1) var(--s1) var(--s3); color: var(--ink2); font: var(--type-control); }
+  @media (hover: hover) { .item:hover:not(:disabled) { color: var(--ink); background: color-mix(in oklab, var(--tint) 9%, transparent); } }
+  .extra { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1); padding: var(--s1) var(--s1) var(--s1) var(--s3); color: var(--ink2); font: var(--type-control); }
+  .extra > :global(:nth-child(even)) { justify-self: end; }
+  .extra :global(.seg button) { padding: 0 var(--s3); }
   @media (pointer: coarse) { .menu-button { width: 44px; height: 44px; } .item { min-height: 44px; } }
 </style>

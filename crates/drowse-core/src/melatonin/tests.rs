@@ -388,6 +388,77 @@ fn dense_unit_writes_match_the_reference_past_the_sink() {
 }
 
 #[test]
+fn fitted_unit_writes_match_the_reference_past_the_sink() {
+    let axis = |point, mean, amount| {
+        UnitWrite::Axis(AxisUnit {
+            control: 0,
+            point,
+            width: 8,
+            start: 4,
+            read: vec![0.5, -1.0, 0.25, 2.0],
+            write: vec![1.0, 0.5, -2.0, 0.75],
+            amount,
+            mean,
+            from_position: 1,
+        })
+    };
+    let points = [SitePoint::AttnQ, SitePoint::AttnK, SitePoint::AttnZ];
+    let layers = BTreeMap::from([(
+        2,
+        LayerOps {
+            residual: Vec::new(),
+            units: vec![
+                axis(points[0], 0.7, 1.0),
+                axis(points[1], 0.0, 0.5),
+                axis(points[2], -0.3, 0.25),
+            ],
+        },
+    )]);
+    let p = program(vec![Control::BOTH], layers);
+    let wire = p.to_melatonin_wire(&sites(), &BTreeMap::new()).unwrap();
+    let shown: Vec<_> = actions(&wire)
+        .iter()
+        .map(|a| {
+            (
+                a["op"].as_str().unwrap().to_owned(),
+                a["site"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    // (A mean of zero has nothing to put back.)
+    assert_eq!(
+        shown
+            .iter()
+            .map(|(op, at)| (op.as_str(), at.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("project_out", "blocks.2.attn.q"),
+            ("add", "blocks.2.attn.q"),
+            ("project_out", "blocks.2.attn.k"),
+            ("project_out", "blocks.2.attn.z"),
+            ("add", "blocks.2.attn.z"),
+        ]
+    );
+    let mask = wire.mask(&[Fire::All]).unwrap();
+    for point in points {
+        for (t, offset, sink) in [(4, 0, Some(0)), (1, 5, None)] {
+            let mut want = hidden(t, 8, 0.4);
+            let mut got = want.clone();
+            apply_units(&p, 2, point, &mut want, &[Fire::All], sink).unwrap();
+            assert!(max_diff(&want, &got) > 1e-3);
+            interpret(
+                &wire,
+                &mask,
+                &format!("blocks.2.{}", point.as_str()),
+                &mut got,
+                offset,
+            );
+            assert!(max_diff(&want, &got) < 1e-5);
+        }
+    }
+}
+
+#[test]
 fn sparse_writes_scale_units_and_add_their_summed_bias() {
     let layers = BTreeMap::from([(
         1,
@@ -458,11 +529,7 @@ fn sparse_writes_scale_units_and_add_their_summed_bias() {
 #[test]
 fn reads_follow_the_writes_and_share_residual_rows() {
     let mut p = program(
-        vec![
-            Control::BOTH,
-            gated("L1/mlp5"),
-            gated("local/mood:fraction"),
-        ],
+        vec![Control::BOTH, gated("L1/n5"), gated("local/mood:fraction")],
         BTreeMap::from([(
             0,
             LayerOps {
@@ -472,18 +539,18 @@ fn reads_follow_the_writes_and_share_residual_rows() {
         )]),
     );
     p.gate_keys = vec![
-        "L1/mlp5".into(),
+        "L1/n5".into(),
         "local/mood:fraction".into(),
         "L2/Q1".into(),
-        "L3/MLP0".into(),
+        "L3/N0".into(),
         "jlens/none".into(),
         "local/other".into(),
     ];
     let probes = [
-        "L1/mlp5",
+        "L1/n5",
         "local/mood",
         "L2/Q1",
-        "L3/MLP0",
+        "L3/N0",
         "jlens/none",
         "local/other",
     ];

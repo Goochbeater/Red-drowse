@@ -231,7 +231,7 @@
         lastSavedKey = null;
       }
     } catch (e) {
-      pushToast(userFacingError(e, "Unable to remove this speaker. Try again."), {
+      pushToast(userFacingError(e, "This speaker could not be removed. Try again."), {
         kind: "error",
       });
     }

@@ -32,14 +32,14 @@ function computed(rules, classes, width) {
   return Object.assign({}, ...hits.map(hit => hit.decls));
 }
 
-// ---- lengths: px, vw/vh, %, var(--token), calc(), min(), max() ------------------------------
+// ---- lengths: px, vw/vh (dvh is vh: no browser bar comes or goes here), %, var(--token), calc(), min(), max() ------------------------------
 const logprobTokens = Object.fromEntries([...readFileSync(new URL("../../node_modules/@stdlogits/logprob/src/styles/tokens.css", import.meta.url), "utf8")
   .slice(0, 4000).matchAll(/(--s\d):\s*(\d+)px;/g)].map(([, name, value]) => [name, Number(value)]));
 function length(text, { vw, vh, percent }) {
   const tokens = text.replace(/var\((--[\w-]+)\)/g, (_, name) => {
     assert.ok(name in logprobTokens, `unknown length token ${name}`);
     return `${logprobTokens[name]}px`;
-  }).match(/[\d.]+(?:px|vw|vh|%)?|[a-z]+\(|[()+\-*/,]/g);
+  }).match(/[\d.]+(?:px|vw|d?vh|%)?|[a-z]+\(|[()+\-*/,]/g);
   let at = 0;
   const unit = (n) => Number.parseFloat(n) * (n.endsWith("vw") ? vw / 100 : n.endsWith("vh") ? vh / 100 : n.endsWith("%") ? percent / 100 : 1);
   function expr() {
@@ -186,7 +186,9 @@ try {
       for (const classes of [["dialog"], ["dialog", "narrow"]]) {
         const decls = computed(appRules, classes, vw);
         assert.equal(decls.position, "fixed");
-        const box = fixedBox(decls, vw, vh);
+        // It is as tall as what is in it: here, with as much in it as it can take before its body scrolls.
+        assert.ok(decls["max-height"] && decls.height === undefined, "the dialog is as tall as its content, up to a limit");
+        const box = fixedBox({ ...decls, height: decls["max-height"] }, vw, vh);
         const where = `.${classes.join(".")} at ${vw}x${vh}`;
         assert.ok(box.left >= 0 && box.right <= vw, `${where}: ${box.left}..${box.right} wide`);
         assert.ok(box.top >= 0 && box.bottom <= vh && box.bottom - box.top >= vh / 2, `${where}: ${box.top}..${box.bottom} tall`);
@@ -205,7 +207,7 @@ try {
     const blocks = Object.assign({}, ...shared.filter(rule => rule.media === null && rule.selectors.includes(".dw-blocks")).map(rule => rule.decls));
     const bar = Object.assign({}, ...shared.filter(rule => rule.media === null && rule.selectors.includes(".dw-blocks > i")).map(rule => rule.decls));
     for (const decls of [loading, blocks, bar]) {
-      assert.deepEqual(Object.keys(decls).filter(name => /width|^position$|^inset|^margin/.test(name)), [], "the loading blocks take the dialog's width");
+      assert.deepEqual(Object.keys(decls).filter(name => /width|^position$|^inset|^margin/.test(name) && decls[name] !== "relative"), [], "the loading blocks take the dialog's width");
     }
     const lengthOf = (text) => length(text, { vw: 320, vh: 780, percent: 0 });
     const loadingHeight = 2 * lengthOf(loading.padding) + bars * lengthOf(bar.height) + (bars - 1) * lengthOf(blocks.gap);

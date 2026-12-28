@@ -175,14 +175,14 @@ export async function useLensSource(source: string): Promise<void> {
     invalidateTokenReadoutCache("lens");
     await refreshSession();
     await refreshLensSources();
-    pushToast(`Lens · ${source}`, { kind: "info" });
+    pushToast(`Reading with the lens ${source}.`, { kind: "info" });
   } catch (e) {
     lensSourceState.error = userFacingError(
       e,
       "Word insights could not start. Close and reopen the model after changing its tools.",
     );
     pushToast(
-      `Lens source: ${lensSourceState.error}`,
+      lensSourceState.error,
       { kind: "error" },
     );
   } finally {
@@ -671,8 +671,7 @@ export async function setLiveSae(enabled: boolean): Promise<void> {
     }
   } catch (e) {
     pushToast(
-      `SAE live: ` +
-        userFacingError(e, "That learned-feature reading is not available."),
+      userFacingError(e, "That learned-feature reading is not available."),
       { kind: "error" },
     );
   } finally {
@@ -719,13 +718,13 @@ export async function loadSae(release: string, layer: number | null = null): Pro
     await refreshSession();
     await refreshSaeSources();
     await refreshProbeList();
-    pushToast(`SAE · ${trimmed}`, { kind: "info" });
+    pushToast(`Reading with the SAE ${trimmed}.`, { kind: "info" });
   } catch (error) {
     saeSourceState.error = userFacingError(
       error,
       "Model features could not start. Close and reopen the model after changing its tools.",
     );
-    pushToast(`SAE source: ${saeSourceState.error}`, { kind: "error" });
+    pushToast(saeSourceState.error, { kind: "error" });
   } finally {
     saeSourceState.busy = false;
   }
@@ -751,8 +750,7 @@ export async function setLiveProbes(enabled: boolean): Promise<void> {
     probesLiveState.enabled = out.enabled;
   } catch (e) {
     pushToast(
-      `probe live: ` +
-        userFacingError(e, "That concept reading is not available."),
+      userFacingError(e, "That concept reading is not available."),
       { kind: "error" },
     );
   } finally {
@@ -792,8 +790,7 @@ export async function setLiveLens(enabled: boolean): Promise<void> {
     }
   } catch (e) {
     pushToast(
-      `lens live: ` +
-        userFacingError(e, "Word-likelihood details could not be loaded."),
+      userFacingError(e, "Word-likelihood details could not be loaded."),
       { kind: "error" },
     );
   } finally {

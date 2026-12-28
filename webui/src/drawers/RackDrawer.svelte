@@ -384,12 +384,12 @@
     busyKeys.add(key);
     try {
       const info = await attachProbe(choice.selector);
-      pushToast(`probe ${info.name}`, { kind: "info" });
+      pushToast(`Probing ${info.name}.`, { kind: "info" });
       if (mounted && drawerState.open === originDrawer && drawerState.params === origin) {
         finishProbeSetup(returnTarget);
       }
     } catch (e) {
-      pushToast(`attach: ${describeError(e)}`, {
+      pushToast(`The probe could not be added: ${describeError(e)}`, {
         kind: "error",
         ttlMs: null,
       });
@@ -413,7 +413,7 @@
     const returnTarget = returnToToken;
     const sel = customSelector.trim();
     if (!sel) {
-      pushToast("selector required", { kind: "error" });
+      pushToast("Name what to probe first.", { kind: "error" });
       return;
     }
     if (browserMode) {
@@ -441,14 +441,14 @@
       if (customAlias.trim()) opts.name = customAlias.trim();
       if (customTopN && customTopN > 0) opts.top_n = customTopN;
       const info = await attachProbe(sel, opts);
-      pushToast(`probe ${info.name}`, { kind: "info" });
+      pushToast(`Probing ${info.name}.`, { kind: "info" });
       customSelector = "";
       customAlias = "";
       if (mounted && drawerState.open === originDrawer && drawerState.params === origin && returnTarget) {
         finishProbeSetup(returnTarget);
       }
     } catch (e) {
-      pushToast(`attach: ${describeError(e)}`, {
+      pushToast(`The probe could not be added: ${describeError(e)}`, {
         kind: "error",
         ttlMs: null,
       });
@@ -483,13 +483,13 @@
           inspectKeys.delete(key);
           await toggleInspect(m);
         }
-        pushToast(`fitted ${key}`, { kind: "info" });
+        pushToast(`${key} is fitted.`, { kind: "info" });
       } catch (e) {
         if (isFittingCancellation(e)) {
           pushToast(`Fitting ${key} cancelled.`, { kind: "info" });
           return;
         }
-        pushToast(`Couldn't fit '${key}': ${describeError(e)}`, {
+        pushToast(`${key} could not be fitted: ${describeError(e)}`, {
           kind: "error",
           ttlMs: null,
         });

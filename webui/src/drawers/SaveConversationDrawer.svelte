@@ -225,7 +225,7 @@
 </section>
 
 <style>
-  .drawer-shell { display: flex; flex-direction: column; gap: var(--s5); height: 100%; min-height: 0; padding: var(--s5) var(--s6) var(--s6); color: var(--ink2); }
+  .drawer-shell { display: flex; flex-direction: column; gap: var(--s5); height: 100%; min-height: 0; padding: var(--s5); color: var(--ink2); }
   .drawer-shell.embedded { height: auto; padding: 0; }
   .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
   .embedded .dw-title { font: var(--type-lead); letter-spacing: 0; }

@@ -2,6 +2,19 @@ import { linuxChromiumWebGpuHint, WINDOWS_GPU_GUIDANCE, WINDOWS_INTEL_GEN9_BLOCK
 
 type ErrorMessage = string | ((raw: string) => string);
 
+/** The model has no neutral statistics: nothing to measure a neuron or a head against. */
+export const UNITS_UNAVAILABLE = /^(?:Error:\s*)?units are unavailable for /iu;
+/** What no second try would read, and what to say of it. */
+const UNREADABLE: ReadonlyArray<[RegExp, string]> = [
+  [UNITS_UNAVAILABLE, "Neurons and heads can't be read in this model yet. Its files don't say how strongly each one usually fires."],
+  [/ ships no .+ so a unit's writes and reads aren't available/u, "What this one fires on and writes can't be read in this model. How strongly it fires can, and steering works."],
+  [/ (?:is|are) read-only or unavailable here$/u, "This kind of neuron can't be read, turned up or silenced in the browser yet."],
+];
+export const unreadable = (error: unknown): string | null => {
+  const raw = errorMessage(error);
+  return UNREADABLE.find(([pattern]) => pattern.test(raw))?.[1] ?? null;
+};
+
 const MESSAGES: Array<[RegExp, ErrorMessage]> = [
   [/MODEL_LOAD_TIMEOUT/u,
     "The model took too long to load. Reload this page and try a smaller model. Your saved chats and downloads have not been removed."],
@@ -31,11 +44,11 @@ const MESSAGES: Array<[RegExp, ErrorMessage]> = [
   [/WORKER_UNAVAILABLE|WASM_UNAVAILABLE|BROADCAST_CHANNEL_UNAVAILABLE|WEB_LOCKS_UNAVAILABLE/u,
     "This browser is missing a feature Drowse needs. Update the browser and run the device check again. If it still fails, use another supported browser."],
   [/OPFS_|INDEXEDDB_|CONTENT_STORE|CORRUPT_RECORD|INVALID_PERSISTED_SETTINGS/u,
-    "Drowse could not use its private storage on this device. Check that site storage is allowed, reload the page, and try again."],
+    "Drowse could not use its private storage on this device. Check that site storage is allowed and reload the page."],
   [/^STORAGE_LIMIT$/u,
     "This conversation is past the 64 MiB autosave limit, so it is no longer saved here. Back it up to a file to keep it, or start a new chat."],
   [/QUOTA|STORAGE_(?:FULL|INSUFFICIENT)|NOT_ENOUGH_SPACE|DOWNLOAD_QUOTA_INSUFFICIENT/u,
-    "There is not enough free space on this device. Free some storage or choose a smaller model, then try again."],
+    "There is not enough free space on this device. Free some storage or choose a smaller model."],
   [/STORAGE_(?:UNKNOWN|ESTIMATE_TIMEOUT|PERSIST)|DOWNLOAD_QUOTA_CHECK_FAILED/u,
     "Drowse could not confirm enough free storage. Check that site storage is allowed, then run the device check again."],
   [/CATALOG_/u,
@@ -61,7 +74,7 @@ const MESSAGES: Array<[RegExp, ErrorMessage]> = [
   // A lock (SessionLockTimeout, a tab's), never the BLOCK in a model's 422 UnsupportedBlockError
   // or the BLOCK_SITES_* codes: those are about the model, not another tab.
   [/(?<!B)LOCK|TAKEOVER|RUNTIME_OWNED|RUNTIME_IN_USE|MODEL_IN_USE|OWNERSHIP_NOT_CLAIMED|STALE_SESSION_OWNER/u,
-    "Another Drowse tab is using the local model. Close it or ask that tab to release the model, then try again."],
+    "Another Drowse tab is using the local model. Close that tab and try again."],
   [/OUT_OF_MEMORY|\bOOM\b|MODEL_MEMORY|MODEL_OOM|CONFIRMED_OOM/u,
     "This model needs more graphics memory than this device could provide. Try a smaller model or a shorter context."],
   [/MODEL_(?:NOT_INSTALLED|VARIANT_NOT_FOUND|VARIANT_AMBIGUOUS)/u,
@@ -90,6 +103,7 @@ const MESSAGES: Array<[RegExp, ErrorMessage]> = [
     "Drowse could not finish building that model tool. Check the selected inputs and try again."],
   [/CAPTURE_|MEASUREMENT_|GEOMETRY_|PROBE_|RANK_ONE_CAPTURE|SCALAR_MEASUREMENTS|DROWSE_CAPTURE/u,
     "Drowse could not load that model analysis. Reopen the model and try again."],
+  [/ATTENTION_PACK_UNAVAILABLE/u, "What this neuron was seen with isn't on this device yet. It comes when you open the model again while online."],
   [/PACK_|MANIFEST_|CLOSURE_INVALID|ARTIFACT_REPOSITORY_INVALID/u,
     "That model package is incomplete or incompatible. Remove it, download it again, and retry."],
   [/INVALID_|BROWSER_.*INVALID|NONFINITE_VALUES|LAYER_MISMATCH|IDENTITY_MISMATCH/u,
@@ -101,6 +115,8 @@ export function userFacingError(
   fallback = "Drowse could not complete that action. Try again or reopen the model.",
 ): string {
   const raw = errorMessage(error).replace(/^Error:\s*/u, "").trim();
+  const never = unreadable(raw);
+  if (never) return never;
   const suppliedCode = errorCode(error);
   const genericCode = /^(?:WORKER_OPERATION_FAILED|WORKER_REQUEST_FAILED)$/u.test(suppliedCode);
   const code = (!suppliedCode || genericCode ? inferredCode(raw) : "") || suppliedCode;
@@ -112,6 +128,16 @@ export function userFacingError(
   if (raw && !raw.includes("\n") && REQUEST_STATUSES.has(errorStatus(error))) return raw;
   if (code || !raw || raw.includes("\n") || looksInternal(raw)) return fallback;
   return raw;
+}
+
+/** What a reading of a word, a neuron or a lens says when it fails. It may have to fetch a file first, and one that can't
+ *  be fetched isn't the model's own download stopping. */
+export function readingError(error: unknown, fallback: string): string {
+  const raw = errorMessage(error), code = errorCode(error) || inferredCode(raw);
+  if (/NETWORK|FETCH|OFFLINE|RANGE_|DOWNLOAD_(?!CANCELLED|REQUEST_CANCELLED|HTTP_REJECTED|REDIRECT_REJECTED)/u.test(code)) {
+    return "Reading this takes a file that isn't on this device yet, and it can't be reached. Check your connection and try again.";
+  }
+  return userFacingError(error, fallback);
 }
 
 /** The statuses whose server text is addressed to the user (``RequestError`` 400, a missing

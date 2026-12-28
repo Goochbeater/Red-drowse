@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { Switch } from "@stdlogits/logprob";
+  import { Switch, fadeIn } from "@stdlogits/logprob";
   import { chatViewSchema } from "../lib/interfaceSchemas";
+  import { handover } from "../lib/handover.svelte";
   import { registerInterfaceController } from "../lib/workspaceController";
   import { ToolError } from "../lib/webmcp/types";
   import { onMount as onInterfaceMount } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
 
   import { createTokenArrival } from "../lib/tokenArrival";
   const arrivals = createTokenArrival();
@@ -18,8 +20,9 @@
   import { Icon } from "@stdlogits/logprob";
   import { Expander } from "@stdlogits/logprob";
   import RecipeBar from "./RecipeBar.svelte";
-  import { selection, clearSelection } from "../lib/stores/selection.svelte";
-  import { workbenchUi } from "../lib/stores/workbench.svelte";
+  import { selection, clearSelection, closeTermEditor } from "../lib/stores/selection.svelte";
+  import { raiseInstrument } from "../lib/stores/workbench.svelte";
+  import { folds } from "../lib/stores/folds.svelte";
   /** On a phone the workbench lays the log, the inspector sheet and this dock out as one column. */
   let { phone = false }: { phone?: boolean } = $props();
   // Chat panel: collapsible thinking per turn, per-token tinted spans,
@@ -37,8 +40,7 @@
   // arbitrary strings. Analysis badges appear only when
   // their backing artifacts exist. System turns render as stage directions (a
   // note about the scene, not a speaker). The ``speaking as`` chips in
-  // the composer are the promoted SamplingStrip role boxes — same client
-  // state, same wire block.
+  // the composer hold the sticky role labels of ``samplingState``.
   //
   // Token rhythm: strip leading whitespace after </think>, with plain-text
   // fall-through when no probe is selected.
@@ -46,7 +48,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { registerComposerController } from "../lib/workspaceController";
   import { SvelteMap } from "svelte/reactivity";
-  import { expand, fadeOut, reducedMotion, rise, GLIDE } from "@stdlogits/logprob";
+  import { expand, fadeOut, reducedMotion, GLIDE } from "@stdlogits/logprob";
   import StatusFooter from "./StatusFooter.svelte";
   import PendingBubbles from "./PendingBubbles.svelte";
   import RawBuffer from "./RawBuffer.svelte";
@@ -119,7 +121,13 @@
 
   let input = $state("");
   let chatRef: HTMLDivElement | null = $state(null);
+  /** A window that is wide but not high (a phone unfolded): the field takes one line of it. */
+  const short = new MediaQuery("max-height: 620px");
   let textareaRef: HTMLTextAreaElement | null = $state(null);
+  // What was being written when the app opened, or in Simple, is gone on with here (a base model's text in its own
+  // editor).
+  $effect(() => { if (!handover.given || rawMode) return; const { text, typing } = handover.take(); untrack(() => { input ||= text; if (typing) void tick().then(() => textareaRef?.focus()); }); });
+  $effect(() => { if (!rawMode) return handover.writes(() => input); });
   let clearConversationArmed = $state(false);
   let rolePlanOpen = $state(false);
   let rolePlanShell: HTMLDivElement | null = $state(null);
@@ -228,15 +236,14 @@
     `top-p ${shown(samplingState.top_p ?? sessionState.info?.config.top_p)}`,
     `${samplingState.max_tokens ?? sessionState.info?.config.max_tokens ?? "default"} tokens`,
   ].join(" · "));
+  /** The same in the letters it is written in, where there is no room. */
+  const samplingShort = $derived(samplingSummary.replace("temperature", "T").replace("top-p", "p").replace(" tokens", ""));
 
   /** The sampling line opens the instruments: their Sampling section, or the phone's sheet. */
   function openSampling(): void {
     clearSelection();
-    if (phone) {
-      workbenchUi.sheet = true;
-      workbenchUi.sheetOpen = true;
-    }
-    void tick().then(() => document.getElementById("instrument-sampling")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    folds.set("sampling", true);
+    raiseInstrument("instrument-sampling");
   }
 
   /** A seat reads You and the model's short name; a role label the user set reads as itself. */
@@ -247,7 +254,7 @@
     return label;
   }
 
-  /** What the words are coloured by, for the key under a reply (the swatch and its name). */
+  /** What the words are colored by, for the key under a reply (the swatch and its name). */
   const tintKey = $derived.by(() => {
     const target = highlightState.target;
     if (!target) return null;
@@ -531,6 +538,7 @@
       pushInputHistory(text);
       input = "";
     }
+    closeTermEditor();
     void sendSubmit(
       text || null,
       text ? authoredRole : null,
@@ -1017,7 +1025,8 @@
 
   $effect(() => {
     if (!logRef || !logContentRef) return;
-    const observer = new ResizeObserver(() => queueScrollToBottom());
+    // (At once, before it is painted: a frame later would show it jump.)
+    const observer = new ResizeObserver(() => { if (!scrolledUp) scrollToBottom(); });
     observer.observe(logRef);
     observer.observe(logContentRef);
     const releasePointer = () => { scrollingPointer = false; };
@@ -1165,7 +1174,7 @@
   }));
 </script>
 
-<!-- What the words are coloured by: under the composer in a chat, under the completion's head in
+<!-- What the words are colored by: under the composer in a chat, under the completion's head in
      raw completion (RawBuffer's Colors). -->
 {#snippet readingTools()}
   <div class="reading" id="chat-reading-tools" transition:expand>
@@ -1220,6 +1229,7 @@
     onscroll={onScroll}
     onwheel={(event) => { if (event.deltaY < 0) pauseAutoScroll(); }}
     onpointerdown={(event) => { scrollingPointer = event.pointerType === "mouse"; }}
+    onfocusin={(event) => { if (event.currentTarget.scrollTop < previousScrollTop - 1) pauseAutoScroll(); /* The keyboard went up to something. */ }}
     ontouchstart={(event) => { scrollTouchY = event.touches[0].clientY; }}
     ontouchmove={(event) => {
       const y = event.touches[0].clientY;
@@ -1243,7 +1253,7 @@
   >
     <div class="log-content" bind:this={logContentRef}>
     {#if chatLog.turns.length === 0}
-      <div class="empty" in:rise out:fadeOut>
+      <div class="empty" in:fadeIn out:fadeOut>
         <span class="dw-mark">{modelShort}</span>
         <p class="meta">{sessionState.info?.is_base_model ? "Write the opening text below" : "Write the first message below"}</p>
       </div>
@@ -1310,7 +1320,7 @@
 
     <div class="turn-plan-shell" bind:this={rolePlanShell}>
       {#if rolePlanOpen}
-        <div id="turn-role-controls" class="turn-plan" aria-label="Next turn" in:rise>
+        <div id="turn-role-controls" class="turn-plan" aria-label="Next turn" in:fadeIn>
           <label class="plan-card">
             <span class="head">You write as</span>
             <Combobox value={authoredRoleValue} options={roleLabelOptions} onchange={selectAuthoredRole}
@@ -1363,11 +1373,11 @@
         dir="auto"
         onkeydown={onKeydown}
         placeholder={inputPlaceholder}
-        rows={phone ? 1 : 2}
+        rows={phone || short.current ? 1 : 2}
         aria-label={`Compose as ${authoredLabel}`}
       ></textarea>
       <div class="dw-compose-row">
-        <button type="button" class="dw-sampling" onclick={openSampling} data-tip="Sampling">{samplingSummary}</button>
+        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={phone || short.current ? samplingSummary : "Sampling settings"}>{phone || short.current ? samplingShort : samplingSummary}</button>
         {#if phone}
           <button type="button" class="dw-text small more" aria-expanded={extrasOpen} aria-controls="composer-extras"
             onclick={() => (extrasOpen = !extrasOpen)}>More</button>
@@ -1417,14 +1427,14 @@
 {#snippet bubble(turn: ChatTurn, turnIdx: number, isShadow: boolean)}
   {#if turn.role === "system"}
     <!-- A stage direction: a note about the scene, not a speaker. -->
-    <div class="dw-turn stage" class:shadow={isShadow} in:rise>
+    <div class="dw-turn stage" class:shadow={isShadow} in:fadeIn>
       <span class="dw-seat">System</span>
       <p class="stage-text" dir="auto">{turn.text}</p>
     </div>
   {:else}
   {@const generating = genStatus.active && (isShadow ? abState.pendingTurnIdx === turnIdx : !abState.processingAb && chatLog.pendingIndex === turnIdx)}
   {@const user = turn.role === "user"}
-  <div class="dw-turn msg" class:user class:shadow={isShadow} class:historical={turnIdx < chatLog.turns.length - 8} in:rise>
+  <div class="dw-turn msg" class:user class:shadow={isShadow} class:historical={turnIdx < chatLog.turns.length - 8} in:fadeIn>
     <span class="dw-seat" class:end={user}>{seatLabel(turn)}</span>
 
     {#if (turn.thinkingTokens?.length ?? 0) > 0 || turn.thinking}
@@ -1498,6 +1508,11 @@
         <span role="status"><MorphText text={(turn.tokens?.length ?? 0) > 0 ? "Writing" : (turn.thinkingTokens?.length ?? 0) > 0 ? "Thinking" : "Preparing the reply"} numbers={false} /></span>
       {:else if turn.generated && (turn.tokens?.length ?? 0) > 0}
         <span>{turn.tokens?.length} tokens</span>
+      {:else if turn.generated && (turn.thinkingTokens?.length ?? 0) > 0}
+        <span>{turn.thinkingTokens!.length.toLocaleString("en-US")} tokens of thinking</span>
+      {/if}
+      {#if !generating && turn.finishReason === "length"}
+        <span class="dw-cut" data-tip="It wrote as many tokens as the sampling settings allow">reached its limit</span>
       {/if}
       {#if !generating && turn.finishReason === "cancelled"}
         <span class="dw-cut" data-tip="A Stop or a closed page ended this reply before the model finished">stopped early</span>
@@ -1510,7 +1525,7 @@
       {/if}
       {#if tintKey && turn.generated && (turn.tokens?.length ?? 0) > 0}
         <button type="button" class="dw-tintkey" aria-expanded={readingOpen} aria-controls="chat-reading-tools"
-          onclick={() => (readingOpen = !readingOpen)} data-tip="What the words are coloured by"><span class="dw-swatch" aria-hidden="true"></span>{tintKey}</button>
+          onclick={() => (readingOpen = !readingOpen)} data-tip="What the words are colored by"><span class="dw-swatch" aria-hidden="true"></span>{tintKey}</button>
       {/if}
       {#if turn.nodeId}
         <button type="button" class="dw-text small" onclick={() => regenMessage(turn)}
@@ -1544,9 +1559,11 @@
 
 <style>
   .chat-panel, .chat { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; min-width: 0; }
-  .log { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
+  .log { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; scroll-padding-top: 22px; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 14px), transparent); }
+  /* (Beside the thread its first line stands level with that.) */
+  @media (min-width: 1240px) and (min-height: 521px) { .log { margin-top: -10px; } }
   .log:focus-visible { outline-offset: -2px; border-radius: var(--r-box); }
-  .log-content { display: grid; align-content: start; gap: var(--s6); min-width: 0; padding: var(--s1) var(--s1) var(--s5); }
+  .log-content { display: grid; align-content: start; gap: var(--s6); min-width: 0; padding: 14px var(--s1) var(--s5); }
   .raw-host { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
   .empty { display: grid; gap: var(--s2); justify-items: start; padding-top: var(--s7); }
 
@@ -1565,7 +1582,7 @@
    * the ink grow only up and down (inline padding never moves the line), so a chip never paints
    * over the glyph beside it. */
   .tok { border-radius: 4px; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-  .tok:not(.tinted):hover { background: var(--wash2); padding-block: 2px; }
+  @media (hover: hover) { .tok:not(.tinted, .sel):hover { background: var(--wash2); padding-block: 2px; } }
   .tok.sel, .tok.sel:hover { background: var(--ink); color: var(--paper); padding-block: 2px; }
   .tok:focus-visible { outline-offset: 1px; }
 
@@ -1587,7 +1604,12 @@
   .ab-cell { min-width: 0; }
   .pin-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 
-  .dock { display: grid; gap: var(--s2); flex: none; min-width: 0; padding-top: var(--s2); }
+  /* What is open over the field gives way (and scrolls) before the field leaves the window. */
+  .dock { display: flex; flex-direction: column; gap: var(--s2); flex: 0 1 auto; min-width: 0; min-height: 0; padding-top: var(--s2); }
+  .dock > :global(*) { flex: none; }
+  .dock > :global(.recipe) { flex: 0 1 auto; min-height: 0; }
+  /* (In a low window what to steer with takes the field's place while it is chosen and set: both would show one row of it.) */
+  @media (max-height: 640px) { .dock:has(:global(:is(.adding, .editor))) > .dw-compose, .dock:has(:global(:is(.adding, .editor))) :global(.status-footer) { display: none; } }
   .reading { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); padding: var(--s2) 0; }
   .ctl { display: inline-flex; align-items: center; gap: var(--s2); color: var(--ink2); font: var(--type-control); }
   .ctl-input { height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-small); }
@@ -1612,9 +1634,10 @@
   .dw-compose .dw-button, .dw-compose .dw-quiet { flex: none; }
 
   @media (max-width: 720px), (max-height: 520px) {
-    .log { padding: var(--s4) var(--s4) 0; }
+    .log { padding: 0 var(--s4); }
     .ab-grid { grid-template-columns: minmax(0, 1fr); }
     .dock { padding: var(--s2) var(--s4) var(--s4); }
+    @media (max-height: 520px) { .dock { gap: 0; padding-top: 0; padding-bottom: var(--s3); } }
     .turn-plan { grid-template-columns: minmax(0, 1fr); }
     .dw-compose { gap: var(--s1); padding: var(--s2) var(--s2) var(--s2) var(--s4); }
     .dw-compose .input { min-height: 32px; }
@@ -1627,7 +1650,12 @@
     .extras .turn-plan-summary { max-width: none; }
     .dw-compose .dw-button, .dw-compose .dw-quiet { height: 44px; }
   }
-  @media (max-width: 720px) and (hover: none) {
-    .tok:not(.tinted):hover { background: transparent; box-shadow: none; }
+  @media (min-width: 721px) and (min-height: 521px) and (max-height: 620px) {
+    .dock { gap: 4px; padding-bottom: var(--s3); }
+    .dw-compose { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 6px 6px 6px var(--s4); }
+    .dw-compose .input { min-height: 32px; }
+    .dw-compose-row { flex-wrap: nowrap; }
+    .dw-compose-row .dw-sampling { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .turn-plan-summary { max-width: 16ch; }
   }
 </style>

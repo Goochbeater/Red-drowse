@@ -81,14 +81,15 @@
 <aside class="drawer" aria-label="Correlation matrix">
   <header class="drawer-header">
     <div class="title">
-      <h2 class="dw-title">Correlations</h2>
-      <div class="dw-facts">
+      <h2 class="dw-title">Compare concepts</h2>
+      {#if names.length}<div class="dw-facts">
+        <span>Cosine between their directions</span>
         <span><b>{names.length}</b> {names.length === 1 ? "direction" : "directions"}</span>
         {#if omissions.length > 0}<span><b>{omissions.length}</b> omitted</span>{/if}
-      </div>
+      </div>{/if}
     </div>
     <div class="actions">
-      <button type="button" class="dw-text" onclick={() => void reload()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>
+      {#if names.length}<button type="button" class="dw-quiet" onclick={() => void reload()} disabled={loading}><MorphText text={loading ? "Reading…" : "Read again"} /></button>{/if}
       <IconButton icon="close" label="Close" onclick={onClose} />
     </div>
   </header>
@@ -106,11 +107,11 @@
 
   <div class="body" aria-busy={loading}>
     {#if error}
-      <p class="empty" role="alert">Correlation failed: {error}</p>
+      <p class="empty" role="alert">They could not be compared. {error}</p>
     {:else if loading && !data}
       <div class="dw-blocks" role="status" aria-label="Loading correlations"><i></i><i></i></div>
     {:else if !data || names.length === 0}
-      <p class="empty">No single-direction profiles to correlate</p>
+      <p class="empty">No concept with a direction of its own is fitted for this model yet. Fit or install two to see how alike they are.</p>
     {:else}
       <p class="focused-cell" role="status"><MorphText text={focusedCell} numbers={false} /></p>
       <div class="grid-scroll">
@@ -154,13 +155,13 @@
 <style>
   /* A square of cosines between saved directions: labels in the text face, the cell in view named
    * above the grid. */
-  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s6) 0; color: var(--ink2); }
+  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); }
   .drawer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s5); }
   .title { display: grid; gap: var(--s1); min-width: 0; }
   .actions { display: flex; flex: none; align-items: center; gap: var(--s4); }
   .omissions { margin: 0; }
   .omitted { color: var(--ink2); }
-  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--s6); }
+  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--s5); }
   .empty { color: var(--ink3); font: var(--type-small); }
   .focused-cell { min-height: 20px; margin: 0 0 var(--s3); color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
   .matrix-pick { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: crosshair; }
