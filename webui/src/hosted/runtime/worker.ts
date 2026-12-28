@@ -1009,7 +1009,7 @@ export class HostedRuntimeWorker {
     if (unsafeAdvisory && !explicitUnsafeOverride) {
       throw runtimeFailure(
         "UNSAFE_MODEL_OVERRIDE_REQUIRED",
-        `${unsafeAdvisory.message}. Confirm the warning to try this model.`,
+        `${unsafeAdvisory.message.replace(/\.$/u, "")}. Confirm the warning to try this model.`,
         true,
         409,
       );
@@ -1392,7 +1392,7 @@ export class HostedRuntimeWorker {
     if (unsafeAdvisory && !explicitUnsafeOverride) {
       throw runtimeFailure(
         "UNSAFE_MODEL_OVERRIDE_REQUIRED",
-        `${unsafeAdvisory.message}. Confirm the warning to try this model.`,
+        `${unsafeAdvisory.message.replace(/\.$/u, "")}. Confirm the warning to try this model.`,
         true,
         409,
       );

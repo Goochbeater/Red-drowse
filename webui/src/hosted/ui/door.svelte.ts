@@ -144,8 +144,10 @@ export class Door {
 
   // ---- what can be done
 
-  /** Whether this device may not hold it, and nobody has said to try. */
-  risky(model: HostedModelOption): boolean { return model.fit === "uncertain" || model.requiresOomRetry === true; }
+  /** What this device is given first: the smallest of those that may run here, where none is known to. */
+  private readonly suggested = $derived(defaultModelSelection(this.models.filter(({ fit }) => fit !== "blocked"), null));
+  /** Whether this device may not hold it, and nobody has said to try. (Nobody is asked about the one that is suggested, unless it ran out of memory here before.) */
+  risky(model: HostedModelOption): boolean { return model.requiresOomRetry === true || (model.fit === "uncertain" && model.id !== this.suggested); }
   /** (The model itself has to fit. Its neurons come afterwards, as far as there is room.) */
   short(model: HostedModelOption): number { return model.setupComplete || model.catalogAvailable === false ? 0 : storageShortfallBytes(model.remainingDownloadBytes, this.snapshot.storage?.availableBytes); }
 
@@ -157,7 +159,7 @@ export class Door {
     this.asking = null; this.error = null; this.told = null;
     try {
       const come = this.controller.subscribe(({ download }) => { if (download.phase === "installed" && download.modelVariantId === model.id) this.entering = true; });
-      try { await this.controller.download(model.id, { explicitUnsafeOverride: sure }); } finally { come(); }
+      try { await this.controller.download(model.id, { explicitUnsafeOverride: sure || model.fit === "uncertain" }); } finally { come(); }
       const next = this.controller.current(), now = next.models.find(({ id }) => id === model.id);
       if (now?.installed && next.download.phase === "installed" && next.runtime.available && next.runtime.phase !== "ready") await this.open({ sure });
     } catch { /* (The shell's own state says what went wrong.) */ } finally { this.entering = false; }

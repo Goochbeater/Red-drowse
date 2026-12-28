@@ -179,9 +179,9 @@ test("saved chat recovery retries in place and opens only after success", async 
 });
 
 test("recovery preserves memory warnings and download availability gates", async ({ page }) => {
-  await mountRecovery(page, ["uncertain"]);
-  await press(page, 1);
-  const model = arrival(page, 1);
+  await mountRecovery(page, ["eligible", "uncertain"]);
+  await press(page, 2);
+  const model = arrival(page, 2);
   const download = model.getByRole("button", { name: /^Download 100/ });
   await download.click();
   const warning = model.getByRole("alert");
@@ -194,7 +194,7 @@ test("recovery preserves memory warnings and download availability gates", async
   expect(await calls(page)).toEqual([]);
   await download.click();
   await warning.getByRole("button", { name: "Try it anyway", exact: true }).click();
-  await expect.poll(() => calls(page)).toEqual([{ id: "model-1", options: { explicitUnsafeOverride: true } }]);
+  await expect.poll(() => calls(page)).toEqual([{ id: "model-2", options: { explicitUnsafeOverride: true } }]);
   await page.evaluate(() => (window as any).__recovery.lock());
   await expect(model).toContainText("Connect to download models");
   await expect(download).toBeDisabled();

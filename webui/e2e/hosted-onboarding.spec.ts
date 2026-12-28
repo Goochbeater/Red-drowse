@@ -412,9 +412,9 @@ test("hosted onboarding keeps technical file progress hidden and formats ETA onc
 
 test("an unverified iPhone model starts one download with storage protection declined", async ({ page }) => {
   await mountHostedApp(page);
-  const reason = "This model has not yet completed a successful load on this iPhone or iPad";
+  const reason = "It hasn't run on this iPhone or iPad yet.";
   await updateSnapshot(page, {
-    models: [model("uncertain", { reason })],
+    models: [model("eligible"), model("uncertain", { reason })],
     download: { ...initialSnapshot.download, phase: "idle" },
     storage: { ...initialSnapshot.storage, persisted: false },
   });
@@ -522,6 +522,16 @@ test("hosted onboarding presents model load failures as retryable failures", asy
   await expect(page.getByRole("alert").filter({ hasText: "The verified model configuration is incomplete." }).first()).toBeAttached();
   await expect(first.getByRole("button", { name: "Try again", exact: true })).toBeEnabled();
   await expect(first).not.toContainText("already on this device");
+});
+
+test("the model an unproven browser is given first is fetched without a question", async ({ page }) => {
+  await mountHostedApp(page);
+  await updateSnapshot(page, {
+    models: [model("uncertain", { reason: "It hasn't run in Safari on this Mac yet." })],
+    download: { ...initialSnapshot.download, phase: "idle" },
+  });
+  await arrival(page, "uncertain model").getByRole("button", { name: /^Download/ }).click();
+  await expect.poll(() => downloads(page)).toEqual([{ id: "model-uncertain", options: { explicitUnsafeOverride: true } }]);
 });
 
 test("mobile warning actions keep safe choices first visually and in focus order", async ({ page }) => {
