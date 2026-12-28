@@ -8,13 +8,36 @@ the words of each list are (`alike.py`), which tells a name from words that have
 
     python pack.py <model id> ...     (numpy only)
 """
-import hashlib, json, struct, sys
+
+import hashlib
+import json
+import struct
+import sys
 import numpy as np
 import models
 
 KINDS = {"F16": np.float16, "F32": np.float32, "I32": np.int32, "U8": np.uint8}
 NAMES = {np.dtype(v): k for k, v in KINDS.items()}
-ORDER = [f"{s}.{n}" for s in "kqo" for n in ("mu", "std", "w", "a", "tails", "top", "often", "fires", "ends", "steady", "focus", "aim", "fires_alike", "ends_alike")]
+ORDER = [
+    f"{s}.{n}"
+    for s in "kqo"
+    for n in (
+        "mu",
+        "std",
+        "w",
+        "a",
+        "tails",
+        "top",
+        "often",
+        "fires",
+        "ends",
+        "steady",
+        "focus",
+        "aim",
+        "fires_alike",
+        "ends_alike",
+    )
+]
 NOTE = """# Where these come from
 
 The keys, queries and output of a softmax attention head can be turned any way without changing what the model does, so
@@ -35,43 +58,95 @@ which tokens those fired on in the same passages."""
 
 def note(name, fit, own):
     approval = models.CORPUS["attributionApproval"]
-    sources = "\n".join(f"- {d['repository']} at {d['revision']} ({d['license']}): {d['url']}" for d in models.CORPUS["datasets"])
+    sources = "\n".join(
+        f"- {d['repository']} at {d['revision']} ({d['license']}): {d['url']}" for d in models.CORPUS["datasets"]
+    )
     said = {"fitted": "keys and queries", "own": OWN} if own else {"fitted": "keys, queries and output", "own": ""}
-    return NOTE.format(name=name, sources=sources, **said, **{k: fit[k] for k in ("documents", "tokens")}) + (f"\n{approval['attribution']}\n" if approval else "")
+    return NOTE.format(name=name, sources=sources, **said, **{k: fit[k] for k in ("documents", "tokens")}) + (
+        f"\n{approval['attribution']}\n" if approval else ""
+    )
 
 
 def read(path):
-    b = path.read_bytes(); n = struct.unpack("<Q", b[:8])[0]
-    return {k: np.frombuffer(b, KINDS[v["dtype"]], int(np.prod(v["shape"])), 8 + n + v["data_offsets"][0]).reshape(v["shape"]) for k, v in json.loads(b[8:8 + n]).items() if k != "__metadata__"}
+    b = path.read_bytes()
+    n = struct.unpack("<Q", b[:8])[0]
+    return {
+        k: np.frombuffer(b, KINDS[v["dtype"]], int(np.prod(v["shape"])), 8 + n + v["data_offsets"][0]).reshape(
+            v["shape"]
+        )
+        for k, v in json.loads(b[8 : 8 + n]).items()
+        if k != "__metadata__"
+    }
 
 
 def write(path, tensors):
     head, at, parts = {}, 0, []
     # (The widest kinds first, so that each tensor starts where its kind may.)
     for name in sorted(tensors, key=lambda n: (-tensors[n].dtype.itemsize, ORDER.index(n))):
-        data = np.ascontiguousarray(tensors[name]).tobytes(); head[name] = {"dtype": NAMES[tensors[name].dtype], "shape": list(tensors[name].shape), "data_offsets": [at, at + len(data)]}; at += len(data); parts.append(data)
-    text = json.dumps(head, separators=(",", ":")).encode(); text += b" " * (-(8 + len(text)) % 8)
+        data = np.ascontiguousarray(tensors[name]).tobytes()
+        head[name] = {
+            "dtype": NAMES[tensors[name].dtype],
+            "shape": list(tensors[name].shape),
+            "data_offsets": [at, at + len(data)],
+        }
+        at += len(data)
+        parts.append(data)
+    text = json.dumps(head, separators=(",", ":")).encode()
+    text += b" " * (-(8 + len(text)) % 8)
     path.write_bytes(struct.pack("<Q", len(text)) + text + b"".join(parts))
 
 
 catalog = {m["id"]: m for m in models.CATALOG}
 for model in sys.argv[1:]:
     fit, variant = json.loads((models.HOME / "packs" / model / "fit.json").read_text()), catalog[model]["variants"][0]
-    out = models.HOME / "web" / model / "packs/attention"; out.mkdir(parents=True, exist_ok=True); layers, worst, alike = {}, 0.0, np.load(models.HOME / "alike" / f"{model}.npz")
+    out = models.HOME / "web" / model / "packs/attention"
+    out.mkdir(parents=True, exist_ok=True)
+    layers, worst, alike = {}, 0.0, np.load(models.HOME / "alike" / f"{model}.npz")
     for path in sorted((models.HOME / "packs" / model).glob("layer-*.safetensors")):
-        layer, t = int(path.stem[6:]), dict(read(path)); hd = t["k.w"].shape[1]
+        layer, t = int(path.stem[6:]), dict(read(path))
+        hd = t["k.w"].shape[1]
         if "o.w" in t:
-            heads = t["o.w"].astype(np.float64).reshape(-1, hd, hd); a = np.linalg.inv(heads).astype(np.float16)
-            worst = max(worst, float(np.abs(heads @ a.astype(np.float64) - np.eye(hd)).max())); t["o.a"] = a.reshape(-1, hd)
+            heads = t["o.w"].astype(np.float64).reshape(-1, hd, hd)
+            a = np.linalg.inv(heads).astype(np.float16)
+            worst = max(worst, float(np.abs(heads @ a.astype(np.float64) - np.eye(hd)).max()))
+            t["o.a"] = a.reshape(-1, hd)
         for side in "kqo":
-            if f"{side}.w" in t: t |= {f"{side}.{name}_alike": alike[f"{path.stem[6:]}.{side}.{name}"] for name in ("fires", "ends")}
-        file = out / f"layer-{layer}.safetensors"; write(file, t)
-        layers[str(layer)] = {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "heads": len(t["q.w"]) // hd, "key_heads": len(t["k.w"]) // hd, "head_dim": hd, "sides": [s for s in "kqo" if f"{s}.w" in t]}
+            if f"{side}.w" in t:
+                t |= {f"{side}.{name}_alike": alike[f"{path.stem[6:]}.{side}.{name}"] for name in ("fires", "ends")}
+        file = out / f"layer-{layer}.safetensors"
+        write(file, t)
+        layers[str(layer)] = {
+            "file": file.name,
+            "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+            "heads": len(t["q.w"]) // hd,
+            "key_heads": len(t["k.w"]) // hd,
+            "head_dim": hd,
+            "sides": [s for s in "kqo" if f"{s}.w" in t],
+        }
     matches = {}
-    for path in sorted((models.HOME / "packs" / model).glob("match-*.safetensors")):  # (the QK neurons of layers that have their own: match.py)
-        layer, t = int(path.stem[6:]), dict(read(path)); t |= {f"{side}.fires_alike": alike[f"{path.stem[6:]}.{side}.fires"] for side in "qk"}
-        file = out / f"match-{layer}.safetensors"; write(file, t); matches[str(layer)] = {"file": file.name, "sha256": hashlib.sha256(file.read_bytes()).hexdigest(), "channels": len(t["q.top"]) // 2}
-    record = {"format": "drowse-attention-v1", "runtime_identity_sha256": variant["modelIdentitySha256"], "model_layer_count": len(variant["modelIdentity"]["layerMap"]), "d_model": variant["modelIdentity"]["hiddenSize"], "text": {"documents": fit["documents"], "tokens": fit["tokens"]}, "layers": layers, **({"matches": matches} if matches else {})}
+    for path in sorted(
+        (models.HOME / "packs" / model).glob("match-*.safetensors")
+    ):  # (the QK neurons of layers that have their own: match.py)
+        layer, t = int(path.stem[6:]), dict(read(path))
+        t |= {f"{side}.fires_alike": alike[f"{path.stem[6:]}.{side}.fires"] for side in "qk"}
+        file = out / f"match-{layer}.safetensors"
+        write(file, t)
+        matches[str(layer)] = {
+            "file": file.name,
+            "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+            "channels": len(t["q.top"]) // 2,
+        }
+    record = {
+        "format": "drowse-attention-v1",
+        "runtime_identity_sha256": variant["modelIdentitySha256"],
+        "model_layer_count": len(variant["modelIdentity"]["layerMap"]),
+        "d_model": variant["modelIdentity"]["hiddenSize"],
+        "text": {"documents": fit["documents"], "tokens": fit["tokens"]},
+        "layers": layers,
+        **({"matches": matches} if matches else {}),
+    }
     (out / "attention.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
     (out / "ATTRIBUTION.md").write_text(note(catalog[model]["displayName"], fit, bool(matches)))
-    print(f"{model}: {len(layers)} layers fitted, {len(matches)} with QK neurons of their own, {sum(p.stat().st_size for p in out.iterdir()) / 1e6:.0f} MB, the halved inverses are within {worst:.1e}")
+    print(
+        f"{model}: {len(layers)} layers fitted, {len(matches)} with QK neurons of their own, {sum(p.stat().st_size for p in out.iterdir()) / 1e6:.0f} MB, the halved inverses are within {worst:.1e}"
+    )

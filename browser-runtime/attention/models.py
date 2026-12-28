@@ -1,6 +1,11 @@
 """The app's models: their published weights, fetched and checked, and their tokenizers. Everything that is made goes to
 `$ATTENTION_HOME` (`~/.drowse-attention` without it)."""
-import hashlib, json, os, pathlib, subprocess
+
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
 
 RUNTIME = pathlib.Path(__file__).resolve().parents[1]
 HOME = pathlib.Path(os.environ.get("ATTENTION_HOME", "~/.drowse-attention")).expanduser()
@@ -19,7 +24,7 @@ def weights(model: str) -> pathlib.Path:
         if not (p.exists() and p.stat().st_size == f["bytes"]):
             todo.append((p, f["url"]))
     for i in range(0, len(todo), 8):
-        jobs = [subprocess.Popen(["curl", "-sSfL", "--retry", "5", "-o", str(p), url]) for p, url in todo[i:i + 8]]
+        jobs = [subprocess.Popen(["curl", "-sSfL", "--retry", "5", "-o", str(p), url]) for p, url in todo[i : i + 8]]
         assert not any(j.wait() for j in jobs), "a download failed"
     for f in variant["files"]:
         h = hashlib.sha256()
@@ -38,4 +43,5 @@ def config(home: pathlib.Path) -> dict:
 
 def tokenizer(home: pathlib.Path):
     from transformers import AutoTokenizer
+
     return AutoTokenizer.from_pretrained(str(home))
