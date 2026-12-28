@@ -13,7 +13,7 @@ import type {
   RuntimeCapabilities,
   RuntimeIdentity,
   RuntimeSnapshot,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import { rankCatalogModels } from "../../lib/runtime/recommendation";
 import { initialRuntimeSnapshot } from "../../lib/runtime/state";
 import { DeterministicFakeRuntime } from "./fakeRuntime";

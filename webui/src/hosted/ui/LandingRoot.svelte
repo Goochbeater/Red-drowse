@@ -2,7 +2,7 @@
   // The homepage, and the app over it from the moment somebody opens it: the one page becomes the other (../landing/crossing),
   // with no load in between. Anything that isn't a plain press opens /app as a page of its own, as a link does.
   import { onMount, tick, type Component } from "svelte";
-  import type { HostedShellController } from "@stdlogits/drowse/webui/lib/shell";
+  import type { HostedShellController } from "../../lib/shell";
   import type { Home } from "../landing/crossing";
   import Landing from "./Landing.svelte";
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
@@ -10,9 +10,9 @@
   let { controller }: { controller?: HostedShellController } = $props();
   let App = $state.raw<Component<{ controller?: HostedShellController }> | null>(null), home = $state(true), opening = false;
 
-  type Parts = [typeof import("./HostedRoot.svelte"), typeof import("../runtime/networkState"), typeof import("../landing/crossing"), typeof import("@stdlogits/drowse/webui/lib/river/stage.svelte")];
+  type Parts = [typeof import("./HostedRoot.svelte"), typeof import("../runtime/networkState"), typeof import("../landing/crossing"), typeof import("../../lib/river/stage.svelte")];
   let loading: Promise<Parts> | null = null;
-  const load = (): Promise<Parts> => (loading ??= Promise.all([import("./HostedRoot.svelte"), import("../runtime/networkState"), import("../landing/crossing"), import("@stdlogits/drowse/webui/lib/river/stage.svelte")]));
+  const load = (): Promise<Parts> => (loading ??= Promise.all([import("./HostedRoot.svelte"), import("../runtime/networkState"), import("../landing/crossing"), import("../../lib/river/stage.svelte")]));
   /** Somebody may press it soon: what it takes is fetched, and made ready to draw with. */
   function near(hand: ReturnType<Home["hand"]>): void { void load().then(([, , , { pictures }]) => { if (home && !opening) { pictures.ready(); hand?.ready?.(); } }).catch(() => { loading = null; }); }
 

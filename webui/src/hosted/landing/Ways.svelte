@@ -2,11 +2,11 @@
   // The loom, as much of it as fits on a page: one reply that was really written, and what the model went on to write from
   // other words it might have chosen. Its words are the page's own; the streams under them are as wide as the way is likely.
   import { onMount, tick } from "svelte";
-  import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
-  import { along, bezier, evenly, route, type Point } from "@stdlogits/drowse/webui/lib/river/courses";
-  import type { Course } from "@stdlogits/drowse/webui/lib/river/engine";
-  import { onPage, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
-  import { percent } from "@stdlogits/drowse/webui/lib/simple/word";
+  import River from "../../lib/river/River.svelte";
+  import { along, bezier, evenly, route, type Point } from "../../lib/river/courses";
+  import type { Course } from "../../lib/river/engine";
+  import { onPage, type Scene } from "../../lib/river/stage.svelte";
+  import { percent } from "../../lib/simple/word";
   import { first, shape, wayOf } from "../sample/sea";
 
   interface Knot { key: string; text: string; /** Its chance where it begins, and that of all of it from the start. */ p: number; all: number; /** Which of the page's columns it begins in, and how many rows from the middle. */ col: number; row: number; kids: Knot[]; up: Knot | null }

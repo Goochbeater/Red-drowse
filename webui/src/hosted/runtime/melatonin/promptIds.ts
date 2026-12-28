@@ -8,7 +8,7 @@
 // not split at a change of that state: a prefill forward's controls ignore the thinking phase
 // (drowse-core's `Control::fires`), so the split would change no frame.
 
-import type { Prompt, Scene, TurnGrammar } from "@stdlogits/drowse/core";
+import type { Prompt, Scene, TurnGrammar } from "@stdlogits/drowse-core";
 import {
   type GenerationInput,
 } from "../generationPlan";

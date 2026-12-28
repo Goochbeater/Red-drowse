@@ -3,7 +3,7 @@
   // with whatever changes in it, so that it is there when it is asked for: Safari lets a page copy only what a press asks for.
   import { untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { album } from "./album.svelte";
   import { clip, written } from "./copy";
   import { director, yields } from "./director.svelte";

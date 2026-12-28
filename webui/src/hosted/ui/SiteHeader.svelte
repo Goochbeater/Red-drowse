@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ThemeButton } from "@stdlogits/logprob";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
-  import HeaderMenu, { type MenuGroup } from "@stdlogits/drowse/webui/lib/ui/HeaderMenu.svelte";
+  import { theme } from "../../lib/theme";
+  import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
   import SettingsOver from "./SettingsOver.svelte";
 
   // The public pages' header, laid out as the app's is: the name set in type is the mark, then the pages as quiet links

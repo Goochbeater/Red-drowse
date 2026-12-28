@@ -1,7 +1,7 @@
-import type { GeometryRequest, ManifoldLayer } from "@stdlogits/drowse/core";
+import type { GeometryRequest, ManifoldLayer } from "@stdlogits/drowse-core";
 import type { ActivationSpoolIdentity } from "./activationSpool";
 
-export type { GeometryRequest } from "@stdlogits/drowse/core";
+export type { GeometryRequest } from "@stdlogits/drowse-core";
 
 export const FITTING_WORKER_PROTOCOL_VERSION = 1 as const;
 export const FITTING_WORKER_MAX_MATRIX_ELEMENTS = 16 * 1024 * 1024;

@@ -26,7 +26,7 @@ import {
 } from "./melatonin-builder.mjs";
 import { launchReleaseToolContext, releaseToolGpuArgs } from "./release-tool-storage-quota.mjs";
 import { readRuntimeLock } from "./runtime-lock-document.mjs";
-import { drowsePath, drowseVersion } from "./drowse-package.mjs";
+import { repositoryPath, drowseVersion } from "./repository.mjs";
 
 /** `build_hosted_packs.py` writes v2 for a hybrid model: its head tensors are per layer. */
 const STATISTICS_FORMATS = ["drowse-neutral-statistics-v1", "drowse-neutral-statistics-v2"];
@@ -84,8 +84,8 @@ await requireMissing(outputDirectory, "output directory");
 const builder = await prepareBuilderModel(runtimeLock, options.modelId, options.modelDirectory);
 const { lock } = builder;
 const [baselinePrompts, neutralStatements] = await Promise.all([
-  readJson(drowsePath("drowse/data/baseline_prompts.json")),
-  readJson(drowsePath("drowse/data/neutral_statements.json")),
+  readJson(repositoryPath("drowse/data/baseline_prompts.json")),
+  readJson(repositoryPath("drowse/data/neutral_statements.json")),
 ]);
 if (
   !Array.isArray(baselinePrompts) || baselinePrompts.length === 0 ||

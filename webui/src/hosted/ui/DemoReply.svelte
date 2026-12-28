@@ -2,7 +2,7 @@
   // A recorded reply that turns into another as its strength is changed: what both say stays, and the rest runs from the
   // one into the other.
   import { untrack } from "svelte";
-  import { sheet, type Taken } from "@stdlogits/drowse/webui/lib/ink/change";
+  import { sheet, type Taken } from "../../lib/ink/change";
 
   let { text }: { text: string } = $props();
   const words = $derived(text.trim().match(/\S+/g) ?? []);

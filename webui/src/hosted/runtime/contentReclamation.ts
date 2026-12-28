@@ -1,4 +1,4 @@
-import type { CatalogDocument } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import type { CatalogDocument } from "../../lib/runtime/contracts";
 import type { ContentAddressedStore } from "./contentStore";
 import { validPartialOwnersForCatalog } from "./downloader";
 

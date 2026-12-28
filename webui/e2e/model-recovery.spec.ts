@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { resolve } from "node:path";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 import { settle } from "./workbench-navigation";
 
 // A saved chat whose model is no longer on the device: pressing it goes to the Models page, which

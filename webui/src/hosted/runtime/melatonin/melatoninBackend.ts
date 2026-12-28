@@ -23,10 +23,10 @@
 // The live R-lens and SAE readouts run on the loaded model's resident lens matrices and SAE
 // encoder (`residentReadouts.ts`), freed with the model.
 
-import type { RuntimeProgressEvent, RuntimeServiceRequest } from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import type { WSGenerateRequest, WSServerMessage, WSSubmitRequest } from "@stdlogits/drowse/webui/lib/types";
+import type { RuntimeProgressEvent, RuntimeServiceRequest } from "../../../lib/runtime/contracts";
+import type { WSGenerateRequest, WSServerMessage, WSSubmitRequest } from "../../../lib/types";
 import type { SteeringManifoldEntry } from "../steeringExpression";
-import { outputTokenLimitForRuntime } from "@stdlogits/drowse/webui/lib/runtime/outputTokenPolicy";
+import { outputTokenLimitForRuntime } from "../../../lib/runtime/outputTokenPolicy";
 import { runtimeServiceRoute } from "../operationPolicy";
 import {
   rejectingBlockSitesBackend,
@@ -66,7 +66,7 @@ import { scoreSequences, type SequenceScoringRequest } from "./sequenceScoring";
 import { loadDrowseCore } from "../drowseCore";
 import { generationMeasurements, probeGateSource } from "./instrumentFamilies";
 import { ResidentReadouts } from "./residentReadouts";
-import type { ProbeRequest } from "@stdlogits/drowse/webui/lib/types";
+import type { ProbeRequest } from "../../../lib/types";
 
 /** The slice of a `MelatoninRuntime` the backend drives (a test hands in a scripted one). */
 export type MelatoninBackendRuntime = Pick<

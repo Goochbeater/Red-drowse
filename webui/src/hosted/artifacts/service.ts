@@ -1,4 +1,4 @@
-import type { RuntimeProgressEvent, RuntimeServiceRequest } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import type { RuntimeProgressEvent, RuntimeServiceRequest } from "../../lib/runtime/contracts";
 import type {
   CreateDiscoverManifoldRequest,
   CreateManifoldFromTemplateRequest,
@@ -7,8 +7,8 @@ import type {
   InstallManifoldRequest,
   ManifoldInfo,
   MergeManifoldRequest,
-} from "@stdlogits/drowse/webui/lib/types";
-import type { ManifoldFitInfo } from "@stdlogits/drowse/webui/lib/types.gen";
+} from "../../lib/types";
+import type { ManifoldFitInfo } from "../../lib/types.gen";
 import {
   BrowserDrowseArchiveRepository,
   type InstalledDrowseArchive,

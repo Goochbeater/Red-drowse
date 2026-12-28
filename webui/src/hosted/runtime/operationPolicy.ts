@@ -4,7 +4,7 @@ import {
   type RuntimeServiceMap,
   type RuntimeServiceName,
   type RuntimeServiceRequest,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 
 export type RuntimeServiceRoute =
   | "artifact"

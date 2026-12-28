@@ -11,7 +11,7 @@
 // `GeometryProbe.read` is newer than the drowse-core this build pins; without it geometry
 // measures nothing and the session reports the family off (`geometryReadable`).
 
-import type { ProbeReadingJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { ProbeReadingJSON } from "../../../lib/types";
 import type { FamilyForward, FamilyReads, ForwardRows, MeasurementParts } from "./instrumentReads";
 
 /** drowse-core's `GeometryReadOptions`. */

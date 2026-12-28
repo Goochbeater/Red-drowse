@@ -2,9 +2,9 @@
   // The light of the homepage's first picture: a river from the page's left edge, one as long as the sentence is being
   // read, that parts among the words the model expected next, each stream as wide as the word's share. (Loaded after the
   // page's words, which stand where they are without it.)
-  import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
-  import { fan, type Point } from "@stdlogits/drowse/webui/lib/river/courses";
-  import { onPage, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
+  import River from "../../lib/river/River.svelte";
+  import { fan, type Point } from "../../lib/river/courses";
+  import { onPage, type Scene } from "../../lib/river/stage.svelte";
 
   export interface Place { key: string; p: number; x: number; y: number }
   let { from, knot, wide, words, picked, pointed }: { /** Where the river comes in, and where it parts. */ from: Point; knot: Point; wide: number; words: readonly Place[]; /** The word that is looked at. */ picked: string; /** Someone is choosing one. */ pointed: boolean } = $props();

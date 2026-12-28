@@ -8,7 +8,7 @@
 // With the SAE not live the probes' readings ride the aggregate alone, read once from its
 // selected forward's row.
 
-import type { ProbeInfo, SaeFeatureJSON, ScalarReadingJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { ProbeInfo, SaeFeatureJSON, ScalarReadingJSON } from "../../../lib/types";
 import type { BrowserSaeFeature } from "../browserInstrumentPacks";
 import { roundReading } from "../measurementRows";
 import type { FamilyForward, FamilyReads, ForwardRows, MeasurementParts } from "./instrumentReads";

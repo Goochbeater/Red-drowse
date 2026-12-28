@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { siteName, siteDescription, siteAccent, themeColors, socialTitle, socialDescription, socialImagePath, socialImageType, socialImageAlt, publicOrigin, discoveryMetadata, pageDiscoveryMetadata, projectOwner } from "./site-metadata.mjs";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
 function readJsonLd(html) {
   const scriptStart = '<script type="application/ld+json">';
@@ -51,7 +51,7 @@ test("SEO and social metadata use the requested description and Logprob's colour
   assert.equal(siteDescription, "Open-source, fully local LLM interpretability workbench in your browser. Inspect token predictions and steer a model's internal activity.");
   assert.ok(siteDescription.length <= 160, "search snippets truncate longer descriptions");
   assert.doesNotMatch(siteDescription, /an LLMs|fully[^.]*fully/);
-  assert.ok((await readFile(drowsePath("webui/index.html"), "utf8")).includes(`name="description" content="${siteDescription}"`), "the Python dashboard's index.html must use the shared description");
+  assert.ok((await readFile(repositoryPath("webui/index.html"), "utf8")).includes(`name="description" content="${siteDescription}"`), "the Python dashboard's index.html must use the shared description");
   assert.ok((await readFile("hosted/index.html", "utf8")).includes('content="__DROWSE_HOSTED_DESCRIPTION__"'));
   // The brand colour is the depth accent where the mark's ramp starts; the browser chrome is paper.
   const tokens = await readFile("../node_modules/@stdlogits/logprob/src/styles/tokens.css", "utf8");
@@ -84,7 +84,7 @@ test("social preview and icon assets have the declared dimensions", async () => 
     while (!(bytes[at] === 0xff && bytes[at + 1] >= 0xc0 && bytes[at + 1] <= 0xc2)) at += 2 + bytes.readUInt16BE(at + 2);
     return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
   };
-  for (const root of [drowsePath("webui/public"), "public-hosted"]) {
+  for (const root of [repositoryPath("webui/public"), "public-hosted"]) {
     assert.deepEqual(await jpeg(`${root}/social/drowse.jpg`), [1200, 630]);
     assert.deepEqual(await dimensions(`${root}/icons/apple-touch-icon.png`), [180, 180]);
     assert.deepEqual(await dimensions(`${root}/icons/drowse-192.png`), [192, 192]);
@@ -93,7 +93,7 @@ test("social preview and icon assets have the declared dimensions", async () => 
   }
   // drowse keeps the same set, byte for byte: the closed eye, and the card.
   for (const file of ["social/drowse.jpg", "favicon.svg", "favicon.ico", "icons/apple-touch-icon.png", "icons/drowse-192.png", "icons/drowse-512.png", "icons/drowse-maskable-512.png"]) {
-    assert.deepEqual(await readFile(`public-hosted/${file}`), await readFile(drowsePath("webui/public", file)), `${file} matches drowse`);
+    assert.deepEqual(await readFile(`public-hosted/${file}`), await readFile(repositoryPath("webui/public", file)), `${file} matches drowse`);
   }
   const ico = await readFile("public-hosted/favicon.ico");
   assert.deepEqual([ico.readUInt16LE(0), ico.readUInt16LE(2)], [0, 1], "favicon.ico is an icon resource");

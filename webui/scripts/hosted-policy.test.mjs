@@ -286,7 +286,7 @@ try {
     "/src/hosted/runtime/runtimeLock.ts",
   );
   const uiCapabilityModule = await server.ssrLoadModule(
-    "@stdlogits/drowse/webui/lib/runtime/ui-capabilities.ts",
+    "/src/lib/runtime/ui-capabilities.ts",
   );
 
   assert.equal(

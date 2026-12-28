@@ -7,7 +7,7 @@ import { siteDescription, siteAccent, themeColors, socialTitle, socialDescriptio
 import { guidePages, htmlGuidePaths, sitePages } from "./site-content.mjs";
 import { themeInitScript } from "./site-publication.mjs";
 import { agentCatalogPaths, agentResources, releaseRobots } from "./agent-discovery.mjs";
-import { drowseVersion } from "./drowse-package.mjs";
+import { drowseVersion } from "./repository.mjs";
 import { hostedConnectOrigins } from "./hugging-face-origins.mjs";
 
 const root = resolve("dist-hosted");

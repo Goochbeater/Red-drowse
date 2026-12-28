@@ -4,8 +4,8 @@ import { resolve } from "node:path";
 import type {
   HostedModelOption,
   HostedShellSnapshot,
-} from "@stdlogits/drowse/webui/lib/shell";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+} from "../src/lib/shell";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 const devUrl = "http://127.0.0.1:4176";
 const hostedAppModuleUrl = `/@fs/${resolve("src/hosted/ui/HostedApp.svelte")}`;

@@ -17,7 +17,7 @@ const MAX_SAFETENSORS_HEADER_BYTES = 100 * 1024 * 1024;
 
 /** `{MODEL_FILE_LAYOUT, modelFileProblems}` from drowse's modelFiles.ts. */
 export async function loadModelFileLayout() {
-  const path = fileURLToPath(import.meta.resolve("@stdlogits/drowse/webui/lib/runtime/modelFiles.ts"));
+  const path = fileURLToPath(import.meta.resolve("/src/lib/runtime/modelFiles.ts"));
   const server = await createServer({
     root: webuiRoot,
     configFile: false,

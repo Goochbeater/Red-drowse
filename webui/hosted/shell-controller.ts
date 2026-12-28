@@ -3,7 +3,7 @@ import type {
   HostedModelOption,
   HostedShellController,
   HostedShellSnapshot,
-} from "@stdlogits/drowse/webui/lib/shell";
+} from "../src/lib/shell";
 import {
   createHostedRuntime,
   type HostedRuntimeBundle,
@@ -16,7 +16,7 @@ import type {
   ModelVariant,
   RuntimeCapabilities,
   RuntimeSnapshot,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../src/lib/runtime/contracts";
 import {
   conservativeDownlinkBytesPerSecond,
   roundedEtaRange,
@@ -30,8 +30,8 @@ import {
 } from "../src/hosted/runtime/optionalPackCompatibility";
 
 type FirstRunPack = HostedModelOption["firstRunPacks"][number];
-import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
-import { neuronsWanted, wantNeurons } from "@stdlogits/drowse/webui/lib/neuronFiles";
+import { userFacingError } from "../src/lib/runtime/userFacingError";
+import { neuronsWanted, wantNeurons } from "../src/lib/neuronFiles";
 
 const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" &&
   __DROWSE_HOSTED_RELEASE__;

@@ -22,7 +22,7 @@ interface WorkerScope {
   postMessage(message: FittingWorkerResponse, transfer?: Transferable[]): void;
 }
 
-// drowse-core's fit surface (`@stdlogits/drowse/core`): its row pooling and its geometry stage.
+// drowse-core's fit surface (`@stdlogits/drowse-core`): its row pooling and its geometry stage.
 type FittingWasmBindings = DrowseCore;
 
 interface ResolvedMatrix {

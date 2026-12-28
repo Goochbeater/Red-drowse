@@ -3,7 +3,7 @@
 // neutral pass for the statistics and means, the hand-built lenses, the token mask over the
 // byte vocabulary, an identity whitener, no null basis, and attention neurons of bases drawn at random). Answers are drowse-shaped and
 // deterministic, not a model's: they let the Units room, token anatomy and the S lens render.
-import type { LoomTreeJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { LoomTreeJSON } from "../../../lib/types";
 import { readAttentionLayer, type AttentionLayer } from "./attentionBasis";
 import { cpuBlockSitesBackend } from "./cpuBackend";
 import { DenseSequence, finalLogits, rmsScale, type DenseModelWeights } from "./denseModel";

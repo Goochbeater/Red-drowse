@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { arrived, downloadButton, setAppearance } from "./workbench-navigation";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 // Every page opens dark, whatever the system has, until someone turns it light with the one theme button.
 // theme-init.js does so before first paint; createTheme owns it after. The browser's theme colour follows

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
 // Provenance names the prompts by their path in the drowse repository, installed here as the npm package.
 const BASELINE_PROMPTS_PATH = "drowse/data/baseline_prompts.json";
@@ -48,7 +48,7 @@ export async function readCoreManifoldSource(directory) {
     readJson(resolve(root, "manifold.json"), "manifold.json"),
     readJson(resolve(root, "provenance.json"), "provenance.json"),
     readFile(resolve(root, "LICENSE.txt"), "utf8"),
-    readFile(drowsePath(BASELINE_PROMPTS_PATH)),
+    readFile(repositoryPath(BASELINE_PROMPTS_PATH)),
   ]);
   const baselinePrompts = parseJson(baselineBytes, BASELINE_PROMPTS_PATH);
   if (

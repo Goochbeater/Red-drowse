@@ -1,28 +1,28 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, type Component } from "svelte";
   import { IN, OUT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
-  import { keptMode } from "@stdlogits/drowse/webui/lib/appMode";
+  import { keptMode } from "../../lib/appMode";
   import { createShellController } from "../../../hosted/shell-controller";
-  import { mountHostedWebMcp } from "@stdlogits/drowse/webui/lib/webmcp";
-  import { registerPageActions } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
+  import { mountHostedWebMcp } from "../../lib/webmcp";
+  import { registerPageActions } from "../../lib/webmcp/lifecycle";
   import {
     installHostedController,
     installRuntimeCapabilities,
     installRuntimeClient,
-  } from "@stdlogits/drowse/webui/lib/runtime/registry";
+  } from "../../lib/runtime/registry";
   import HostedApp from "./HostedApp.svelte";
   import HostedHome from "./HostedHome.svelte";
   import DoorHeader from "./DoorHeader.svelte";
   import { begun, view } from "./door.svelte";
   import { carry, gather, passes, settled } from "./passover";
-  import { handover } from "@stdlogits/drowse/webui/lib/handover.svelte";
-  import Sheet from "@stdlogits/drowse/webui/lib/ink/Sheet.svelte";
-  import { pictures } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
+  import { handover } from "../../lib/handover.svelte";
+  import Sheet from "../../lib/ink/Sheet.svelte";
+  import { pictures } from "../../lib/river/stage.svelte";
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
-  import { conversationLibrary, flushConversationAutosave } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
-  import type { SavedConversationSummary } from "@stdlogits/drowse/webui/lib/conversationLibrary";
-  import type { HostedShellController, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
-  import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
+  import { conversationLibrary, flushConversationAutosave } from "../../lib/stores/savedConversations.svelte";
+  import type { SavedConversationSummary } from "../../lib/conversationLibrary";
+  import type { HostedShellController, HostedShellSnapshot } from "../../lib/shell";
+  import { userFacingError } from "../../lib/runtime/userFacingError";
   import {
     chunkLoadFailureMessage,
     completeChunkRecovery,
@@ -39,7 +39,7 @@
     clearConversationOpen,
     peekConversationOpen,
     queueConversationOpen,
-  } from "@stdlogits/drowse/webui/lib/conversationOpen";
+  } from "../../lib/conversationOpen";
 
   type EntryView = "resolving" | "home" | "models";
   type HistoryMode = "push" | "replace";
@@ -472,7 +472,7 @@
       workbenchNeedsReload = false;
       try {
         install();
-        const component = (await import("@stdlogits/drowse/webui/App.svelte")).default;
+        const component = (await import("../../App.svelte")).default;
         if (!disposed) {
           if (appController.current().runtime.phase === "ready") {
             pictures.prepare();
@@ -550,7 +550,7 @@
       // The app's own files come with the model's, so that nothing has to be waited for once it is open.
       if (!fetched && (["requesting_persistence", "downloading"].includes(snapshot.download.phase) || snapshot.runtime.phase === "loading")) {
         // (What goes wrong here goes wrong again when the app is opened, and is told then.)
-        try { if (install()) { fetched = true; void import("@stdlogits/drowse/webui/App.svelte").catch(() => {}); } } catch { fetched = true; }
+        try { if (install()) { fetched = true; void import("../../App.svelte").catch(() => {}); } } catch { fetched = true; }
       }
       if (snapshot.runtime.phase === "ready") {
         const modelVariantId = snapshot.runtime.modelVariantId ?? snapshot.selectedModelVariantId;

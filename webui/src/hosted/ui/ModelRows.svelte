@@ -6,8 +6,8 @@
   import { modelsForChooser } from "./modelSelection";
   import { makerOf, MOST, shapeOf } from "./modelShapes";
   import { formatBytes } from "../../lib/format/bytes";
-  import type { HostedModelOption } from "@stdlogits/drowse/webui/lib/shell";
-  import LightBar from "@stdlogits/drowse/webui/lib/ui/LightBar.svelte";
+  import type { HostedModelOption } from "../../lib/shell";
+  import LightBar from "../../lib/ui/LightBar.svelte";
 
   let { door, under = 3, seen = $bindable(null), onget, onopen }: { door: Door; /** The row of what is on its way is on the screen; null while there is none, or nobody has looked. */ seen?: boolean | null; /** Which heading the base models have, under the one of the list. */ under?: 2 | 3; /** Someone wants this one fetched. */ onget: (id: string) => void; onopen: (id: string, fresh: boolean) => void } = $props();
   let opened = $state<string | null>(null);

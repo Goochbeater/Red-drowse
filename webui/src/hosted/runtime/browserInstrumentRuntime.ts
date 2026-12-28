@@ -2,7 +2,7 @@ import type {
   InstalledInstrumentPackActivationResult,
   RuntimeProgressEvent,
   RuntimeServiceRequest,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import type {
   InstrumentFamily,
   InstrumentFamilyBlock,
@@ -11,13 +11,13 @@ import type {
   PreparationStatusJSON,
   ProbeInfo,
   ProbeRequest,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import type { BrowserFeasibilityCorePackCompiler } from "./browserCorePack";
 import type { BrowserJlensRuntimeResolver } from "./browserInstrumentPacks";
 import {
   BROWSER_EXACT_READOUT_TOP_K_CAPACITY,
 } from "./generationPlan";
-import { loadSaeDescription } from "@stdlogits/drowse/webui/lib/saeDescriptions";
+import { loadSaeDescription } from "../../lib/saeDescriptions";
 import { UnsupportedBlockError } from "./modelBackend";
 import { isUnitsServiceMethod, type BrowserUnitsService, type UnitsPackSource } from "./units/unitsService";
 import { compilerUnitsPackSource } from "./units/packSource";

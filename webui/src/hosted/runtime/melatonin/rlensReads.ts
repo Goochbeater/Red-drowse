@@ -19,7 +19,7 @@ import type {
   LensReadoutLayerJSON,
   ProbeInfo,
   ScalarReadingJSON,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../../lib/types";
 import { roundReading } from "../measurementRows";
 import type { FamilyForward, FamilyReads, ForwardRows, MeasurementParts } from "./instrumentReads";
 import type { InstrumentFamilyFactory, ProbeGateFactory } from "./instrumentFamilies";

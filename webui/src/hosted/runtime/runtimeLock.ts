@@ -5,7 +5,7 @@ import type {
   ModelIdentity,
   ModelThinkingProfile,
   WeightFormat,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import type { CatalogRuntimeLock, CatalogRuntimeLockModel } from "../../lib/runtime/catalog";
 
 export type BrowserRuntimeReleaseStatus = "feasibility-required" | "verified";

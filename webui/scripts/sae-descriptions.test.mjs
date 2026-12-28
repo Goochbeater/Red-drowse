@@ -13,7 +13,7 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null },
 });
 const { verifiedSaeDescriptionSource, parseSaeDescription, loadSaeDescription } =
-  await server.ssrLoadModule("@stdlogits/drowse/webui/lib/saeDescriptions.ts");
+  await server.ssrLoadModule("/src/lib/saeDescriptions.ts");
 
 const headers = await readFile(new URL("../public-hosted/_headers", import.meta.url), "utf8");
 assert.match(headers, /connect-src[^;]*https:\/\/www\.neuronpedia\.org(?:\s|;)/);

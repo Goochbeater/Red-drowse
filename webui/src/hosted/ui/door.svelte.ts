@@ -1,9 +1,9 @@
 // What the way in knows and can do: which model is chosen, what has come of it, what was written to it meanwhile, and how
 // the app is to look. The shell (HostedShellController) does the work; this says where it stands.
-import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
-import type { HostedModelOption, HostedShellController, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
-import type { BrowserRuntimeClass } from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import { APP_MODES, keepMode, keptMode, type AppMode } from "@stdlogits/drowse/webui/lib/appMode";
+import { userFacingError } from "../../lib/runtime/userFacingError";
+import type { HostedModelOption, HostedShellController, HostedShellSnapshot } from "../../lib/shell";
+import type { BrowserRuntimeClass } from "../../lib/runtime/contracts";
+import { APP_MODES, keepMode, keptMode, type AppMode } from "../../lib/appMode";
 import { storageShortfallBytes } from "../../lib/runtime/recommendation";
 import { formatBytes } from "../../lib/format/bytes";
 import { defaultModelSelection } from "./modelSelection";

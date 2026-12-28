@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dashboardSource } from "./drowse-package.mjs";
+import { dashboardSource } from "./repository.mjs";
 
 const webuiRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // The hosted shell's own sources: src/ and the Vite root's hosted/ (main.ts, site.css).

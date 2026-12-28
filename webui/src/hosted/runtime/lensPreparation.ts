@@ -3,8 +3,8 @@
 // nothing is being written, then puts their matrices on the GPU. `startPreparation("lens", { operation: "fetch" })`
 // starts it, `preparationStatus("lens")` follows it and `cancelPreparation("lens")` ends it. A word read before the
 // files are here waits for the same fetch (`fetched`).
-import type { PreparationStatusJSON } from "@stdlogits/drowse/webui/lib/types";
-import type { CatalogFile, CatalogInstrumentPack } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import type { PreparationStatusJSON } from "../../lib/types";
+import type { CatalogFile, CatalogInstrumentPack } from "../../lib/runtime/contracts";
 import type { BrowserReadAhead } from "./modelBackend";
 
 export interface LensFiles {

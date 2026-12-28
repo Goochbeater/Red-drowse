@@ -4,7 +4,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dashboardSource } from "./drowse-package.mjs";
+import { dashboardSource } from "./repository.mjs";
 
 const webuiRoot = fileURLToPath(new URL("../", import.meta.url));
 // The npm workspace installs at the repository root.
@@ -68,7 +68,7 @@ export async function thirdPartyLicenseText(moduleIds = []) {
   const coreNotice = await readFile(join(drowseDirectory, ...drowseCoreWasmNotice), "utf8").catch(() => null);
   if (coreNotice === null) throw new Error(`drowse-core's wasm notice is missing: ${join(drowseDirectory, ...drowseCoreWasmNotice)}`);
   sections.push([
-    "drowse-core wasm (in @stdlogits/drowse, as @stdlogits/drowse/core)",
+    "drowse-core wasm (in @stdlogits/drowse, as @stdlogits/drowse-core)",
     "License: AGPL-3.0-or-later for drowse's own code; each linked crate as listed below",
     "",
     `--- ${drowseCoreWasmNotice.join("/")} ---\n${coreNotice.trim()}`,

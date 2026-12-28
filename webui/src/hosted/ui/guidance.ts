@@ -1,5 +1,5 @@
 // What to do where a browser can't run a model: which one to use in its place. (Never the one that was just tried.)
-import type { BrowserRuntimeClass } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import type { BrowserRuntimeClass } from "../../lib/runtime/contracts";
 
 export function recoveryGuidance(runtime: BrowserRuntimeClass | null, apple: boolean): string {
   const agent = navigator.userAgent, mac = /Macintosh|Mac OS X/i.test(agent);

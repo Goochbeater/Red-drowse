@@ -1,5 +1,5 @@
-import type { LoomNodeJSON, LoomTokenRowJSON } from "@stdlogits/drowse/webui/lib/types";
-import { renameUnitRefs } from "@stdlogits/drowse/webui/lib/unitRefMigration";
+import type { LoomNodeJSON, LoomTokenRowJSON } from "../../lib/types";
+import { renameUnitRefs } from "../../lib/unitRefMigration";
 
 type AggregateOperator = "agg" | "any" | "last";
 type ComparisonOperator = ">" | ">=" | "<" | "<=";

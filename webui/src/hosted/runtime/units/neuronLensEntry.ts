@@ -3,8 +3,8 @@
 // two byte ranges: the unit's record says where its entry lies in a pack, and the entry is a few kilobytes of deflated JSON
 // (a head's lies in its layer's file).
 
-import type { UnitCatalogEntryJSON } from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import type { UnitKind } from "@stdlogits/drowse/webui/lib/unitTerms";
+import type { UnitCatalogEntryJSON } from "../../../lib/runtime/contracts";
+import type { UnitKind } from "../../../lib/unitTerms";
 import { NEURON_LENS_CREDIT, NEURON_LENS_ORIGIN, catalogEntryFor, loadManifest, neuronLensUrl, padLayer, type CatalogEntry } from "./neuronLensLabels";
 
 export interface CatalogUnitRef { unit: string; kind: UnitKind; layer: number; index: number; deltanet?: boolean }

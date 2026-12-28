@@ -1,7 +1,7 @@
 <script lang="ts">
   import { MorphText, Segmented, fadeOut, fadeIn } from "@stdlogits/logprob";
   import DemoReply from "./DemoReply.svelte";
-  import Dial from "@stdlogits/drowse/webui/panels/simple/Dial.svelte";
+  import Dial from "../../panels/simple/Dial.svelte";
   import RecordedTokenText from "./RecordedTokenText.svelte";
   import recording from "../data/neighbor-example.json";
   import { view } from "./door.svelte";

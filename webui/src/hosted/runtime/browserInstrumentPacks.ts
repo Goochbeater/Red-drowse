@@ -1,8 +1,8 @@
 import { decodeFp32Safetensors, type Fp32SafetensorsReader } from "../artifacts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import type { ProbeInfo } from "@stdlogits/drowse/webui/lib/types";
-import { LEGACY_PRODUCT_SLUGS } from "@stdlogits/drowse/webui/lib/brandMigration";
+import type { ProbeInfo } from "../../lib/types";
+import { LEGACY_PRODUCT_SLUGS } from "../../lib/brandMigration";
 import type {
   BrowserInstrumentPackArtifacts,
   BrowserModelArtifact,
@@ -13,8 +13,8 @@ import type {
   BrowserCentroidTransform,
   BrowserFittingLayerCentroids,
 } from "../fitting/coordinator";
-import { verifiedSaeDescriptionSource, type SaeDescriptionSource } from "@stdlogits/drowse/webui/lib/saeDescriptions";
-import type { CatalogFile, CatalogInstrumentPack } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import { verifiedSaeDescriptionSource, type SaeDescriptionSource } from "../../lib/saeDescriptions";
+import type { CatalogFile, CatalogInstrumentPack } from "../../lib/runtime/contracts";
 import { packFileResidency, packInstallFiles } from "./optionalPackCompatibility";
 import { readAttentionLayer, readMatchLayer, type AttentionLayer, type MatchLayer } from "./units/attentionBasis";
 

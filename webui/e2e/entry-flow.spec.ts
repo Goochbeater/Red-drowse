@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { arrived, chatsHeading, downloadButton, composer, devUrl, returnToChats } from "./workbench-navigation";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 const hostedHomeModule = `/@fs/${resolve("src/hosted/ui/HostedHome.svelte")}`;
 

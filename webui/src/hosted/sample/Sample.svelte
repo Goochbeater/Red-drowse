@@ -3,16 +3,16 @@
   // device. Every number and every other way it goes is recorded (sea.ts); nothing runs. It is drawn as it was chosen to be
   // (Simple or Technical, light or lines), so it is also the example of what that choice changes.
   import { IconButton, Segmented, fadeIn } from "@stdlogits/logprob";
-  import Reply from "@stdlogits/drowse/webui/panels/simple/Reply.svelte";
-  import Instead from "@stdlogits/drowse/webui/panels/reading/Instead.svelte";
-  import Layers from "@stdlogits/drowse/webui/panels/reading/Layers.svelte";
-  import Drew from "@stdlogits/drowse/webui/panels/reading/Drew.svelte";
-  import Glows, { type Glow } from "@stdlogits/drowse/webui/panels/simple/Glows.svelte";
-  import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
-  import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
-  import { onPage, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
-  import { options, stretches, type Look, type Option } from "@stdlogits/drowse/webui/lib/simple/word";
-  import { formatTokenDisplay } from "@stdlogits/drowse/webui/lib/simple/wordReplace";
+  import Reply from "../../panels/simple/Reply.svelte";
+  import Instead from "../../panels/reading/Instead.svelte";
+  import Layers from "../../panels/reading/Layers.svelte";
+  import Drew from "../../panels/reading/Drew.svelte";
+  import Glows, { type Glow } from "../../panels/simple/Glows.svelte";
+  import River from "../../lib/river/River.svelte";
+  import { sheet } from "../../lib/ink/change";
+  import { onPage, type Scene } from "../../lib/river/stage.svelte";
+  import { options, stretches, type Look, type Option } from "../../lib/simple/word";
+  import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { asked, contextOf, drewOn, first, model, pushesOf, rungsOf, shape, wayOf, type Way } from "./sea";
   import Grid from "./Grid.svelte";
   import Odds from "./Odds.svelte";

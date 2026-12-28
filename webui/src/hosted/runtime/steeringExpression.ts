@@ -1,13 +1,13 @@
 // The steering grammar is drowse-core's: the Rust crate in drowse that holds the expression
 // language (lexer, parser, fold into the IR, `format_expr`, `term_parts`), layer selectors and
-// unit references, built to wasm and taken as `@stdlogits/drowse/core`. This module loads it
+// unit references, built to wasm and taken as `@stdlogits/drowse-core`. This module loads it
 // (through drowseCore.ts) at import, so every context that imports the grammar (the page, the
 // workers, the script tests) finds it ready, and adapts it to the browser runtime: the compiler's
 // view of an expression as terms, the error codes the runtime reports, and the few refusals the
 // route words itself.
 
-import type { Control, LayerScope, Steering, Term, UnitRef } from "@stdlogits/drowse/core";
-import type { SteeringPartJSON } from "@stdlogits/drowse/webui/lib/types";
+import type { Control, LayerScope, Steering, Term, UnitRef } from "@stdlogits/drowse-core";
+import type { SteeringPartJSON } from "../../lib/types";
 import { loadDrowseCore } from "./drowseCore";
 
 const core = await loadDrowseCore();

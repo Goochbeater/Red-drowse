@@ -24,7 +24,7 @@ import type {
   ProbeReadingJSON,
   SaeFeatureJSON,
   ScalarReadingJSON,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../../lib/types";
 import type { AggregateSource } from "../generationPlan";
 import { MEASUREMENTS_VERSION, roundReading } from "../measurementRows";
 import { lastContentIndex } from "./promptIds";

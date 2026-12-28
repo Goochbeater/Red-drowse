@@ -7,7 +7,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { constants, crc32, deflateSync, inflateSync } from "node:zlib";
 import { chromium } from "@playwright/test";
-import { dashboardSource } from "./drowse-package.mjs";
+import { dashboardSource } from "./repository.mjs";
 
 const [base = "http://localhost:5173", into = fileURLToPath(new URL("../public-hosted", import.meta.url))] = process.argv.slice(2);
 const NIGHT = "#0b0d12", RAMP = ["#a08bff", "#86a1ff", "#69b6ff", "#52c9ff", "#4fd8f5"];

@@ -4,15 +4,15 @@ import type {
   CreateManifoldRequest,
   CreateTemplateRequest,
   ManifoldDomain,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import type {
   ManifoldInfo,
   ManifoldFitInfo,
   ManifoldNodeDetail,
   TemplateDetail,
   TemplateSummary,
-} from "@stdlogits/drowse/webui/lib/types.gen";
-import { formatG } from "@stdlogits/drowse/webui/lib/expression";
+} from "../../lib/types.gen";
+import { formatG } from "../../lib/expression";
 import { buildDrowseArchive, jsonBytes } from "./builder";
 import { parseDrowseTensorFilename } from "./drowseArchive";
 
@@ -455,4 +455,4 @@ function affineRank(values: number[][]): number {
   }
   return rank;
 }
-import { requireBrowserDomain } from "@stdlogits/drowse/webui/lib/manifolds/surfaceGeometry";
+import { requireBrowserDomain } from "../../lib/manifolds/surfaceGeometry";

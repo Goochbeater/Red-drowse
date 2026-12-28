@@ -1,4 +1,4 @@
-import { migrateLegacyDatabase, drowseStorageRoot } from "@stdlogits/drowse/webui/lib/brandMigration";
+import { migrateLegacyDatabase, drowseStorageRoot } from "../../lib/brandMigration";
 import { randomUuid } from "../runtime/randomId";
 
 export const ACTIVATION_SPOOL_SCHEMA_VERSION = 1 as const;

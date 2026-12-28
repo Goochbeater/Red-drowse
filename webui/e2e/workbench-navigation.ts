@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 // Shared steps for drowse's workbench (the Technical view) under the hosted shell. The dashboard is drowse's
 // (@stdlogits/drowse/webui): a header with the rooms as tabs (their own row on a narrow screen), the workbench

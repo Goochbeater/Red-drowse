@@ -39,7 +39,7 @@ const catalog = {
 
 try {
   const { catalogInstrumentAvailability } = await server.ssrLoadModule(
-    "@stdlogits/drowse/webui/lib/runtime/instrumentAvailability.ts",
+    "/src/lib/runtime/instrumentAvailability.ts",
   );
   assert.equal(
     catalogInstrumentAvailability(catalog, "with-sae", 2048, "sae"),

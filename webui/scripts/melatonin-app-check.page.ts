@@ -12,9 +12,9 @@ import type {
   ModelVariant,
   RuntimeProgressEvent,
   RuntimeServiceRequest,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import type { WSGenerateRequest, WSServerMessage, WSSubmitRequest } from "@stdlogits/drowse/webui/lib/types";
-import type { ManifoldInfo } from "@stdlogits/drowse/webui/lib/types.gen";
+} from "../src/lib/runtime/contracts";
+import type { WSGenerateRequest, WSServerMessage, WSSubmitRequest } from "../src/lib/types";
+import type { ManifoldInfo } from "../src/lib/types.gen";
 import { BrowserActivationSpool, type ActivationSpool } from "../src/hosted/fitting/activationSpool";
 import { readVerifiedDrowseArchiveFile, validateDrowseArchive } from "../src/hosted/artifacts/drowseArchive";
 import { createMelatoninBrowserModelBackend } from "../src/hosted/runtime/browserModelBackend";

@@ -3,8 +3,8 @@
 // routes do it, the host ports over the loaded model's block-sites backend, B6's packs, and
 // the loom's node replays. A model without unit sites answers native's 422 refusal.
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
-import type { ScalarReadingJSON } from "@stdlogits/drowse/webui/lib/types";
-import type { RuntimeProgressEvent } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import type { ScalarReadingJSON } from "../../../lib/types";
+import type { RuntimeProgressEvent } from "../../../lib/runtime/contracts";
 import {
   f32Tensor,
   u32Tensor,

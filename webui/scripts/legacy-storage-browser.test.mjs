@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createServer } from "vite";
-import { dashboardSource } from "./drowse-package.mjs";
+import { dashboardSource } from "./repository.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // Shared dashboard modules sit in the drowse package, outside this root; the page imports them by file path.

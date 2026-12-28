@@ -10,18 +10,18 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
 export const DEFAULT_PROBE_CATEGORIES = Object.freeze(["epistemic", "alignment", "register", "cultural"]);
 const LICENSE = "AGPL-3.0-or-later";
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
-const bundledRoot = drowsePath("drowse/data/manifolds");
+const bundledRoot = repositoryPath("drowse/data/manifolds");
 const targetRoot = resolve(repositoryRoot, "browser-runtime/release-inputs/core-manifolds");
 
 /** `{name: {path: text}}` for every default concept, as the release inputs hold them. */
 export async function coreConceptSources() {
-  const baselineBytes = await readFile(drowsePath("drowse/data/baseline_prompts.json"));
+  const baselineBytes = await readFile(repositoryPath("drowse/data/baseline_prompts.json"));
   const baselinePrompts = JSON.parse(baselineBytes.toString("utf8"));
   const sources = {};
   for (const name of (await readdir(bundledRoot)).sort()) {

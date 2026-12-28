@@ -2,10 +2,10 @@
 // each layer would have said, the neurons that pushed for it, the earlier words it drew on, and what the model went on to
 // write from the other words it might have chosen. It is what there is to look at before a model is on the device. (data/README.md says how it was made.)
 import raw from "../data/sea.json";
-import type { AttentionFacts, AttentionLook, AttentionPart, TokenAttention } from "@stdlogits/drowse/webui/lib/attention";
-import { poleWords, spoken } from "@stdlogits/drowse/webui/lib/simple/looks";
-import type { TokenScore } from "@stdlogits/drowse/webui/lib/types";
-import type { Option, Rung } from "@stdlogits/drowse/webui/lib/simple/word";
+import type { AttentionFacts, AttentionLook, AttentionPart, TokenAttention } from "../../lib/attention";
+import { poleWords, spoken } from "../../lib/simple/looks";
+import type { TokenScore } from "../../lib/types";
+import type { Option, Rung } from "../../lib/simple/word";
 
 /** (An attention neuron of this model is one that was fitted to it.) */
 export interface Push { unit: string; layer: number; index: number; kind: "mlp" | "ov"; by: number; label: string | null; pole: "+" | "-" }

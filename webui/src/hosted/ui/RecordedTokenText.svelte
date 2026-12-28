@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { IN, OUT, reducedMotion } from "@stdlogits/logprob";
-  import { tokenProbabilityRows, visibleTokenText } from "@stdlogits/drowse/webui/lib/tokenProbabilities";
-  import { probabilityScore, scoreToRgb as highlightColor, surpriseScore } from "@stdlogits/drowse/webui/lib/tokens";
-  import type { TokenScore } from "@stdlogits/drowse/webui/lib/types";
+  import { tokenProbabilityRows, visibleTokenText } from "../../lib/tokenProbabilities";
+  import { probabilityScore, scoreToRgb as highlightColor, surpriseScore } from "../../lib/tokens";
+  import type { TokenScore } from "../../lib/types";
 
   let { tokens, highlights = true, layout = "message", coloring = "surprisal" }: {
     tokens: TokenScore[];

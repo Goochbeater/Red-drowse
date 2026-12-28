@@ -3,7 +3,7 @@
 // wherever that one is by then. What the two of them say goes and comes in it, or goes along where it is the same. The
 // light of a button that opens out into a field draws together into the field's caret.
 import { reducedMotion } from "@stdlogits/logprob";
-import { pictures } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
+import { pictures } from "../../lib/river/stage.svelte";
 
 interface Box { left: number; top: number; width: number; height: number }
 /** Something in it: a copy, how far its left edge is from the left, the middle or the right (`by`: 0, 0.5, 1) of what it is in, and its top from the middle. */

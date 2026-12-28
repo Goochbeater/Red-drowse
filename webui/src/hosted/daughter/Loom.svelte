@@ -6,7 +6,7 @@
   import { cubicInOut } from "svelte/easing";
   import { Tween } from "svelte/motion";
   import { fade } from "svelte/transition";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { hideTip, showTip } from "@stdlogits/logprob";
   import { director, still } from "./director.svelte";
   import { Loom, type Box, type Sheets } from "./loom";

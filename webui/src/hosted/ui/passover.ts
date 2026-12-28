@@ -4,8 +4,8 @@
 // first page goes out over the app. The river's own lights go over by themselves (lib/river/stage).
 import type { TransitionConfig } from "svelte/transition";
 import { SHIFT, reducedMotion } from "@stdlogits/logprob";
-import { along } from "@stdlogits/drowse/webui/lib/river/courses";
-import { pictures } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
+import { along } from "../../lib/river/courses";
+import { pictures } from "../../lib/river/stage.svelte";
 import { goesOn } from "./become";
 
 /** What stands on both pages: how to find it on the first and in the app, and which of its edges it is held by. */

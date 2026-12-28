@@ -1,12 +1,12 @@
 import type { UnitsNodeReplay, UnitsNodeReplayPort } from "./units/unitsService";
-import type { RuntimeProgressEvent, RuntimeServiceRequest } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+import type { RuntimeProgressEvent, RuntimeServiceRequest } from "../../lib/runtime/contracts";
 import {
   clampOutputTokenCount,
   MAX_OUTPUT_TOKEN_COUNT,
-} from "@stdlogits/drowse/webui/lib/runtime/outputTokenPolicy";
+} from "../../lib/runtime/outputTokenPolicy";
 import { blake2b } from "@noble/hashes/blake2.js";
-import { SAMPLING_TEMPERATURE_MAX } from "@stdlogits/drowse/webui/lib/runtime/samplingCapabilities";
-import { normalizeSteeringPositions, type SteeringPositionSpan, type SteeringPositionSelection } from "@stdlogits/drowse/webui/lib/runtime/steeringPositions";
+import { SAMPLING_TEMPERATURE_MAX } from "../../lib/runtime/samplingCapabilities";
+import { normalizeSteeringPositions, type SteeringPositionSpan, type SteeringPositionSelection } from "../../lib/runtime/steeringPositions";
 import type {
   ChatRole,
   FinishReason,
@@ -25,7 +25,7 @@ import type {
   WSServerMessage,
   WSSubmitRequest,
   WSTreeMutatedEvent,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 
 /** What the loom reads off a compiled steering program; the rest is the engine's. A node replay
  *  (the units members) also needs the program to be a `ReplayProgram` (`units/replayProgram.ts`),
@@ -51,7 +51,7 @@ import {
   steeringParts,
   type SteeringManifoldEntry,
 } from "./steeringExpression";
-import { validateHostedLoomTree } from "@stdlogits/drowse/webui/lib/sessionPersistence";
+import { validateHostedLoomTree } from "../../lib/sessionPersistence";
 import { filterBrowserTree } from "./browserTreeFilter";
 import {
   exportBrowserTranscript,
@@ -73,10 +73,10 @@ import {
   validateGenerationSettings,
 } from "./generationPlan";
 import { randomUuid } from "./randomId";
-import { isRoleSlug } from "@stdlogits/drowse/webui/lib/roleSlug";
-import { renameUnitRefs, renameUnitRefsIn } from "@stdlogits/drowse/webui/lib/unitRefMigration";
+import { isRoleSlug } from "../../lib/roleSlug";
+import { renameUnitRefs, renameUnitRefsIn } from "../../lib/unitRefMigration";
 import { aggregateEnvelope, aggregateMeasurements, rowMeasurements } from "./measurementRows";
-import { wholeEnvelope } from "@stdlogits/drowse/webui/lib/tokenRows";
+import { wholeEnvelope } from "../../lib/tokenRows";
 
 /** Below this many seconds a reply reports `tok_per_sec = 0` (drowse's `finalize`). */
 const MIN_ELAPSED_FOR_RATE = 0.1;
@@ -869,8 +869,8 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       const { expression, probeRequests } = preflight;
       type Compiled = {
         steeringExpression?: string;
-        steeringParts?: import("@stdlogits/drowse/webui/lib/types").SteeringPartJSON[];
-        steeringTerms?: import("@stdlogits/drowse/webui/lib/types").SteeringTermLayersJSON[];
+        steeringParts?: import("../../lib/types").SteeringPartJSON[];
+        steeringTerms?: import("../../lib/types").SteeringTermLayersJSON[];
         steeringDepth?: number;
       };
       if (this.generating) throw engineBusy();
@@ -1266,7 +1266,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
   private async replayTokenReadout(
     request: BrowserTokenReplayRequest,
     onProgress: (event: RuntimeProgressEvent) => void,
-  ): Promise<import("@stdlogits/drowse/webui/lib/types").MeasurementsEnvelopeJSON> {
+  ): Promise<import("../../lib/types").MeasurementsEnvelopeJSON> {
     return this.withReplayLock(async () => {
       const node = this.replayableNode(request.nodeId);
       if (request.rawIndex >= node.raw_token_ids!.length) {
@@ -1317,7 +1317,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
       };
       emitProgress("context", 0, "Preparing the conversation context");
       const hookProgram = await this.compileRequiredSteering(settings.steering ?? "");
-      let measurement: import("@stdlogits/drowse/webui/lib/types").MeasurementsEnvelopeJSON | null = null;
+      let measurement: import("../../lib/types").MeasurementsEnvelopeJSON | null = null;
       await this.generation.streamGeneration({
         input: generationInput(
           { type: "generate", input: null, raw: this.session.is_base_model || request.options.raw || false },
@@ -1370,7 +1370,7 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
   private async jointLogprobs(
     aId: string,
     bId: string,
-  ): Promise<import("@stdlogits/drowse/webui/lib/types").JointLogprobsJSON> {
+  ): Promise<import("../../lib/types").JointLogprobsJSON> {
     if (aId === bId) {
       throw loomError("INVALID_RUNTIME_REQUEST", "Compared conversation nodes must differ");
     }

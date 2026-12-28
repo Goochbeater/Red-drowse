@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { resolve } from "node:path";
-import { dashboardSource } from "../scripts/drowse-package.mjs";
+import { dashboardSource } from "../scripts/repository.mjs";
 
 // Every chat is kept in the library, so New chat loses nothing and asks nothing.
 const start = (page: Page) => page.getByRole("button", { name: "New chat", exact: true });

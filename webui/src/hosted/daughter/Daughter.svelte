@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { fade } from "svelte/transition";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { ThemeButton, hideTip, showTip, tips } from "@stdlogits/logprob";
   import { WITHIN, counts, go } from "../ui/passage";
   import About from "./About.svelte";

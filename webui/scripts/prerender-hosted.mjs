@@ -3,7 +3,7 @@ import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { resolveDrowse } from "./drowse-package.mjs";
+import { resolveDrowse } from "./repository.mjs";
 
 const webuiRoot = fileURLToPath(new URL("../", import.meta.url));
 const ui = path => fileURLToPath(new URL(`../src/hosted/ui/${path}`, import.meta.url));

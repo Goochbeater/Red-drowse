@@ -8,7 +8,7 @@ import type {
   PreparedCaptureRow as DrowsePreparedCaptureRow,
   ResidualCapture as DrowseResidualCapture,
 } from "./generationPlan";
-import type { ElicitationPrompt } from "@stdlogits/drowse/core";
+import type { ElicitationPrompt } from "@stdlogits/drowse-core";
 import { loadDrowseCore } from "./drowseCore";
 
 const DEFAULT_CAPTURE_BATCH_ROWS = 16;

@@ -1,11 +1,11 @@
 <script lang="ts">
   // The model as it lies when nothing is asked of it: a light for every neuron, its first layer at the left and its last at
   // the right. The page ends on it, and the app begins with it.
-  import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
-  import { clamp } from "@stdlogits/drowse/webui/lib/river/courses";
-  import { look } from "@stdlogits/drowse/webui/lib/look.svelte";
-  import { pictures, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
-  import { bed } from "@stdlogits/drowse/webui/lib/simple/explore";
+  import River from "../../lib/river/River.svelte";
+  import { clamp } from "../../lib/river/courses";
+  import { look } from "../../lib/look.svelte";
+  import { pictures, type Scene } from "../../lib/river/stage.svelte";
+  import { bed } from "../../lib/simple/explore";
   import { shapeOf, type ModelShape } from "../ui/modelShapes";
 
   let { shape = shapeOf("gemma3-1b") }: { shape?: ModelShape } = $props();

@@ -3,7 +3,7 @@
   // page under it stays as it was.
   import { onMount, type Snippet } from "svelte";
   import { IconButton, ease, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
-  import { containTab, focusOpener, returnFocus } from "@stdlogits/drowse/webui/lib/focusTrap";
+  import { containTab, focusOpener, returnFocus } from "../../lib/focusTrap";
 
   let { title, lead = "", narrow = false, onclose, children }: { title: string; lead?: string; /** A list rather than a picture. */ narrow?: boolean; onclose: () => void; children: Snippet } = $props();
   let host: HTMLElement;

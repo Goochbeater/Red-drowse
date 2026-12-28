@@ -3,7 +3,7 @@
   // columns and from right to left, and its writer's seal. A verse that has just been written is played: petals bring its
   // characters from the tree, and each soaks into the paper where it lands.
   import { onDestroy, untrack } from "svelte";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
+  import { theme } from "../../lib/theme";
   import { columns } from "./columns";
   import { director, still } from "./director.svelte";
   import { GLIDES, type Glide } from "./glide";

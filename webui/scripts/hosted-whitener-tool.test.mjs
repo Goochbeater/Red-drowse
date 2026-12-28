@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { createServer } from "vite";
 import { readCoreManifoldSource } from "./hosted-core-manifold-source.mjs";
 import { lockedModelExecutionProfiles } from "./hosted-model-profiles.mjs";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
 const exec = promisify(execFile);
 const webuiRoot = resolve(import.meta.dirname, "..");
@@ -271,7 +271,7 @@ assert.match(validatorSource, /readRuntimeLock\(runtimeLockPath\)/);
 // drowse 6.0's default concepts, as core sources: the checked-in copies equal the pinned drowse's
 // bundled corpora, and every one reads as a core source (three of them one-node).
 const { coreConceptSources, DEFAULT_PROBE_CATEGORIES } = await import("./sync-core-concepts.mjs");
-const sessionSource = await readFile(drowsePath("drowse/session/session.py"), "utf8");
+const sessionSource = await readFile(repositoryPath("drowse/session/session.py"), "utf8");
 assert.deepEqual(
   [...sessionSource.match(/PROBE_CATEGORIES = \[([^\]]*)\]/u)[1].matchAll(/"([a-z]+)"/gu)].map((match) => match[1]),
   [...DEFAULT_PROBE_CATEGORIES],

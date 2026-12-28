@@ -5,7 +5,7 @@
 import type { SerializedMahalanobisWhitener } from "../../fitting/workerContracts";
 import { f32Tensor, i32Tensor, UNIT_VOCAB_ROWS, type BlockSitesLensLayer } from "../modelBackend";
 import { attnScaleLayerOffset, headLayerOffset, headMeanLayerOffset, layerSpec, type BlockSpec } from "./blockSpec";
-import { UNIT_NOUNS, type UnitKind } from "@stdlogits/drowse/webui/lib/unitTerms";
+import { UNIT_NOUNS, type UnitKind } from "../../../lib/unitTerms";
 import {
   catalogEntryFor,
   fetchNeuronLensLabels,

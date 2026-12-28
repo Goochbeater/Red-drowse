@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "fflate";
 import { createServer } from "vite";
-import { drowsePath } from "./drowse-package.mjs";
+import { repositoryPath } from "./repository.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const server = await createServer({
@@ -978,7 +978,7 @@ function manifoldFixture(options = {}) {
 
 function runPythonPackBridge(action, fixturePath, homePath, archivePath) {
   const repository = fileURLToPath(new URL("../..", import.meta.url));
-  const bridge = drowsePath("tests/browser_drowse_archive_bridge.py");
+  const bridge = repositoryPath("tests/browser_drowse_archive_bridge.py");
   // The bridge puts the package's source tree first on sys.path, but drowse imports its compiled
   // core (`drowse._core`), which only a built drowse has: CI installs the pinned package, a dev
   // machine its drowse checkout. Importing drowse before the bridge keeps `drowse.*` on that build.

@@ -3,13 +3,13 @@
   // take any of it off the device. In the app it reads the runtime that is open; at the door, the shell's.
   import { onMount } from "svelte";
   import { MorphText, expand } from "@stdlogits/logprob";
-  import { getHostedController } from "@stdlogits/drowse/webui/lib/runtime/registry";
-  import { userFacingError } from "@stdlogits/drowse/webui/lib/runtime/userFacingError";
-  import { neuronsWanted, wantNeurons } from "@stdlogits/drowse/webui/lib/neuronFiles";
-  import { fetchReadingData, forgetReadingData, pauseReadingData, readingData } from "@stdlogits/drowse/webui/lib/stores/readingData.svelte";
-  import { bytesText } from "@stdlogits/drowse/webui/lib/bytes";
-  import LightBar from "@stdlogits/drowse/webui/lib/ui/LightBar.svelte";
-  import type { HostedController, ModelHoldings, RuntimeCapabilities, RuntimeSnapshot } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+  import { getHostedController } from "../../lib/runtime/registry";
+  import { userFacingError } from "../../lib/runtime/userFacingError";
+  import { neuronsWanted, wantNeurons } from "../../lib/neuronFiles";
+  import { fetchReadingData, forgetReadingData, pauseReadingData, readingData } from "../../lib/stores/readingData.svelte";
+  import { bytesText } from "../../lib/bytes";
+  import LightBar from "../../lib/ui/LightBar.svelte";
+  import type { HostedController, ModelHoldings, RuntimeCapabilities, RuntimeSnapshot } from "../../lib/runtime/contracts";
 
   let { controller = getHostedController(), onwanted }: { controller?: HostedController | null; /** The neurons of a model are to come, or not. */ onwanted?: (id: string, wanted: boolean) => void } = $props();
   let snapshot = $state.raw<RuntimeSnapshot | null>(null), storage = $state.raw<RuntimeCapabilities["storage"] | null>(null);

@@ -9,8 +9,8 @@ import { domainLabel } from "../artifacts/authoring";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { BrowserModelArtifact, BrowserModelLoadRequest } from "./modelBackend";
-import { LEGACY_PRODUCT_SLUGS } from "@stdlogits/drowse/webui/lib/brandMigration";
-import { renameUnitRefs } from "@stdlogits/drowse/webui/lib/unitRefMigration";
+import { LEGACY_PRODUCT_SLUGS } from "../../lib/brandMigration";
+import { renameUnitRefs } from "../../lib/unitRefMigration";
 import {
   BrowserInstrumentRegistry,
   isNeutralStatisticsPath,
@@ -32,7 +32,7 @@ import type {
   ProfileListResponse,
   SteeringPartJSON,
   VectorInfo,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import {
   canonicalConceptName,
   formatLayerClause,
@@ -68,7 +68,7 @@ import type {
   Program as CoreProgram,
   UnitSpec as CoreUnitSpec,
   Whitener as CoreWhitener,
-} from "@stdlogits/drowse/core";
+} from "@stdlogits/drowse-core";
 import { loadDrowseCore } from "./drowseCore";
 import { MELATONIN_MAX_INTRINSIC_DIM } from "./capabilities";
 import { boundTo, modelPackBinding } from "./packBindings";

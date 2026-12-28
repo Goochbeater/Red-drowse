@@ -1,7 +1,7 @@
 <script lang="ts">
   // A model on its way while something else is looked at: how much of it has come, and the way back to it.
   import { Pane, fadeOut, fadeIn } from "@stdlogits/logprob";
-  import LightBar from "@stdlogits/drowse/webui/lib/ui/LightBar.svelte";
+  import LightBar from "../../lib/ui/LightBar.svelte";
 
   let { what, much, share, onpress }: { /** "Downloading Gemma 3 1B". */ what: string; much: string; /** From 0 to 1; null while nobody knows. */ share: number | null; onpress: () => void } = $props();
 </script>

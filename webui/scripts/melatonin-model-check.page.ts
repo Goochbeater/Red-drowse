@@ -4,7 +4,7 @@
 
 import { HttpRangeWeightSource } from "@stdlogits/melatonin";
 import { loadDrowseCore, type DrowseCore } from "../src/hosted/runtime/drowseCore";
-import type { ManifoldParts, Program, Whitener } from "@stdlogits/drowse/core";
+import type { ManifoldParts, Program, Whitener } from "@stdlogits/drowse-core";
 import {
   streamMelatoninGeneration,
   type CompiledMelatoninSteering,

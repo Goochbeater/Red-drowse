@@ -4,9 +4,9 @@
   // graphics, and wherever it can't be drawn, it is a few plain lines.
   import { untrack } from "svelte";
   import { reducedMotion } from "@stdlogits/logprob";
-  import { look } from "@stdlogits/drowse/webui/lib/look.svelte";
-  import { night, onNight } from "@stdlogits/drowse/webui/lib/night";
-  import { ramp, type Rgb } from "@stdlogits/drowse/webui/lib/river/colour";
+  import { look } from "../../lib/look.svelte";
+  import { night, onNight } from "../../lib/night";
+  import { ramp, type Rgb } from "../../lib/river/colour";
   import type { Hand } from "./crossing";
   import { Sea, type Eye } from "./sea";
 

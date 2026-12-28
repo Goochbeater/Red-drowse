@@ -3,7 +3,7 @@ import type {
   CapabilityIssue,
   RuntimeCapabilities,
   RuntimeCapabilityOperation,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import {
   BROWSER_RUNTIME_LOCK,
   BROWSER_RUNTIME_RELEASE_VERIFIED,
@@ -11,14 +11,14 @@ import {
 import {
   requestPersistentStorage as requestBrowserPersistentStorage,
   type PersistentStorageManager,
-} from "@stdlogits/drowse/webui/lib/runtime/storagePersistence";
+} from "../../lib/runtime/storagePersistence";
 import {
   BROWSER_ARTIFACT_AUTHORING_INTEGRATED,
   BROWSER_AUTHORING_RUNTIME_INTEGRATED,
   BROWSER_MODEL_BACKEND_INTEGRATED,
 } from "./integrationFlags";
 import { CATALOG_WEBGPU_LIMIT_NAMES } from "../../lib/runtime/catalog";
-import { windowsIntelGpuHint, windowsIntelGen9Blocked, WINDOWS_INTEL_GEN9_BLOCK } from "@stdlogits/drowse/webui/lib/runtime/gpuRecovery";
+import { windowsIntelGpuHint, windowsIntelGen9Blocked, WINDOWS_INTEL_GEN9_BLOCK } from "../../lib/runtime/gpuRecovery";
 
 interface GpuAdapterInfoLike {
   vendor?: string;

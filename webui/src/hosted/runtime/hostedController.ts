@@ -13,12 +13,12 @@ import type {
   RuntimeSnapshot,
   WorkerEventEnvelope,
   WorkerScopedFailure,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import { rankCatalogModels } from "../../lib/runtime/recommendation";
-import { ApiError } from "@stdlogits/drowse/webui/lib/runtime/errors";
+import { ApiError } from "../../lib/runtime/errors";
 import { cacheOfflineRuntimeAssets } from "./offlineRuntimeAssets";
 import { retireOldRuntimeStorageOnce } from "./legacyRuntimeStorage";
-import { clearDrowseLocalData } from "@stdlogits/drowse/webui/lib/runtime/localData";
+import { clearDrowseLocalData } from "../../lib/runtime/localData";
 import { initialRuntimeSnapshot, runtimeFailure } from "../../lib/runtime/state";
 import {
   BrowserRuntimeClient,
@@ -378,7 +378,7 @@ export class HostedControllerImpl implements HostedController {
       if (this.currentSnapshot.lifecycle === "failed") this.ownership?.release();
       this.emit();
     } else if (event.event === "device_lost") {
-      const failure = event.payload as import("@stdlogits/drowse/webui/lib/runtime/contracts").RuntimeFailure;
+      const failure = event.payload as import("../../lib/runtime/contracts").RuntimeFailure;
       this.ownership?.release();
       this.update({ lifecycle: "failed", error: failure });
     } else if (event.event === "error") {
@@ -539,7 +539,7 @@ function toFailure(
   code: string,
   error: unknown,
   recoverable: boolean,
-): import("@stdlogits/drowse/webui/lib/runtime/contracts").RuntimeFailure {
+): import("../../lib/runtime/contracts").RuntimeFailure {
   const nested = error instanceof ApiError && error.body && typeof error.body === "object"
     ? (error.body as { error?: { code?: unknown } }).error
     : null;

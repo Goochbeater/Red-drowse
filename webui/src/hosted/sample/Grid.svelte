@@ -4,9 +4,9 @@
   // S lens, stands there without a shade.
   import { onMount } from "svelte";
   import { tokenParts } from "@stdlogits/logprob";
-  import { strengthOf } from "@stdlogits/drowse/webui/lib/lensGrid";
-  import { css, ramp } from "@stdlogits/drowse/webui/lib/river/colour";
-  import { night, onNight } from "@stdlogits/drowse/webui/lib/night";
+  import { strengthOf } from "../../lib/lensGrid";
+  import { css, ramp } from "../../lib/river/colour";
+  import { night, onNight } from "../../lib/night";
   import { depth, first, rungsOf } from "./sea";
 
   let { upto, at, onpick }: { /** How many of the columns still hold. */ upto: number; at: number; onpick: (at: number) => void } = $props();

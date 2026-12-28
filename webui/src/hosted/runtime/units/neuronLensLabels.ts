@@ -6,7 +6,7 @@
 // Layers are fetched lazily on demand, held in an in-memory LRU and cached via Cache Storage
 // when available so repeat inspections stay instant and work offline once fetched.
 
-import type { UnitKind } from "@stdlogits/drowse/webui/lib/unitTerms";
+import type { UnitKind } from "../../../lib/unitTerms";
 
 export const NEURON_LENS_ORIGIN = "https://data.neuron-lens.com";
 export const NEURON_LENS_SITE = "https://neuron-lens.com";

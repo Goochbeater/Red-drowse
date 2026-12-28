@@ -64,7 +64,7 @@ import { isLocalAttentionLayer, layerSpec, maxHeadCount, ROUTED_SOURCES, type Bl
 import type { ReplayProgram } from "../units/replayProgram";
 import type { CompiledMelatoninSteering } from "./melatoninGeneration";
 import { melatoninFailure } from "./errors";
-import type { ActivityPlan } from "@stdlogits/drowse/core";
+import type { ActivityPlan } from "@stdlogits/drowse-core";
 import { activityPlan, activityResult, type ReplayKernels } from "./replayActivity";
 import { prefillEnd, prefillIdentity, type SessionPrefix } from "./sessionPrefix";
 import {

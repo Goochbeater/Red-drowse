@@ -2,9 +2,9 @@
   // The header of the way in, laid out as the app's own: the mark, the two places there are (chats and models), and at the
   // end the view, the theme and a menu. Going on into the app, nothing in it moves.
   import { Segmented, ThemeButton } from "@stdlogits/logprob";
-  import { theme } from "@stdlogits/drowse/webui/lib/theme";
-  import HeaderMenu, { type MenuGroup } from "@stdlogits/drowse/webui/lib/ui/HeaderMenu.svelte";
-  import type { HostedShellController } from "@stdlogits/drowse/webui/lib/shell";
+  import { theme } from "../../lib/theme";
+  import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
+  import type { HostedShellController } from "../../lib/shell";
   import SettingsOver from "./SettingsOver.svelte";
   import { APP_MODES, view } from "./door.svelte";
 

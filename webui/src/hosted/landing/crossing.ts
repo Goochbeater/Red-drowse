@@ -3,9 +3,9 @@
 // outward, and draw together into the model's stream (lib/river/given); the pressed button goes to where the next one is; and
 // where the name stood, the model's own writes itself. The rest of the app's page comes when that is done.
 import { reducedMotion } from "@stdlogits/logprob";
-import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
-import { pictures } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
-import type { Given } from "@stdlogits/drowse/webui/lib/river/given";
+import { sheet } from "../../lib/ink/change";
+import { pictures } from "../../lib/river/stage.svelte";
+import type { Given } from "../../lib/river/given";
 
 /** The picture at the top of the homepage. */
 export interface Hand { /** All its lights, if it is made of any, and how it comes on under them. */ lights(): Pick<Given, "lights" | "flow"> | null; /** How much of the name's letters are drawn by it, from 1 to 0: the rest is the page's. */ letters(much: number): void; /** It goes out, in so many ms. */ out(ms: number): void; /** It is going to be asked for its lights soon. */ ready?(): void }

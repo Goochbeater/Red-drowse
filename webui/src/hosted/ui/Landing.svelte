@@ -2,8 +2,8 @@
   import { onMount, tick } from "svelte";
   import type { Component } from "svelte";
   import { Icon, tips } from "@stdlogits/logprob";
-  import Sheet from "@stdlogits/drowse/webui/lib/ink/Sheet.svelte";
-  import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
+  import Sheet from "../../lib/ink/Sheet.svelte";
+  import { sheet } from "../../lib/ink/change";
   import CapabilityDemo from "./CapabilityDemo.svelte";
   import Later from "../landing/Later.svelte";
   import type HeroLight from "../landing/HeroLight.svelte";

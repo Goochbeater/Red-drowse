@@ -9,12 +9,12 @@ import {
   reloadInstructions,
   appRefreshSafetyMessage,
 } from "../src/hosted/runtime/chunkRecovery";
-import { startTheme } from "@stdlogits/drowse/webui/lib/theme";
-import { initializeInputModality } from "@stdlogits/drowse/webui/lib/inputModality";
+import { startTheme } from "../src/lib/theme";
+import { initializeInputModality } from "../src/lib/inputModality";
 import { followThemeColor } from "../src/hosted/ui/themeColor.svelte";
 // Logprob first (its faces, tokens and base), then the dashboard's globals, then the site's own.
 import "@stdlogits/logprob/logprob.css";
-import "@stdlogits/drowse/webui/lib/style/global.css";
+import "../src/lib/style/global.css";
 import "./site.css";
 
 const target = document.getElementById("app");
@@ -25,13 +25,13 @@ initializeInputModality();
 // WebMCP is ~50 KB and inert without the browser's experimental model context, so load it on demand.
 // It must start before any route mounts, because app routes attach their tools to the running adapter.
 const webMcpReady = "modelContext" in document || "modelContext" in navigator
-  ? import("@stdlogits/drowse/webui/lib/webmcp").then(({ startWebMcp }) => startWebMcp(true)).catch(() => undefined)
+  ? import("../src/lib/webmcp").then(({ startWebMcp }) => startWebMcp(true)).catch(() => undefined)
   : undefined;
 const path = window.location.pathname.replace(/\/+$/, "") || "/";
 // Indexing policy lives in the static HTML: prerendered pages are indexable, while the app shell
 // and the not-found page already carry `noindex, follow`.
 
-let controller: import("@stdlogits/drowse/webui/lib/shell").HostedShellController | undefined;
+let controller: import("../src/lib/shell").HostedShellController | undefined;
 let component = null;
 let props = {};
 // Matches the `data-prerendered` key written by scripts/prerender-hosted.mjs for this route.
@@ -76,7 +76,7 @@ try {
       { installHostedController, installRuntimeCapabilities, installRuntimeClient },
     ] = await Promise.all([
       import("../src/hosted/runtime/fixtureHostedRuntime"),
-      import("@stdlogits/drowse/webui/lib/runtime/registry"),
+      import("../src/lib/runtime/registry"),
     ]);
     // `instruments` installs the R lens and SAE packs; `fixtureInstruments=1` adds them to another
     // layout fixture (the base model's).
@@ -88,7 +88,7 @@ try {
     installRuntimeClient(fixture.runtime);
     installRuntimeCapabilities(capabilities);
     installHostedController(fixture.controller);
-    component = (await import("@stdlogits/drowse/webui/App.svelte")).default;
+    component = (await import("../src/App.svelte")).default;
   } else if (path === "/") {
     component = (await import("../src/hosted/ui/LandingRoot.svelte")).default;
     prerenderedKey = "landing";

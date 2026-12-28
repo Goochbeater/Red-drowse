@@ -3,8 +3,8 @@ import type {
   CatalogInstrumentPack,
   ModelVariant,
   RuntimeCapabilities,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
-import { MEBIBYTE } from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
+import { MEBIBYTE } from "../../lib/runtime/contracts";
 
 const FP32_BYTES = 4;
 const EXACT_READOUT_TOP_K = 8;

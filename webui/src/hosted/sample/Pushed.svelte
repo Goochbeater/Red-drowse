@@ -1,12 +1,12 @@
 <script lang="ts">
   // The neurons that pushed for a recorded word, each over its own layer, as high as it pushed; under them what each is about.
   import { stagger, fadeIn } from "@stdlogits/logprob";
-  import { depthTint, depthTint2 } from "@stdlogits/drowse/webui/lib/charts/depth";
-  import { clamp, told } from "@stdlogits/drowse/webui/lib/river/courses";
-  import type { Scene, Spot } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
-  import UnitRow from "@stdlogits/drowse/webui/panels/simple/UnitRow.svelte";
-  import Scale from "@stdlogits/drowse/webui/panels/simple/Scale.svelte";
-  import WhyGold from "@stdlogits/drowse/webui/lib/ui/WhyGold.svelte";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { clamp, told } from "../../lib/river/courses";
+  import type { Scene, Spot } from "../../lib/river/stage.svelte";
+  import UnitRow from "../../panels/simple/UnitRow.svelte";
+  import Scale from "../../panels/simple/Scale.svelte";
+  import WhyGold from "../../lib/ui/WhyGold.svelte";
   import { neuronLens } from "./links";
   import { depth, type Push } from "./sea";
 

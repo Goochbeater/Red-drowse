@@ -283,7 +283,7 @@ try {
   );
   const shellModule = await server.ssrLoadModule("/hosted/shell-controller.ts");
   const outputTokenPolicy = await server.ssrLoadModule(
-    "@stdlogits/drowse/webui/lib/runtime/outputTokenPolicy.ts",
+    "/src/lib/runtime/outputTokenPolicy.ts",
   );
 
   assert.equal(

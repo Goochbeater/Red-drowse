@@ -11,7 +11,7 @@ import { sitePublication, discoveryTags, themeInitScript } from "./scripts/site-
 import { guidePages, htmlGuidePaths, sitePages } from "./scripts/site-content.mjs";
 import { prerenderPages } from "./scripts/prerender-hosted.mjs";
 import { thirdPartyLicenseText } from "./scripts/third-party-licenses.mjs";
-import { dashboardSourcePlugin, drowseVersion } from "./scripts/drowse-package.mjs";
+import { dashboardSourcePlugin, drowseVersion } from "./scripts/repository.mjs";
 import { firstPaper, firstPetals } from "./src/hosted/daughter/first";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -480,7 +480,7 @@ export default defineConfig({
       "@runtime-jlens-missing": fromRoot("./src/hosted/ui/JLensMissingState.svelte"),
       "@runtime-local-drawer": fromRoot("./src/drawers/LocalRuntimeDrawer.svelte"),
       "@runtime-sae-source": fromRoot("./src/hosted/ui/SaeSourceSection.svelte"),
-      "@runtime-session-drawer": "@stdlogits/drowse/webui/drawers/UnavailableRuntimeDrawer.svelte",
+      "@runtime-session-drawer": "./src/drawers/UnavailableRuntimeDrawer.svelte",
     },
   },
   optimizeDeps: {

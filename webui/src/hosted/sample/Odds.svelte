@@ -2,7 +2,7 @@
   // A recorded token the Technical way: its place and numbers, and every candidate with its odds. A candidate whose
   // continuation was recorded can be pressed.
   import { tokenParts } from "@stdlogits/logprob";
-  import type { TokenScore } from "@stdlogits/drowse/webui/lib/types";
+  import type { TokenScore } from "../../lib/types";
   let { token, at, total, settled, still, can, onpick }: { token: TokenScore; at: number; total: number; settled: number | null; still: boolean; can: (id: number, text: string) => boolean; onpick: (id: number, text: string) => void } = $props();
   const parts = $derived(tokenParts(token.text)), rows = $derived((token.odds ?? []).map(({ id, text, logprob }) => ({ id: id!, text, parts: tokenParts(text), p: Math.exp(logprob), chosen: id === token.tokenId }))), top = $derived(Math.max(1e-9, ...rows.map(({ p }) => p)));
   const p = $derived(rows.find(({ chosen }) => chosen)?.p ?? 0), rank = $derived(rows.findIndex(({ chosen }) => chosen) + 1);

@@ -4,10 +4,10 @@
   // or for how the app is to look. All the models there are stand on a page of their own, where whoever has some begins.
   import { onMount, tick } from "svelte";
   import { Expander, Icon, expand, fadeIn, fadeOut, tips } from "@stdlogits/logprob";
-  import { registerModelPicker } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
-  import { clearConversationOpen, peekConversationOpen } from "@stdlogits/drowse/webui/lib/conversationOpen";
-  import { conversationLibrary } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
-  import type { HostedCheckState, HostedShellController } from "@stdlogits/drowse/webui/lib/shell";
+  import { registerModelPicker } from "../../lib/webmcp/lifecycle";
+  import { clearConversationOpen, peekConversationOpen } from "../../lib/conversationOpen";
+  import { conversationLibrary } from "../../lib/stores/savedConversations.svelte";
+  import type { HostedCheckState, HostedShellController } from "../../lib/shell";
   import { appRefreshSafetyMessage, reloadInstructions } from "../runtime/chunkRecovery";
   import { formatBytes } from "../../lib/format/bytes";
   import Sample from "../sample/Sample.svelte";

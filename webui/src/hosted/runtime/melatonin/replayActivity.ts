@@ -8,7 +8,7 @@
 // per layer each head's `peak_val [H]` then `peak_row_p1 [H]`; the traces `[n_traces, rowCount]`;
 // with a population row, per layer `neurons [dFF]` then `heads [H]`; then the reducers' head
 // scratch. `peak_row_p1 = 0` is a unit no produced row reached.
-import type { ActivityPlan } from "@stdlogits/drowse/core";
+import type { ActivityPlan } from "@stdlogits/drowse-core";
 import type { DrowseCore } from "../drowseCore";
 import { activityStateLayout, unitScalesLayout, type BlockSitesActivityRequest } from "../modelBackend";
 import { layerSpec, maxHeadCount, type BlockSpec } from "../units/blockSpec";

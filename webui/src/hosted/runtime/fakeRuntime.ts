@@ -1,5 +1,5 @@
-import type { CircuitOptions } from "@stdlogits/drowse/webui/lib/circuit";
-import { RuntimeRequestJournal, replayRequest } from "@stdlogits/drowse/webui/lib/runtime/requestJournal";
+import type { CircuitOptions } from "../../lib/circuit";
+import { RuntimeRequestJournal, replayRequest } from "../../lib/runtime/requestJournal";
 import type {
   CatalogInstrumentPack,
   InstalledInstrumentPackActivationRequest,
@@ -14,7 +14,7 @@ import type {
   RuntimeSessionsService,
   RuntimeTemplatesService,
   RuntimeTreeService,
-} from "@stdlogits/drowse/webui/lib/runtime/contracts";
+} from "../../lib/runtime/contracts";
 import type {
   InstrumentFamily,
   InstrumentFamilyBlock,
@@ -32,7 +32,7 @@ import type {
   WSGenerateRequest,
   WSServerMessage,
   WSSubmitRequest,
-} from "@stdlogits/drowse/webui/lib/types";
+} from "../../lib/types";
 import {
   BrowserLoomRuntime,
   type BrowserGenerationPort,
@@ -122,7 +122,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       validateSteering: (
         expression: string,
         _id?: string,
-        options?: import("@stdlogits/drowse/webui/lib/runtime/contracts").SteeringValidationOptions,
+        options?: import("../../lib/runtime/contracts").SteeringValidationOptions,
       ) => this.loomRequest(
           "sessions",
           "validateSteering",

@@ -4,17 +4,17 @@
   // waits, and is the first thing it reads. When it opens, its name and its river are where they were.
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { Icon, Pane, Soft, expand, fadeIn, fadeOut, reducedMotion, rise } from "@stdlogits/logprob";
-  import River from "@stdlogits/drowse/webui/lib/river/River.svelte";
-  import { pictures, type Scene } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
-  import { clamp, smooth } from "@stdlogits/drowse/webui/lib/river/courses";
-  import { along, bed } from "@stdlogits/drowse/webui/lib/simple/explore";
-  import { sheet } from "@stdlogits/drowse/webui/lib/ink/change";
-  import { glazed, stir } from "@stdlogits/drowse/webui/lib/river/panes";
-  import { look } from "@stdlogits/drowse/webui/lib/look.svelte";
-  import { night, onNight } from "@stdlogits/drowse/webui/lib/night";
-  import { caretAt } from "@stdlogits/drowse/webui/lib/simple/caret";
+  import River from "../../lib/river/River.svelte";
+  import { pictures, type Scene } from "../../lib/river/stage.svelte";
+  import { clamp, smooth } from "../../lib/river/courses";
+  import { along, bed } from "../../lib/simple/explore";
+  import { sheet } from "../../lib/ink/change";
+  import { glazed, stir } from "../../lib/river/panes";
+  import { look } from "../../lib/look.svelte";
+  import { night, onNight } from "../../lib/night";
+  import { caretAt } from "../../lib/simple/caret";
   import { formatBytes } from "../../lib/format/bytes";
-  import { topicPage } from "@stdlogits/drowse/webui/lib/standardLogits";
+  import { topicPage } from "../../lib/standardLogits";
   import { shapeOf } from "./modelShapes";
   import { neuronsToCome, sizeOf, type Door } from "./door.svelte";
   import type { TransitionConfig } from "svelte/transition";

@@ -1,8 +1,8 @@
 // What a browser model backend tells the loom about its session, and the small helpers every
 // backend's load and request paths share.
 
-import type { InstrumentFamilyBlock, ModelArchitectureJSON, SessionInfo } from "@stdlogits/drowse/webui/lib/types";
-import { defaultOutputTokenCount, outputTokenLimitForRuntime } from "@stdlogits/drowse/webui/lib/runtime/outputTokenPolicy";
+import type { InstrumentFamilyBlock, ModelArchitectureJSON, SessionInfo } from "../../lib/types";
+import { defaultOutputTokenCount, outputTokenLimitForRuntime } from "../../lib/runtime/outputTokenPolicy";
 import type { BlockSitesCapabilities, BrowserModelLoadRequest } from "./modelBackend";
 import type { BrowserInstrumentRuntime } from "./browserInstrumentRuntime";
 import { layerSpec } from "./units/blockSpec";

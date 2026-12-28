@@ -1,5 +1,5 @@
 import { defineConfig, loadConfigFromFile, mergeConfig } from "vite";
-import { dashboardSourcePlugin, resolveDrowse } from "./scripts/drowse-package.mjs";
+import { dashboardSourcePlugin, resolveDrowse } from "./scripts/repository.mjs";
 
 // Ad-hoc Vite servers in scripts/ (createServer without a configFile) resolve
 // this file, so shared modules load with the dashboard's own plugins and runtime

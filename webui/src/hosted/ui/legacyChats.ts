@@ -19,7 +19,7 @@ import {
 import {
   BrowserSavedConversationStore,
   type SavedConversationStore,
-} from "@stdlogits/drowse/webui/lib/conversationLibrary";
+} from "../../lib/conversationLibrary";
 
 export const LEGACY_CHATS_DISMISSED_KEY = "drowse.legacy-chats-dismissed.v1";
 
