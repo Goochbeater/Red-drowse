@@ -5,8 +5,8 @@ numpy>=2.5
 pyarrow>=27
 pytest>=9.2
 pytest-xdist>=3.9
-relp-lm==1.0.1
-rslens==1.1.0
+relp-lm==1.0.2
+rslens==1.1.1
 ruff>=0.17
 safetensors>=0.8
 tokenizers>=0.23

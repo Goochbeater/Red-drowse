@@ -6,7 +6,7 @@ const SHAPES: readonly [starts: string, layers: number, each: number, attention?
   ["gemma3-270m", 18, 2048], ["gemma3-1b", 26, 6912, 0, "By Google"], ["gemma3-4b", 34, 10240],
   ["qwen3-1.7b", 28, 6144], ["qwen3-4b", 36, 9728],
   ["sprout-1.1-btga-bgdn-pico", 16, 3328, 1024, "By Standard Logits. The smallest of three"], ["sprout-1.1-btga-bgdn-nano", 16, 4992, 1536, "By Standard Logits"],
-  ["sprout-1.1", 16, 6656, 2048, "By Standard Logits. Made for interpretability"],
+  ["sprout-1.1", 16, 6656, 2048, "By Standard Logits. The most interpretable model"],
   ["olmicro-275m", 10, 5120, 1024, "By Ai2. The smallest of five"], ["olmicro-450m", 15, 6144, 1024, "By Ai2"], ["olmicro-810m", 15, 8192, 2048, "By Ai2"], ["olmicro-1.4b", 20, 10240, 2048, "By Ai2"], ["olmicro-2.7b", 30, 12288, 2048, "By Ai2. The largest of five"],
   ["qwen35-2b", 24, 6144, 2048, "By Qwen"],
   ["gpt2", 12, 3072, 0, "By OpenAI in 2019"], ["pythia-70m", 6, 2048, 0, "By EleutherAI. The smallest here"],

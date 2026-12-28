@@ -9,7 +9,7 @@ file from ``stdlogits/sprout-1.1`` at the revision the runtime lock names.  Only
 from it, in fp32.  Nothing is downloaded but the tokenizer, which is GPT-NeoX's with two tokens more.
 
 Training multiplies the last state by 1536 over the model's width before it is read out (``mup_ratio``
-in its logs), and sprout-lm 1.0.4's Hugging Face form leaves that out: the smaller two lose 0.2 and 1.4
+in its logs), and sprout-lm's Hugging Face form leaves that out (as of 1.0.5): the smaller two lose 0.2 and 1.4
 nats by it.  The factor goes into the weight of the norm before the readout, which comes to the same.
 """
 
