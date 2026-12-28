@@ -60,7 +60,7 @@ import {
   type LensSite,
   type UnitWeightRowsKind,
 } from "../modelBackend";
-import { isLocalAttentionLayer, layerSpec, maxHeadCount, type BlockSpec, type LayerSpec } from "../units/blockSpec";
+import { isLocalAttentionLayer, layerSpec, maxHeadCount, ROUTED_SOURCES, type BlockSpec, type LayerSpec } from "../units/blockSpec";
 import type { ReplayProgram } from "../units/replayProgram";
 import type { CompiledMelatoninSteering } from "./melatoninGeneration";
 import { melatoninFailure } from "./errors";
@@ -110,16 +110,22 @@ function replayIdentity(program: ReplayProgram | null): string | null {
 // ------------------------------------------------------------------ block spec ---
 
 /** The families whose layers units read: softmax attention or Gated DeltaNet and a dense MLP,
- *  under RMSNorms (gemma3_text, qwen3, qwen3_5) or LayerNorms (gpt2, gpt_neox). */
+ *  under RMSNorms (gemma3_text, qwen3, qwen3_5, olmicro, sprout) or LayerNorms (gpt2, gpt_neox). */
 const UNIT_FAMILIES: ReadonlySet<string> = new Set([
   "gemma3_text",
   "gemma3",
   "qwen3",
   "qwen3_5",
   "qwen3_5_text",
+  "olmicro",
+  "sprout",
   "gpt2",
   "gpt_neox",
 ]);
+/** The families whose gated MLPs run SiLU. */
+const SILU_FAMILIES: ReadonlySet<string> = new Set(["qwen3", "qwen3_5", "qwen3_5_text", "olmicro", "sprout"]);
+/** The families whose queries and keys don't turn with the position. */
+const UNROTATED_FAMILIES: ReadonlySet<string> = new Set(["gpt2", "olmicro", "sprout"]);
 
 /** The block spec units read on `model` (describing each layer individually for hybrid stacks
  *  like Qwen3.5 where linear-attention Gated DeltaNet and gated softmax attention alternate),
@@ -186,6 +192,7 @@ export async function melatoninBlockSpec(
       nKvHeads,
       headDim,
       keyDim,
+      ...(sites.has(`blocks.${l}.attn.q_map`) ? { mapped: true } : {}),
     });
   }
   const first = perLayer[0];
@@ -216,8 +223,10 @@ export async function melatoninBlockSpec(
     parallel: !sites.has("blocks.0.resid_mid"),
     gated: sites.has("blocks.0.mlp.gate"),
     normOffset: gemma || qwen35 ? 1 : 0,
-    activation: gemma ? "gelu_tanh" : (family === "qwen3" || qwen35) ? "silu" : geluKind(family, c),
-    embedScale: gemma ? Math.sqrt(d) : 1,
+    activation: gemma ? "gelu_tanh" : SILU_FAMILIES.has(family) ? "silu" : geluKind(family, c),
+    embedScale: gemma ? Math.sqrt(d) : family === "olmicro" ? numberOr(c.embed_scale, 1)! : 1,
+    ...(norms.has("embed_norm") ? { embedNorm: true } : {}),
+    ...(sites.has("resid_final") ? { routed: { cellLayers: numberOr(c.routing_block_size, 4)! } } : {}),
     rmsEps: eps,
     qkNorm: norms.has("blocks.0.attn.q_norm") || perLayer.some((_, l) => norms.has(`blocks.${l}.attn.q_norm`)),
     attnScaling: gemma ? numberOr(c.query_pre_attn_scalar, first.headDim)! ** -0.5 : first.headDim ** -0.5,
@@ -226,7 +235,7 @@ export async function melatoninBlockSpec(
     ropeTheta: numberOr(c.rope_theta ?? c.position_embedding_base ?? c.rotary_emb_base, 10000)!,
     ropeLocalTheta: gemma ? numberOr(c.rope_local_base_freq, null) : null,
     ropeGlobalScale: 1 / numberOr((c.rope_scaling as { factor?: unknown } | null)?.factor, 1)!,
-    ropePartial: family === "gpt2" ? 0 : family === "gpt_neox" ? numberOr(c.rotary_pct, 0.25)! : qwen35 ? numberOr(c.partial_rotary_factor ?? (c.rope_parameters as { partial_rotary_factor?: unknown } | null)?.partial_rotary_factor, 0.25)! : 1,
+    ropePartial: UNROTATED_FAMILIES.has(family) ? 0 : family === "gpt_neox" ? numberOr(c.rotary_pct, 0.25)! : qwen35 ? numberOr(c.partial_rotary_factor ?? (c.rope_parameters as { partial_rotary_factor?: unknown } | null)?.partial_rotary_factor, 0.25)! : 1,
     ropeInGraph: gemma,
     slidingWindow: gemma && windowSize !== null && windowSize > 0 ? windowSize : null,
     slidingPattern: gemma && windowSize !== null && windowSize > 0 ? pattern : null,
@@ -382,6 +391,8 @@ const GRAM_BLOCK_ROWS = 512;
 const GRAM_ROWS = 32768;
 /** Scores one `vocabScores` dispatch reads back. */
 const VOCAB_SCORES = 1 << 24;
+/** Heads whose bilinear maps are held, a quarter of a megabyte each. */
+const HEAD_MAPS = 64;
 /** Rows compared to tell a tied unembedding. */
 const TIED_ROWS = 64;
 
@@ -558,6 +569,8 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       throw melatoninFailure(error, "MELATONIN_FORWARD_FAILED");
     }
   };
+  /** The bilinear maps of the heads last asked for. */
+  const headMaps = new Map<string, Promise<Float32Array>>();
   const gramCache = new Map<number, Promise<Float32Array>>();
   /** The last gram asked for: each takes a whole `W_O` of the GPU's memory while it is computed, so
    *  they go one after another. */
@@ -637,7 +650,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     }
     return out;
   }
-  /** `s_E·(u·E[v]) − u·mean_E` of every token for the `m` rows `u [m, d]` → `[m, V]`, as the
+  /** `u·embedded(v) − u·mean_E` of every token for the `m` rows `u [m, d]` → `[m, V]`, as the
    *  footprint's probes at every id (`uᵀΣu = 1`): computed from the embedding where it lives. */
   async function embeddingDots(u: Float32Array, m: number, meanE: Float32Array): Promise<Float32Array> {
     const out = new Float32Array(m * V);
@@ -659,7 +672,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
   async function vocabLogits(rows: Float32Array, n: number): Promise<Float32Array> {
     const x = await finalNormRows(rows, n);
     // A tied unembedding with no softcap after it is the embedding: no forward to run.
-    if (spec !== null && spec.finalLogitSoftcap === null && await tiedEmbeddings()) {
+    if (spec !== null && spec.finalLogitSoftcap === null && !spec.embedNorm && await tiedEmbeddings()) {
       const scale = embedScale();
       return embeddingDots(x.map((value) => value / scale), n, new Float32Array(d));
     }
@@ -702,16 +715,25 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     for (let j = 0; j < width; j += 1) total += Math.exp(values[offset + j] - max);
     return max + Math.log(total);
   };
-  /** Vocabulary rows `[n, d]`: `s_E·E[v] − mean_E` or `γ_f ⊙ W_U[v]`. */
+  /** What each token adds to the residual before block 0, `[n, d]`: `s_E·E[v]`, through the
+   *  embedding's norm where the model has one. */
+  const embedded = async (ids: Uint32Array): Promise<Float32Array> => {
+    const rows = Float32Array.from(await model.embedRows(ids)), s = embedScale(), norm = spec?.embedNorm ? await gain("embed_norm") : null;
+    for (let i = 0; i < rows.length; i += 1) rows[i] *= s;
+    if (norm !== null) for (let at = 0; at < rows.length; at += d) {
+      const scale = normScale(rows, at, d, norm.eps, false);
+      for (let i = 0; i < d; i += 1) rows[at + i] *= scale * norm.weight[i];
+    }
+    return rows;
+  };
+  /** Vocabulary rows `[n, d]`: `embedded(v) − mean_E` or `γ_f ⊙ W_U[v]`. */
   const vocabRows = async (kind: "embed" | "unembed", ids: Int32Array, stats: StoredStatistics | null): Promise<Float32Array> => {
     const n = ids.length;
     const u32 = Uint32Array.from(ids);
     if (kind === "embed") {
       if (stats === null) throw new TypeError("embedding rows need the embedding statistics");
-      const s = embedScale();
-      const raw = await model.embedRows(u32);
-      const out = new Float32Array(n * d);
-      for (let r = 0; r < n; r += 1) for (let i = 0; i < d; i += 1) out[r * d + i] = raw[r * d + i] * s - stats.meanE[i];
+      const out = await embedded(u32);
+      for (let r = 0; r < n; r += 1) for (let i = 0; i < d; i += 1) out[r * d + i] -= stats.meanE[i];
       return out;
     }
     const { weight } = await finalGain();
@@ -771,11 +793,20 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     const site = (layer: number, name: string) => `blocks.${layer}.${name}`;
     const mlpOutSite = (layer: number) => s.sandwich ? site(layer, "mlp.proj") : site(layer, "mlp.out");
     const attnOutSite = (layer: number) => s.sandwich ? site(layer, "attn.proj") : site(layer, "attn.out");
+    /** What the next reader gets of a block's output: another mixture, where the residual is routed. */
+    const seenSite = (layer: number) => !s.routed ? site(layer, "resid_post") : layer + 1 < L ? site(layer + 1, "resid_pre") : "resid_final";
+    const routeSite = (layer: number, reader: "pre" | "mid") => layer === L ? "route_final" : site(layer, `route_${reader}`);
     if (p !== null) {
       actions.push({ op: "read", site: site(0, "resid_pre"), tag: "anatomy.in", positions: at(p) });
       for (let layer = 0; layer < L; layer += 1) {
         // A parallel block taps no `mid`: it is the block's input plus the attention write.
-        if (!s.parallel) actions.push({ op: "read", site: site(layer, "resid_mid"), tag: `anatomy.${layer}.mid`, positions: at(p) });
+        if (!s.parallel) actions.push({ op: "read", site: site(layer, s.routed ? "cell_mid" : "resid_mid"), tag: `anatomy.${layer}.mid`, positions: at(p) });
+        if (s.routed) actions.push(
+          { op: "read", site: site(layer, "resid_mid"), tag: `anatomy.${layer}.mlp_in`, positions: at(p) },
+          { op: "read", site: seenSite(layer), tag: `anatomy.${layer}.seen`, positions: at(p) },
+          { op: "read", site: routeSite(layer, "mid"), tag: `route.${layer}.mid`, positions: at(p) },
+          { op: "read", site: routeSite(layer + 1, "pre"), tag: `route.${layer}.seen`, positions: at(p) },
+        );
         actions.push(
           { op: "read", site: site(layer, "resid_post"), tag: `anatomy.${layer}.out_pre`, positions: at(p), before_writes: true },
           { op: "read", site: site(layer, "resid_post"), tag: `anatomy.${layer}.out`, positions: at(p) },
@@ -787,7 +818,8 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
       }
     }
     const patternLayers = request.patternLayers ?? [];
-    const rotated = (layer: number, name: "q" | "k") => siteNames.has(site(layer, `attn.${name}_rot`)) ? site(layer, `attn.${name}_rot`) : site(layer, `attn.${name}`);
+    /** The queries and keys as they meet: turned with the position, behind a map, or as they are. */
+    const rotated = (layer: number, name: "q" | "k") => [`attn.${name}_rot`, `attn.${name}_map`].map((name) => site(layer, name)).find((name) => siteNames.has(name)) ?? site(layer, `attn.${name}`);
     const directPatternLayers = new Set<number>();
     for (const layer of patternLayers) {
       const ls = layerSpec(s, layer);
@@ -814,7 +846,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
             { op: "read", site: attnOutSite(layer), tag: `grid.${i}.attn`, positions },
           );
         } else {
-          actions.push({ op: "read", site: site(layer, residuals.site === "mid" ? "resid_mid" : "resid_post"), tag: `grid.${i}`, positions });
+          actions.push({ op: "read", site: residuals.site === "mid" ? site(layer, "resid_mid") : seenSite(layer), tag: `grid.${i}`, positions });
         }
       });
     }
@@ -954,7 +986,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
         };
         put(0, layout.blockIn, "anatomy.in", d);
         for (let layer = 0; layer < L; layer += 1) {
-          if (layer > 0) anatomy.set(take(reads, `anatomy.${layer - 1}.out`, d)!, layer * layout.stride + layout.blockIn);
+          if (layer > 0 && !s.routed) anatomy.set(take(reads, `anatomy.${layer - 1}.out`, d)!, layer * layout.stride + layout.blockIn);
           if (!s.parallel) put(layer, layout.mid, `anatomy.${layer}.mid`, d);
           put(layer, layout.outPre, `anatomy.${layer}.out_pre`, d);
           put(layer, layout.out, `anatomy.${layer}.out`, d);
@@ -966,6 +998,23 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
           if (s.parallel) {
             const base = layer * layout.stride;
             for (let i = 0; i < d; i += 1) anatomy[base + layout.mid + i] = anatomy[base + layout.blockIn + i] + anatomy[base + layout.attnO + i];
+          }
+          if (s.routed) {
+            const base = layer * layout.stride, shares = (tag: string, reader: number) => {
+              const read = reads[tag];
+              if (read === undefined) throw new Error(`melatonin returned no ${tag} readback`);
+              const sources = read.shape[read.shape.length - 1];
+              anatomy.set(read.data.subarray(read.data.length - sources), base + layout.routes + reader * ROUTED_SOURCES);
+            };
+            // The running cell as the block found it, and what each of its sublayers read.
+            for (let i = 0; i < d; i += 1) anatomy[base + layout.blockIn + i] = anatomy[base + layout.mid + i] - anatomy[base + layout.attnO + i];
+            put(layer, layout.mlpIn, `anatomy.${layer}.mlp_in`, d);
+            put(layer, layout.seen, `anatomy.${layer}.seen`, d);
+            anatomy.set(take(reads, layer === 0 ? "anatomy.in" : `anatomy.${layer - 1}.seen`, d)!, base + layout.attnIn);
+            if (layer === 0) anatomy[base + layout.routes] = 1;
+            else shares(`route.${layer - 1}.seen`, 0);
+            shares(`route.${layer}.mid`, 1);
+            shares(`route.${layer}.seen`, 2);
           }
         }
         for (const layer of patternLayers) {
@@ -1221,6 +1270,21 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     },
 
     openReplay,
+    queryKeyMap(layer, head) {
+      checkLayer(layer);
+      const key = `${layer}:${head}`;
+      let entry = headMaps.get(key);
+      if (!entry) {
+        entry = model.headWeights(layer, Uint32Array.of(head)).then(({ qkMap }) => {
+          if (qkMap === undefined) throw new UnsupportedBlockError(`layer ${layer} has no map between its queries and keys`);
+          return qkMap;
+        });
+        entry.catch(() => headMaps.delete(key));
+        if (headMaps.size >= HEAD_MAPS) headMaps.delete(headMaps.keys().next().value!);
+        headMaps.set(key, entry);
+      }
+      return entry;
+    },
     async attentionRows(capture, heads) {
       const s = requireUnits();
       const data = stored<StoredPatterns>(capture, "pattern_capture");
@@ -1496,7 +1560,7 @@ export function melatoninBlockSitesBackend(options: MelatoninBlockSitesOptions):
     async vocabScores(request) {
       requireTensorShape(request.factor, "f32", [d, null], "vocabulary factor");
       const embed = request.kind === "embed";
-      if (!embed && !(await tiedEmbeddings())) return null;
+      if (!embed && (spec?.embedNorm || !(await tiedEmbeddings()))) return null;
       const stats = embed ? statistics(request.statistics!) : null;
       // `embed` rows are `s_E·E[v] − mean_E` as `embeddingDots` takes them; `γ_f ⊙ W_U[v]`
       // goes through a tied `E` with `u = γ_f ⊙ f / s_E`.

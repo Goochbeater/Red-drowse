@@ -416,10 +416,10 @@ export class HostedRuntimeWorker {
       }
       if (
         request.command === "request" && this.lensFilesMissing && this.snapshot.lifecycle === "ready" &&
-        request.payload.service === "instruments" && ["tokenAnatomy", "tokenAttention", "lensGrid"].includes(request.payload.method)
+        request.payload.service === "instruments" && ["tokenAnatomy", "tokenAttention", "lensGrid", "circuit"].includes(request.payload.method)
       ) {
         const [nodeId, rawIndex] = request.payload.args;
-        void this.enqueueWithLensFiles(request, nodeId, request.payload.method === "lensGrid" ? null : rawIndex);
+        void this.enqueueWithLensFiles(request, nodeId, ["lensGrid", "circuit"].includes(request.payload.method) ? null : rawIndex);
         return;
       }
       if (

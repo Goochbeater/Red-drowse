@@ -1,3 +1,4 @@
+import type { CircuitOptions } from "@stdlogits/drowse/webui/lib/circuit";
 import { RuntimeRequestJournal, replayRequest } from "@stdlogits/drowse/webui/lib/runtime/requestJournal";
 import type {
   CatalogInstrumentPack,
@@ -281,6 +282,8 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       tokenAttention: async (...args: unknown[]) => this.units().request("tokenAttention", args) as never,
       unitActivity: async (...args: unknown[]) => this.units().request("unitActivity", args) as never,
       lensGrid: async (...args: unknown[]) => this.units().request("lensGrid", args) as never,
+      // (The words the fixture writes have ids its tiny model doesn't know: each stands for one of the model's bytes.)
+      circuit: async (nodeId: string, options: CircuitOptions) => this.units().request("circuit", [nodeId, { ...options, tokenId: options.tokenId == null ? null : options.tokenId % 256 }]) as never,
       headPattern: async (...args: unknown[]) => this.units().request("headPattern", args) as never,
       unitRead: async (...args: unknown[]) => this.units().request("unitRead", args) as never,
       unitTop: async (...args: unknown[]) => this.units().request("unitTop", args) as never,

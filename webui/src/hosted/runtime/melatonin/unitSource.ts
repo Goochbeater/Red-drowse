@@ -96,7 +96,7 @@ export async function melatoninUnitSource(
     const embedRows = model.embedRows.bind(model);
     const pack = { band, lens, means, embeddingStatistics };
     requireSLens(pack, modelId);
-    reader = new SlensReader(slensSource(pack, { info: model.info, embedRows })!);
+    reader = new SlensReader(slensSource(pack, { info: model.info, embedRows, normSites: () => model.normSites(), normWeights: (site) => model.normWeights(site) })!);
     return reader;
   };
   const atoms = new Map<string, { tokenId: number; directions: ReadonlyMap<number, Float32Array> }>();

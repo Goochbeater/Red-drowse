@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "purpose": "The corpus the lenses Standard Logits publishes are fitted on (stdlogits/rs-lenses-*): the first 1,000 documents of 128 tokens, after the first 16, both sites, every layer. A model whose hosted R and S lenses are the published ones (Olmicro) names this corpus. No corpus text is redistributed; the packs carry fitted matrices and token statistics.",
+  "corpusSpec": "hf:HuggingFaceFW/dclm_100BT-shuffled/default@2fa015e4044ec442a0734e89658cdcc538d10dd4;rows=0-1000;doc_chars=4000",
+  "dataset": {
+    "repository": "HuggingFaceFW/dclm_100BT-shuffled",
+    "config": "default",
+    "revision": "2fa015e4044ec442a0734e89658cdcc538d10dd4",
+    "license": "ODC-By-1.0",
+    "url": "https://huggingface.co/datasets/HuggingFaceFW/dclm_100BT-shuffled"
+  },
+  "minimums": {
+    "prompts": 1000,
+    "sequenceLength": 128
+  },
+  "attributionApproval": null
+}

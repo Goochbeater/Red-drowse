@@ -1,5 +1,5 @@
 // Lazy Neuron Lens catalog labels from data.neuron-lens.com for catalogued models
-// (Qwen3 1.7B, Qwen3 4B, Qwen3.5 2B Base, and other released models).
+// (Qwen3 1.7B, Qwen3 4B, Qwen3.5 2B Base, the olmicros, and other released models).
 //
 // Each model's manifest maps per-layer index files (`mlp/L00/index.json`, `ov/L00/index.json`,
 // `qk/L00/index.json`) and `heads/index.json` to immutable content-addressed JSON objects.
@@ -94,6 +94,56 @@ const CATALOG_LIST: readonly CatalogEntry[] = [
     layers: 48,
     labelledOn: null,
     kinds: ["mlp", "head"],
+  },
+  {
+    modelId: "allenai/olmicro-275m-base",
+    slug: "olmicro-275m-base",
+    build: "b0de9b41cd04",
+    repo: "stdlogits/neuron-lens-olmicro",
+    revision: "9f6a1b0f956b29a5c281fb6ad617f93c8087835a",
+    layers: 10,
+    labelledOn: null,
+    kinds: ["mlp", "head", "ov", "qk"],
+  },
+  {
+    modelId: "allenai/olmicro-450m-base",
+    slug: "olmicro-450m-base",
+    build: "6b7ea86988d3",
+    repo: "stdlogits/neuron-lens-olmicro",
+    revision: "9f6a1b0f956b29a5c281fb6ad617f93c8087835a",
+    layers: 15,
+    labelledOn: null,
+    kinds: ["mlp", "head", "ov", "qk"],
+  },
+  {
+    modelId: "allenai/olmicro-810m-base",
+    slug: "olmicro-810m-base",
+    build: "45309eec4fc9",
+    repo: "stdlogits/neuron-lens-olmicro",
+    revision: "9f6a1b0f956b29a5c281fb6ad617f93c8087835a",
+    layers: 15,
+    labelledOn: null,
+    kinds: ["mlp", "head", "ov", "qk"],
+  },
+  {
+    modelId: "allenai/olmicro-1.4b-base",
+    slug: "olmicro-1.4b-base",
+    build: "ddcd1a92e096",
+    repo: "stdlogits/neuron-lens-olmicro",
+    revision: "9f6a1b0f956b29a5c281fb6ad617f93c8087835a",
+    layers: 20,
+    labelledOn: null,
+    kinds: ["mlp", "head", "ov", "qk"],
+  },
+  {
+    modelId: "allenai/olmicro-2.7b-base",
+    slug: "olmicro-2.7b-base",
+    build: "a6f251159a41",
+    repo: "stdlogits/neuron-lens-olmicro",
+    revision: "9f6a1b0f956b29a5c281fb6ad617f93c8087835a",
+    layers: 30,
+    labelledOn: null,
+    kinds: ["mlp", "head", "ov", "qk"],
   },
 ];
 

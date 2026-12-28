@@ -213,6 +213,12 @@ try {
     assert.equal(row7[3 + 2], z[2 * 2 + 1]);
     assert.equal(await reader.value((layer) => hidden.get(layer), 3), row3[0]);
     assert.equal(await reader.value((layer) => hidden.get(layer), 7), row7[0]);
+    // A model that norms its embeddings (Olmicro): each scaled row goes through that norm first.
+    const gain = Float32Array.from({ length: d }, next), eps = 1e-6, normedReader = new slens.SlensReader(slens.slensSource(sPack, {
+      info: model.info, embedRows: async ([id]) => embed.slice(id * d, (id + 1) * d), normSites: () => ["embed_norm", "norm_final"], normWeights: async (site) => { assert.equal(site, "embed_norm"); return { weight: gain, eps }; },
+    }));
+    const row = Array.from({ length: d }, (_, i) => embed[3 * d + i] * scale), rms = Math.sqrt(row.reduce((sum, x) => sum + x * x, 0) / d + eps);
+    (await normedReader.centred(3)).forEach((x, i) => near(x, (gain[i] * row[i]) / rms - meanE[i], `normed row ${i}`));
     assert.equal(embedReads, 2, "each probe token's embedding row is read once");
 
     const directions = await reader.directions(3);

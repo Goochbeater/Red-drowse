@@ -29,6 +29,9 @@ const SITE_WIDTH = {
   "mlp.proj": D, "mlp.out": D, "attn.z": H * HD, "attn.proj": D, "attn.out": D,
   "attn.q_rot": H * HD, "attn.k_rot": KV * HD, "attn.q": H * HD, "attn.k": KV * HD,
 };
+/** What a routed model (Sprout) taps besides: its running cell, its routers' shares and the queries behind their maps. */
+const ROUTED_WIDTH = { cell_mid: D, route_pre: 5, route_mid: 5, "attn.q_map": H * HD, route_final: 5, resid_final: D };
+Object.assign(SITE_WIDTH, ROUTED_WIDTH);
 const SITE_CODE = Object.fromEntries(Object.keys(SITE_WIDTH).map((name, index) => [name, index + 1]));
 const value = (seed) => Math.sin(seed * 12.9898) * 0.5;
 /** The value a scripted read gives: its site, layer, absolute position, column and whether it
@@ -41,12 +44,15 @@ const weight = (kind, layer, row, column) => value(kind * 7919 + layer * 613 + r
  *  sandwich norms, six tokens. Every read answers `readValue`; a forward whose program patches
  *  `norm_final` answers `W_U · rows` for its logits. As `gpt2` or `gpt_neox` its norms are
  *  LayerNorms with biases, its MLP ungated, and (`gpt_neox`) its blocks parallel, with no
- *  `resid_mid` site. */
+ *  `resid_mid` site. As `olmicro` its embedding goes through a norm; as `sprout` its residual is
+ *  routed, its queries meet its keys through a map, and it has no norms behind its sublayers. */
 class BlockModel {
   constructor({ modelType = "gemma3_text" } = {}) {
     this.info = { model_type: modelType, num_layers: L, hidden_size: D, vocab_size: V, max_position_embeddings: 64 };
     this.layerNorm = modelType === "gpt2" || modelType === "gpt_neox";
     this.parallel = modelType === "gpt_neox";
+    this.routed = modelType === "sprout";
+    this.unrotated = this.routed || modelType === "olmicro";
     this.forwards = [];
     this.prepared = [];
     this.sessions = [];
@@ -62,22 +68,23 @@ class BlockModel {
     const out = [];
     const absent = this.layerNorm
       ? ["mlp.gate", "mlp.proj", "attn.proj", ...(this.parallel ? ["resid_mid", "attn.q", "attn.k"] : ["attn.q_rot", "attn.k_rot"])]
-      : ["attn.q", "attn.k"];
+      : [...(this.unrotated ? ["attn.q_rot", "attn.k_rot"] : ["attn.q", "attn.k"]), ...(this.routed ? ["mlp.proj", "attn.proj"] : [])];
     for (let layer = 0; layer < L; layer += 1) {
       for (const [name, width] of Object.entries(SITE_WIDTH)) {
-        if (absent.includes(name)) continue;
+        if (absent.includes(name) || (name in ROUTED_WIDTH && (!this.routed || name.endsWith("_final") || (name === "route_pre" && layer === 0)))) continue;
         const shape = name === "attn.z" || name === "attn.q_rot" || name === "attn.q" ? [H, HD] : name === "attn.k_rot" || name === "attn.k" ? [KV, HD] : [width];
         out.push({ name: `blocks.${layer}.${name}`, layer, kind: name, shape, unit_width: name === "attn.z" ? HD : name === "mlp.act" ? 1 : null, description: "" });
       }
     }
+    if (this.routed) for (const name of ["route_final", "resid_final"]) out.push({ name, layer: null, kind: name, shape: [SITE_WIDTH[name]], unit_width: null, description: "" });
     return out;
   }
 
   normSites() {
-    const out = ["norm_final"];
+    const out = this.info.model_type === "olmicro" ? ["embed_norm", "norm_final"] : ["norm_final"];
     for (let layer = 0; layer < L; layer += 1) {
       out.push(`blocks.${layer}.ln1`, `blocks.${layer}.ln2`);
-      if (!this.layerNorm) out.push(`blocks.${layer}.attn.post_norm`, `blocks.${layer}.mlp.post_norm`, `blocks.${layer}.attn.q_norm`);
+      if (!this.layerNorm && !this.routed) out.push(`blocks.${layer}.attn.post_norm`, `blocks.${layer}.mlp.post_norm`, `blocks.${layer}.attn.q_norm`);
     }
     return out;
   }
@@ -180,7 +187,9 @@ class BlockModel {
       ids.forEach((head, n) => out.set(rows(kind, group ? Math.floor(head / (H / KV)) : head), n * HD * D));
       return out;
     };
-    return { headDim: HD, dModel: D, q: stack(4, false), k: stack(5, true), v: stack(6, true), o: stack(7, false) };
+    const qkMap = this.routed ? Float32Array.from({ length: ids.length * HD * HD }, (_, i) => weight(9, layer, ids[Math.floor(i / (HD * HD))], i % (HD * HD))) : undefined;
+    this.headWeightReads = (this.headWeightReads ?? 0) + 1;
+    return { headDim: HD, dModel: D, q: stack(4, false), k: stack(5, true), v: stack(6, true), o: stack(7, false), ...(qkMap ? { qkMap } : {}) };
   }
 
   async embedRows(ids) {
@@ -215,7 +224,7 @@ class BlockModel {
     const active = hooks?.masks.at(-1) ?? null;
     hooks?.wire.actions.forEach((action, index) => {
       if ((action.op !== "read" && action.op !== "read_units") || (active !== null && active[index] === 0)) return;
-      const [, layer, ...rest] = action.site.split(".");
+      const [, layer, ...rest] = action.site.includes(".") ? action.site.split(".") : [, 0, action.site];
       const site = rest.join(".");
       const unitWidth = action.unit_width ?? 1;
       const columns = action.op === "read_units"
@@ -494,6 +503,57 @@ try {
     const direct = blockSites.melatoninBlockSitesBackend({ model: new PatternModel(), context, spec, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core });
     const { headPattern } = await run(direct, { headPattern: { layer: 0, head: 1 } });
     assert.deepEqual(Array.from(headPattern.data), [100, 110, 111, 120, 121, 122, 130, 131, 132, 133, 140, 141, 142, 143, 144]);
+  }
+
+  // A routed model (Sprout): its running cell in the block's places, and beside them what each sublayer read and what
+  // the next reader gets, with the routers' shares; its queries meet its keys behind their map.
+  {
+    const routedModel = new BlockModel({ modelType: "sprout" });
+    const { spec: routed, refusal: none } = await blockSites.melatoninBlockSpec(routedModel, { routing_block_size: 1 });
+    assert.equal(none, null);
+    assert.deepEqual([routed.routed, routed.sandwich, routed.activation, routed.ropePartial, routed.embedNorm], [{ cellLayers: 1 }, false, "silu", 0, undefined]);
+    const backend = blockSites.melatoninBlockSitesBackend({ model: routedModel, context, spec: routed, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core }), places = anatomyTapLayout(D, routed);
+    const replay = await backend.openReplay({ program: null, anatomyPosition: 2, activity: null, patternLayers: [1], residuals: { site: "out", layers: [0, 1], start: 1, stop: 3 }, tokenCount: 3 });
+    await replay.forward({ tokenIds: Int32Array.of(0, 1, 2), frame: new Uint8Array(0) });
+    const { anatomyTaps, residuals, patterns } = await replay.finish();
+    const row = (site, layer, width = D, position = 2, before = false) => Array.from({ length: width }, (_, column) => readValue(site, layer, position, column, before));
+    for (let layer = 0; layer < L; layer += 1) {
+      const got = (field, width = D) => anatomyTaps.data.subarray(layer * places.stride + places[field], layer * places.stride + places[field] + width), wrote = row("attn.out", layer);
+      near(got("mid"), row("cell_mid", layer));
+      near(got("blockIn"), row("cell_mid", layer).map((x, i) => x - wrote[i]));
+      near(got("outPre"), row("resid_post", layer, D, 2, true));
+      near(got("out"), row("resid_post", layer));
+      near(got("attnO"), wrote);
+      near(got("attnIn"), row("resid_pre", layer));
+      near(got("mlpIn"), row("resid_mid", layer));
+      near(got("seen"), layer + 1 < L ? row("resid_pre", layer + 1) : row("resid_final", 0));
+      near(got("routes", 15), [...(layer === 0 ? [1, 0, 0, 0, 0] : row("route_pre", layer, 5)), ...row("route_mid", layer, 5), ...(layer + 1 < L ? row("route_pre", layer + 1, 5) : row("route_final", 0, 5))]);
+    }
+    near(residuals.data, [1, 2].flatMap((position) => row("resid_pre", 1, D, position)).concat([1, 2].flatMap((position) => row("resid_final", 0, D, position))));
+    const looks = (await backend.attentionRows(patterns, [{ layer: 1, head: 1 }])).data, scores = [0, 1, 2].map((j) => [0, 1].reduce((sum, i) => sum + readValue("attn.q_map", 1, 2, HD + i, false) * readValue("attn.k", 1, j, i, false), 0) * HD ** -0.5), whole = scores.reduce((sum, x) => sum + Math.exp(x), 0);
+    near(looks, scores.map((x) => Math.exp(x) / whole));
+    await backend.release(patterns);
+    // A head's map is read once.
+    const map = await backend.queryKeyMap(1, 1), reads = routedModel.headWeightReads;
+    near(map, Array.from({ length: HD * HD }, (_, i) => weight(9, 1, 1, i)));
+    assert.equal(await backend.queryKeyMap(1, 1), map);
+    assert.equal(routedModel.headWeightReads, reads);
+    await assert.rejects(async () => sites.queryKeyMap(0, 0), /no map between its queries and keys/u);
+  }
+
+  // Olmicro: what a token adds is its embedding through the model's own norm.
+  {
+    const normed = new BlockModel({ modelType: "olmicro" }), { spec: own, refusal: none } = await blockSites.melatoninBlockSpec(normed, {});
+    assert.equal(none, null);
+    assert.deepEqual([own.embedNorm, own.routed, own.sandwich, own.activation, own.ropePartial], [true, undefined, true, "silu", 0]);
+    const backend = blockSites.melatoninBlockSitesBackend({ model: normed, context, spec: own, unitRefusal: null, contextTokens: 16, prefillChunkSize: 2, core }), { weight: gamma, eps } = await normed.normWeights("embed_norm");
+    const meanE = Float32Array.of(0.1, -0.2, 0.3, 0.05), identity = { dtype: "f32", shape: [D, D], data: Float32Array.from({ length: D * D }, (_, i) => (i % (D + 1) ? 0 : 1)) };
+    const statistics = await backend.uploadEmbeddingStatistics({ meanE: { dtype: "f32", shape: [D], data: meanE }, sigmaE: identity, mask: { dtype: "u32", shape: [1], data: Uint32Array.of(63) } });
+    const rows = await backend.vocabRowsTimes({ kind: "embed", ids: Int32Array.of(3, 5), factor: identity, statistics }), raw = await normed.embedRows([3, 5]);
+    near(rows.data, Array.from(raw, (x, at) => { const from = Math.floor(at / D) * D, scale = 1 / Math.sqrt(raw.subarray(from, from + D).reduce((sum, y) => sum + y * y, 0) / D + eps); return gamma[at % D] * x * scale - meanE[at % D]; }));
+    // Its unembedding is that matrix without the norm: no shortcut over the embedding gives its scores.
+    assert.equal(await backend.vocabScores({ kind: "unembed", factor: identity }), null);
+    await backend.release(statistics);
   }
 
   // One replay at a time; a replay fed short does not finish; cancelling frees it.

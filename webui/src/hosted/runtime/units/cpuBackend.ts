@@ -427,6 +427,7 @@ export function cpuBlockSitesBackend(
     },
 
     openReplay,
+    queryKeyMap: () => Promise.reject(new UnsupportedBlockError("the reference model has no maps between queries and keys")),
     async attentionRows(capture, heads) {
       requireUnits();
       const data = stored<StoredPatterns>(capture, "pattern_capture");

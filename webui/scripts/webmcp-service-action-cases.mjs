@@ -59,6 +59,7 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
     drowse_token_anatomy: [{ node_id: "a", raw_index: 0, steered: false }, "instruments.tokenAnatomy", ["a", 0, { steered: false }]],
     drowse_token_attention: [{ node_id: "a", raw_index: 0, words: 4, steered: false }, "instruments.tokenAttention", ["a", 0, { words: 4, steered: false }, undefined]],
     drowse_unit_activity: [{ node_id: "a", top: 8 }, "instruments.unitActivity", ["a", { top: 8 }]],
+    drowse_circuit: [{ node_id: "a", position: 9, layer: 4, units: 16 }, "instruments.circuit", ["a", { position: 9, layer: 4, units: 16 }, undefined]],
     drowse_lens_grid: [{ node_id: "a", family: "S", start: 0, stop: 32, watch: [5] }, "instruments.lensGrid", ["a", { family: "S", start: 0, stop: 32, watch: [5] }, undefined]],
     drowse_head_pattern: [{ node_id: "a", unit: "L20/Q17" }, "instruments.headPattern", ["a", "L20/Q17", {}]],
     drowse_validate_lens_token: [{ word: "sail" }, "instruments.validateLensToken", ["sail"]],

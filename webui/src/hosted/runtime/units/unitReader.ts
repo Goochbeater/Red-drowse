@@ -40,7 +40,7 @@ const HEAD_STD_FLOOR = 1e-6;
 const HEAD_ROLES = ["query", "key", "value"] as const;
 
 /** Legacy fallback metadata for models without a Neuron Lens catalog. */
-export const CATALOGUED_MODELS = "Qwen/Qwen3-1.7B, Qwen/Qwen3-4B, Qwen/Qwen3.5-2B-Base, Qwen/Qwen3-8B, google/gemma-4-12B";
+export const CATALOGUED_MODELS = "Qwen/Qwen3-1.7B, Qwen/Qwen3-4B, Qwen/Qwen3.5-2B-Base, Qwen/Qwen3-8B, google/gemma-4-12B, allenai/olmicro-*-base";
 export const CATALOG_REPO = "stdlogits/neuron-lens";
 export const CATALOG_REVISION = "b5bf11a2b9e35c9100a0fa0995ff7a4e57f5b777";
 export const NO_CATALOG = `no neuron-lens catalog for this model (catalogued: ${CATALOGUED_MODELS})`;

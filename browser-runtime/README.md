@@ -143,6 +143,25 @@ The q4 models (Gemma 3 1B and 4B, Qwen3 1.7B and 4B, Gemma 3 1B Base, Qwen3.5 2B
 MLC conversions already published at their locked revisions; melatonin reads `params_shard_*`
 through `tensor-cache.json`, so they need no new upload.
 
+MLC-LLM knows neither Olmicro nor Sprout. `convert_q4_artifacts.py` writes the same layout for
+them: every matrix in 4 bits, groups of 32 with an f16 scale each, under its Hugging Face name.
+Rounding is GPTQ's, one layer after another, over the second moments of what each matrix reads
+on `--calibration` text (token ids in an `.npz`), so the errors of one column are made up for by the
+next. The DeltaNet's `a_proj` and `b_proj` and Sprout's bilinear maps stay in f16, since they set how
+long a state is kept and what meets what. Sprout's branch gains are folded into its output
+projections (`folded_branch_scales`). `lock-entry.json` reports what the rounding costs on
+`--held-out` text: the KL divergence from the source at fp32, how often the likeliest word is the
+same, and both losses. A model of the source's own code needs `--model-code MODULE[:FUNCTION]`, the
+package that registers it with transformers:
+
+```bash
+python3 -B browser-runtime/convert_q4_artifacts.py MODEL_ID --source SOURCE_SNAPSHOT \
+  --tokenizer SOURCE_SNAPSHOT --calibration TEXT.npz --held-out OTHER.npz --output PUBLISH_DIR \
+  [--model-code neuron_lens] [--device cuda]
+```
+
+Olmicro 275M is published in f16: it is small, and rounding costs it the most.
+
 `publish:hosted:model` checks a publish directory against the lock (strictly: only the layout's
 files and `lock-entry.json`; tokenizer digests, config shape, F16 tensors whose data fills the
 file, and the weights digest unless the entry is pending) and, with `--upload`, uploads it to
@@ -163,6 +182,9 @@ The packs (core, R and S lenses, units, SAE) are built and published with their 
 
 ```bash
 DROWSE_HOME=FITS_HOME ../browser-runtime/build-hosted-packs.sh MODEL_ID   # R, S, units, core statistics
+python3 -B ../browser-runtime/neutral_pass.py MODEL_DIR STATISTICS_DIR     # core statistics, Olmicro and Sprout
+python3 -B ../browser-runtime/published_lens_packs.py MODEL_DIR LENS_DIR PACKS_DIR --revision COMMIT \
+  --counts TOKEN_COUNTS                                                  # R and S, from published lenses
 npm run build:hosted:whitener -- MODEL_ID MODEL_DIR CORE_DIR \
   --manifold-source ../browser-runtime/release-inputs/core-manifolds/NAME ... \
   [--neutral-statistics PACKS/MODEL_ID/SHA16/core]   # models with a native neutral pass
@@ -303,6 +325,17 @@ corpus's tokens (`lens counts`) and runs the neutral pass (`unit stats`), all in
 the weights the browser runs: the dequantized q4 export, or for the q0f32 Gemma 3 270M
 its source checkpoint, bit for bit. The recipe and its runbook are in the parity
 handoff (`B2-fits.md`); lens fitting is never part of the hosted application.
+
+Olmicro's R and S lenses are the ones Standard Logits publishes (`stdlogits/rs-lenses-olmicro`),
+fitted on the source weights over 1,000 documents of another corpus
+(`release-corpus/published-lens-corpus.json`). `published_lens_packs.py` binds the published matrices
+to the converted model and reads everything else a pack holds from the converted weights: the R
+pack's vocabulary rows, and the S pack's `mean_E` and `Σ_E`, which are those of each scaled row after
+the model's embedding norm. The token mask keeps to the counts of the model's neuron-lens catalog.
+`neutral_pass.py` measures the neutral statistics of Olmicro and Sprout on melatonin's native build,
+over the files the browser downloads; its rows are what the core pack's whitener is fitted from.
+On Gemma 3 1B Base it gives the published pack's rows, and every statistic within 2.5e-6 of the
+largest value.
 
 `build_hosted_packs.py` turns one model's native artifacts into packs bound to one
 runtime identity, without refitting; `build-hosted-packs.sh MODEL_ID` runs it with the

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { selectHostedJlensLayers } from "./hosted-instrument-layers.mjs";
-import { nativeLensModel } from "./hosted-native-models.mjs";
+import { nativeLensModel, publishedLensModel } from "./hosted-native-models.mjs";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -15,14 +15,19 @@ const NATIVE_LENS_CORPUS = JSON.parse(await readFile(
   resolve(repositoryRoot, "browser-runtime/release-corpus/native-lens-corpus.json"),
   "utf8",
 ));
+const PUBLISHED_LENS_CORPUS = JSON.parse(await readFile(
+  resolve(repositoryRoot, "browser-runtime/release-corpus/published-lens-corpus.json"),
+  "utf8",
+));
 const ATTENTION_CORPUS = JSON.parse(await readFile(
   resolve(repositoryRoot, "browser-runtime/release-corpus/attention-corpus.json"),
   "utf8",
 ));
 
 /** Instrument kinds whose publication and catalog admission run this policy (`--release`): the
- *  lenses and units drowse fits natively, a provider R lens for a model it cannot fit, and the
- *  attention neurons fitted for every model (browser-runtime/attention). */
+ *  lenses and units drowse fits natively, the lenses Standard Logits publishes, a provider R lens
+ *  for a model neither has one for, and the attention neurons fitted for every model
+ *  (browser-runtime/attention). */
 export const RELEASE_POLICY_KINDS = Object.freeze(["jlens", "slens", "units", "attention"]);
 
 export async function validateReleaseInstrumentPack({
@@ -33,6 +38,7 @@ export async function validateReleaseInstrumentPack({
   runtimeLock,
   modelLock,
   nativeLensCorpus = NATIVE_LENS_CORPUS,
+  publishedLensCorpus = PUBLISHED_LENS_CORPUS,
   attentionCorpus = ATTENTION_CORPUS,
 }) {
   if (kind === "attention") {
@@ -44,11 +50,13 @@ export async function validateReleaseInstrumentPack({
     return validateAttention(instrumentManifest, modelLock, corpus);
   }
   // A model drowse fits natively ships its own R and S lenses and units; a provider R lens is
-  // only for the models it cannot fit (GPT-2, Pythia), and S and units only for those it can.
-  if (kind === "jlens" && providerInstrument(kind, instrumentManifest) && nativeLensModel(modelLock)) {
-    throw new Error(`${modelLock.id}'s release R lens is drowse's native fit, not a provider lens`);
+  // only for the models it cannot fit (GPT-2, Pythia), and units only for those it can. A model
+  // whose lenses are published by Standard Logits ships those.
+  const published = publishedLensModel(modelLock) && kind !== "units";
+  if (kind === "jlens" && providerInstrument(kind, instrumentManifest) && (nativeLensModel(modelLock) || published)) {
+    throw new Error(`${modelLock.id}'s release R lens is ${published ? "the one Standard Logits publishes" : "drowse's native fit"}, not a provider lens`);
   }
-  if ((kind === "slens" || kind === "units") && !nativeLensModel(modelLock)) {
+  if ((kind === "slens" || kind === "units") && !nativeLensModel(modelLock) && !published) {
     throw new Error(`${modelLock.id} has no native ${kind === "slens" ? "S lens" : "units"} (drowse cannot fit it)`);
   }
   if (providerInstrument(kind, instrumentManifest)) {
@@ -60,19 +68,21 @@ export async function validateReleaseInstrumentPack({
     );
   }
   // R and S lenses and the units statistics are drowse's own artifacts, fitted natively on the
-  // browser weights over the pinned lens corpus (release-corpus/native-lens-corpus.json).
+  // browser weights over the pinned lens corpus (release-corpus/native-lens-corpus.json); the
+  // published lenses name theirs (release-corpus/published-lens-corpus.json).
   // Their release closure is the pinned corpus and its approved attribution review.
   if (kind === "jlens" || kind === "slens" || kind === "units") {
-    const corpus = validateNativeLensCorpus(nativeLensCorpus);
+    const record = published ? publishedLensCorpus : nativeLensCorpus;
+    const corpus = validateLensCorpus(record, published ? "published lens corpus" : "native lens corpus");
     await validateCorpusAttribution(directory, kind, [
-      nativeLensCorpus.attributionApproval.attribution,
-      nativeLensCorpus.dataset.url,
-      nativeLensCorpus.dataset.license,
-      nativeLensCorpus.corpusSpec,
+      record.attributionApproval.attribution,
+      record.dataset.url,
+      record.dataset.license,
+      record.corpusSpec,
     ]);
     return kind === "units"
       ? validateNativeUnits(instrumentManifest, modelLock, corpus)
-      : validateNativeLens(kind, instrumentManifest, vocabularyManifest, modelLock, corpus);
+      : validateLens(kind, instrumentManifest, vocabularyManifest, modelLock, corpus, published ? "published" : "native");
   }
   const root = resolve(directory, "packs", kind);
   const [
@@ -312,28 +322,25 @@ async function validateCorpusAttribution(directory, kind, lines) {
   }
 }
 
-/** A full-depth native lens (PLAN.md): every layer of the family at both sites (R:out stops one
- *  short of the last block, whose read is the logit lens), split-half recorded at each, fitted
- *  by drowse over the pinned corpus. */
-/** The pinned corpus the native lenses are fitted on: an immutable dataset revision named by the
+/** The pinned corpus lenses are fitted on: an immutable dataset revision named by the
  *  corpus spec, its declared license, and an approved attribution review. No corpus text ships,
  *  but the packs are fitted on it, so a release waits for the review, as a release corpus did. */
-function validateNativeLensCorpus(record) {
+function validateLensCorpus(record, label) {
   exactKeys(record, ["schemaVersion", "purpose", "corpusSpec", "dataset", "minimums", "attributionApproval"],
-    "native lens corpus");
+    label);
   const dataset = record.dataset ?? {};
-  exactKeys(dataset, ["repository", "config", "revision", "license", "url"], "native lens corpus dataset");
+  exactKeys(dataset, ["repository", "config", "revision", "license", "url"], `${label} dataset`);
   if (
     record.schemaVersion !== 1 || !COMMIT.test(dataset.revision ?? "") ||
     typeof record.corpusSpec !== "string" ||
     !record.corpusSpec.startsWith(`hf:${dataset.repository}/${dataset.config}@${dataset.revision};`) ||
     !nonempty(dataset.license) || !/^https:\/\//.test(dataset.url ?? "") ||
     !positiveInteger(record.minimums?.prompts) || !positiveInteger(record.minimums?.sequenceLength)
-  ) throw new Error("the native lens corpus is not immutably identified");
+  ) throw new Error(`the ${label} is not immutably identified`);
   return {
     corpusSpec: record.corpusSpec,
     minimums: record.minimums,
-    attributionApproval: approvedReview(record.attributionApproval, "native lens corpus"),
+    attributionApproval: approvedReview(record.attributionApproval, label),
   };
 }
 
@@ -366,7 +373,10 @@ function validateAttentionCorpus(record) {
   return { minimums: record.minimums, attributionApproval: approvedReview(record.attributionApproval, "attention corpus") };
 }
 
-function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
+/** A full-depth lens (PLAN.md): every layer of the family at both sites (R:out stops one
+ *  short of the last block, whose read is the logit lens), split-half recorded at each, fitted
+ *  over the pinned corpus. */
+function validateLens(kind, manifest, vocabulary, modelLock, corpus, source) {
   const family = kind === "jlens" ? "R" : "S";
   const layers = modelLock.layerMap.map((_, index) => index);
   const expected = { out: family === "R" ? layers.slice(0, -1) : layers, mid: layers };
@@ -382,7 +392,7 @@ function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
       canonical(sites[site]?.layers) !== canonical(wanted) ||
       canonical(Object.keys(sites[site]?.split_half ?? {}).map(Number).sort((a, b) => a - b)) !== canonical(wanted))
   ) {
-    throw new Error(`the release ${family} lens is not a full-depth native lens over the pinned lens corpus`);
+    throw new Error(`the release ${family} lens is not a full-depth ${source} lens over the pinned lens corpus`);
   }
   const minimums = corpus.minimums;
   if (
@@ -398,7 +408,7 @@ function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
     throw new Error("the release R lens has no browser vocabulary");
   }
   return {
-    source: "native",
+    source,
     family,
     corpusSpec: manifest.corpus_spec,
     attributionApproval: corpus.attributionApproval,

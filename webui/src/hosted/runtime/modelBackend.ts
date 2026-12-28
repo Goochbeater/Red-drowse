@@ -15,7 +15,7 @@ import type {
 import type { ActivationSpool } from "../fitting/activationSpool";
 import type { GpuAdapterLike } from "./capabilities";
 import type { SteeringManifoldEntry } from "./steeringExpression";
-import { anatomyStride, checkedProduct, maxHeadCount, UNIT_POSITIONS_FROM, type BlockSpec } from "./units/blockSpec";
+import { anatomyStride, checkedProduct, maxHeadCount, ROUTED_SOURCES, UNIT_POSITIONS_FROM, type BlockSpec } from "./units/blockSpec";
 import type { ReplayProgram } from "./units/replayProgram";
 
 export interface BrowserModelArtifact {
@@ -417,7 +417,7 @@ export interface BlockSitesActivityRequest {
 /** Values of one of a layer's attention sites (`attn.<name>`) at positions `[start, stop)`. */
 export interface BlockSitesSiteRead {
   readonly layer: number;
-  readonly name: "q" | "k" | "v" | "o" | "z" | "gate" | "beta" | "decay";
+  readonly name: "q" | "q_map" | "k" | "v" | "o" | "z" | "gate" | "beta" | "decay";
   readonly start: number;
   readonly stop: number;
 }
@@ -521,6 +521,9 @@ export interface BrowserBlockSitesBackend {
   /** §2.3/§3.4: open a KV-continuing replay with the anatomy, activity and pattern taps asked
    *  for (`validateReplayRequest`); the host feeds its segments one by one. */
   openReplay(request: BlockSitesReplayRequest, signal?: AbortSignal): Promise<BrowserBlockSitesReplay>;
+  /** The map `B` by which a head's query meets its keys, `[keyDim, keyDim]` row by row, as `qᵀ B k`
+   *  (`LayerSpec.mapped`). */
+  queryKeyMap(layer: number, head: number): Promise<Float32Array>;
   /** §6: `a_j = softmax_j(q_p·k_j·scaling)` over `j = 0…p` (`j > p` and, on a local layer,
    *  `j ≤ p − W` masked to 0) for each `(layer, head)` of the capture → `[n, p + 1]`. */
   attentionRows(
@@ -765,7 +768,10 @@ export function rejectingBlockSitesBackend(error: () => Error): BrowserBlockSite
 
 /** Per-layer anatomy taps (B1 §2.3): `block_in | mid | out_pre | out | attn_o | mlp_o | act | z`;
  *  `block_in[0]` is the prepared input embedding, `out_pre` the block output before the
- *  post-block steering hook, `out` after it. Offsets are floats within one layer's stride. */
+ *  post-block steering hook, `out` after it. Offsets are floats within one layer's stride.
+ *  `attn_in` and `mlp_in` are what the two sublayers read, and `seen` what the next reader gets:
+ *  `block_in`, `mid` and `out` themselves, unless the model routes its residual. There they are
+ *  mixtures, and `routes` holds the sources' shares of the three (`ROUTED_SOURCES` each). */
 export function anatomyTapLayout(hiddenSize: number, spec: BlockSpec): {
   readonly stride: number;
   readonly blockIn: number;
@@ -776,10 +782,19 @@ export function anatomyTapLayout(hiddenSize: number, spec: BlockSpec): {
   readonly mlpO: number;
   readonly act: number;
   readonly z: number;
+  readonly attnIn: number;
+  readonly mlpIn: number;
+  readonly seen: number;
+  readonly routes: number;
 } {
   const d = hiddenSize;
+  const stride = anatomyStride(hiddenSize, spec);
+  const routes = stride - 3 * ROUTED_SOURCES;
   return Object.freeze({
-    stride: anatomyStride(hiddenSize, spec),
+    stride,
+    ...(spec.routed
+      ? { attnIn: routes - 3 * d, mlpIn: routes - 2 * d, seen: routes - d, routes }
+      : { attnIn: 0, mlpIn: d, seen: 3 * d, routes: stride }),
     blockIn: 0,
     mid: d,
     outPre: 2 * d,
@@ -789,6 +804,20 @@ export function anatomyTapLayout(hiddenSize: number, spec: BlockSpec): {
     act: 6 * d,
     z: 6 * d + spec.dFF,
   });
+}
+
+/** What reads a state at a layer: its attention, its MLP, or whoever comes after it. */
+export type StateReader = "attnIn" | "mlpIn" | "seen";
+const STATE_READERS: readonly StateReader[] = ["attnIn", "mlpIn", "seen"];
+const WHOLE_SHARE = (): number => 1;
+
+/** How much of what layer `writer` added (-1: the word itself) is in what a layer's reader was given. All of it, unless
+ *  the model routes its residual: there it is what the reader's router gave the writer's cell. */
+export function writeShare(taps: Float32Array, hiddenSize: number, spec: BlockSpec, layer: number, reader: StateReader): (writer: number) => number {
+  if (!spec.routed) return WHOLE_SHARE;
+  const { cellLayers } = spec.routed, { stride, routes } = anatomyTapLayout(hiddenSize, spec);
+  const from = layer * stride + routes + STATE_READERS.indexOf(reader) * ROUTED_SOURCES + 1;
+  return (writer) => taps[from + Math.floor(writer / cellLayers)];
 }
 
 /** Per-layer activity state (B1 §2.3): `neuron_peak_value | neuron_peak_row | neuron_peak_rank`

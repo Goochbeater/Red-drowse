@@ -7,7 +7,9 @@ import {
   anatomyTapLayout,
   f32Tensor,
   i32Tensor,
+  writeShare,
   type BrowserBlockSitesBackend,
+  type StateReader,
 } from "../modelBackend";
 import { attnScaleLayerOffset, headLayerOffset, layerSpec, maxHeadCount, type BlockSpec } from "./blockSpec";
 import { LENS_CHUNK, readVectors, residentMatrices, round6, type UnitsReadContext, type VectorReadRequest } from "./lensReads";
@@ -153,6 +155,11 @@ export async function tokenAnatomy(
   const taps = replay.anatomyTaps!.data;
   const layout = anatomyTapLayout(d, spec);
   const tap = (layer: number, offset: number, width: number) => taps.slice(layer * layout.stride + offset, layer * layout.stride + offset + width);
+  /** Contributions of a layer's own writes, by how much of them the state the lens reads was given. */
+  const given = (c: Float32Array, layer: number, reader: StateReader) => {
+    const share = writeShare(taps, d, spec, layer, reader)(layer);
+    return share === 1 ? c : c.map((value) => share * value);
+  };
   const delta = (layer: number, a: number, b: number) => {
     const x = tap(layer, a, d);
     const y = tap(layer, b, d);
@@ -167,7 +174,7 @@ export async function tokenAnatomy(
     const steering = delta(layer, layout.out, layout.outPre);
     const hasSteering = steering.some((value) => Math.abs(value) > 0);
     layerBaseSlot.push(requests.length);
-    requests.push({ rows: tap(layer, layout.out, d), layer, site: "out", of: "residual" });
+    requests.push({ rows: tap(layer, layout.seen, d), layer, site: "out", of: "residual" });
     requests.push({ rows: delta(layer, layout.mid, layout.blockIn), layer, site: "mid", of: "direction" });
     requests.push({ rows: delta(layer, layout.outPre, layout.mid), layer, site: "out", of: "direction" });
     if (hasSteering) {
@@ -177,7 +184,7 @@ export async function tokenAnatomy(
       steeringSlot.push(null);
     }
   }
-  const finalOut = tap(n - 1, layout.out, d);
+  const finalOut = tap(n - 1, layout.seen, d);
   const tokenLogit = await backend.vocabTokenLogits(f32Tensor(finalOut, [1, d]), i32Tensor(Int32Array.of(tokenId), [1, 1]));
   const probability = Math.exp(tokenLogit.logits.data[0] - tokenLogit.logSumExp.data[0]);
 
@@ -210,7 +217,7 @@ export async function tokenAnatomy(
           mlpO.set(tap(layer, layout.mlpO, d), i * d);
         });
         const c = await backend.neuronContributions(f32Tensor(g, [outLayers.length, d]), f32Tensor(act, [outLayers.length, F]), f32Tensor(mlpO, [outLayers.length, d]), Int32Array.from(outLayers));
-        outLayers.forEach((layer, i) => neuronC.set(layer, c.data.slice(i * F, (i + 1) * F)));
+        outLayers.forEach((layer, i) => neuronC.set(layer, given(c.data.slice(i * F, (i + 1) * F), layer, "seen")));
       };
       const headPart = async () => {
         if (!midLayers.length) return;
@@ -232,7 +239,7 @@ export async function tokenAnatomy(
         headNorms = norms.data;
         midLayers.forEach((layer, i) => {
           const ls = layerSpec(spec, layer);
-          headC.set(layer, c.data.slice(i * maxH, i * maxH + ls.nHeads));
+          headC.set(layer, given(c.data.slice(i * maxH, i * maxH + ls.nHeads), layer, "mlpIn"));
         });
         const fits = model.fits, known = new Set(fits?.layers() ?? []);
         if (backend.ovContributions) {
@@ -260,7 +267,7 @@ export async function tokenAnatomy(
               Promise.all(gatedIdx.map(({ layer, own }) => own ? null : fits!.layer(layer).catch(() => null))),
             ]);
             gatedIdx.forEach(({ layer, i, own }, k) => {
-              const ls = layerSpec(spec, layer), row = ov.data.slice(k * maxZWidth, k * maxZWidth + ls.nHeads * ls.headDim);
+              const ls = layerSpec(spec, layer), row = given(ov.data.slice(k * maxZWidth, k * maxZWidth + ls.nHeads * ls.headDim), layer, "mlpIn");
               if (own) { ovC.set(layer, row); return; }
               const fit = layers[k], pushes = fit && outputPushes(fit, z.subarray(i * maxZWidth, (i + 1) * maxZWidth), row);
               if (pushes) { ovC.set(layer, pushes.pushed); fitted.set(layer, { fired: pushes.fired, top: fit!.o!.top }); }

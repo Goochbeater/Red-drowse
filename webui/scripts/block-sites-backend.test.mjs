@@ -128,9 +128,14 @@ try {
   const anatomy = backend.anatomyTapLayout(2560, spec);
   assert.deepEqual(anatomy, {
     stride: 29184, blockIn: 0, mid: 2560, outPre: 5120, out: 7680, attnO: 10240, mlpO: 12800,
-    act: 15360, z: 25088,
+    act: 15360, z: 25088, attnIn: 0, mlpIn: 2560, seen: 7680, routes: 29184,
   });
   assert.equal(anatomy.z + spec.nHeads * spec.headDim, anatomy.stride);
+  // Where the residual is routed, what the sublayers read and what the next reader gets are states of their own.
+  const routed = backend.anatomyTapLayout(2560, { ...spec, routed: { cellLayers: 4 } });
+  assert.deepEqual(routed, {
+    ...anatomy, stride: 29184 + 3 * 2560 + 15, attnIn: 29184, mlpIn: 31744, seen: 34304, routes: 36864,
+  });
   const tinySpec = { ...spec, dFF: 3, nHeads: 2, nKvHeads: 1, headDim: 2 };
   assert.deepEqual(backend.activityStateLayout(tinySpec), {
     stride: 15, neuronValue: 0, neuronRow: 3, neuronRank: 6, headValue: 9, headRow: 11, headRank: 13,

@@ -18,6 +18,7 @@ import { layerSpec, type BlockSpec } from "./blockSpec";
 import type { ReplayProgram } from "./replayProgram";
 import { checkAnatomyOptions, tokenAnatomy, warmAnatomy, type AnatomyForward } from "./anatomy";
 import { checkAttentionOptions, tokenAttention, type AttentionFits, type HeldKeys } from "./attention";
+import { checkCircuitKnobs, circuit, type CircuitKnobs, type CommonWords } from "./circuit";
 import { attentionActivity, checkAttentionKind } from "./attentionActivity";
 import { askedWith, requireFitted, siteTraces, tracedBy, writeOf, type FittedUnit, type SiteUnit } from "./fittedUnits";
 import { DEFAULT_LENS_BAND, LENS_CHUNK, round6, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
@@ -56,6 +57,7 @@ export const UNITS_SERVICE_METHODS = Object.freeze([
   "unitLabels",
   "unitCatalogEntry",
   "lensGrid",
+  "circuit",
   "headPattern",
 ] as const);
 export type UnitsServiceMethod = (typeof UNITS_SERVICE_METHODS)[number];
@@ -314,6 +316,7 @@ export class BrowserUnitsService {
     activity: HeldActivity;
     /** The keys and values of the reply a word's attention was last read in. */
     keys: HeldKeys;
+    common: CommonWords;
     /** The whole reply a word was last read in. */
     reading: (() => Promise<UnitsNodeReplay>) | null;
   } | null = null;
@@ -451,6 +454,7 @@ export class BrowserUnitsService {
         kept: ahead.length,
         activity: { of: null },
         keys: { of: null },
+        common: { of: null },
         reading: null,
       };
       return this.session;
@@ -653,6 +657,8 @@ export class BrowserUnitsService {
         return this.activity(args[0], args[1]);
       case "lensGrid":
         return this.grid(args[0], args[1], context.onProgress);
+      case "circuit":
+        return this.circuit(args[0], args[1], context.onProgress);
       case "headPattern":
         return this.pattern(args[0], args[1], args[2]);
     }
@@ -811,6 +817,30 @@ export class BrowserUnitsService {
       canThink: node.canThink,
     });
     return { node_id: nodeId, steering: node.steering, ...grid };
+  }
+
+  /** What led up to a box of the grid. */
+  private async circuit(nodeId: unknown, value: unknown, onProgress: (event: RuntimeProgressEvent) => void = () => undefined): Promise<unknown> {
+    const options = optionalRecord(value, "circuit options");
+    const knobs: CircuitKnobs = {
+      position: integer(options.position, -1, "position"),
+      layer: options.layer === undefined || options.layer === null ? null : integer(options.layer, 0, "layer"),
+      site: (options.site ?? "out") as LensSite,
+      tokenId: options.tokenId === undefined || options.tokenId === null ? null : integer(options.tokenId, 0, "tokenId"),
+      steps: integer(options.steps, 3, "steps"), units: integer(options.units, 24, "units"), words: integer(options.words, 4, "words"),
+      matches: bool(options.matches, true, "matches"),
+    };
+    checkCircuitKnobs(knobs);
+    if (knobs.site !== "out" && knobs.site !== "mid") throw badRequest(`site must be one of out, mid, got '${String(knobs.site)}'`);
+    const session = await this.open();
+    if (knobs.tokenId !== null && !(knobs.tokenId >= 0 && knobs.tokenId < session.context.vocabSize)) throw badRequest(`tokenId must be in [0, ${session.context.vocabSize})`);
+    const replayOptions = { steered: bool(options.steered, true, "steered"), raw: bool(options.raw, false, "raw"), label: "session.circuit" }, id = text(nodeId, "node id");
+    const node = await this.replay().nodeForward(id, null, { ...replayOptions, produced: true });
+    if (session.context.r !== null) await this.prepare(Infinity, (completed, total) => onProgress({ event: "progress", data: anatomyProgress(nodeId, null, "loading", completed, total) }));
+    const whole = () => this.replay().nodeForward(id, null, { ...replayOptions, produced: false });
+    const read = await circuit(session.context, { spec: session.spec, backend: session.backend, fits: session.fits, held: session.keys, common: session.common, scales: session.scales, scarce: scarceMemory() }, node.forward, node.program, node.steering, whole, knobs, { canThink: node.canThink });
+    session.reading = whole;
+    return { ...read, steering: node.steering };
   }
 
   private async pattern(nodeId: unknown, unit: unknown, value: unknown): Promise<unknown> {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
+import { pendingRuntimeModel } from "./runtime-lock-document.mjs";
 
 // The landing roster, sizes, and requirement copy are hand-maintained in Landing.svelte so the
 // landing chunk does not bundle the runtime lock. This test keeps them in step with the lock.
@@ -17,13 +18,13 @@ try {
   const { default: Landing } = await server.ssrLoadModule("/src/hosted/ui/Landing.svelte");
   const html = render(Landing).body;
 
-  // Every locked model is listed once, in the right group, linking to its catalog variant.
+  // Every published model of the lock is listed once, in the right group, linking to its catalog variant.
   const groups = Object.fromEntries([...html.matchAll(/<section class="model-group[^"]*" aria-labelledby="([^"]+)-title"[\s\S]*?<\/section>/g)]
     .map(([section, id]) => [id, [...section.matchAll(/href="\/app\?choose=1&amp;model=([^"]+)"/g)].map(match => decodeURIComponent(match[1]))]));
   const expected = { "chat-models": [], "base-models": [] };
   // A catalog variant is named for its model and weight format.
   const formatSuffix = { "safetensors-f16": "f16", "mlc-q4f32_1": "q4f32_1" };
-  for (const model of lock.models) expected[model.modelType === "base" ? "base-models" : "chat-models"].push(`${model.id}-${formatSuffix[model.weightFormat]}`);
+  for (const model of lock.models.filter((entry) => !pendingRuntimeModel(entry))) expected[model.modelType === "base" ? "base-models" : "chat-models"].push(`${model.id}-${formatSuffix[model.weightFormat]}`);
   for (const [group, ids] of Object.entries(expected)) {
     assert.deepEqual([...groups[group]].sort(), [...ids].sort(), `${group} matches browser-runtime/runtime-lock.json`);
   }

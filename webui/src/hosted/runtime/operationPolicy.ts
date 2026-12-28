@@ -101,6 +101,7 @@ export const RUNTIME_SERVICE_ROUTES = Object.freeze({
     tokenAttention: "model",
     unitActivity: "model",
     lensGrid: "model",
+    circuit: "model",
     headPattern: "model",
     unitRead: "model",
     unitTop: "model",

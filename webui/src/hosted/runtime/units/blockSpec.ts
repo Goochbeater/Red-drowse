@@ -18,6 +18,9 @@ export interface LayerSpec {
   readonly nKvHeads: number;
   readonly headDim: number;
   readonly keyDim: number;
+  /** Its queries meet its keys through a bilinear map of the model's own (Sprout), so each query and
+   *  each key channel is a neuron. */
+  readonly mapped?: boolean;
 }
 
 /** One model's blocks as the unit reads, anatomy and activity read them (native
@@ -49,6 +52,13 @@ export interface BlockSpec {
   readonly activation: BlockActivation;
   /** Input embedding scale `s_E` (Gemma `√d`, Qwen3 1). */
   readonly embedScale: number;
+  /** An RMSNorm between the scaled embedding and block 0 (Olmicro): token `v` adds
+   *  `γ_e ⊙ s_E·E[v] / rms(s_E·E[v])` to the residual. */
+  readonly embedNorm?: boolean;
+  /** Block attention residuals (Sprout): each sublayer reads a router's mixture of the embedding
+   *  and of what every `cellLayers` layers wrote, the running cell among them. A block's `out` and
+   *  `mid` are that cell's. */
+  readonly routed?: { readonly cellLayers: number };
   /** The blocks' norm ε (RMSNorm or LayerNorm). */
   readonly rmsEps: number;
   readonly qkNorm: boolean;
@@ -72,6 +82,9 @@ export interface BlockSpec {
   /** Layer `L` is global when `(L + 1) % pattern == 0`, local otherwise. */
   readonly slidingPattern: number | null;
 }
+
+/** The most sources a router mixes: the embedding and four cells. */
+export const ROUTED_SOURCES = 5;
 
 /** Rows whose producing position is below this are excluded from unit ablation and activity
  *  (the sink at 0; unproduced rows below 0). B1 §2.3, §3.1. */
@@ -178,7 +191,7 @@ export function anatomyStride(hiddenSize: number, spec: BlockSpec): number {
   const zWidth = spec.layers && spec.layers.length > 0
     ? Math.max(...spec.layers.map((ls) => checkedProduct("anatomy head site", ls.nHeads, ls.headDim)))
     : checkedProduct("anatomy head site", spec.nHeads, spec.headDim);
-  const stride = checkedProduct("anatomy residual fields", 6, hiddenSize) + spec.dFF + zWidth;
+  const stride = checkedProduct("anatomy residual fields", spec.routed ? 9 : 6, hiddenSize) + spec.dFF + zWidth + (spec.routed ? 3 * ROUTED_SOURCES : 0);
   if (!Number.isSafeInteger(stride)) throw new RangeError("anatomy stride exceeds safe integer arithmetic");
   return stride;
 }
