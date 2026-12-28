@@ -55,6 +55,7 @@ export const MEASURED: Readonly<Record<string, Readonly<Record<string, Strength>
 export const WORDS: Readonly<Record<string, Strength>> = {
   "qwen3-1.7b": { first: 0.2, most: 0.3 },
   "gemma3-1b-pt": { first: 0.1, most: 0.2 },
+  "gemma3-1b-instruct": { first: 0.13, most: 0.16 },
   "gemma3-270m-instruct": { first: 0.05, most: 0.07 },
   "olmicro-275m-base": { first: 0.1, most: 0.15 },
   "olmicro-450m-base": { first: 0.1, most: 0.15 },
