@@ -141,7 +141,7 @@ try {
 
   const units = await server.ssrLoadModule("/src/lib/units.ts");
   const {
-    parseUnit, absentUnit, unitTitle, lensText, orderedHalves, mergedTokens, withAgreement, unitFacts, labelText, scaleText,
+    parseUnit, absentUnit, isFitted, unitTitle, lensText, orderedHalves, mergedTokens, withAgreement, unitFacts, labelText, scaleText,
     firesOn, peakIndex, decodeFloat16, decileCuts, shadeOf, strongestColumns, fieldGeometry, parseQuery,
     peakPole,
   } = units;
@@ -185,6 +185,14 @@ try {
   assert.match(absent("L1ov512", gated), /0 to 511/);
   assert.match(absent("L0ov1", gated), /Layer 0 has no OV neurons/);
   assert.equal(absent("L99n1", null), null, "a shape not known yet refuses nothing");
+  // Where a map of the model's own stands between queries and keys, both have neurons of their own there.
+  const mapped = { ...gated, query_neurons: [0, 512], key_neurons: [0, 256] };
+  assert.deepEqual(["L1/q3", "L1/k3", "L1/ov3", "L1/qk3", "L1/n3", "L0/q3", "L0/ov3"].map((id) => isFitted(parseUnit(id), mapped)), [false, false, false, false, false, true, true]);
+  assert.deepEqual(["q", "k", "ov"].map((kind) => isFitted({ kind, layer: 1 }, dense)), [true, true, true], "a model without any");
+  assert.equal(absent("L1q511", mapped), null);
+  assert.match(absent("L1k256", mapped), /A layer has 256 key neurons, 0 to 255/);
+  assert.match(absent("L1qk3", mapped), /neurons each by itself, like L1q0 and L1k0/);
+  assert.match(absent("L1q3", gated), /^This model has no query neurons/);
 
   // Lenses: the depth's family first, the other faded; an absent primary yields.
   assert.equal(lensText({ lens: "R:out", family: "R" }), "R · out");

@@ -1,11 +1,13 @@
 // The attention neurons at work in a reply: of one kind (what words look for, what they are found by, what is carried to
 // them), the strongest of every layer, at one token or each at its peak over the whole of it. Where a gate makes the output's
-// channels neurons those are read, and in a Gated DeltaNet layer its QK neurons, which are both what looks and what is found;
-// everywhere else the ones fitted to the heads. A fitted or a QK neuron's values are over its strongest firing on ordinary
-// text, as its trace is told (`fittedUnits.ts`), a gate's own over its typical one, as every unit's.
+// channels neurons those are read, where a map stands between queries and keys theirs, and in another Gated DeltaNet layer its
+// QK neurons, which are both what looks and what is found; everywhere else the ones fitted to the heads. Their values are over
+// each one's strongest firing on ordinary text, as its trace is told (`fittedUnits.ts`), or for the model's own queries and
+// keys, where nothing is known of that, over what every channel would have if all were alike; a gate's own are over its
+// typical one, as every unit's.
 import type { AttentionFits } from "./attention";
 import { channelFacts, firingRows, matchFacts, type ChannelFacts } from "./attentionBasis";
-import { layerSpec, UNIT_POSITIONS_FROM, type BlockSpec } from "./blockSpec";
+import { layerSpec, matchWidth, UNIT_POSITIONS_FROM, type BlockSpec } from "./blockSpec";
 import { round6, type UnitsReadContext } from "./lensReads";
 import type { BrowserBlockSitesBackend } from "../modelBackend";
 import { driveReplay, type NodeReplayForward } from "./nodeReplay";
@@ -59,6 +61,7 @@ export async function attentionActivity(
   for (let layer = 0; layer < context.nLayers; layer += 1) {
     const own = layerSpec(spec, layer);
     if (kind === "ov" && own.mixerGated) layers.push({ layer, kind, fitted: false, heads: own.nHeads, headDim: own.headDim });
+    else if (kind !== "ov" && own.mapped) layers.push({ layer, kind, fitted: false, heads: matchWidth(own, kind) / own.keyDim, headDim: own.keyDim });
     else if (kind !== "ov" && own.deltanet && met.has(layer)) layers.push({ layer, kind: "qk", fitted: false, heads: own.nKvHeads, headDim: own.keyDim });
     else if (held.has(layer)) layers.push({ layer, kind, fitted: true, heads: kind === "k" ? own.nKvHeads : own.nHeads, headDim: own.headDim });
   }
@@ -89,8 +92,8 @@ export async function attentionActivity(
             keep(firingRows(side, head, x, rows.length), base, headDim, (c, value) => value / Math.max(1, side.top[base + c + (value >= 0 ? 0 : side.heads * headDim)]), (channel, pole) => channelFacts(side, channel, pole));
           }
         } else {
-          const match = made === "qk" ? await fits.match(layer) : null, by = matchScale(match, kind === "q" ? "q" : "k", headDim);
-          const own = new Float32Array(rows.length * width), each = Array.from({ length: width }, (_, index) => match ? by(index) : unitTapScale(scales, spec, { kind: "ov", layer, index }).value as [number, number]);
+          const matched = made !== "ov", match = matched ? await fits.match(layer) : null, by = matchScale(match, kind === "q" ? "q" : "k", layerSpec(spec, layer));
+          const own = new Float32Array(rows.length * width), each = Array.from({ length: width }, (_, index) => matched ? by(index) : unitTapScale(scales, spec, { kind: "ov", layer, index }).value as [number, number]);
           rows.forEach(({ position }, r) => own.set(data.subarray((position - start) * width, (position - start + 1) * width), r * width));
           keep(own, 0, width, (c, value) => value / each[c][value >= 0 ? 0 : 1], (channel, pole) => match && matchFacts(match, kind === "q" ? "q" : "k", channel, pole));
         }
@@ -103,6 +106,7 @@ export async function attentionActivity(
   const count = (of: typeof layers) => of.reduce((sum, { heads, headDim }) => sum + heads * headDim, 0);
   return {
     kind, each: EACH, channels, layers: layers.length, total: count(layers), synthetic: count(layers.filter(({ fitted }) => fitted)), read: rows.length,
+    over: layers.some(({ layer, kind: made, fitted }) => !fitted && made !== "ov" && !met.has(layer)) ? "alike" : layers.some(({ kind: made, fitted }) => !fitted && made === "ov") ? "typical" : "strongest",
     top: found.sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak) || a.layer - b.layer || a.index - b.index).map(({ kind: made, layer, index, fitted, peak, row, facts }) => ({
       unit: `L${layer}/${made}${index}`, kind: made, layer, index, fitted, peak: round6(peak), raw_index: row,
       facts: facts && { fires: facts.fires.map((id) => say.get(id)!), ends: facts.ends.map((id) => say.get(id)!), focus: round6(facts.focus), aim: round6(facts.aim), fires_alike: round6(facts.firesAlike), ends_alike: round6(facts.endsAlike), steady: round6(facts.steady), tails: round6(facts.tails), top: round6(facts.top), often: round6(facts.often) },

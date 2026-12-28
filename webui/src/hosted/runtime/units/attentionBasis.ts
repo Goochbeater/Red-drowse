@@ -55,19 +55,24 @@ export interface AttentionLayer {
 
 export type AttentionSideName = "k" | "q" | "o";
 
-/** What the QK neurons of a Gated DeltaNet layer were seen with on the same text, on one side: where they ask (`q`), or where
- *  they are found (`k`). They are the model's own channels, so there is nothing to fit. `[2 * channels]` each. */
+/** What the neurons of a layer's own queries and keys were seen with on the same text, on one side: where they ask (`q`), or
+ *  where they are found (`k`). They are the model's own channels, so there is nothing to fit. `[2 * channels]` each. A QK
+ *  neuron is a channel of both, and its words at the other end are those of the other side. Behind a map of the model's own a
+ *  query neuron and a key neuron each have such words by themselves (`ends`): those the map makes the most of for it. */
 export interface MatchSide {
+  readonly channels: number;
   /** Its strongest firings, over what each channel of its head would have if all were alike. */
   readonly top: Float32Array;
   readonly fires: Int32Array;
   readonly focus: Uint8Array;
   readonly firesAlike: Uint8Array;
+  readonly ends?: Int32Array;
+  readonly aim?: Uint8Array;
+  readonly endsAlike?: Uint8Array;
 }
 
 export interface MatchLayer {
   readonly layer: number;
-  readonly channels: number;
   readonly q: MatchSide;
   readonly k: MatchSide;
 }
@@ -103,15 +108,20 @@ function tensorsOf(bytes: ArrayBuffer) {
   return { header, view, wide: (values: Uint16Array) => { const table = halves(); return Float32Array.from(values, (bits) => table[bits]); } };
 }
 
+/** `channels` of the queries. (The keys can have fewer: several heads may read the same.) */
 export function readMatchLayer(bytes: ArrayBuffer, layer: number, channels: number): MatchLayer {
-  const { view, wide } = tensorsOf(bytes), poles = 2 * channels;
-  const u8 = (name: string) => view(name, "U8", [poles], 1, (at, n) => new Uint8Array(bytes, at, n));
-  const side = (name: "q" | "k"): MatchSide => ({
-    top: wide(view(`${name}.top`, "F16", [poles], 2, (at, n) => new Uint16Array(bytes, at, n))),
-    fires: view(`${name}.fires`, "I32", [poles, NAMED], 4, (at, n) => new Int32Array(bytes, at, n)),
-    focus: u8(`${name}.focus`), firesAlike: u8(`${name}.fires_alike`),
-  });
-  return { layer, channels, q: side("q"), k: side("k") };
+  const { header, view, wide } = tensorsOf(bytes);
+  const side = (name: "q" | "k", own: number): MatchSide => {
+    if (!Number.isSafeInteger(own) || own < 1 || channels % own !== 0) throw invalid(name);
+    const u8 = (what: string) => view(`${name}.${what}`, "U8", [2 * own], 1, (at, n) => new Uint8Array(bytes, at, n));
+    const words = (what: string) => view(`${name}.${what}`, "I32", [2 * own, NAMED], 4, (at, n) => new Int32Array(bytes, at, n));
+    return {
+      channels: own, top: wide(view(`${name}.top`, "F16", [2 * own], 2, (at, n) => new Uint16Array(bytes, at, n))),
+      fires: words("fires"), focus: u8("focus"), firesAlike: u8("fires_alike"),
+      ...(header[`${name}.ends`] ? { ends: words("ends"), aim: u8("aim"), endsAlike: u8("ends_alike") } : {}),
+    };
+  };
+  return { layer, q: side("q", channels), k: side("k", (header["k.top"]?.shape[0] ?? 0) / 2) };
 }
 
 export function readAttentionLayer(
@@ -293,10 +303,10 @@ export function channelFacts(side: AttentionSide, channel: number, pole: "+" | "
 
 /** The same of a QK neuron, seen from one of its sides: the words at the other end are the ones its other side fires on. */
 export function matchFacts(match: MatchLayer, side: "q" | "k", channel: number, pole: "+" | "-"): ChannelFacts {
-  const row = channel + (pole === "+" ? 0 : match.channels), own = match[side], far = match[side === "q" ? "k" : "q"];
+  const own = match[side], far = match[side === "q" ? "k" : "q"], row = channel + (pole === "+" ? 0 : own.channels);
   const ids = (table: Int32Array) => Array.from(table.subarray(row * NAMED, (row + 1) * NAMED)).filter((id) => id >= 0);
   return {
-    fires: ids(own.fires), ends: ids(far.fires), focus: own.focus[row] / 255, aim: far.focus[row] / 255, firesAlike: own.firesAlike[row] / 100, endsAlike: far.firesAlike[row] / 100,
+    fires: ids(own.fires), ends: ids(own.ends ?? far.fires), focus: own.focus[row] / 255, aim: (own.aim ?? far.focus)[row] / 255, firesAlike: own.firesAlike[row] / 100, endsAlike: (own.endsAlike ?? far.firesAlike)[row] / 100,
     steady: 1, tails: 0, top: own.top[row], often: 0,
   };
 }

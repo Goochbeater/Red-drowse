@@ -57,7 +57,7 @@ import {
   type UnitTapScale,
 } from "./units/unitProgram";
 import { slensProbeDigest, unitProbeDigest } from "./units/probeDigest";
-import { attnScaleLayerOffset, headLayerOffset, layerSpec } from "./units/blockSpec";
+import { attnScaleLayerOffset, headLayerOffset, layerSpec, matchWidth } from "./units/blockSpec";
 import { FITTED_SITES } from "./units/fittedUnits";
 import { fittedRefusal, servedUnit, unitName, untapped, type UnitRef } from "./units/unitReader";
 import type {
@@ -1429,8 +1429,9 @@ export class BrowserFeasibilityCorePackCompiler {
   /** A unit's ablation site (native `UnitsRuntime.site`): one neuron of `mlp.act`, one OV neuron
    *  of `attn.z` (width 1 on gated layers), or one head's `head_dim` coordinates of `attn.z`,
    *  blended toward its neutral mean. A neuron fitted to the attention lies along no coordinate: what it reads of
-   *  its head's vector is blended to what it reads of the mean one, and the rest of the head stays as it is. A QK neuron
-   *  is one channel of the queries, which have the length one and no mean kept: silenced, it asks for nothing. */
+   *  its head's vector is blended to what it reads of the mean one, and the rest of the head stays as it is. A neuron of the
+   *  model's own queries or keys is one channel of them, and those have one length and no mean kept: silenced, it is nothing.
+   *  (A QK neuron, which is a channel of both, is silenced where a word asks with it.) */
   private melatoninUnitSpec(unit: UnitRef): CoreUnitSpec {
     const source = this.unitSource;
     if (source === null || source.spec === null) throw instrumentAtomUnavailable(unit.kind);
@@ -1444,8 +1445,8 @@ export class BrowserFeasibilityCorePackCompiler {
     }
     const spec = source.spec;
     const ls = layerSpec(spec, unit.layer);
-    if (unit.kind === "qk") {
-      return { layer: unit.layer, point: "attn.q", start: unit.index, stop: unit.index + 1, width: ls.nKvHeads * ls.keyDim, mean: [0] };
+    if (unit.kind === "qk" || unit.kind === "q" || unit.kind === "k") {
+      return { layer: unit.layer, point: unit.kind === "k" ? "attn.k" : "attn.q", start: unit.index, stop: unit.index + 1, width: matchWidth(ls, unit.kind), mean: [0] };
     }
     const mean = unitMean(source, unit);
     if (unit.kind === "mlp") {

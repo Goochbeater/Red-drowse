@@ -35,13 +35,43 @@ function inverse(m: Float64Array, d: number): Float64Array {
 const WIDTH = { I32: 4, F32: 4, F16: 2, U8: 1 } as const;
 const bytesOf = (array: ArrayBufferView) => new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
 
+type Tensors = Record<string, { dtype: keyof typeof WIDTH; shape: number[]; bytes: Uint8Array }>;
+/** Tensors as a file has them, the widest first. */
+function packed(tensors: Tensors): ArrayBuffer {
+  const names = Object.keys(tensors).sort((x, y) => WIDTH[tensors[y].dtype] - WIDTH[tensors[x].dtype]);
+  let at = 0;
+  const header = Object.fromEntries(names.map((name) => { const { dtype, shape, bytes } = tensors[name], from = at; at += bytes.length; return [name, { dtype, shape, data_offsets: [from, at] }]; }));
+  let text = JSON.stringify(header);
+  while (new TextEncoder().encode(text).length % 8) text += " ";
+  const head = new TextEncoder().encode(text), out = new Uint8Array(8 + head.length + at);
+  new DataView(out.buffer).setBigUint64(0, BigInt(head.length), true);
+  out.set(head, 8);
+  for (const name of names) out.set(tensors[name].bytes, 8 + head.length + (header[name] as { data_offsets: number[] }).data_offsets[0]);
+  return out.buffer;
+}
+
+/** What a layer's own queries and keys were seen with; `mapped` where each side has the words at its other end by itself. */
+export function matchFile({ q, k }: { readonly q: number; readonly k: number }, { random }: Draw, { mapped = false, words = [0, 1, 2, 3, 4, 5, 6] }: { mapped?: boolean; words?: readonly number[] } = {}): ArrayBuffer {
+  const tensors: Tensors = {};
+  for (const [name, n] of [["q", q], ["k", k]] as const) {
+    const put = (what: string, dtype: keyof typeof WIDTH, shape: number[], array: ArrayBufferView) => { tensors[`${name}.${what}`] = { dtype, shape, bytes: bytesOf(array) }; };
+    put("top", "F16", [2 * n], Uint16Array.from({ length: 2 * n }, () => half(1 + 4 * random())));
+    for (const [list, share, alike] of [["fires", "focus", "fires_alike"], ...(mapped ? [["ends", "aim", "ends_alike"]] : [])]) {
+      put(list, "I32", [2 * n, 5], Int32Array.from({ length: 10 * n }, (_, i) => (i % 5 === 4 ? -1 : words[Math.floor(random() * words.length)])));
+      put(share, "U8", [2 * n], new Uint8Array(2 * n).fill(51));
+      put(alike, "U8", [2 * n], new Uint8Array(2 * n).fill(97));
+    }
+  }
+  return packed(tensors);
+}
+
 /** `words` are the token ids its lists are made of; `gated` leaves the output side out, which such a model has of its own. */
 export function layerFile(
   { heads, keyHeads, headDim: d }: { readonly heads: number; readonly keyHeads: number; readonly headDim: number },
   { random, normal }: Draw,
   { gated = false, words = [0, 1, 2, 3, 4, 5, 6] }: { gated?: boolean; words?: readonly number[] } = {},
 ): ArrayBuffer {
-  const tensors: Record<string, { dtype: keyof typeof WIDTH; shape: number[]; bytes: Uint8Array }> = {};
+  const tensors: Tensors = {};
   const put = (name: string, dtype: keyof typeof WIDTH, shape: number[], array: ArrayBufferView) => { tensors[name] = { dtype, shape, bytes: bytesOf(array) }; };
   for (const [name, count] of [["k", keyHeads], ["q", heads], ...(gated ? [] : [["o", heads] as const])] as const) {
     const n = count * d, w = new Uint16Array(n * d), a = new Uint16Array(n * d);
@@ -61,14 +91,5 @@ export function layerFile(
     for (const what of ["focus", "aim"]) put(`${name}.${what}`, "U8", [2 * n], new Uint8Array(2 * n).fill(51));
     for (const what of ["fires_alike", "ends_alike"]) put(`${name}.${what}`, "U8", [2 * n], new Uint8Array(2 * n).fill(97));
   }
-  const names = Object.keys(tensors).sort((x, y) => WIDTH[tensors[y].dtype] - WIDTH[tensors[x].dtype]);
-  let at = 0;
-  const header = Object.fromEntries(names.map((name) => { const { dtype, shape, bytes } = tensors[name], from = at; at += bytes.length; return [name, { dtype, shape, data_offsets: [from, at] }]; }));
-  let text = JSON.stringify(header);
-  while (new TextEncoder().encode(text).length % 8) text += " ";
-  const head = new TextEncoder().encode(text), out = new Uint8Array(8 + head.length + at);
-  new DataView(out.buffer).setBigUint64(0, BigInt(head.length), true);
-  out.set(head, 8);
-  for (const name of names) out.set(tensors[name].bytes, 8 + head.length + (header[name] as { data_offsets: number[] }).data_offsets[0]);
-  return out.buffer;
+  return packed(tensors);
 }

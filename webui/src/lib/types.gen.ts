@@ -781,6 +781,10 @@ export interface MlpNeuronReadJSON {
  * ``attention_neurons`` counts each layer's OV neurons, the channels a mixer's
  * own gate opens and shuts one by one; it is left out for a model none of
  * whose layers have such a gate.
+ *
+ * ``query_neurons`` and ``key_neurons`` count each layer's channels of either
+ * where a map of the model's own stands between the two, which makes every one
+ * of them a neuron; they are left out for a model without such maps.
  */
 export interface ModelArchitectureJSON {
   model_type: string;
@@ -790,6 +794,8 @@ export interface ModelArchitectureJSON {
   heads_per_layer: number | null;
   parameters?: number;
   attention_neurons?: number[];
+  query_neurons?: number[];
+  key_neurons?: number[];
 }
 
 export interface NodeDiffJSON {

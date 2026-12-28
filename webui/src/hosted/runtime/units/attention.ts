@@ -51,7 +51,7 @@ export interface AttentionFits {
   readonly source: string | null;
   layers(): readonly number[];
   layer(layer: number): Promise<AttentionLayer | null>;
-  /** The layers whose QK neurons are the model's own, and what those were seen with. */
+  /** The layers whose queries and keys have neurons of the model's own, and what those were seen with. */
   matches(): readonly number[];
   match(layer: number): Promise<MatchLayer | null>;
 }
@@ -306,7 +306,8 @@ export async function matchedBy(
   const ls = layerSpec(spec, layer);
   if (map !== null) {
     const rep = ls.nHeads / ls.nKvHeads, group = Math.floor(head / rep), hd = ls.keyDim, of = group * hd, stride = ls.nKvHeads * hd, at = ls.deltanet ? of : head * hd, B = await map(head), much = p[row] || 1;
-    const own = (kind: "q" | "k", index: number, value: number, by: number, without: number): Part => ({ unit: `L${layer}/${kind}${index}`, kind, layer, index, pole: poleOf(value), fitted: false, value, share: by, without, facts: null });
+    const met = await fits.match(layer);
+    const own = (kind: "q" | "k", index: number, value: number, by: number, without: number): Part => ({ unit: `L${layer}/${kind}${index}`, kind, layer, index, pole: poleOf(value), fitted: false, value, share: by, without, facts: met && matchFacts(met, kind, index, poleOf(value)) });
     /** The query without its neuron `i`, as it meets the keys. */
     const lacking = (i: number): Float32Array => { const less = toward.slice(); for (let j = 0; j < hd; j += 1) less[at + j] -= q[at + i] * B[i * hd + j]; return less; };
     if (ls.deltanet) {

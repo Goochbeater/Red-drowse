@@ -41,6 +41,7 @@ import {
   unitName,
   UnitReader,
   UnitRequestError,
+  type MatchUnitRef,
   type OwnUnitRef,
   type UnitLayerArtifacts,
 } from "./unitReader";
@@ -590,7 +591,7 @@ export class BrowserUnitsService {
                 const name = unitName(ref), unit = fitted.get(name) ?? await requireFitted(session.fits, ref, name);
                 fitted.set(name, unit);
                 if (ref.kind === "ov" && !term.ablation && !ovWrites.has(key)) ovWrites.set(key, await writeOf(session.backend, unit));
-              } else if (term.ablation) {
+              } else if (term.ablation || ref.kind === "q" || ref.kind === "k") {
                 continue;
               } else if (ref.kind === "ov") {
                 if (!ovWrites.has(key)) {
@@ -893,14 +894,14 @@ export class BrowserUnitsService {
     if (rawIndex !== null && !(rawIndex >= 0 && rawIndex < node.forward.rawIds.length)) {
       throw badRequest(`raw_index ${rawIndex} is outside node ${String(nodeId)}'s ${node.forward.rawIds.length} tokens`);
     }
-    const { scales, spec } = session, reduced = units.filter((unit): unit is OwnUnitRef => !unit.fitted && unit.kind !== "ov" && unit.kind !== "qk"), read = units.filter((unit) => unit.kind === "ov" || unit.kind === "qk" || unit.fitted);
+    const { scales, spec } = session, reduced = units.filter((unit): unit is OwnUnitRef => !unit.fitted && (unit.kind === "mlp" || unit.kind === "head")), read = units.filter((unit) => unit.kind !== "mlp" && unit.kind !== "head");
     const result = await unitActivity(session.backend, { nLayers: session.context.nLayers, spec }, scales, node.forward, node.program, {
       top, units: reduced, rawIndex, layers,
     }, this.options.tokenTexts, { canThink: node.canThink }, session.activity);
     if (read.length > 0) {
       const sites = await Promise.all(read.map(async (ref): Promise<SiteUnit> => {
         if (ref.fitted) return tracedBy(await requireFitted(session.fits, ref, unitName(ref)));
-        if (ref.kind === "qk") return askedWith(session.fits, ref, layerSpec(spec, ref.layer).keyDim);
+        if (ref.kind !== "ov") return askedWith(session.fits, ref as MatchUnitRef, layerSpec(spec, ref.layer));
         const [plus, minus] = unitTapScale(scales, spec, ref).value as [number, number];
         return { layer: ref.layer, name: "z", value: (data, at) => { const value = data[at + ref.index]; return value / (value >= 0 ? plus : minus); } };
       }));

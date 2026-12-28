@@ -9,7 +9,7 @@ const server = await createServer({ root: fileURLToPath(new URL("..", import.met
 const near = (found, expected, within, what) => assert.ok(Math.abs(found - expected) <= within, `${what}: ${found} for ${expected}`);
 
 try {
-  const [{ fixtureUnits }, { cpuBlockSitesBackend }, { BrowserUnitsService }, { readAttentionLayer, firing, carrying, basisOf, filterOf, patternOf }, { matchOf, recall }, { DenseSequence }, { parseSteeringExpression }, { outputPushes }, { anatomyTapLayout }, { drawing, layerFile }] = await Promise.all(
+  const [{ fixtureUnits }, { cpuBlockSitesBackend }, { BrowserUnitsService }, { readAttentionLayer, readMatchLayer, firing, carrying, basisOf, filterOf, patternOf }, { matchOf, recall }, { DenseSequence }, { parseSteeringExpression }, { outputPushes }, { anatomyTapLayout }, { drawing, layerFile, matchFile }] = await Promise.all(
     ["units/fixtureUnits", "units/cpuBackend", "units/unitsService", "units/attentionBasis", "units/attention", "units/denseModel", "steeringExpression", "units/fittedUnits", "modelBackend", "units/drawnBasis"].map((name) => server.ssrLoadModule(`/src/hosted/runtime/${name}.ts`)));
   const { model, tokenizer, packs } = await fixtureUnits(), { spec, layerCount: L } = model;
   const { random, normal } = drawing(7);
@@ -53,10 +53,10 @@ try {
   const cpu = cpuBlockSitesBackend(model, { contextTokens: 64 });
   const prompt = [tokenizer.bos ?? 0, ...tokenizer.encode("Kp=q;")], rows = tokenizer.encode("Wx7&zR Kp=q; Wx7&zR"), replays = [];
   const backend = { ...cpu, openReplay: (request, signal) => { replays.push(request); return cpu.openReplay(request, signal); } };
-  const service = ({ fitted = true, lens = true, steering = null, blocks = backend } = {}) => new BrowserUnitsService({
+  const service = ({ fitted = true, lens = true, steering = null, blocks = backend, matches = null } = {}) => new BrowserUnitsService({
     modelId: "fixture",
     blockSites: () => blocks,
-    packs: () => ({ ...packs, lens: (family) => lens ? packs.lens(family) : null, attention: fitted ? { source: "random", layers: () => layers.map(({ layer }) => layer), layer: async (layer) => layers[layer], matches: () => [], match: async () => null } : undefined }),
+    packs: () => ({ ...packs, lens: (family) => lens ? packs.lens(family) : null, attention: fitted ? { source: "random", layers: () => layers.map(({ layer }) => layer), layer: async (layer) => layers[layer], matches: () => matches?.layers ?? [], match: async (layer) => (matches?.layers.includes(layer) ? matches.file : null) } : undefined }),
     tokenTexts: async (ids) => ids.map((id) => tokenizer.decode([id])),
     resolveToken: async (word) => tokenizer.encode(word)[0],
     replay: () => ({ async nodeForward(_node, rawIndex) {
@@ -183,6 +183,37 @@ try {
     await assert.rejects(service({ fitted: false }).request("unitRead", ["L1/q2", {}]), /aren't on this device yet/u);
     await assert.rejects(own.request("unitRead", [`L1/k${G * d}`, {}]), /outside block 1/u);
     assert.equal((await own.request("headPattern", ["node", `L1/k${d - 1}`, {}])).head, 0);
+  }
+
+  // ---- a model whose queries meet its keys through a map (Sprout): each channel of either is a neuron of its own
+  {
+    const own = cpu.capabilities(), H = spec.nHeads, G = spec.nKvHeads, met = matchFile({ q: H * d, k: G * d }, { random, normal }, { mapped: true });
+    const layer = { mixerKind: "attention", deltanet: false, mixerGated: true, mapped: true, dFF: spec.dFF, nHeads: H, nKvHeads: G, headDim: d, keyDim: d }, mapped = { ...cpu, capabilities: () => ({ ...own, blockSpec: { ...own.blockSpec, layers: Array.from({ length: L }, () => layer), hasGatedMixer: true } }) };
+    const facts = readMatchLayer(met, 0, H * d), bare = service({ fitted: false, blocks: mapped }), told = service({ blocks: mapped, matches: { layers: [0], file: facts } });
+    const index = d + 1, names = [`L1/q${index}`, "L0/k1"], plain = await bare.request("unitActivity", ["node", { top: 1, units: names }]), whole = [...prompt, ...rows.slice(0, -1)], seen = [], line = new DenseSequence(model, whole.length);
+    line.forward(whole, { capture: (at, site) => { seen[at] = { q: site.q.slice(), k: site.k.slice() }; } });
+    // Nothing is known of how hard they ever fired: they are told as they are.
+    rows.forEach((_, row) => {
+      const at = prompt.length - 1 + row;
+      near(plain.traces[names[0]][row], seen[1].q[at * H * d + index], 1e-4 * (1 + Math.abs(seen[1].q[at * H * d + index])), "a query neuron where its word looks");
+      if (at + 1 < whole.length) near(plain.traces[names[1]][row], seen[0].k[(at + 1) * G * d + 1], 1e-4 * (1 + Math.abs(seen[0].k[(at + 1) * G * d + 1])), "a key neuron on the word itself");
+    });
+    for (const [kind, heads] of [["q", H], ["k", G]]) {
+      const { attention: most } = await bare.request("unitActivity", ["node", { top: 1, attention: kind }]);
+      assert.deepEqual([most.total, most.synthetic, most.over], [L * heads * d, 0, "alike"]);
+      assert.ok(most.top.every((one) => !one.fitted && one.kind === kind && one.unit === `L${one.layer}/${kind}${one.index}`));
+    }
+    // Where it is known, against that, and by the words of its own two ends.
+    const scaled = (await told.request("unitActivity", ["node", { top: 1, units: ["L0/k1"] }])).traces["L0/k1"];
+    scaled.forEach((value, row) => { const raw = plain.traces["L0/k1"][row]; near(value, raw / Math.max(1, facts.k.top[raw >= 0 ? 1 : 1 + G * d]), 1e-4, "over its strongest"); });
+    const read = await told.request("unitRead", ["L0/k1", {}]), ends = Array.from(facts.k.ends.subarray(5, 10)).filter((id) => id >= 0);
+    assert.deepEqual([read.fitted, read.kind, read.head, read.poles[0].ends.map(({ token_id }) => token_id)], [false, "k", 0, ends]);
+    await assert.rejects(told.request("unitRead", ["L0/qk1", {}]), /L0\/q1, L0\/k1/u);
+    await assert.rejects(told.request("unitRead", [`L0/k${G * d}`, {}]), /outside block 0/u);
+    await assert.rejects(bare.request("unitRead", ["L0/q1", {}]), /isn't on this device yet/u);
+    // Silencing one needs nothing read beforehand: it is a coordinate.
+    const source = await bare.programSource();
+    await source.prepare(parseSteeringExpression("!L1/q3 + 0.5 !L0/k1"));
   }
 
   // ---- a word whose recipe took something out of a head's output: what arrived is what its words are told by

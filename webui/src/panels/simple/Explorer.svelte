@@ -42,7 +42,7 @@
   const depth = (layer: number) => layer / Math.max(1, layers - 1);
   const fits = fitsAttention(), made = (kind: UnitKind, layer: number) => isFitted({ kind, layer }, shape);
   const tintOf = (kind: UnitKind, layer: number) => (made(kind, layer) ? depthTint2 : depthTint)(depth(layer)) ?? "var(--tint)";
-  const ABOUT: Partial<Record<UnitKind, { topic: Topic; text: string }>> = { mlp: { topic: "neuron", text: "About neurons" }, ov: { topic: "ov-neuron", text: "About OV neurons" }, qk: { topic: "qk-neuron", text: "About QK neurons" }, head: { topic: "attention", text: "About attention" } };
+  const ABOUT: Partial<Record<UnitKind, { topic: Topic; text: string }>> = { mlp: { topic: "neuron", text: "About neurons" }, ov: { topic: "ov-neuron", text: "About OV neurons" }, qk: { topic: "qk-neuron", text: "About QK neurons" }, q: { topic: "qk-neuron", text: "About query neurons" }, k: { topic: "qk-neuron", text: "About key neurons" }, head: { topic: "attention", text: "About attention" } };
   const labels = new UnitLabels();
   const finder = new Finder(labels, ["writes", "fires"], 6);
   const named = new Named(() => labels, () => (ref ? [] : (finder.word ? listed : turned.map(({ id }) => id)).flatMap((id) => { const unit = parseUnit(id); return unit ? [{ unit: id, kind: unit.kind }] : []; })));
@@ -210,7 +210,7 @@
       {#if ref && inside}
         <article class:gold style:--own={tintOf(ref.kind, ref.layer)}>
           <header>
-            {#if labelled}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : ref.kind === "qk" ? "Looks for" : "Fires on"}{guess ? " · a guess" : ""}</small>{/if}
+            {#if labelled}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : ref.kind === "qk" || ref.kind === "q" ? "Looks for" : "Fires on"}{guess ? " · a guess" : ""}</small>{/if}
             <h2 aria-label={title}><span use:sheet.says={title}></span></h2>
             <p><UnitMark kind={ref.kind} tint={tintOf(ref.kind, ref.layer)} fitted={gold} unit={ref.id} size={12} />{title === `${NOUN[ref.kind]} ${ref.index}` ? "In" : `${NOUN[ref.kind]} ${ref.index} in`} layer {ref.layer}{poled ? (side === "+" ? ", positive side" : ", negative side") : ""}</p>
           </header>

@@ -139,6 +139,9 @@ export interface AttentionActivity {
   layers: number;
   total: number;
   synthetic: number;
+  /** What the values are over: each one's strongest firing on ordinary text, its typical one, or what every channel of its
+   *  head would have if all were alike. */
+  over: "strongest" | "typical" | "alike";
   /** Tokens they could be read at: none for a key at the very end, where nothing has looked back yet. */
   read: number;
   top: AttentionPeak[];

@@ -23,6 +23,11 @@ export interface LayerSpec {
   readonly mapped?: boolean;
 }
 
+/** How many channels a layer's queries or keys have. (Of a Gated DeltaNet layer both are its key heads'.) */
+export function matchWidth(ls: Pick<LayerSpec, "deltanet" | "nHeads" | "nKvHeads" | "headDim" | "keyDim">, kind: "qk" | "q" | "k"): number {
+  return ls.deltanet ? ls.nKvHeads * ls.keyDim : (kind === "k" ? ls.nKvHeads : ls.nHeads) * ls.headDim;
+}
+
 /** One model's blocks as the unit reads, anatomy and activity read them (softmax attention or
  *  Gated DeltaNet and a dense MLP, under RMSNorms or LayerNorms, sequential or parallel).
  *  `null` means "none". */

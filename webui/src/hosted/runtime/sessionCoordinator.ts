@@ -661,7 +661,7 @@ function validateSessionInfo(value: unknown): SessionInfo {
 
 /** The loaded model's shape, which a session leaves out when its engine describes none. */
 function validateArchitecture(value: unknown): void {
-  const { parameters, attention_neurons: attention, ...shape } = plainObject(value, "Session architecture");
+  const { parameters, attention_neurons: attention, query_neurons: queries, key_neurons: keys, ...shape } = plainObject(value, "Session architecture");
   exactKeys(
     shape,
     ["heads_per_layer", "hidden_size", "layers", "model_type", "neurons_per_layer"],
@@ -675,11 +675,11 @@ function validateArchitecture(value: unknown): void {
     nullablePositiveInteger(shape[key], `Session architecture ${key}`, "INVALID_RUNTIME_RESPONSE");
   }
   if (parameters !== undefined) nonNegativeInteger(parameters, "Session architecture parameters");
-  if (attention === undefined) return;
-  if (!Array.isArray(attention) || attention.length !== shape.layers) {
-    throw invalidResponse("Session architecture attention neurons are invalid");
+  for (const [name, counts] of [["attention", attention], ["query", queries], ["key", keys]] as const) {
+    if (counts === undefined) continue;
+    if (!Array.isArray(counts) || counts.length !== shape.layers) throw invalidResponse(`Session architecture ${name} neurons are invalid`);
+    for (const count of counts) nonNegativeInteger(count, `Session architecture ${name} neurons`);
   }
-  for (const count of attention) nonNegativeInteger(count, "Session architecture attention neurons");
 }
 
 function validateInstrument(value: unknown): void {

@@ -682,6 +682,84 @@
         4096
       ],
       "prefillChunkSize": 1024
+    },
+    {
+      "id": "sprout-1.1-btga-bgdn-nano",
+      "modelType": "base",
+      "architecture": "sprout",
+      "weightFormat": "mlc-q4f32_1",
+      "thinkingProfile": null,
+      "sourceRepository": "stdlogits/sprout-1.1",
+      "sourceRevision": "2624abaa9bf644efb3285d2a12ea1a7ce08be4bf",
+      "convertedRepository": "stdlogits/drowse-web-sprout-1.1-btga-bgdn-nano",
+      "convertedRevision": null,
+      "weightsSha256": null,
+      "tokenizerSha256": "4275328bde9efb475440b9f5841de081c80b767f3f0b9aff9e426e32fdd18d42",
+      "tokenizerConfigSha256": "42e8becc84a214df59d47969dc81d8c65c2c03f09105e48d556cd6a2e073500c",
+      "chatTemplateSha256": null,
+      "hiddenSize": 1152,
+      "layerMap": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "contextProfiles": [
+        2048,
+        4096
+      ],
+      "prefillChunkSize": 1024
+    },
+    {
+      "id": "sprout-1.1-btga-bgdn-pico",
+      "modelType": "base",
+      "architecture": "sprout",
+      "weightFormat": "mlc-q4f32_1",
+      "thinkingProfile": null,
+      "sourceRepository": "stdlogits/sprout-1.1",
+      "sourceRevision": "2624abaa9bf644efb3285d2a12ea1a7ce08be4bf",
+      "convertedRepository": "stdlogits/drowse-web-sprout-1.1-btga-bgdn-pico",
+      "convertedRevision": null,
+      "weightsSha256": null,
+      "tokenizerSha256": "4275328bde9efb475440b9f5841de081c80b767f3f0b9aff9e426e32fdd18d42",
+      "tokenizerConfigSha256": "42e8becc84a214df59d47969dc81d8c65c2c03f09105e48d556cd6a2e073500c",
+      "chatTemplateSha256": null,
+      "hiddenSize": 768,
+      "layerMap": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "contextProfiles": [
+        2048,
+        4096
+      ],
+      "prefillChunkSize": 1024
     }
   ]
 }

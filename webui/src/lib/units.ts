@@ -61,9 +61,10 @@ export function unitTitle(id: string): string {
 }
 
 /** Whether a neuron was fitted to the model's attention afterwards, and isn't one of its own. (A gate in a layer's attention
- *  makes neurons of what that layer carries; what a word looks for and is found by has none anywhere.) */
+ *  makes neurons of what that layer carries, a map between its queries and keys of what a word looks for and is found by.) */
 export function isFitted(ref: Pick<UnitRef, "kind" | "layer">, shape: ModelArchitectureJSON | null | undefined): boolean {
-  return ref.kind === "q" || ref.kind === "k" || (ref.kind === "ov" && !shape?.attention_neurons?.[ref.layer]);
+  const own = ref.kind === "ov" ? shape?.attention_neurons : ref.kind === "q" ? shape?.query_neurons : ref.kind === "k" ? shape?.key_neurons : null;
+  return own !== null && !own?.[ref.layer];
 }
 
 /** What a model of this shape has none of, in a sentence; null where it has the unit, or where its shape doesn't tell.
@@ -77,6 +78,9 @@ export function absentUnit(ref: UnitRef, shape: ModelArchitectureJSON | null | u
   if (ref.kind === "head") return each(shape.heads_per_layer, "attention heads");
   // (How many were fitted to a layer the runtime knows: it says so when one is read.)
   if (fits && isFitted(ref, shape)) return null;
+  const matched = ref.kind === "q" ? shape.query_neurons : ref.kind === "k" ? shape.key_neurons : undefined;
+  if (matched?.[ref.layer]) return each(matched[ref.layer], ref.kind === "q" ? "query neurons" : "key neurons");
+  if (ref.kind === "qk" && shape.query_neurons?.[ref.layer]) return `${no} What a word looks for in layer ${ref.layer} and what it finds are neurons each by itself, like L${ref.layer}q0 and L${ref.layer}k0.`;
   if (ref.kind === "q" || ref.kind === "k") return `This model has no ${ref.kind === "q" ? "query" : "key"} neurons. Its attention is read head by head, like L${ref.layer}Q0.`;
   if (ref.kind === "ov" || ref.kind === "qk") {
     if (!shape.attention_neurons) return `This model has no ${ref.kind.toUpperCase()} neurons. Its attention is read head by head, like L${ref.layer}Q0.`;

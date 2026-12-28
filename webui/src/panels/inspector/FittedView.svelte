@@ -1,8 +1,8 @@
 <script lang="ts">
-  // An attention neuron that was fitted to a head without any of its own, arranged as Neuron Lens shows its key and query
-  // neurons. There is no label for one, and nothing in the weights says what it is about: it is told by the words it was
-  // seen with on ordinary text, on each of its sides (the words it fires on hardest, and the words at the other end of those
-  // looks), by how surely it is there at all, and by what it does in this conversation.
+  // An attention neuron that is told by the words it was seen with on ordinary text, arranged as Neuron Lens shows its key
+  // and query neurons: one that was fitted to a head without any of its own, or one of the model's own queries and keys.
+  // Nothing in the weights says what it is about. Each of its sides has the words it fires on hardest and the words at the
+  // other end of those looks, with how surely it is there at all, and what it does in this conversation.
   import { Icon, Swap, Token, formatValue, tokenParts } from "@stdlogits/logprob";
   import UnitTrace from "./UnitTrace.svelte";
   import Shaded from "./Shaded.svelte";
@@ -18,7 +18,7 @@
   import { steerRack } from "../../lib/stores/steering.svelte";
   import { cursorAtIndex, moveCursor, tokenCursor } from "../../lib/stores/tokenCursor.svelte";
   import { latestReply, nodeActivity, requestNodeActivity, requestUnitRead, retryUnits, unitActivityAvailable, unitRead, unitTerm } from "../../lib/stores/units.svelte";
-  import { firesOn, isFittedRead, lensText, mergedTokens, orderedHalves, parseUnit, peakPole, unitTitle } from "../../lib/units";
+  import { firesOn, isFitted, isFittedRead, lensText, mergedTokens, orderedHalves, parseUnit, peakPole, unitTitle } from "../../lib/units";
   import { UNIT_NOUNS, canPush, type UnitTerm } from "../../lib/unitTerms";
 
   let { id, lean = null }: { id: string; lean?: "+" | "-" | null } = $props();
@@ -26,8 +26,8 @@
   const ref = $derived(parseUnit(id)!), layers = $derived(sessionState.info?.architecture?.layers ?? null);
   $effect(() => { if (!genStatus.active) requestUnitRead(id, true); });
   const loaded = $derived(unitRead(id, true)), read = $derived(loaded?.value && isFittedRead(loaded.value) ? loaded.value : null);
-  /** A QK neuron is the model's own; the others here were fitted. */
-  const made = $derived(ref.kind !== "qk"), labels = new UnitLabels();
+  /** It was fitted, and isn't one of the model's own. */
+  const made = $derived(isFitted(ref, sessionState.info?.architecture)), labels = new UnitLabels();
   $effect(() => { if (!made) labels.want([{ unit: id }]); });
   const told = $derived(made ? null : { "+": labels.rawRow(id, ref.kind, "+"), "-": labels.rawRow(id, ref.kind, "-") }), link = $derived(told?.["+"]?.url ?? told?.["-"]?.url ?? null);
   const tint = $derived((made ? depthTint2 : depthTint)(read?.depth ?? (layers && layers > 1 ? ref.layer / (layers - 1) : 0.5)) ?? "var(--tint)");

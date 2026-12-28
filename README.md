@@ -235,7 +235,8 @@ On Gemma 3 and Qwen3 models, every MLP neuron (`L8/n344`) and attention head
 
 Attention has neurons too: of its queries (`L4/q123`), its keys (`L4/k123`) and its
 output (`L4/ov123`), and in a Gated DeltaNet layer one per key channel (`L7/qk440`).
-Where a layer has a gate they are the model's own. An ordinary softmax head has
+Where a layer has a gate, or a map between its queries and its keys, they are the
+model's own. An ordinary softmax head has
 none, since its parts can be turned any way without changing what it computes, so an
 `attention` pack brings neurons that were fitted to it. Drowse shows those in gold
 and calls them synthetic. They are read over a finished reply. Any of them can be

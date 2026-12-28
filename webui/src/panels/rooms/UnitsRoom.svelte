@@ -265,7 +265,7 @@
     return { pre: whole ? "Most active in this reply" : "Most active here", word: null, meta: units(rows.length) };
   });
   const SIDES = { ov: "output", q: "query", k: "key" } as const;
-  const headingTip = $derived(kind === "attention" ? attended ? `of ${attended.total.toLocaleString()} ${attended.synthetic === attended.total ? "synthetic " : ""}${SIDES[side]} neurons${attended.synthetic && attended.synthetic < attended.total ? `, ${attended.synthetic.toLocaleString()} of them synthetic` : ""} · values over each one's ${attended.synthetic || side !== "ov" ? "strongest" : "typical"} firing on ordinary text` : "" : [
+  const headingTip = $derived(kind === "attention" ? attended ? `of ${attended.total.toLocaleString()} ${attended.synthetic === attended.total ? "synthetic " : ""}${SIDES[side]} neurons${attended.synthetic && attended.synthetic < attended.total ? `, ${attended.synthetic.toLocaleString()} of them synthetic` : ""} · values over ${attended.over === "alike" ? "what every channel of its head would have if all were alike" : `each one's ${attended.over} firing on ordinary text`}` : "" : [
     !whole && pop && nLayers ? `of ${(nLayers * (kind === "mlp" ? pop.nNeurons : pop.nHeads)).toLocaleString()} ${kind === "mlp" ? "neurons" : "heads"}` : "",
     data?.scale && scaleText(data.scale.source) ? `values over each unit's ${scaleText(data.scale.source)}` : "",
     data?.scale?.detail ?? "",

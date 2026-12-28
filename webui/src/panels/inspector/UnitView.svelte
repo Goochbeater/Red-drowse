@@ -65,8 +65,8 @@
 
   $effect(() => { if (!unitsState.catalogRead) void loadCatalog(); });
   const none = $derived(ref ? absentUnit(ref, sessionState.info?.architecture, fitsAttention()) : null);
-  /** One told by the words it was seen with has a view of its own: one that was fitted to a head without any, or a QK neuron. */
-  const made = $derived(ref !== null && !none && fitsAttention() && (ref.kind === "qk" || isFitted(ref, sessionState.info?.architecture)));
+  /** One told by the words it was seen with has a view of its own: one that was fitted to a head without any, or one of the model's own queries and keys. */
+  const made = $derived(ref !== null && !none && fitsAttention() && (ref.kind === "qk" || ref.kind === "q" || ref.kind === "k" || isFitted(ref, sessionState.info?.architecture)));
   $effect(() => { if (!genStatus.active && !none && !made) requestUnitRead(id, hideHubs); });
   const loaded = $derived(unitRead(id, hideHubs));
   /** The read in the other hub mode stands in while this one loads, so the switch never blanks. */

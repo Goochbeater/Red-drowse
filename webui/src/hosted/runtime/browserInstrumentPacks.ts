@@ -782,7 +782,7 @@ export class BrowserInstrumentRegistry {
     });
   }
 
-  /** The layers with QK neurons of their own, and what those were seen with. */
+  /** The layers whose queries and keys have neurons of the model's own, and what those were seen with. */
   matchPackLayers(): readonly number[] {
     return [...this.attention?.matches.keys() ?? []];
   }
@@ -2067,7 +2067,6 @@ async function loadAttention(
     if (files.sha256(path) !== entry.sha256) invalid(`layer ${layer} digest`);
     layers.set(layer, { path, heads: entry.heads, keyHeads: entry.key_heads, headDim: entry.head_dim });
   }
-  if (layers.size === 0) invalid("no layers");
   const matches = new Map<number, { path: string; channels: number }>();
   for (const [name, value] of Object.entries(isRecord(record.matches) ? record.matches : {})) {
     const layer = Number(name);
@@ -2077,6 +2076,7 @@ async function loadAttention(
     if (files.sha256(path) !== entry.sha256) invalid(`layer ${layer} digest`);
     matches.set(layer, { path, channels: entry.channels });
   }
+  if (layers.size + matches.size === 0) invalid("no layers");
   const inOrder = <T>(of: Map<number, T>) => new Map([...of].sort(([a], [b]) => a - b));
   return { source: pack.pack.id, files, layers: inOrder(layers), matches: inOrder(matches) };
 }

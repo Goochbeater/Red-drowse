@@ -333,7 +333,8 @@ try {
     };
     await persist(architecture);
     await persist({ ...architecture, attention_neurons: [0, 12] });
-    for (const wrong of [null, { ...architecture, layers: 0 }, { ...architecture, extra: 1 }, { ...architecture, attention_neurons: [1] }]) {
+    await persist({ ...architecture, query_neurons: [0, 512], key_neurons: [0, 256] });
+    for (const wrong of [null, { ...architecture, layers: 0 }, { ...architecture, extra: 1 }, { ...architecture, attention_neurons: [1] }, { ...architecture, key_neurons: [-1, 256] }]) {
       await assert.rejects(persist(wrong), (error) => error.code === "INVALID_RUNTIME_RESPONSE");
     }
   });

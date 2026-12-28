@@ -1,12 +1,13 @@
 // A fitted attention neuron as a unit (`attentionBasis.ts` has the bases): what it reads of its head's vector, what it
 // adds to it, where in the layer that is, and what it was measured to do. A layer's OV neuron is a fitted one where no gate
-// makes the output's channels neurons; a query or key neuron always is.
+// makes the output's channels neurons, a query or key neuron where no map of the model's own stands between the two.
 //
 // `read . x - mean` is how hard it fires on the head's vector `x`, in spreads over ordinary text, and `write` what a spread
 // of it adds: `x - (read . x - mean) write` is the vector without it, whatever else the head holds.
 import type { BlockSitesSiteRead, BrowserBlockSitesBackend } from "../modelBackend";
 import type { AttentionFits } from "./attention";
 import { carrying, channelFacts, filterOf, firing, patternOf, type AttentionLayer, type ChannelFacts, type MatchLayer } from "./attentionBasis";
+import type { LayerSpec } from "./blockSpec";
 import { driveReplay, type NodeReplayForward } from "./nodeReplay";
 import type { ReplayProgram } from "./replayProgram";
 import type { FittedUnitRef, MatchUnitRef } from "./unitReader";
@@ -54,12 +55,13 @@ export async function requireFitted(fits: AttentionFits | undefined, ref: Fitted
   });
 }
 
-/** What the engine's queries or keys come to when a QK neuron fires as hard as it ever did, on either pole. (The queries are of
- *  the length one over the root of how many channels a head has, the keys of the length one.) One that never went that way is
- *  told against what every channel would have if all were alike. */
-export function matchScale(match: MatchLayer | null, side: "q" | "k", keyDim: number): (channel: number) => [number, number] {
-  const alike = side === "q" ? 1 / keyDim : 1 / Math.sqrt(keyDim);
-  return (channel) => [0, match?.channels ?? 0].map((from) => alike * Math.max(1, match?.[side].top[from + channel] ?? 1)) as [number, number];
+/** What the engine's queries or keys come to when a neuron of theirs fires as hard as it ever did, on either pole. (A Gated
+ *  DeltaNet layer's queries are of the length one over the root of how many channels a head has, its keys of the length one;
+ *  those of a softmax layer behind its map have one as their mean square.) One that never went that way is told against what
+ *  every channel would have if all were alike. */
+export function matchScale(match: MatchLayer | null, side: "q" | "k", { deltanet, keyDim }: Pick<LayerSpec, "deltanet" | "keyDim">): (channel: number) => [number, number] {
+  const alike = !deltanet ? 1 : side === "q" ? 1 / keyDim : 1 / Math.sqrt(keyDim);
+  return (channel) => [0, match?.[side].channels ?? 0].map((from) => alike * Math.max(1, match?.[side].top[from + channel] ?? 1)) as [number, number];
 }
 
 /** What a spread of an OV neuron writes to the residual stream: `W_O` of its pattern. */
@@ -96,10 +98,10 @@ export const tracedBy = (unit: FittedUnit): SiteUnit => ({
   },
 });
 
-/** A QK neuron, where a word asks with it. */
-export async function askedWith(fits: AttentionFits | undefined, ref: MatchUnitRef, keyDim: number): Promise<SiteUnit> {
-  const [plus, minus] = matchScale(await fits?.match(ref.layer) ?? null, "q", keyDim)(ref.index);
-  return { layer: ref.layer, name: "q", value: (data, at) => { const value = data[at + ref.index]; return value / (value >= 0 ? plus : minus); } };
+/** A neuron of the model's own queries or keys: a QK neuron where a word asks with it. */
+export async function askedWith(fits: AttentionFits | undefined, ref: MatchUnitRef, layer: LayerSpec): Promise<SiteUnit> {
+  const name = ref.kind === "k" ? "k" : "q", [plus, minus] = matchScale(await fits?.match(ref.layer) ?? null, name, layer)(ref.index);
+  return { layer: ref.layer, name, own: name === "k", value: (data, at) => { const value = data[at + ref.index]; return value / (value >= 0 ? plus : minus); } };
 }
 
 /** What each of `units` was on every token of a reply, `[tokens]` each: a query neuron on the words that look, a key neuron

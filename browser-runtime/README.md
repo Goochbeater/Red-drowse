@@ -34,10 +34,11 @@ the CPU (a `jlens/` word's direction is its unembedding row, read from melatonin
 fitted layer's R lens).
 The browser reads and steers MLP neurons (`L8/n344`), OV attention neurons (`L3/ov165`) and
 heads (`L20/Q17`, `L21/V19`), and probes them live. A QK neuron (`L7/qk440`, one key channel of
-a Gated DeltaNet layer) can be read over a finished reply and silenced. An ordinary softmax head
-has no neurons, so an `attention` pack brings ones that were fitted to its queries, keys and
-output (`L4/q123`, `L4/k123`, `L4/ov123`): they are read over a finished reply and silenced, and
-an output neuron can be pushed. Probes and gates refuse QK and fitted neurons, and experts
+a Gated DeltaNet layer) can be read over a finished reply and silenced, and so can the query and
+key neurons of a model with a map between the two (Sprout's `L3/q123` and `L3/k123`). An ordinary
+softmax head has no neurons, so an `attention` pack brings ones that were fitted to its queries,
+keys and output (`L4/q123`, `L4/k123`, `L4/ov123`): they are read over a finished reply and
+silenced, and an output neuron can be pushed. Probes and gates refuse all of these, and experts
 (`L24/N17`) parse and are refused everywhere (`UnitsUnavailableError`). Every published pack
 passes the semantic validator (`validate-hosted-core-pack.mjs`,
 `validate-hosted-instrument-pack.mjs`) before catalog inclusion.
@@ -161,6 +162,15 @@ python3 -B browser-runtime/convert_q4_artifacts.py MODEL_ID --source SOURCE_SNAP
 ```
 
 Olmicro 275M is published in f16: it is small, and rounding costs it the most.
+
+Sprout 1.1 comes as training checkpoints in three sizes. `sprout_checkpoint.py` writes one of them as
+the source snapshot the converter reads (`pip install "sprout-lm[hf]"`, 1.0.4 or later), and
+`--model-code sprout.hf:register_auto` lets transformers open it:
+
+```bash
+hf download stdlogits/sprout-1.1 sprout-1.1-btga-bgdn/runs/nano-DBC-s1.pt.13352 --revision SOURCE_REVISION
+python3 -B browser-runtime/sprout_checkpoint.py stdlogits/sprout-1.1-btga-bgdn-nano CHECKPOINT.pt SOURCE_SNAPSHOT
+```
 
 `publish:hosted:model` checks a publish directory against the lock (strictly: only the layout's
 files and `lock-entry.json`; tokenizer digests, config shape, F16 tensors whose data fills the
@@ -402,7 +412,8 @@ every layer.
   half of the text finds it again, and how strongly and how often it fires. A gated output has
   neurons of its own, so Qwen3.5's softmax layers ship keys and queries only, and for its Gated
   DeltaNet layers `match-<L>.safetensors` says which tokens their own QK neurons fired on
-  (`match.py`). The validator reads every layer back through the browser registry and checks that
+  (`match.py`). For a layer with a map the same file holds both sides' neurons, each with the
+  tokens at its other end (`ends`, `aim`, `ends_alike`). The validator reads every layer back through the browser registry and checks that
   each head's neurons add up to it. Publication waits for `attributionApproval` in the corpus
   record, as the lenses' does.
 - **core statistics**: `core/neutral-statistics.*` (unit statistics, `out` and `mid` means, stacked

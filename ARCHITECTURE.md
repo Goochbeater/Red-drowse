@@ -222,8 +222,8 @@ steering as chips over the parsed terms and never reads expression text itself.
   one selector under two clauses is two terms, and equal clauses merge.
 - Repeated terms with equal triggers add up; the same term under two triggers is an error.
 - `!` takes no `~`, `|` or `%`; `%` takes no `~` or `|`; a unit takes none of them and no layer
-  clause. The grammar also names units no hosted model has (`ov`, `qk`, `V` heads and `MLP`
-  experts); the browser refuses them (422).
+  clause. The grammar also names `MLP` experts, which no hosted model has; the browser refuses
+  them (422), and a unit of a kind the model's layer has none of.
 - A bare name resolves through one ladder (`selectors.rs`): a node label, then a two-node
   concept, then a plain key. A tie is an error, never a guess.
 
@@ -316,6 +316,8 @@ across a turn) add taps where the model's parts meet the residual; drowse-core's
 **Attention's neurons.** A head's queries, keys and output can each be turned any way without
 changing what it computes, so a softmax head has no neurons of its own. A layer with a gate on its
 output has output neurons (`ov`), and a Gated DeltaNet layer also has one per key channel (`qk`).
+Sprout puts a learned map between the queries and the keys of every layer (`LayerSpec.mapped`), and
+then each channel of either is a neuron by itself (`q`, `k`); `ModelArchitectureJSON` counts them.
 Everywhere else an `attention` pack brings neurons that were fitted (`browser-runtime/attention`),
 and the interface shows those in gold and calls them synthetic. They are read over a finished reply
 (`units/attention.ts`); a probe or a gate on one is refused.
@@ -328,16 +330,61 @@ to it added, so the word's lead over an average one is exactly the sum of what e
 What a neuron fired with is split the same way over what stood before it. Norms, open gates, where
 a head looked and how a router mixed the earlier layers are held as they were. A node's flow is the
 part of the logit that goes through it. The box is taken apart first, then the nodes with the most
-flow, up to six steps back.
+flow, up to six steps back. `Circuits.svelte` in the Simple view shows a whole answer this way, and
+a box of the Technical view's lens grid opens its own (`rooms/lens/Traces.svelte`). A word's menu,
+the reading of a word and an answer's menu lead there through `openCircuit` (`stores/mode.svelte.ts`).
 
-## 9. Known boundaries
+## 9. The picture
+
+The dashboard draws the model and its readings with one light engine (`webui/src/lib/river`).
+
+**Courses.** What is drawn is a list of courses, and a course is a line with a width and a number of
+lights (`Course` in `engine.ts`). The lights of the model's own course are its units, laid out from the
+first layer to the last; one light stands for several where there are more than a device can draw. Every other
+course is a share of something (a word's probability, what a neuron gave) and is as wide as that share
+from one end to the other. The graphics card works out each light's place from the courses once a frame,
+so a change of the picture is a new list of courses and the lights go over to it from where they are.
+
+**Scenes.** A page has one canvas for the model's river (`Stage` in `stage.svelte.ts`). A view opens a
+scene in an element of its own and lays its courses there, in that element's pixels; the canvas moves
+into the scene that was opened last, and the one before keeps a still picture while it fades. A canvas
+that is moved or grown has to have its courses laid again (`shift`), since their places are told from
+its corner. `given.ts` takes over lights that something else has drawn, such as the homepage's sea.
+
+**What stands in the light.** A field one writes in is a pane of glass that the picture behind it draws
+(`panes.ts`). Its style sheet gives up its own background while `data-lit` is on it, and its light starts
+from nothing at that moment. An element with `data-catch` is lit along its rim from the side the light is
+on, in its color and strength: the engine reads a small copy of the picture back a few times a second and
+`shed.ts` adds up what reaches each part of the rim.
+
+**Units.** A unit has one shape everywhere: a dot for an MLP neuron, a rounded square for an output
+neuron, a square on its corner for a QK neuron, whose upper half is the key and lower half the query. Its
+color is its layer's place in the ramp, or gold where it was fitted (`isFitted` in `units.ts`). The
+river draws it with `MARK` in `shaders.ts`; `UnitMark.svelte` draws it in text from the pictures in
+`lib/ui/marks`, which `webui/scripts/make-marks.mjs` cuts by the same law. A change to one is a change to
+both.
+
+**Plain lines.** Settings offers Immersive and Minimal (`look.svelte.ts`). In Minimal, and where there is
+no WebGL 2, `plain.ts` draws the same courses as solid bands. A view lays its courses the same way for
+both and asks `look.plain` only about what stands around them.
+
+**Rest.** The engine draws up to 60 pictures a second while something is on its way, fewer otherwise, and
+stops 75 seconds after the last touch, on a hidden page and for someone who asked for less motion. A
+device that can't keep up gets fewer lights and fewer pixels (`GRADES`).
+
+**The loom and the circuits** have a ground of their own that is larger than the window. `loom/delta.ts`
+and `simple/circuitMap.ts` place everything on it without a component or a store, so that both are tested
+by themselves; `loom/camera.ts` turns one position and zoom into the CSS transform for the text and the
+matrix for the streams.
+
+## 10. Known boundaries
 
 - Token anatomy needs a lens pack and the core pack's neutral statistics; unit activity, probes and
   steering need only the core pack. The published core pack of Qwen3.5 2B Base has no such
   statistics, so every unit call on it is refused (`UnsupportedBlockError`, 422) until a new one is
   published.
-- Experts parse and are refused everywhere. QK neurons and fitted ones are read over a finished
-  reply and can be silenced; only an output neuron can be pushed.
+- Experts parse and are refused everywhere. Neurons of the queries and keys and fitted ones are read
+  over a finished reply and can be silenced; only an output neuron can be pushed.
 - Unit readings are relative to typical firing on Drowse's neutral statements, a small sample.
 - Off its surface (relative residual near 1) a curved probe's coordinates name the nearest
   surface point of a state that is not near any, and that point turns on small differences in the
@@ -351,7 +398,7 @@ flow, up to six steps back.
 - Equal strength is not equal coherence: whitened-unit targets unify how hard a push is, not how
   far a concept can be pushed before the text breaks.
 
-## 10. Change map
+## 11. Change map
 
 Change the narrowest owner first:
 
@@ -365,5 +412,7 @@ Change the narrowest owner first:
   measurement record, the contract's types, the dashboard.
 - **A model**: melatonin's architecture first, then the lock, its packs and the catalog
   (`browser-runtime/README.md`).
+- **How something is drawn**: the courses its view lays, then the engine. Look at it in light and in
+  plain lines, on a phone, and while it changes.
 - **A sampling field**: recipes save every field, so a new one changes saved chats and the
   runtime contract.
