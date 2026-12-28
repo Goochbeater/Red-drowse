@@ -4,7 +4,8 @@
   import { Icon, Expander, expand } from "@stdlogits/logprob";
   import { view, sizeOf, type Door } from "./door.svelte";
   import { modelsForChooser } from "./modelSelection";
-  import { makerOf, MOST, shapeOf } from "./modelShapes";
+  import { makerOf, shapeOf } from "./modelShapes";
+  import ModelStream from "./ModelStream.svelte";
   import { formatBytes } from "../../lib/format/bytes";
   import type { HostedModelOption } from "../../lib/shell";
   import LightBar from "../../lib/ui/LightBar.svelte";
@@ -20,12 +21,9 @@
   const watch = (row: Element) => { const eyes = new IntersectionObserver(([one]) => { seen = one.isIntersecting; }, { rootMargin: "-72px 0px -24px 0px", threshold: 0.7 }); eyes.observe(row); return () => { eyes.disconnect(); seen = null; }; };
 
   /** What to expect of it, in a line. */
-  function about(model: HostedModelOption): string {
-    const pace = model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond * 0.75)} words a second here` : null;
-    if (model.modelType === "base") return [makerOf(model.modelId) ?? "Goes on from what you write", pace].filter(Boolean).join(" · ");
-    const good = model.tier === "fastest" ? "The smallest. Quick but often wrong" : model.tier === "quality" ? "The best answers. Takes the most memory" : "Good answers for its size";
-    return [model.fit === "recommended" ? "Suits this device" : good, pace].filter(Boolean).join(" · ");
-  }
+  const about = (model: HostedModelOption): string => model.modelType === "base" ? makerOf(model.modelId) ?? "Goes on from what you write" : model.fit === "recommended" ? "Suits this device" : model.tier === "fastest" ? "The smallest. Quick but often wrong" : model.tier === "quality" ? "The best answers. Takes the most memory" : "Good answers for its size";
+  /** How fast it has been on this device. (It stands with what it is good for, or on a phone with how large it is.) */
+  const pace = (model: HostedModelOption): string => model.measuredTokensPerSecond ? ` · ${Math.round(model.measuredTokensPerSecond * 0.75)} words a second` : "";
   const tools = $derived<Record<HostedModelOption["firstRunPacks"][number]["kind"], [name: string, tells: string]>>(technical ? {
     jlens: ["R lens", "What each layer would have said"], slens: ["S lens", "What the early layers have read"], units: ["Units", "Search, read, push and silence them"], attention: ["Attention bases", "Query, key and output neurons for every head"], sae: ["SAE", "Learned features to read and steer by"],
   } : {
@@ -36,22 +34,16 @@
   const facts = (model: HostedModelOption): [string, string][] => { const { layers, each } = shapeOf(model.modelId); return [["Layers", `${layers}`], ["Neurons", (layers * each).toLocaleString("en-US")], ["Reads at most", `${model.contextTokens.toLocaleString("en-US")} tokens`], ["Languages", model.language], ["Speed here", model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond)} tokens a second` : "Measured at its first reply"], ["Precision", /f16/.test(model.id) ? "16-bit" : "4-bit"]]; };
 </script>
 
-<!-- (While its files come, its layers light up one after the other, as far as they are.) -->
-{#snippet glyph(model: HostedModelOption, lit: number | null, going: boolean)}
-  {@const { layers, each } = shapeOf(model.modelId)}{@const high = 30 * Math.sqrt(each / MOST)}
-  <svg class="glyph" viewBox="0 0 112 32" width="112" height="32" aria-hidden="true" class:here={model.setupComplete}>{#each { length: layers } as _, i (i)}<rect class:lit={lit !== null && i < Math.floor(lit * layers)} class:next={going && i === Math.floor((lit ?? 0) * layers)} x={1 + i * 3} y={16 - high / 2} width="2" height={high} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>
-{/snippet}
-
 {#snippet row(model: HostedModelOption)}
   {@const own = coming(model.id)}{@const short = door.short(model)}{@const wide = opened === model.id}{@const asked = door.asking?.id === model.id ? door.asking.what : null}
-  <li class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
+  <li class:here={model.setupComplete} class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} style:--long="{shapeOf(model.modelId).layers * 4 + 1}px" {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
     <div class="line">
       <button type="button" class="what" aria-expanded={wide} aria-label="{model.name}: {wide ? 'less' : 'more'} about it" onclick={() => { opened = wide ? null : model.id; }}>
-        {@render glyph(model, own ? share : model.partialBytes ? model.partialBytes / Math.max(1, model.remainingDownloadBytes) : null, own)}
+        <span class="glyph"><ModelStream id={model.modelId} here={model.setupComplete} share={own ? share : model.partialBytes ? model.partialBytes / Math.max(1, model.remainingDownloadBytes) : null} going={own} /></span>
         <span class="name">{model.name}</span>
-        <span class="about">{about(model)}</span>
+        <span class="about">{about(model)}{#if pace(model)}<span class="pace">{pace(model)} here</span>{/if}</span>
       </button>
-      <span class="size">{model.setupComplete ? sizeOf(model) : short > 0 ? `Needs ${formatBytes(short)} more room` : model.installed && !model.partialBytes && !own ? `Its tools are missing, ${sizeOf(model)}` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - model.partialBytes))} to go` : sizeOf(model)}</span>
+      <span class="size">{model.setupComplete ? sizeOf(model) : short > 0 ? `Needs ${formatBytes(short)} more room` : model.installed && !model.partialBytes && !own ? `Its tools are missing, ${sizeOf(model)}` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - model.partialBytes))} to go` : sizeOf(model)}<span class="pace">{pace(model)}</span></span>
       <span class="does">
         {#if model.setupComplete}<button type="button" class="dw-button" disabled={door.loading} onclick={() => onopen(model.id, false)}>Open</button>
         {:else if own}<button type="button" class="dw-quiet" disabled={down.phase !== "downloading"} onclick={() => door.pause()}>Pause</button>
@@ -82,7 +74,7 @@
           {:else}
             {#if model.setupComplete}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => onopen(model.id, true)}>New chat</button><button type="button" class="dw-quiet" disabled={door.loading} onclick={() => { door.asking = { what: "remove", id: model.id }; }}>Remove it</button>
             {:else if model.partialBytes && !own && door.controller.discardPartialDownload}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => { door.asking = { what: "discard", id: model.id }; }}>Throw away what has come</button>{/if}
-            <a href={model.sourceUrl} target="_blank" rel="noreferrer">Source</a>{#if model.license}<a href={model.license.url} target="_blank" rel="noreferrer">{model.license.name} license</a>{/if}
+            <div class="links"><a href={model.sourceUrl} target="_blank" rel="noreferrer">Source</a>{#if model.license}<a href={model.license.url} target="_blank" rel="noreferrer">{model.license.name} license</a>{/if}</div>
           {/if}
         </div>
       </div></div>
@@ -108,23 +100,19 @@
   .open { background: var(--wash); --ground: var(--wash2); }
   .chosen:not(.open) { background: color-mix(in oklab, var(--tint) 8%, var(--paper)); }
   .line { display: grid; grid-template-columns: minmax(0, 1fr) auto 132px 40px; align-items: center; gap: 16px; min-height: 72px; padding: 0 8px 0 0; }
-  .what { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 20px; align-self: stretch; align-content: center; min-width: 0; padding: 10px 0 10px 14px; border: 0; border-radius: 22px; background: none; text-align: start; cursor: pointer; }
+  .what { display: grid; grid-template-columns: 146px minmax(0, 1fr); grid-template-rows: auto auto; align-items: center; column-gap: 24px; align-self: stretch; align-content: center; min-width: 0; padding: 10px 0 10px 14px; border: 0; border-radius: 22px; background: none; text-align: start; cursor: pointer; }
   .glyph { grid-row: 1 / 3; }
-  .glyph rect { fill: color-mix(in oklab, var(--ink3) 55%, var(--paper)); transition: fill var(--shift) var(--ease); }
-  .here rect, .glyph .lit { fill: color-mix(in oklch, var(--deep), var(--late) calc(var(--i) * 100%)); }
-  .next { animation: next 1.6s var(--ease) infinite alternate; }
-  @keyframes next { to { fill: color-mix(in oklch, var(--deep), var(--late) calc(var(--i) * 100%)); } }
-  @media (prefers-reduced-motion: reduce) { .next { animation: none; } }
+  .size .pace { display: none; }
   .bar { padding: 0 20px 10px 14px; }
   .name { color: var(--ink); font: 600 18px/24px var(--display); letter-spacing: -0.005em; }
-  .about { color: var(--ink2); font: 500 14.5px/20px var(--text); }
+  .about { color: var(--ink2); font: 500 14.5px/20px var(--text); text-wrap: balance; }
   .size { color: var(--ink2); font: 500 14.5px/20px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .does { display: grid; }
   .does button { justify-content: center; width: 100%; }
   .not { color: var(--ink3); font: var(--type-small); text-align: center; }
   .turn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink3); cursor: pointer; transition: rotate var(--glide) var(--ease); }
   .open .turn { rotate: 180deg; }
-  .in { display: grid; gap: 16px; padding: 4px 20px 20px 146px; }
+  .in { display: grid; gap: 16px; padding: 4px 20px 20px 184px; }
   p { margin: 0; max-width: 40em; color: var(--ink2); font: 500 15px/23px var(--text); text-wrap: pretty; }
   .warn { color: var(--ink); }
   .fine { color: var(--ink3); font: var(--type-small); }
@@ -146,7 +134,8 @@
   .foot span { flex: 1 1 100%; }
   .foot a { padding: 8px 10px; color: var(--ink2); font: var(--type-control); }
   .foot .dw-quiet { background: var(--wash2); }
-  .foot a:first-child { padding-left: 0; }
+  .links { display: flex; flex-wrap: wrap; }
+  .links:first-child { margin-left: -10px; }
   .kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 40px 0 8px; color: var(--ink); font: 600 18px/26px var(--display); }
   .kind span { color: var(--ink2); font: 500 14.5px/20px var(--text); }
   .compare { margin-top: 20px; }
@@ -159,14 +148,18 @@
   .open .does .dw-quiet, .chosen .does .dw-quiet { background: var(--wash2); }
   @container (max-width: 720px) {
     .line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "what does" "size does"; gap: 0 10px; padding: 0 12px 0 0; min-height: 64px; }
-    .what { grid-area: what; grid-template-columns: minmax(0, 1fr); padding: 12px 0 2px 14px; }
-    .glyph { display: none; }
-    .size { grid-area: size; padding: 0 14px 12px; font-size: 14px; color: var(--ink3); }
+    .what { grid-area: what; grid-template-columns: minmax(0, 1fr); padding: 12px 0 4px 14px; }
+    /* (The model stands in the line of what it takes.) */
+    .glyph { grid-row: 3; display: grid; place-content: center start; height: 28px; transform-origin: left; scale: 0.5; }
+    .size { grid-area: size; display: flex; align-items: center; height: 28px; margin-top: -32px; padding: 0 14px 0 calc(26px + 0.5 * var(--long)); font-size: 14px; color: var(--ink3); pointer-events: none; }
+    .about .pace { display: none; }
+    .size .pace { display: inline; white-space: pre; }
     .does { grid-area: does; align-self: center; }
     .does button { width: auto; min-width: 104px; }
     .not { max-width: 80px; }
     .turn { display: none; }
-    .in { padding: 4px 14px 16px; }
+    .in { padding: 12px 14px 16px; }
+    .links { margin-left: -10px; }
     dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
