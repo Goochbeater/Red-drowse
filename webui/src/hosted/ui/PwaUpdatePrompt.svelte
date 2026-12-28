@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { MorphText, fadeOut, rise } from "@stdlogits/logprob";
+  import { MorphText } from "@stdlogits/logprob";
   import { onDestroy, onMount } from "svelte";
   import { registerUpdateActions } from "../../lib/webmcp/lifecycle";
   import { registerSW } from "virtual:pwa-register";
   import { userFacingError } from "../../lib/runtime/userFacingError";
+  import { afloat, noticeIn, noticeOut } from "../../lib/ui/notice";
   import { hostedNetworkIsOffline } from "../runtime/networkState";
   import {
     UPDATE_REMINDER_KEY, readUpdateReminder, markUpdateShown,
@@ -12,6 +13,8 @@
 
   const UPDATE_CONTROL_TIMEOUT_MS = 10_000;
   const CONFIRMATION_MS = 5_000;
+  /** How long a notice stays that asks for nothing. */
+  const PASSIVE_MS = 12_000;
 
   let {
     onPrepareReload,
@@ -45,6 +48,15 @@
   let reminderTimer: number | undefined;
   let confirmationTimer: number | undefined;
   let deferredStartTimer: number | undefined;
+
+  const passive = $derived(offlineReady && showOfflineReady && !updateAvailable && !registrationError);
+  /** Somebody is about to use it. */
+  let stays = $state(false);
+  $effect(() => {
+    if (!passive || stays) return;
+    const timer = window.setTimeout(() => { if (!noticeEl?.contains(document.activeElement)) offlineReady = false; }, PASSIVE_MS);
+    return () => window.clearTimeout(timer);
+  });
 
   onMount(() => {
     void initializeServiceWorker();
@@ -262,100 +274,60 @@
   }
 </script>
 
-{#if updateAvailable || (offlineReady && showOfflineReady) || registrationError}
-  <div
-    bind:this={noticeEl}
-    class="pwa-notice"
-    class:first-update={updateAvailable && firstUpdateEntrance}
-    class:passive={offlineReady && !updateAvailable && !registrationError}
-    role={registrationError ? "alert" : "status"}
-    aria-live={registrationError ? "assertive" : "polite"}
-    aria-atomic="true"
-    aria-busy={applying}
-    onfocusin={rememberReturnFocus}
-    in:rise={{ duration: updateAvailable ? 0 : undefined }}
-    out:fadeOut
-  >
-    <div>
-      {#if updateAvailable}
-        <strong>A Drowse update is ready.</strong>
-        {#if confirmingPause && downloadActive}
-          <span>Updating pauses your download. Files already downloaded are kept. You can go on after the update.</span>
+<div class="pwa-notices" {@attach afloat}>
+  {#if updateAvailable || (offlineReady && showOfflineReady) || registrationError}
+    <div
+      bind:this={noticeEl}
+      class="notice pwa-notice"
+      class:first-update={updateAvailable && firstUpdateEntrance}
+      class:passive
+      data-catch
+      role={registrationError ? "alert" : "status"}
+      aria-live={registrationError ? "assertive" : "polite"}
+      aria-atomic="true"
+      aria-busy={applying}
+      onfocusin={rememberReturnFocus}
+      onpointerenter={() => { stays = true; }}
+      onpointerleave={() => { stays = false; }}
+      in:noticeIn
+      out:noticeOut
+    >
+      <i class="edge" aria-hidden="true"></i>
+      <div class="says">
+        {#if updateAvailable}
+          <strong>A Drowse update is ready.</strong>
+          {#if confirmingPause && downloadActive}
+            <span>Updating pauses your download. Files already downloaded are kept. You can go on after the update.</span>
+          {:else}
+            <span>Your installed models and conversations will stay on this device.</span>
+          {/if}
+        {:else if passive}
+          <strong>Drowse is ready offline.</strong>
+          <span>A model that is on this device opens and answers without a connection.</span>
         {:else}
-          <span>Your installed models and conversations will stay on this device.</span>
+          <strong>Offline app setup failed.</strong>
+          <span>{registrationError}</span>
         {/if}
-      {:else if offlineReady && !registrationError}
-        <strong>Drowse is ready offline.</strong>
-        <span>A model that is on this device opens and answers without a connection.</span>
-      {:else}
-        <strong>Offline app setup failed.</strong>
-        <span>{registrationError}</span>
-      {/if}
+      </div>
+      <div class="does">
+        {#if updateAvailable}
+          <button type="button" class="dw-quiet" disabled={applying} onclick={remindLater}>Update later</button>
+          <button type="button" class="dw-button" disabled={applying} aria-busy={applying} onclick={() => void applyUpdate(confirmingPause)}>
+            <MorphText text={applying ? "Saving local work…" : confirmingPause && downloadActive ? "Pause and update" : "Update and reload"} numbers={false} />
+          </button>
+        {:else}
+          <button type="button" class="dw-quiet" onclick={dismissNotice}>Dismiss</button>
+        {/if}
+      </div>
     </div>
-    <div class="pwa-actions">
-      {#if updateAvailable}
-        <button type="button" class="primary" disabled={applying} aria-busy={applying} onclick={() => void applyUpdate(confirmingPause)}>
-          <MorphText text={applying ? "Saving local work…" : confirmingPause && downloadActive ? "Pause and update" : "Update and reload"} numbers={false} />
-        </button>
-        <button type="button" disabled={applying} onclick={remindLater}>
-          Update later
-        </button>
-      {:else}
-        <button
-          type="button"
-          onclick={dismissNotice}
-        >Dismiss</button>
-      {/if}
+  {:else if confirmation}
+    <div class="notice pwa-notice pwa-confirmation" data-catch role="status" aria-live="polite" aria-atomic="true" in:noticeIn out:noticeOut>
+      <i class="edge" aria-hidden="true"></i>
+      <div class="says"><span>{confirmation}</span></div>
     </div>
-  </div>
-{/if}
-
-{#if confirmation}
-  <div
-    class="pwa-notice pwa-confirmation"
-    role="status"
-    aria-live="polite"
-    aria-atomic="true"
-    in:rise
-    out:fadeOut
-  >
-    <span>{confirmation}</span>
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
-  /* An update or offline notice: a wash card in the corner, one sentence and its two choices. */
-  .pwa-notice {
-    position: fixed;
-    z-index: 45;
-    inset-inline-end: calc(var(--s5) + env(safe-area-inset-right, 0px));
-    bottom: calc(var(--s5) + env(safe-area-inset-bottom, 0px));
-    display: grid;
-    gap: var(--s3);
-    width: min(440px, calc(100vw - var(--s5) * 2 - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
-    max-height: calc(100dvh - var(--s6) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-    overflow-y: auto;
-    padding: var(--s4) var(--s5);
-    border-radius: var(--r-row);
-    background: var(--wash2);
-    color: var(--ink2);
-    font: var(--type-small);
-  }
-  .pwa-notice > div:first-child { display: grid; gap: var(--s1); }
-  .pwa-notice strong { color: var(--ink); font: var(--type-label); }
-  .pwa-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-  .pwa-actions button { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: opacity var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
-  .pwa-actions button.primary { padding: 0 var(--s5); background: var(--ink); color: var(--paper); }
-  .pwa-actions button:active:not(:disabled) { scale: 0.97; }
-  .pwa-actions button:disabled { opacity: 0.4; cursor: default; }
-  @media (hover: hover) {
-    .pwa-actions button:hover:not(:disabled) { background: var(--wash); }
-    .pwa-actions button.primary:hover:not(:disabled) { background: var(--ink); opacity: 0.86; }
-  }
-  .pwa-confirmation { display: flex; align-items: center; gap: var(--s3); }
-  @media (max-width: 720px) {
-    .pwa-notice { inset-inline: var(--s4); bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); width: auto; padding: var(--s4); }
-    .pwa-actions button { flex: 1 1 auto; height: 44px; }
-  }
-  @media (forced-colors: active) { .pwa-notice { border: 1px solid CanvasText; } }
+  .pwa-notices { z-index: 45; }
 </style>
