@@ -31,7 +31,8 @@
   function drag(event: PointerEvent & { currentTarget: HTMLInputElement }): void { x = event.clientX; if (held !== null) held = under(event.currentTarget); }
   const free = () => { pressed = false; held = null; };
   function slide(event: Event & { currentTarget: HTMLInputElement }): void {
-    const raw = Number(event.currentTarget.value), next = Math.abs(raw) < (max - min) * 0.022 ? 0 : raw;
+    // (A finger finds nothing by coming near it. A key goes step by step, and would never get away from it.)
+    const raw = Number(event.currentTarget.value), next = pressed && Math.abs(raw) < (max - min) * 0.022 ? 0 : raw;
     if (next === 0) event.currentTarget.value = "0";
     if (pressed) held = under(event.currentTarget);
     onset(next);

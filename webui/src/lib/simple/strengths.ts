@@ -49,10 +49,29 @@ export const MEASURED: Readonly<Record<string, Readonly<Record<string, Strength>
   },
 };
 
+/** How strongly a word can be kept in mind. Measured on the hosted models (2026-12-28): six everyday words at five
+ *  strengths over two questions, or two beginnings of a text for a base model. `first` is where the word turned up most
+ *  often in an answer that stayed whole; up to `most` at least a third of the answers did. */
+export const WORDS: Readonly<Record<string, Strength>> = {
+  "qwen3-1.7b": { first: 0.2, most: 0.3 },
+  "gemma3-1b-pt": { first: 0.1, most: 0.2 },
+  "gemma3-270m-instruct": { first: 0.05, most: 0.07 },
+  "olmicro-275m-base": { first: 0.1, most: 0.15 },
+  "olmicro-450m-base": { first: 0.1, most: 0.15 },
+  "olmicro-810m-base": { first: 0.1, most: 0.2 },
+  "sprout-1.1-btga-bgdn": { first: 0.25, most: 0.4 },
+  "sprout-1.1-btga-bgdn-nano": { first: 0.25, most: 0.4 },
+  "sprout-1.1-btga-bgdn-pico": { first: 0.2, most: 0.4 },
+};
+/** Where nothing has been measured. */
+const WORD: Strength = { first: 0.15, most: 0.3 };
+
 const bare = (id: string) => id.toLowerCase().split("/").at(-1)!;
 
 export const measuredStrength = (model: string | null | undefined, concept: string, end: string): Strength | null => MEASURED[bare(model ?? "")]?.[`${bare(concept)}%${end}`] ?? null;
 export const strengthOf = (model: string | null | undefined, concept: string, end: string): Strength => measuredStrength(model, concept, end) ?? UNMEASURED;
+
+export const wordStrength = (model: string | null | undefined): Strength => WORDS[bare(model ?? "")] ?? WORD;
 
 /** Pushes add up: three traits, each at a strength the model stands alone, take an answer apart together. As a share of
  *  what it stands: two at half of theirs (1 in all) left the measured answers whole, and 1.5 did not. */

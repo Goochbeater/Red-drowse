@@ -24,7 +24,7 @@
   import { Named } from "../../lib/simple/named.svelte";
   import { Finder } from "../../lib/simple/finder.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
-  import { load, pressed, strengthOf } from "../../lib/simple/strengths";
+  import { load, pressed, strengthOf, wordStrength } from "../../lib/simple/strengths";
   import type { Place } from "../../lib/simple/place";
   import Beside from "./Beside.svelte";
   import Dial from "./Dial.svelte";
@@ -124,15 +124,23 @@
   const total = $derived([...used.values()].reduce((sum, own) => sum + own, 0)), heavy = $derived(used.size > 1 && total > 1.15);
   /** Bring all of them down together until the model stands it. */
   function ease(): void { const by = 1 / total; for (const one of concepts) { const value = lean(one); if (value) turn(one, Math.sign(value) * Math.max(0.05, Math.abs(value) * by), one.labels.length > 2 ? undefined : one.labels[value < 0 ? 1 : 0]); } }
+  /** Words that are being checked, at the strengths they were given: the first check waits for the lens. */
+  let coming = $state<Record<string, number>>({});
   async function keep(key: string, own: string, value: number): Promise<void> {
-    if (value === 0) { removeSteerEntry(key); return; }
+    if (value === 0) { delete coming[key]; removeSteerEntry(key); return; }
     if (!steerRack.entries.has(key)) {
-      try { const known = await apiInstruments.validateLensToken?.(own); if (known && "valid" in known && known.valid === false) { nothing = `To this model “${own}” is more than one piece. It can't be kept in mind as one word.`; return; } } catch { /* (It is checked again when the answer is asked for.) */ }
+      const waits = key in coming;
+      coming[key] = value;
+      if (waits) return;
+      try { const known = await apiInstruments.validateLensToken?.(own); if (known && "valid" in known && known.valid === false) { nothing = `To this model “${own}” is more than one piece. It can't be kept in mind as one word.`; delete coming[key]; return; } } catch { /* (It is checked again when the answer is asked for.) */ }
+      if (!(key in coming)) return;
+      value = coming[key];
+      delete coming[key];
       addJLensToRack(own);
     }
     patchSteerEntry(key, { alpha: Number(value.toFixed(2)) } as never, ["jlens"]);
   }
-  const alphaOf = (key: string) => { const entry = entryOf(key); return entry && "alpha" in entry && typeof entry.alpha === "number" && !("ablate" in entry && entry.ablate) ? entry.alpha : 0; };
+  const alphaOf = (key: string) => { if (key in coming) return coming[key]; const entry = entryOf(key); return entry && "alpha" in entry && typeof entry.alpha === "number" && !("ablate" in entry && entry.ablate) ? entry.alpha : 0; };
   const silenced = (key: string) => { const entry = entryOf(key); return entry?.mode === "unit" && entry.ablate; };
 
   const active = $derived([...steerRack.entries].filter(([, entry]) => entry.enabled));
@@ -175,9 +183,10 @@
                 {@const left = strengthOf(model, row.key, down ?? `-${up}`)}
                 {@const others = total - (used.get(row.key) ?? 0)}
                 <!-- (Each side goes as far as the model stands it, so a dial's end means the same on all of them.) -->
-                <Dial value={lean(row) / (lean(row) < 0 ? left : right).most} start={[pressed(left, others) / left.most, pressed(right, others) / right.most]} ends={[down ? capital(plain(down)) : "Less", capital(plain(up))]} name={down ? `${plain(down)} or ${plain(up)}` : plain(up)} amount={Math.abs(lean(row)).toFixed(2)} tint={tintOf(row.key)} onset={(value) => turn(row, value * (value < 0 ? left : right).most)} />
+                <Dial value={lean(row) / (lean(row) < 0 ? left : right).most} step={0.01 / Math.min(left.most, right.most)} start={[pressed(left, others) / left.most, pressed(right, others) / right.most]} ends={[down ? capital(plain(down)) : "Less", capital(plain(up))]} name={down ? `${plain(down)} or ${plain(up)}` : plain(up)} amount={Math.abs(lean(row)).toFixed(2)} tint={tintOf(row.key)} onset={(value) => turn(row, value * (value < 0 ? left : right).most)} />
               {:else if row.kind === "word"}
-                <Dial value={alphaOf(row.key)} min={0} max={0.3} start={0.2} ends={[null, `“${row.word}”`]} name="How much it keeps “{row.word}” in mind" amount={alphaOf(row.key).toFixed(2)} tint={tintOf(row.key)} onset={(value) => void keep(row.key, row.word, value)} />
+                {@const stands = wordStrength(model)}
+                <Dial value={alphaOf(row.key) / stands.most} min={0} step={0.01 / stands.most} start={stands.first / stands.most} ends={[null, `“${row.word}”`]} name="How much it keeps “{row.word}” in mind" amount={alphaOf(row.key).toFixed(2)} tint={tintOf(row.key)} onset={(value) => void keep(row.key, row.word, value * stands.most)} />
               {:else if row.kind === "unit"}
                 {@const unit = parseUnit(row.key)!}
                 {@const side = isPoled(unit.kind) ? row.pole : null}
@@ -209,14 +218,14 @@
 </Beside>
 
 <style>
-  .find { display: flex; align-items: center; gap: 10px; height: 46px; margin-top: 10px; padding: 0 8px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); transition: background-color var(--fast) var(--ease); }
-  :global(.over) .find { margin-right: 8px; background: var(--wash2); }
+  .find { display: flex; align-items: center; gap: 10px; height: 46px; margin-top: 10px; padding: 0 7px 0 16px; border-radius: 23px; background: var(--wash); color: var(--ink3); transition: background-color var(--fast) var(--ease); }
+  :global(.over) .find { background: var(--wash2); }
   .find input { flex: 1; min-width: 0; height: 46px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); }
   .find input::placeholder { color: var(--ink3); opacity: 1; }
   .find:focus-within { background: color-mix(in oklab, var(--wash2), var(--tint) 9%); }
   :global(:root:is([data-input-modality="keyboard"], [data-look="plain"])) .find:focus-within { box-shadow: 0 0 0 2px var(--tint); }
   .find button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
-  .list { container-type: inline-size; position: absolute; top: -10px; left: -10px; right: -10px; bottom: 0; padding: 18px 10px 24px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); }
+  .list { container-type: inline-size; position: absolute; top: -10px; left: -16px; right: -16px; bottom: 0; padding: 18px 16px 24px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); }
   section { display: grid; gap: 2px; margin-bottom: 32px; }
   /* (Under it there is room for the strength that stands over a thumb.) */
   h3 { margin: 0 0 14px; color: var(--ink2); font: 600 14px/20px var(--text); }
