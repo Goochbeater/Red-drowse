@@ -400,8 +400,8 @@ export class Stage {
       const to = mine ? Number(getComputedStyle(pane.el).opacity) : 0, near = pane.el.matches(":focus-within, :hover") ? 1 : 0, step = (from: number, aim: number, slow: number) => (Math.abs(aim - from) < 0.01 ? aim : from + (aim - from) * (1 - Math.exp(-dt / slow)));
       pane.much = step(pane.much, to, 0.07);
       pane.near = step(pane.near, near, 0.34);
-      // (Its light comes as it can be seen, and slower: there all at once, it would flash.)
-      pane.light = Math.max(0, Math.min(1, pane.light + (mine ? (dt / 1.1) * Math.min(1, 2 * pane.much) : -dt / 0.35)));
+      // (Its light comes from when the page's own pane has gone from before it, and slower: there all at once, it would flash.)
+      pane.light = Math.max(0, Math.min(1, pane.light + (mine ? ("lit" in pane.el.dataset ? dt / 1.1 : 0) : -dt / 0.35)));
       if (pane.much !== to || pane.near !== near || pane.light !== (mine && to > 0 ? 1 : 0) || (mine && now - pane.since < 500)) on = true;
       // (The page's own pane goes once this one is there: whatever the picture stands in may still be fading in.)
       if (mine && pane.much > 0.98 && now - pane.since > 420) pane.el.dataset.lit = ""; else if (!mine) delete pane.el.dataset.lit;

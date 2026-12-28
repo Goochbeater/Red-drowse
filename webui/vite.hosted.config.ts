@@ -393,6 +393,8 @@ export default defineConfig({
           "assets/gemma-*.json",
           // Non-Latin font subsets load by unicode-range only when a page needs them.
           "assets/*-cyrillic*.woff2", "assets/*-vietnamese*.woff2", "assets/*-latin-ext-*.woff2",
+          // The large icons are for installing the app, which happens online.
+          "icons/drowse-512.png", "icons/drowse-maskable-512.png",
           // Daughter's page and what it needs, which few visits ask for.
           "assets/{daughter,mind.worker,interpreter.worker,closer.worker}-*", "assets/song-*.woff2", "icons/daughter-*.png",
           "assets/App-*.css",

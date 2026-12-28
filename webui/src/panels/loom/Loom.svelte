@@ -388,7 +388,7 @@
   // The room changed: what was in its middle stays there. (Laid out the other way, that is somewhere else.)
   // (And what is in hand stays in sight, if it was.)
   let ranAs: Run | null = null, turning = 0, inSight = false;
-  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; if (fresh && !round && !anew) { first(); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) { bring(read, pressed!.n); fresh = true; } return; } cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read, pressed!.n); wake(); }); });
+  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; if (fresh && !round) { first(); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) { bring(read, pressed!.n); fresh = true; } return; } cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read, pressed!.n); wake(); }); });
 
   // ---- drawing it ----------------------------------------------------------------------------------------
 
