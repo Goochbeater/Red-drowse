@@ -645,14 +645,14 @@
       "prefillChunkSize": 1024
     },
     {
-      "id": "sprout-1.1-btga-bgdn",
+      "id": "sprout-1.1-btga-bgdn-micro",
       "modelType": "base",
       "architecture": "sprout",
       "weightFormat": "mlc-q4f32_1",
       "thinkingProfile": null,
       "sourceRepository": "stdlogits/sprout-1.1",
       "sourceRevision": "a292f078a01273756c7f90c229b0d27e14bf69e3",
-      "convertedRepository": "stdlogits/drowse-web-sprout-1.1-btga-bgdn",
+      "convertedRepository": "stdlogits/drowse-web-sprout-1.1-btga-bgdn-micro",
       "convertedRevision": null,
       "weightsSha256": null,
       "tokenizerSha256": "4275328bde9efb475440b9f5841de081c80b767f3f0b9aff9e426e32fdd18d42",

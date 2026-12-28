@@ -59,7 +59,7 @@ export const WORDS: Readonly<Record<string, Strength>> = {
   "olmicro-275m-base": { first: 0.1, most: 0.15 },
   "olmicro-450m-base": { first: 0.1, most: 0.15 },
   "olmicro-810m-base": { first: 0.1, most: 0.2 },
-  "sprout-1.1-btga-bgdn": { first: 0.25, most: 0.4 },
+  "sprout-1.1-btga-bgdn-micro": { first: 0.25, most: 0.4 },
   "sprout-1.1-btga-bgdn-nano": { first: 0.25, most: 0.4 },
   "sprout-1.1-btga-bgdn-pico": { first: 0.2, most: 0.4 },
 };
