@@ -8,7 +8,7 @@
 // parsed with catalog.ts's parseCatalog against this checkout's runtime lock, as the app does.
 // Then, per model, the page loads the variant through the app's backend
 // (createMelatoninBrowserModelBackend: melatonin, the core pack compiler, the instrument runtime)
-// with the verified files, the required core pack and the R-lens pack, and drives the requests
+// with the verified files, the required core pack and the lens and units packs, and drives the requests
 // the UI sends: session, manifolds, profiles, a geometry probe, unsteered and steered greedy
 // submits, a token fork, a position-spanned submit, the units room (token anatomy and unit
 // activity, unsteered and steered; unit top and read), and the requests melatonin refuses (live
@@ -80,7 +80,7 @@ const selected = (options.models.length ? options.models : catalog.models.map((m
     return {
       model,
       prefillChunkSize: catalogModule.lockedPrefillChunkSize(runtimeLock, model.variants[0]),
-      directories: { model: resolve(specDirectory, entry.modelDirectory), core: directory("core"), jlens: directory("jlens") },
+      directories: { model: resolve(specDirectory, entry.modelDirectory), core: directory("core"), jlens: directory("jlens"), slens: directory("slens"), units: directory("units") },
     };
   });
 
@@ -98,7 +98,7 @@ const server = createHttpServer(async (request, response) => {
       const entry = options.manifolds[Number(local[1])];
       return entry === undefined ? void response.writeHead(404).end() : await serveFile(request, response, entry.file);
     }
-    const match = /^\/m\/(\d+)\/(model|core|jlens)\/(.+)$/u.exec(url.pathname);
+    const match = /^\/m\/(\d+)\/(model|core|jlens|slens|units)\/(.+)$/u.exec(url.pathname);
     if (match) {
       const root = selected[Number(match[1])]?.directories[match[2]];
       const path = root ? resolve(root, decodeURIComponent(match[3])) : null;
@@ -206,11 +206,11 @@ try {
     print(result);
     if (result.error || !result.unsteered?.ok || !result.steered?.some((item) => item.ok && item.differs)) failed = true;
     // A fork keeps its prefix and lands on its alternative; the spanned submit runs; on a model
-    // with unit sites the units room answers (a model without them refuses; a unit read without an
-    // installed S-lens pack asks for one, and on a model whose catalog ships none it says so).
+    // with unit sites the units room answers (a model whose catalog ships no units pack may refuse,
+    // or ask for an S-lens pack).
     if (result.fork && !(result.fork.ok && result.fork.prefixKept && result.fork.altAt)) failed = true;
     if (result.spanned && !result.spanned.ok) failed = true;
-    const unitsRefused = (outcome) => !outcome.ok && (
+    const unitsRefused = (outcome) => !outcome.ok && !result.instruments.includes("units") && (
       (outcome.status === 422 && ["UnsupportedBlockError", "UNIT_READS_UNPUBLISHED"].includes(outcome.code))
       || outcome.code === "SLENS_PACK_UNAVAILABLE");
     if (result.units && Object.values(result.units).some((outcome) => outcome !== null && !outcome.ok && !unitsRefused(outcome))) failed = true;

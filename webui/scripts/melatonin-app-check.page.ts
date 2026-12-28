@@ -136,15 +136,17 @@ export async function check(settings: AppCheckSettings): Promise<Record<string, 
   for (const manifest of variant.files) artifacts.push(await fetchArtifact(settings.base, "model", manifest));
   for (const manifest of core.files) artifacts.push(await fetchArtifact(settings.base, "core", manifest));
   const optionalPacks = [];
-  if (jlens !== undefined) {
+  const instruments = variant.packs.filter((pack) => pack === jlens || pack.kind === "slens" || pack.kind === "units");
+  for (const pack of instruments) {
     const installed = [];
-    for (const manifest of packInstallFiles(jlens, variant)) installed.push(await fetchArtifact(settings.base, "jlens", manifest));
+    for (const manifest of packInstallFiles(pack, variant)) installed.push(await fetchArtifact(settings.base, pack.kind, manifest));
     optionalPacks.push({
-      pack: jlens as CatalogInstrumentPack,
+      pack: pack as CatalogInstrumentPack,
       artifacts: installed,
-      fetchFile: async (manifest: CatalogFile) => (await fetchArtifact(settings.base, "jlens", manifest)).file,
+      fetchFile: async (manifest: CatalogFile) => (await fetchArtifact(settings.base, pack.kind, manifest)).file,
     });
   }
+  report.instruments = instruments.map((pack) => pack.kind);
   report.fetchMs = Math.round(performance.now() - fetchStart);
 
   const melatonin = await import("../src/hosted/runtime/melatonin/melatoninBackend");
