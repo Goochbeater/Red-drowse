@@ -12,7 +12,7 @@ old links working, query strings included.)
 Everything it needs is here: the dashboard, the browser runtime, drowse-core and the pack
 tools. It takes three packages from other Standard Logits repositories, each pinned: the engine
 `@stdlogits/melatonin` and the design system `@stdlogits/logprob` (in `webui/package.json`, by
-release tag) and core's `rslens` and `relp-lm` for the Python pack tools
+release tag or, between releases, by commit) and core's `rslens` and `relp-lm` for the Python pack tools
 (`browser-runtime/requirements.txt`).
 
 Drowse began as a Python package with a server and a CLI. That edition is retired (last

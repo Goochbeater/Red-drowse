@@ -67,8 +67,8 @@
   "dependencies": {
     "@noble/hashes": "2.3.0",
     "@stdlogits/drowse-core": "6.2.1",
-    "@stdlogits/logprob": "https://codeload.github.com/stdlogits/logprob/tar.gz/refs/tags/v0.2.0",
-    "@stdlogits/melatonin": "https://codeload.github.com/stdlogits/melatonin/tar.gz/refs/tags/v0.5.5",
+    "@stdlogits/logprob": "https://codeload.github.com/stdlogits/logprob/tar.gz/7b531ea84370edc976618aae2897027fe2ca5ca5",
+    "@stdlogits/melatonin": "https://codeload.github.com/stdlogits/melatonin/tar.gz/3cc5dc3580aa3f4ad93c000844e5f784d2f69bcf",
     "fflate": "0.8.3",
     "yaml": "2.9.0"
   }
