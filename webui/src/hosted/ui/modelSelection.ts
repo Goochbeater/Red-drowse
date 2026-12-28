@@ -1,5 +1,6 @@
 import type { HostedModelOption, HostedShellSnapshot } from "@stdlogits/drowse/webui/lib/shell";
 import { formatBytes } from "../../lib/format/bytes";
+import { placeOf } from "./modelShapes";
 
 export function modelsBySize(models: HostedModelOption[]): HostedModelOption[] {
   return models.toSorted((left, right) => left.firstRunBytes - right.firstRunBytes);
@@ -28,10 +29,11 @@ export function defaultModelSelection(
     chatModels[0]?.id ?? null;
 }
 
-// Chat models before base models, the device recommendation first, then smallest first.
+// Chat models before base models, the device recommendation first, then smallest first. Base models stand by who made them.
 export function modelsForChooser(models: HostedModelOption[]): HostedModelOption[] {
   return modelsBySize(models).toSorted((left, right) =>
     Number(left.modelType === "base") - Number(right.modelType === "base") ||
+    (left.modelType === "base" ? placeOf(left.modelId) - placeOf(right.modelId) : 0) ||
     Number(right.fit === "recommended") - Number(left.fit === "recommended")
   );
 }

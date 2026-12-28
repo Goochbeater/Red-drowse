@@ -1,6 +1,6 @@
 <script lang="ts">
   // The neurons that pushed for a recorded word, each over its own layer, as high as it pushed; under them what each is about.
-  import { rise, stagger } from "@stdlogits/logprob";
+  import { stagger, fadeIn } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "@stdlogits/drowse/webui/lib/charts/depth";
   import { clamp, told } from "@stdlogits/drowse/webui/lib/river/courses";
   import type { Scene, Spot } from "@stdlogits/drowse/webui/lib/river/stage.svelte";
@@ -29,12 +29,12 @@
   <div class="foot" style:top="{high + 4}px"><Scale n={depth} {w} x={X} at={list.find(({ unit }) => unit === over)?.layer ?? null} /></div>
   <div bind:offsetHeight={tall} class="list" style:top="{high + 42}px">
     {#each list as one, i (one.unit)}
-      <div in:rise={{ delay: 100 + stagger(i), duration: 240 }}>
+      <div in:fadeIn={{ delay: 100 + stagger(i), duration: 240 }}>
         <UnitRow unit={one.unit} kind={one.kind} fitted={one.kind === "ov"} text={one.label ? capital(one.label) : one.kind === "ov" ? `Attention neuron ${one.index}` : `Neuron ${one.index}`} sure={one.label !== null} tint={tint(one)} share={Math.abs(one.by) / peak} told="{one.by > 0 ? 'Pushed for it' : 'Pushed against it'} by {Math.abs(one.by).toFixed(1)}"
           over={over === one.unit} onover={(on) => { over = on ? one.unit : over === one.unit ? null : over; }} onclick={() => { if (one.kind === "ov") why = !why; else window.open(neuronLens(one.unit), "_blank", "noopener"); }} />
       </div>
     {/each}
-    {#if list.some(({ kind }) => kind === "ov")}<div class="why" in:rise={{ delay: 380 }}><WhyGold among bind:open={why} /></div>{/if}
+    {#if list.some(({ kind }) => kind === "ov")}<div class="why" in:fadeIn={{ delay: 380 }}><WhyGold among bind:open={why} /></div>{/if}
   </div>
 </div>
 

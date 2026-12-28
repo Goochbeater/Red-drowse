@@ -668,7 +668,7 @@
       aria-busy={takeoverPhase === "allowing"}
       tabindex="-1"
       onkeydown={onDialogKeydown}
-      in:rise
+      in:fadeIn
       out:fadeOut
       onintrostart={(event) => { event.currentTarget.inert = false; }}
       onoutrostart={(event) => { event.currentTarget.inert = true; }}
@@ -676,7 +676,7 @@
       {#key dialogKey}
         <div
           class="runtime-dialog-content"
-          in:rise
+          in:fadeIn
           out:fadeOut
         >
           {#if runtimeRecovery}

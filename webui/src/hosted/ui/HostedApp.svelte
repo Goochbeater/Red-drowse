@@ -3,7 +3,7 @@
   // suits the device, by itself on one screen; while it comes in they can write to it, and ask for a recorded reply to read
   // or for how the app is to look. All the models there are stand on a page of their own, where whoever has some begins.
   import { onMount, tick } from "svelte";
-  import { Expander, Icon, expand, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
+  import { Expander, Icon, expand, fadeIn, fadeOut, tips } from "@stdlogits/logprob";
   import { registerModelPicker } from "@stdlogits/drowse/webui/lib/webmcp/lifecycle";
   import { clearConversationOpen, peekConversationOpen } from "@stdlogits/drowse/webui/lib/conversationOpen";
   import { conversationLibrary } from "@stdlogits/drowse/webui/lib/stores/savedConversations.svelte";
@@ -99,7 +99,7 @@
     <div class="sr-only" role="alert">{alarm}</div>
 
     {#if workbenchError}
-      <section class="broke" role="alert" in:rise out:fadeOut>
+      <section class="broke" role="alert" in:fadeIn out:fadeOut>
         <div><strong>The app could not open.</strong><p>{workbenchError}</p>{#if workbenchNeedsReload}<p>{appRefreshSafetyMessage} {reloadInstructions()}</p>{/if}</div>
         <button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button>
       </section>

@@ -251,10 +251,10 @@
     </div>
 
     {#if workbenchError}
-      <div class="say" role="alert" in:rise><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
+      <div class="say" role="alert" in:fadeIn><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
     {/if}
     {#if snapshot.phase === "unsupported" || snapshot.phase === "failed"}
-      <div class="say" role="alert" in:rise><span>This browser can't run a model.<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void controller.check()}>Check again</button></div>
+      <div class="say" role="alert" in:fadeIn><span>This browser can't run a model.<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void controller.check()}>Check again</button></div>
     {:else if model || checking}
       <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
         <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? model.modelType === "base" ? "Write the beginning of something" : "Ask something new" : "Checking this device"} aria-label="The first message of a new chat" disabled={!model || opening !== null} onkeydown={key}></textarea>
@@ -265,9 +265,9 @@
         </div>
       </Pane>
     {:else if way}
-      <div class="say" in:rise><span>{way.name} is downloading.<small>Ask it something now and it answers as soon as it's here.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>Ask now</button></div>
+      <div class="say" in:fadeIn><span>{way.name} is downloading.<small>Ask it something now and it answers as soon as it's here.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>Ask now</button></div>
     {:else}
-      <div class="say" in:rise><span>There is no model on this device.<small>A chat needs one to answer. Your chats are kept either way.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels()}>Choose a model</button></div>
+      <div class="say" in:fadeIn><span>There is no model on this device.<small>A chat needs one to answer. Your chats are kept either way.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels()}>Choose a model</button></div>
     {/if}
 
     {#if error}{@render line("alert", error)}{/if}
@@ -304,7 +304,7 @@
         <ul>
           {#each day.list as chat, i (chat.id)}
             {@const own = modelOf(chat)}{@const missing = !checking && !own?.setupComplete}
-            <li data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:busy={opening === chat.id} in:rise={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
+            <li data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:busy={opening === chat.id} in:fadeIn={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
               {#if naming === chat.id}
                 <form use:takes class="name" onsubmit={(event) => { event.preventDefault(); void rename(chat); }}><input use:held bind:value={name} maxlength="120" aria-label="A name for this chat" onblur={() => void rename(chat)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); naming = null; } }} /></form>
               {:else if asked === chat.id}

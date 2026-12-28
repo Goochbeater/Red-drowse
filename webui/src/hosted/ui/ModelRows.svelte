@@ -4,7 +4,7 @@
   import { Icon, Expander, expand } from "@stdlogits/logprob";
   import { view, sizeOf, type Door } from "./door.svelte";
   import { modelsForChooser } from "./modelSelection";
-  import { shapeOf } from "./modelShapes";
+  import { makerOf, MOST, shapeOf } from "./modelShapes";
   import { formatBytes } from "../../lib/format/bytes";
   import type { HostedModelOption } from "@stdlogits/drowse/webui/lib/shell";
   import LightBar from "@stdlogits/drowse/webui/lib/ui/LightBar.svelte";
@@ -17,13 +17,12 @@
   const technical = $derived(view.mode === "technical");
   const down = $derived(door.snapshot.download), coming = (id: string) => down.modelVariantId === id && ["requesting_persistence", "downloading", "cancelling"].includes(down.phase);
   const share = $derived(down.progress && down.progress.bytesTotal > 0 ? down.progress.bytesReceived / down.progress.bytesTotal : 0), percent = $derived(Math.floor(100 * share));
-  const most = Math.sqrt(10240);
   const watch = (row: Element) => { const eyes = new IntersectionObserver(([one]) => { seen = one.isIntersecting; }, { rootMargin: "-72px 0px -24px 0px", threshold: 0.7 }); eyes.observe(row); return () => { eyes.disconnect(); seen = null; }; };
 
   /** What to expect of it, in a line. */
   function about(model: HostedModelOption): string {
     const pace = model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond * 0.75)} words a second here` : null;
-    if (model.modelType === "base") return pace ?? "Goes on from what you write";
+    if (model.modelType === "base") return [makerOf(model.modelId) ?? "Goes on from what you write", pace].filter(Boolean).join(" · ");
     const good = model.tier === "fastest" ? "The smallest. Quick but often wrong" : model.tier === "quality" ? "The best answers. Takes the most memory" : "Good answers for its size";
     return [model.fit === "recommended" ? "Suits this device" : good, pace].filter(Boolean).join(" · ");
   }
@@ -39,7 +38,7 @@
 
 <!-- (While its files come, its layers light up one after the other, as far as they are.) -->
 {#snippet glyph(model: HostedModelOption, lit: number | null, going: boolean)}
-  {@const { layers, each } = shapeOf(model.modelId)}{@const high = 30 * (Math.sqrt(each) / most)}
+  {@const { layers, each } = shapeOf(model.modelId)}{@const high = 30 * Math.sqrt(each / MOST)}
   <svg class="glyph" viewBox="0 0 112 32" width="112" height="32" aria-hidden="true" class:here={model.setupComplete}>{#each { length: layers } as _, i (i)}<rect class:lit={lit !== null && i < Math.floor(lit * layers)} class:next={going && i === Math.floor((lit ?? 0) * layers)} x={1 + i * 3} y={16 - high / 2} width="2" height={high} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>
 {/snippet}
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MorphText, Segmented, fadeOut, rise } from "@stdlogits/logprob";
+  import { MorphText, Segmented, fadeOut, fadeIn } from "@stdlogits/logprob";
   import DemoReply from "./DemoReply.svelte";
   import Dial from "@stdlogits/drowse/webui/panels/simple/Dial.svelte";
   import RecordedTokenText from "./RecordedTokenText.svelte";
@@ -47,7 +47,7 @@
   </header>
   <div class="mode-stage">
   {#key mode}
-  <div class="mode-content" in:rise out:fadeOut>
+  <div class="mode-content" in:fadeIn out:fadeOut>
     {#if mode === "steering"}
       <div class="said">
         <!-- As tall as the longest of them, so that nothing under it moves. -->

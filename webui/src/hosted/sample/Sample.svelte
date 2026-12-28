@@ -2,7 +2,7 @@
   // A recorded reply that can be read and turned the way the app does it: what there is to try before a model is on the
   // device. Every number and every other way it goes is recorded (sea.ts); nothing runs. It is drawn as it was chosen to be
   // (Simple or Technical, light or lines), so it is also the example of what that choice changes.
-  import { IconButton, Segmented, fadeIn, rise } from "@stdlogits/logprob";
+  import { IconButton, Segmented, fadeIn } from "@stdlogits/logprob";
   import Reply from "@stdlogits/drowse/webui/panels/simple/Reply.svelte";
   import Instead from "@stdlogits/drowse/webui/panels/reading/Instead.svelte";
   import Layers from "@stdlogits/drowse/webui/panels/reading/Layers.svelte";
@@ -72,7 +72,7 @@
     <Reply bind:this={reply} tokens={way.tokens} node={way.id} pressed={at} parts={own ? null : way.from} onpress={(i) => { at = i; }} />
     <div class="under">
       <span>{model}, recorded in Drowse</span>
-      {#if !own}<button type="button" class="dw-quiet" in:rise onclick={() => { at = way.from; way = first; }}>Back to its first reply</button>{/if}
+      {#if !own}<button type="button" class="dw-quiet" in:fadeIn onclick={() => { at = way.from; way = first; }}>Back to its first reply</button>{/if}
     </div>
   </div>
   {#if technical}

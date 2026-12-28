@@ -60,7 +60,7 @@
   let field: HTMLTextAreaElement | null = $state(null);
   function fit(): void { if (!field) return; field.style.height = "auto"; field.style.height = `${Math.min(140, field.scrollHeight)}px`; }
   $effect(() => { void door.message; void field; void tick().then(fit); });
-  const send = (event?: Event) => { event?.preventDefault(); if (door.message.trim() && field) goes(lookOfField(field.closest("form")!, door.share)); door.send(); };
+  const send = (event?: Event) => { event?.preventDefault(); if (door.message.trim() && field) goes(lookOfField(field.closest("form")!, true)); door.send(); };
   const key = (event: KeyboardEvent) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) send(event); };
   async function change(): Promise<void> { door.take(); await tick(); field?.focus(); }
 
@@ -143,7 +143,7 @@
   <div class="slot" bind:this={slot}>
     {#if writes && !chat}
       {#if door.queued}
-        <div class="said" in:follows|global><p>{door.message}</p></div>
+        <div class="said" in:follows|global><p data-catch>{door.message}</p></div>
       {:else}
         <div class="write" in:follows|global>
           <Pane as="form" field radius="28px" pad="8px" class="door-field" onsubmit={send} {@attach glazed(28)}>
@@ -154,22 +154,22 @@
       {/if}
     {:else if writes}<span></span>
     {:else if asked === "risk"}
-      <div class="ask" role="alert" in:rise><p>{model!.requiresOomRetry ? "It ran out of memory here before. That may happen again and reload the page." : `${model!.reason} The page may reload if there isn't enough.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => { door.asking = null; onothers(); }}>Other models</button><button type="button" class="dw-quiet" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button></div></div>
+      <div class="ask" role="alert" in:fadeIn><p>{model!.requiresOomRetry ? "It ran out of memory here before. That may happen again and reload the page." : `${model!.reason} The page may reload if there isn't enough.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => { door.asking = null; onothers(); }}>Other models</button><button type="button" class="dw-quiet" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button></div></div>
     {:else if step === "get" || step === "kept"}
-      <div class="row" in:rise>
+      <div class="row" in:fadeIn>
         <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={get}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
         <button type="button" class="dw-quiet" onclick={onothers}>Other models</button>
       </div>
       <p class="note">{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `You can chat after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
     {:else if step === "here" || step === "stuck"}
-      <div class="row" in:rise>
+      <div class="row" in:fadeIn>
         <button type="button" class="dw-button go" disabled={door.loading} onclick={() => void door.open()}>{step === "stuck" ? "Try again" : "Open"}</button>
         {#if step === "stuck"}{#if door.snapshot.runtime.resetSessionAvailable}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>Start a new chat</button>{/if}<button type="button" class="dw-quiet" onclick={onothers}>Other models</button>{:else}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>New chat</button>{/if}
       </div>
     {:else if step === "blocked" || step === "none"}
-      <div class="row" in:rise><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
+      <div class="row" in:fadeIn><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
     {:else if step === "unable"}
-      <div class="row" in:rise><button type="button" class="dw-button go" onclick={() => void door.controller.check()}>Check again</button></div>
+      <div class="row" in:fadeIn><button type="button" class="dw-button go" onclick={() => void door.controller.check()}>Check again</button></div>
       {@render missing()}
     {/if}
     {#if writes}

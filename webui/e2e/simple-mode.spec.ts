@@ -15,6 +15,7 @@ const conversation = (page: Page) => page.getByRole("region", { name: "Conversat
 const reply = (page: Page) => conversation(page).getByRole("group", { name: /^Reply\./ }).last();
 // (Beside the chat on a wide screen, a sheet on a phone.)
 const reading = (page: Page) => page.getByRole("region", { name: /^Reading of / }).or(page.getByRole("dialog", { name: /^Reading of / }));
+const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter((one) => one.effect?.getComputedTiming().iterations !== Infinity).map((one) => one.finished.catch(() => undefined))));
 const steerPanel = (page: Page) => page.getByRole("region", { name: "Steer the next answer", exact: true });
 const view = (page: Page, name: string) => page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name, exact: true }).click();
 const noOverflow = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
@@ -165,6 +166,113 @@ test("chat, the reading of a word, another word, steering, the loom, Chats and T
   expect(await page.evaluate(() => localStorage.getItem("drowse.mode"))).toBe("simple");
 
   expect(errors).toEqual([]);
+});
+
+test("Circuits: the words of an answer, what led to one of them, and every way in", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSimple(page);
+
+  // Without an answer it says what comes here, and leads back.
+  await view(page, "Circuits");
+  await expect(page.getByRole("heading", { name: "Nothing to follow yet", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ask something", exact: true }).click();
+  await ask(page, "Why does ice float?");
+
+  // All of the answer's words, and the neurons that did the most over all of them.
+  await view(page, "Circuits");
+  const map = page.getByRole("application", { name: /^The words of the answer and what led to each/ }), title = (name: string) => page.getByRole("heading", { level: 2, name, exact: true });
+  await expect(page.getByRole("heading", { name: /^Did the most in this answer/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /L\d+(n|ov)\d+ .*of what raised its words/ }).first()).toBeVisible();
+
+  // The arrow keys go from word to word, and through the layers of one.
+  await map.focus();
+  await map.press("ArrowRight");
+  await expect(title("This")).toBeVisible();
+  await expect(page.getByText(/^The word it wrote/)).toBeVisible();
+  await map.press("ArrowRight");
+  await expect(title("is")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What led to it", exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/came from neurons and .* from earlier words\./)).toBeVisible({ timeout: 30_000 });
+  await map.press("ArrowDown");
+  await expect(page.getByText(/^(At|Already there at) layer \d+/)).toBeVisible();
+  await map.press("ArrowUp");
+  await expect(page.getByText(/^The word it wrote/)).toBeVisible();
+
+  // One that led to it can be taken in hand: said what it read, turned down, silenced.
+  const led = page.locator(".circuits .row").getByRole("button", { name: /^.*L\d+(n|ov)\d+/ }).first();
+  await led.click();
+  await expect(page.getByText(/of what raised it\./)).toBeVisible();
+  const silence = page.getByRole("button", { name: "Silence it", exact: true });
+  await silence.click();
+  await expect(page.getByRole("button", { name: "Silenced", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Silenced", exact: true }).click();
+  await expect(silence).toBeVisible();
+
+  // Escape lets go of the word, and the whole answer is there again.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: /^Did the most in this answer/ })).toBeVisible();
+
+  // From the chat: the word that is being read there is the one it opens at.
+  await view(page, "Chat");
+  await reply(page).locator(".w").nth(3).click();
+  await expect(reading(page)).toBeVisible();
+  const word = (await reply(page).locator(".w").nth(3).innerText()).trim();
+  await view(page, "Circuits");
+  await expect(title(word)).toBeVisible();
+  await expect(page.getByText(/^The word it wrote/)).toBeVisible();
+
+  // And from what the lens read of it at a layer: the word that is pressed is the one that is followed, also where another was written.
+  await view(page, "Chat");
+  await reply(page).locator(".w").nth(3).click();
+  const ways = reading(page).getByRole("group", { name: "Ways to read this word", exact: true });
+  await ways.getByRole("button", { name: "Layers", exact: true }).click();
+  const read = reading(page).getByRole("listitem").first().getByRole("button");
+  const said = (await read.locator(".word").innerText()).trim();
+  await read.click();
+  await expect(title(said)).toBeVisible();
+  await expect(page.getByText(said === word ? /^The word it wrote/ : `In place of “${word}”`)).toBeVisible();
+
+  // With a second answer there is a way from one to the other.
+  await view(page, "Chat");
+  await page.keyboard.press("Escape");
+  await ask(page, "Say it again.");
+  await view(page, "Circuits");
+  await expect(title("Answer 2 of 2")).toBeVisible();
+  await page.getByRole("button", { name: "The answer before", exact: true }).click();
+  await expect(title("Answer 1 of 2")).toBeVisible();
+  await noOverflow(page);
+  expect(errors).toEqual([]);
+});
+
+test("a dial's thumb stays under the pointer, and what it is set to goes in steps", async ({ page }) => {
+  await openSimple(page);
+  await page.getByRole("button", { name: /^Steer( \d+)?$/ }).click();
+  await steerPanel(page).getByRole("textbox", { name: "Find something to turn", exact: true }).fill("L0n20");
+  const dial = steerPanel(page).getByRole("slider", { name: "Less or more of this", exact: true }), thumb = steerPanel(page).locator(".dial .thumb");
+  await expect(dial).toBeVisible();
+  await settled(page);
+  const box = (await dial.boundingBox())!, y = box.y + box.height / 2, at = (share: number) => box.x + 10 + (box.width - 20) * share;
+  const [min, max, step] = await Promise.all(["min", "max", "step"].map(async (what) => Number(await dial.getAttribute(what)))), stepped = async () => Number(await dial.inputValue()) / step;
+  const middle = () => thumb.evaluate((el) => { const b = el.getBoundingClientRect(); return b.left + b.width / 2; });
+  await page.mouse.move(at(0.6), y);
+  await page.mouse.down();
+  for (const share of [0.623, 0.6313, 0.744, 0.7486]) {
+    await page.mouse.move(at(share), y);
+    await expect.poll(async () => Math.abs((await middle()) - at(share)), { timeout: 2_000 }).toBeLessThan(0.6);
+    expect(await stepped()).toBeCloseTo(Math.round(await stepped()), 6);
+  }
+  // Out of the dial's own height the pointer still has it; let go of, the thumb stands where its strength is.
+  await page.mouse.move(at(0.8), y + 90);
+  await expect.poll(async () => Math.abs((await middle()) - at(0.8)), { timeout: 2_000 }).toBeLessThan(0.6);
+  await page.mouse.up();
+  const value = Number(await dial.inputValue());
+  await expect.poll(async () => Math.abs((await middle()) - at((value - min) / (max - min))), { timeout: 2_000 }).toBeLessThan(0.6);
+  // And without a pointer it goes a step at a time, as before.
+  await dial.focus();
+  await dial.press("ArrowRight");
+  await expect.poll(async () => Number(await dial.inputValue())).toBeCloseTo(value + step, 6);
 });
 
 test("on a phone the reading of a word comes up without horizontal overflow", async ({ page }) => {

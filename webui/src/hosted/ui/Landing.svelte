@@ -10,7 +10,7 @@
   import type NightTop from "../landing/Top.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
-  import { shapeOf } from "./modelShapes";
+  import { MOST, shapeOf } from "./modelShapes";
   import { view } from "./door.svelte";
   import { knock } from "./passage";
   import type { Home } from "../landing/crossing";
@@ -219,7 +219,7 @@
   ];
 </script>
 
-{#snippet glyph(id: string)}{@const { layers, each } = shapeOf(id)}{@const tall = 34 * (Math.sqrt(each) / Math.sqrt(10240))}<svg class="glyph" viewBox="0 0 112 36" width="112" height="36" aria-hidden="true">{#each { length: layers } as _, i (i)}<rect x={1 + i * 3} y={18 - tall / 2} width="2" height={tall} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>{/snippet}
+{#snippet glyph(id: string)}{@const { layers, each } = shapeOf(id)}{@const tall = 34 * Math.sqrt(each / MOST)}<svg class="glyph" viewBox="0 0 112 36" width="112" height="36" aria-hidden="true">{#each { length: layers } as _, i (i)}<rect x={1 + i * 3} y={18 - tall / 2} width="2" height={tall} rx="1" style:--i={i / (layers - 1)} />{/each}</svg>{/snippet}
 
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="landing-shell" class:going bind:this={shell} use:tips>

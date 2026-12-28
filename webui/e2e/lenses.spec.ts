@@ -51,6 +51,45 @@ test("the Lens room reads each layer through the S and R lenses", async ({ page 
   await check();
 });
 
+test("a cell of the lens tells what led to it, and draws it over the grid", async ({ page }) => {
+  await openLayoutWorkbench(page, "instruments");
+  await sendMessage(page, "Read me through both lenses.");
+  await selectRoom(page, "Lens");
+  const grid = page.getByRole("grid", { name: "The lens at every layer and position", exact: true }), led = page.getByRole("region", { name: "What led to it", exact: true });
+  await expect(grid).toBeVisible();
+  await expect(led).toContainText("logits over an average token");
+
+  // The parts add up to the box's logit, to a tenth of a logit for each.
+  const number = (text: string): number => Number(text.replace("−", "-").replace("+", ""));
+  const parts = (await led.locator("dl > div dd:last-child").allTextContents()).map(number), above = number((await led.locator("h3 .meta").textContent())!.split(" ")[0]);
+  expect(Math.abs(parts.reduce((a, b) => a + b, 0) - above)).toBeLessThan(0.05 * (parts.length + 2));
+
+  // The units of the list stand in the grid; pointing at one there marks it here.
+  const units = led.getByRole("button", { expanded: false }).filter({ has: page.locator(".uid") }), stands = page.locator(".traces .stand");
+  await expect.poll(() => stands.count()).toBeGreaterThan(0);
+  await units.first().hover();
+  await expect(page.locator(".traces .stand.on")).toHaveCount(1);
+  await units.first().click();
+  await expect(led.getByText(/^Fired at /)).toBeVisible();
+
+  // Fewer steps back, another trace.
+  const one = led.getByRole("group", { name: "Steps back", exact: true }).getByRole("button", { name: "1", exact: true });
+  await one.click();
+  await expect(led).toHaveAttribute("aria-busy", "false");
+  await expect(one).toHaveAttribute("aria-pressed", "true");
+
+  // Another cell, and from a unit to its page.
+  const said = await led.locator("h3 .meta").textContent();
+  await grid.getByRole("gridcell", { name: /, L1: / }).nth(4).click();
+  await expect.poll(async () => (await led.getAttribute("aria-busy")) === "false" && (await led.locator("h3 .meta").textContent()) !== said).toBe(true);
+  await expect(page.locator(".peek")).toHaveCount(0);
+  if (await units.count()) {
+    await units.first().click();
+    await led.getByRole("button", { name: "Open unit" }).click();
+    await expect(page).toHaveURL(/#\/units/);
+  }
+});
+
 test("the four lenses show what is loaded and offer the missing packs", async ({ page }) => {
   const lenses = page.getByRole("region", { name: "Lenses", exact: true });
   const quad = lenses.getByRole("region", { name: "The four lenses", exact: true });

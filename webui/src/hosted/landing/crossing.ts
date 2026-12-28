@@ -62,7 +62,7 @@ export function cross({ name, button, header, hand }: Home, app: HTMLElement): P
       [...app.querySelectorAll(LATER)].forEach((one, i) => later(one, T.rest + 50 * i));
       title = page.querySelector<HTMLElement>(".who h1"); if (title) title.style.opacity = "0";
       go = page.querySelector<HTMLElement>(".slot .go"); if (!go) { goes(button); return; }
-      // The button is, on its way, as large as the way it has gone, and what it says turns over into the second one's words.
+      // The button is, on its way, as large as the way it has gone, and what it says gives way to the second one's words.
       const says = (one: HTMLElement) => { const b = document.createElement("span"), { font, gap } = getComputedStyle(one); Object.assign(b.style, { font, gap, gridArea: "1 / 1", display: "inline-flex", alignItems: "center", whiteSpace: "nowrap" }); b.append(...[...one.childNodes].map((node) => { const own = node.cloneNode(true); if (node instanceof HTMLElement) { const { font, opacity } = getComputedStyle(node); Object.assign((own as HTMLElement).style, { font, opacity }); } return own; })); return b; };
       pill = document.createElement("div"); pill.setAttribute("aria-hidden", "true"); pill.append(says(button), says(go));
       Object.assign(pill.style, { position: "fixed", left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px`, zIndex: "3", display: "grid", placeItems: "center", overflow: "hidden", borderRadius: "999px", background: getComputedStyle(button).backgroundColor, color: "var(--paper)", pointerEvents: "none", transition: "background-color 0.3s" });
@@ -87,13 +87,13 @@ export function cross({ name, button, header, hand }: Home, app: HTMLElement): P
       if (!page) { hide(); requestAnimationFrame(step); return; }
       if (!given && t - there > 260) { pictures.goOn(null); out(500); }
       if (pill && go) {
-        const u = ease((t - there) / T.button), to = go.getBoundingClientRect(), mix = (a: number, b: number) => a + (b - a) * u, [first, second] = pill.children as unknown as HTMLElement[];
+        // (It sets out from rest, as the name does.)
+        const sets = Math.max(there, T.stands);
+        const u = ease((t - sets) / (T.button - T.stands)), to = go.getBoundingClientRect(), mix = (a: number, b: number) => a + (b - a) * u, [first, second] = pill.children as unknown as HTMLElement[];
         for (const side of ["left", "top", "width", "height"] as const) pill.style[side] = `${mix(at[side], to[side])}px`;
-        // (What it says goes up with it, and what it says next comes up after.)
-        const turn = between(u, 0.04, 0.84), far = to.height * 0.64;
-        first.style.opacity = String(1 - between(turn, 0.28, 0.74)); second.style.opacity = String(between(turn, 0.26, 0.72));
-        first.style.translate = `0 ${-far * turn}px`; second.style.translate = `0 ${far * (1 - turn)}px`;
-        if (t - there >= T.button) { go.style.visibility = ""; pill.remove(); pill = null; }
+        // (Both stand in its middle: what it said goes out, and what it says next comes to light.)
+        first.style.opacity = String(1 - between(u, 0.08, 0.4)); second.style.opacity = String(between(u, 0.44, 0.8));
+        if (u >= 1) { go.style.visibility = ""; pill.remove(); pill = null; }
       }
       if (title && t < Math.max(T.writes, there + 200)) unsaid();
       else if (title) { title.style.opacity = ""; const word = title.querySelector<HTMLElement>("span") ?? title; sheet.set(word, { host: title, takes: T.writing / 1000, heat: [0, 1, 1] }); title = null; }

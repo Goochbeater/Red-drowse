@@ -25,6 +25,8 @@ const PASSING = 520;
 export const passes = (_node: Element): TransitionConfig => ({ duration: reducedMotion() ? 0 : PASSING, css: (t) => `opacity: ${t * t * (3 - 2 * t)}` });
 
 const there = (box: DOMRect | undefined): box is DOMRect => box !== undefined && box.width > 0 && box.height > 0;
+/** (What was scrolled out of the window comes to light in its place on the next page: it would fly in from beyond the edge.) */
+const seen = (box: DOMRect | undefined): box is DOMRect => there(box) && box.bottom > 0 && box.top < innerHeight;
 
 /** Whatever the app does as it comes (its lines rising, its page fading in) has been done, before anyone sees it. */
 export async function settled(app: HTMLElement): Promise<void> {
@@ -49,7 +51,7 @@ export function carry(first: HTMLElement, app: HTMLElement): void {
   if (main && its && !first.querySelector(".who, .entry-loading")) { goes(main); comes(its); }
   for (const [mine, theirs, edge] of SAME) {
     const from = first.querySelector<HTMLElement>(mine), to = app.querySelector<HTMLElement>(theirs), a = from?.getBoundingClientRect(), b = to?.getBoundingClientRect();
-    if (!there(a)) { if (to && there(b)) comes(to); continue; }
+    if (!seen(a)) { if (to && there(b)) comes(to); continue; }
     if (!from || !to || !there(b)) { if (from) goes(from); continue; }
     const dx = b.left + b.width * edge - (a.left + a.width * edge), dy = b.top - a.top;
     if (from instanceof HTMLFormElement) {
