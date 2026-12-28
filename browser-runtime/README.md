@@ -340,9 +340,9 @@ every layer.
   (`embedding-statistics.mask.u32`), and `embedding-statistics.json` with the mask's source, the
   counting tokenizer's digest (the browser refuses the statistics under another tokenizer) and the
   embedding scale.
-- **Version 7**, the packs published before the law, hold one matrix per site and layer, a plain
-  lens, and the app reads both inputs through it. Nothing converts a v7 pack to v8: a plain lens
-  does not carry the statistics the law needs, so a model moves by being fitted again.
+- **Version 7**, the format before the law, holds one matrix per site and layer, a plain lens, and
+  the app still reads both inputs through it. Nothing converts a v7 pack to v8: a plain lens does
+  not carry the statistics the law needs, so a model moves by being fitted again.
 - **`units`** (`drowse-units-pack-v2`): per layer `reads.layer-<L>` (population scalars per lens
   and population, head-norm derivatives, whitened write norms) and `contrast.layer-<L>` (the
   per-token statistics that only hiding hub tokens reads), taken through the matrices the two lens
@@ -363,18 +363,19 @@ pack's install (`packFileResidency`, `VerifiedArtifactDownloader.downloadPackFil
 `fetchFile`); the registry keeps recently read layers decoded (`BrowserInstrumentRegistry`'s
 `lensMatrix`, `embeddingStatistics`, `unitsLayer`).
 
-The published packs (version 7):
+The published packs (version 8):
 
-| model | R pack (installs) | S pack (installs) | units | core statistics |
+| model | R pack (installs) | S pack (installs) | units (installs) | core statistics |
 |---|---|---|---|---|
-| gemma3-270m-instruct | 55.0 MiB (12.8) | 57.9 MiB (1.6) | 230 MiB (0.1) | 0.6 MiB |
-| gemma3-1b-instruct, gemma3-1b-pt | 259 MiB (41.1) | 268 MiB (5.1) | 339 MiB (0.1) | 2.4 MiB |
-| qwen3-1.7b | 881 MiB (129) | 912 MiB (16) | 240 MiB (0.2) | 2.6 MiB |
+| gemma3-270m-instruct | 55.2 MiB (6.6) | 58.1 MiB (1.6) | 230 MiB (0.1) | 0.6 MiB |
+| gemma3-1b-instruct, gemma3-1b-pt | 259 MiB (20.9) | 269 MiB (5.1) | 339 MiB (0.1) | 2.4 MiB |
+| gemma3-4b-instruct | 1678 MiB (101) | 1726 MiB (25.1) | 510 MiB (0.3) | 4.9 MiB |
+| qwen3-1.7b | 882 MiB (65.1) | 913 MiB (16.1) | 240 MiB (0.2) | 2.6 MiB |
+| qwen3-4b | 1778 MiB (101) | 1827 MiB (25.1) | 351 MiB (0.3) | 5.3 MiB |
 
-One version 7 lens matrix is `d² · 4` bytes (1.6, 5.1, 16 and 25 MiB for d = 640, 1152, 2048,
-2560). A version 8 pack holds two per site and layer at half the width, so about the same bytes,
-and installs about half as much. A units layer is about 11.4 MiB of contrast statistics on Gemma's 262k vocabulary
-(6 MiB on Qwen's 152k) plus its reads.
+One lens matrix is `d² · 2` bytes and `4d` of column scale (0.8, 2.5, 8.0 and 12.5 MiB for d = 640,
+1152, 2048, 2560), two to a site and layer. A units layer is about 11.4 MiB of contrast statistics
+on Gemma's 262k vocabulary (6 MiB on Qwen's 152k) plus its reads.
 
 ## Checking a model
 
@@ -399,6 +400,11 @@ logit, forced and teacher-forced scores, captured residuals, and with the packs 
 `slens/` probe and SAE readouts and the S atoms, each within a stated tolerance of core's own
 reads of the same states. Steered programs are not in it: melatonin's own tests check every engine
 operation against Transformers, and `tests/fixtures` holds what native composed for drowse-core.
+
+The app check's page holds every file it fetches as a blob, where the app keeps them in browser
+storage. Chrome bounds blobs by the size of the disk its temporary folder is on, so a 4B with its
+lens and units packs (about 6.6 GB) needs `TMPDIR` on a real disk: on a 31 GB tmpfs its unit reads
+end in "Failed to fetch".
 
 ## The catalog
 
