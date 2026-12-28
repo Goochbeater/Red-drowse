@@ -1,7 +1,7 @@
 <script lang="ts">
   // The chats kept on this device, newest first: open one, begin another, give one a name, or let one go.
   import { onMount } from "svelte";
-  import { Icon, IconButton, ease, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
+  import { Icon, IconButton, ease, expand, fadeIn, fadeOut, reducedMotion, stagger } from "@stdlogits/logprob";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import { containTab, focusOpener, returnFocus, tabStops } from "../../lib/focusTrap";
   import { genStatus } from "../../lib/stores/chat.svelte";
@@ -89,10 +89,10 @@
 </script>
 
 <div class="behind" aria-hidden="true" onclick={onclose} in:fadeIn out:fadeOut></div>
-<div bind:this={host} class="chats" class:narrow={place.narrow} role="dialog" aria-modal="true" aria-label="Chats" tabindex="-1" style:--top="{place.top}px" onkeydown={(event) => containTab(event, host)} in:slide out:slide={{ duration: 220 }}>
+<div bind:this={host} class="chats" data-catch class:narrow={place.narrow} role="dialog" aria-modal="true" aria-label="Chats" tabindex="-1" style:--top="{place.top}px" onkeydown={(event) => containTab(event, host)} in:slide out:slide={{ duration: 220 }}>
   <header><h2>Chats</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
   <button type="button" class="new" disabled={genStatus.active} onclick={() => void begin()}><Icon name="plus" size={17} />New chat</button>
-  {#if (chats?.length ?? 0) > 8}<label class="find"><Icon name="search" size={15} /><input bind:value={query} aria-label="Find a chat" placeholder="Find a chat" autocomplete="off" /></label>{/if}
+  {#if (chats?.length ?? 0) > 8}<label class="find" data-catch><Icon name="search" size={15} /><input bind:value={query} aria-label="Find a chat" placeholder="Find a chat" autocomplete="off" /></label>{/if}
   <div class="list">
     {#if chats && !chats.length}<p>What you talk about is kept on this device and nowhere else. Your chats will be here.</p>
     {:else if chats && !days.length}<p>No chat by that name.</p>{/if}
@@ -100,7 +100,7 @@
       <h3>{day.name}</h3>
       <ul>
         {#each day.list as chat, i (chat.id)}
-          <li class:now={chat.id === savedConversationState.activeId} in:rise={{ delay: stagger(i), duration: 220 }} out:expand={{ duration: 180 }}>
+          <li class:now={chat.id === savedConversationState.activeId} in:fadeIn={{ delay: stagger(i), duration: 220 }} out:expand={{ duration: 180 }}>
             {#if naming === chat.id}
               <form use:takes onsubmit={(event) => { event.preventDefault(); void rename(chat.id); }}><input use:held bind:value={name} aria-label="A name for this chat" maxlength="120" onblur={() => void rename(chat.id)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); naming = null; } }} /></form>
             {:else if leaving === chat.id}

@@ -2,7 +2,7 @@
   // What else it could have written here. The stream leaves what was written so far and parts among the words that could
   // have come next: of its lights, as many run to each word as the chance the model gave it. A press takes one.
   import { onDestroy } from "svelte";
-  import { rise, stagger } from "@stdlogits/logprob";
+  import { stagger, fadeIn } from "@stdlogits/logprob";
   import { percent, type Option } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { clamp, fan, lerp } from "../../lib/river/courses";
@@ -94,24 +94,24 @@
 </script>
 
 <div class="instead" role="list" aria-label="Words that could have stood here">
-  {#if lead.text}<p class="lead" aria-hidden="true" style:width="{lead.room - 4}px" style:top="{enters}px" in:rise={{ delay: wait() }}>{lead.text}</p>{/if}
+  {#if lead.text}<p class="lead" aria-hidden="true" style:width="{lead.room - 4}px" style:top="{enters}px" in:fadeIn={{ delay: wait() }}>{lead.text}</p>{/if}
   {#each rows.all as { option, p, top, height, size }, i (option ? `${option.id ?? option.text}` : "rest")}
     {#if option}
       <div role="listitem" class="row" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px">
         <button type="button" class:chosen={option.chosen} disabled={still || option.chosen} style:padding-left="{rows.end - lead.room + 10}px" aria-label="{formatTokenDisplay(option.text)}, {percent(p)}{option.chosen ? ', what it wrote' : ''}"
           onpointerenter={(event) => { if (!still && event.pointerType !== "touch") look(option.chosen ? null : i); }} onpointerleave={() => look(null)} onfocus={(event) => { if (event.currentTarget.matches(":focus-visible")) look(option.chosen ? null : i); }} onblur={() => look(null)}
           onclick={() => pick(option, i)}>
-          <span class="in" in:rise={{ delay: 80 + wait() + stagger(i) * 1.4, duration: 260 }}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size}px">{formatTokenDisplay(option.text).trim() || formatTokenDisplay(option.text)}</span></span>
+          <span class="in" in:fadeIn={{ delay: 80 + wait() + stagger(i) * 1.4, duration: 260 }}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size}px">{formatTokenDisplay(option.text).trim() || formatTokenDisplay(option.text)}</span></span>
         </button>
       </div>
     {:else}
-      <div role="listitem" class="row other" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px" style:padding-left="{rows.end - lead.room + 10}px"><span class="in" in:rise={{ delay: 200 + wait() }}><span class="p">{percent(p)}</span>any other word</span></div>
+      <div role="listitem" class="row other" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px" style:padding-left="{rows.end - lead.room + 10}px"><span class="in" in:fadeIn={{ delay: 200 + wait() }}><span class="p">{percent(p)}</span>any other word</span></div>
     {/if}
   {/each}
   {#if !still && written}
     <form style:top="{rows.top + rows.high + 18}px" style:left="{narrow ? 0 : Math.max(0, Math.min(rows.end + 52, w - 212))}px" style:max-width={narrow ? undefined : "340px"} onsubmit={(event) => { event.preventDefault(); if (own.trim()) { onwrite(own); own = ""; } }}>
-      <input bind:value={own} aria-label="Put in a word of your own" placeholder={narrow ? "Or put in a word of your own" : "A word of your own"} autocomplete="off" autocapitalize="off" spellcheck="false" />
-      {#if own.trim()}<button type="submit" in:rise>Go on</button>{/if}
+      <label data-catch><input bind:value={own} aria-label="Put in a word of your own" placeholder={narrow ? "Or put in a word of your own" : "A word of your own"} autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+      {#if own.trim()}<button type="submit" in:fadeIn>Go on</button>{/if}
     </form>
   {/if}
   {#if !whole && list.length < 2}<p class="only" style:top="{rows.top + rows.high + 74}px" style:left="{narrow ? 0 : rows.end + 68}px">Only the word that was written was kept for this place.</p>{/if}
@@ -130,7 +130,8 @@
   @media (hover: hover) { button:not(:disabled):hover .word { translate: 5px 0; } }
   .other { display: flex; align-items: center; color: var(--ink3); font: 500 15px/20px var(--text); }
   form { position: absolute; right: 0; display: flex; gap: 8px; }
-  input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink); font: 500 16px/24px var(--text); }
+  label { flex: 1; min-width: 0; border-radius: 22px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); }
+  input { width: 100%; height: 44px; padding: 0 16px; border: 0; border-radius: inherit; background: none; color: var(--ink); font: 500 16px/24px var(--text); }
   input::placeholder { color: var(--ink3); opacity: 1; }
   form button { height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--ink); color: var(--paper); font: var(--type-control); cursor: pointer; }
   .only { position: absolute; right: 0; margin: 0; color: var(--ink3); font: var(--type-small); }

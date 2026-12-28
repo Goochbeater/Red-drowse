@@ -1,10 +1,10 @@
 <script lang="ts">
   // When it settled on this word. The light runs from the first layer to the last, and gathers with the words each layer
   // would have said, by how likely it held them. The glass stands over one layer; what that layer would have said is
-  // written under it, and in the place of the word itself.
+  // written under it, and in the place of the word itself. Each of those words can be followed back to what led to it.
   import Waits from "../../lib/ui/Waits.svelte";
   import { untrack } from "svelte";
-  import { fadeIn, rise, stagger } from "@stdlogits/logprob";
+  import { fadeIn, stagger } from "@stdlogits/logprob";
   import { percent, type Rung } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { braid } from "../../lib/simple/braid";
@@ -12,7 +12,7 @@
   import type { Scene } from "../../lib/river/stage.svelte";
   import Scale from "../simple/Scale.svelte";
 
-  let { w, h, narrow, scene, rungs, word, settled, waiting, onlayer }: {
+  let { w, h, narrow, scene, rungs, word, settled, waiting, onlayer, onfollow }: {
     w: number;
     h: number;
     narrow: boolean;
@@ -24,6 +24,8 @@
     waiting: boolean;
     /** The layer that is looked at, by its own best guess; null once nobody is looking. */
     onlayer?: (guess: string | null) => void;
+    /** What led to a word at a layer; without a layer, to the word at the end. */
+    onfollow?: (layer: number | null, word: { id: number | null; text: string }) => void;
   } = $props();
 
   const n = $derived(Math.max(2, rungs.length)), pad = 14;
@@ -87,7 +89,11 @@
     {#if rung}
       <div class="said" style:top="{under}px" style:left="{beside ? pw + 14 : 0}px">
         {#if rung.trust >= 0.5 || !rung.read.length}
-          <ol>{#each rung.top.slice(0, clamp(Math.floor((h - under) / 36), 2, 6)) as { text, p }, i (i)}<li class:own={text === word}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size(text, p)}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span></li>{/each}</ol>
+          <ol class:led={onfollow}>{#each rung.top.slice(0, clamp(Math.floor((h - under - (onfollow ? 34 : 0)) / 36), 2, 6)) as { text, p, id }, i (i)}<li class:own={text === word}>
+            {#snippet told_()}<span class="p">{percent(p)}</span><span class="word" style:font-size="{size(text, p)}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span>{/snippet}
+            {#if onfollow}<button type="button" onclick={() => onfollow(seen === n - 1 && text === word ? null : rung.layer, { id: id ?? null, text })}>{@render told_()}</button>{:else}{@render told_()}{/if}
+          </li>{/each}</ol>
+          {#if onfollow}<p class="hint">Press a word to see what led to it.</p>{/if}
         {:else}<p>Still taking the words in. It holds <i>{rung.read.slice(0, 5).map(({ text }) => text.trim()).join(", ")}</i>.</p>{/if}
       </div>
     {/if}
@@ -104,11 +110,15 @@
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
   .said { position: absolute; left: 0; right: 0; }
   ol { margin: 0; padding: 0; list-style: none; }
-  li { display: flex; align-items: baseline; gap: 14px; height: 36px; }
+  li, li button { display: flex; align-items: baseline; gap: 14px; height: 36px; }
+  li button { min-width: 0; margin-left: -8px; padding: 0 16px 0 8px; border: 0; border-radius: 12px; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  li button:active { background: var(--wash2); }
+  @media (hover: hover) { li button:hover { background: var(--wash); } li button:hover .word { color: var(--ink); } }
   .p { flex: none; width: 46px; color: var(--ink3); font: 500 14px/34px var(--text); font-variant-numeric: tabular-nums; text-align: right; }
   .word { overflow: hidden; color: var(--ink2); font-family: var(--display); font-weight: 600; line-height: 34px; white-space: pre; text-overflow: ellipsis; }
   li:first-child .word { color: var(--ink); }
   .own .word, .own:first-child .word { color: var(--tint); }
   p { max-width: 34em; margin: 0; color: var(--ink2); font: 500 17px/28px var(--text); text-wrap: pretty; }
   p i { color: var(--ink); font-style: normal; }
+  .hint { margin: 8px 0 0; color: var(--ink3); font: 400 14px/24px var(--text); }
 </style>

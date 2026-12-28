@@ -11,11 +11,12 @@
     /** Where the loom's room ends. */
     right: number;
     passages: readonly Passage[];
-    onfound: (keys: ReadonlySet<string> | null) => void;
-    /** Read on from it. */
-    ongo: (one: Passage) => void;
+    /** What was found, and the words it was found by. */
+    onfound: (keys: ReadonlySet<string> | null, words: string) => void;
+    /** Read on from it. (`at`: where in its text the words are, if they are there.) */
+    ongo: (one: Passage, at: number) => void;
     /** Only look at it: the arrow keys go through what was found. */
-    onsee: (one: Passage) => void;
+    onsee: (one: Passage, at: number) => void;
     onclose: () => void;
   } = $props();
 
@@ -24,7 +25,8 @@
   const want = $derived(text.trim().toLowerCase());
   const marked = $derived(passages.filter(({ starred, note }) => starred || note));
   const found = $derived(want ? passages.filter((one) => one.text.toLowerCase().includes(want) || one.note.toLowerCase().includes(want) || (one.steered ?? "").toLowerCase().includes(want)) : marked);
-  $effect(() => { onfound(want || marked.length ? new Set(found.map(({ key }) => key)) : null); at = 0; });
+  $effect(() => { onfound(want || marked.length ? new Set(found.map(({ key }) => key)) : null, want); at = 0; });
+  const within = (one: Passage) => (want ? one.text.toLowerCase().indexOf(want) : -1);
 
   /** The piece of a passage around what was looked for. */
   function piece(one: Passage): [string, string, string] {
@@ -36,20 +38,20 @@
   function key(event: KeyboardEvent): void {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onclose(); return; }
     const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (by && found.length) { event.preventDefault(); at = (at + by + Math.min(MOST, found.length)) % Math.min(MOST, found.length); onsee(found[at]); void tick().then(() => list?.querySelector(".at")?.scrollIntoView({ block: "nearest" })); }
-    if (event.key === "Enter" && found[at]) { event.preventDefault(); ongo(found[at]); }
+    if (by && found.length) { event.preventDefault(); at = (at + by + Math.min(MOST, found.length)) % Math.min(MOST, found.length); onsee(found[at], within(found[at])); void tick().then(() => list?.querySelector(".at")?.scrollIntoView({ block: "nearest" })); }
+    if (event.key === "Enter" && found[at]) { event.preventDefault(); ongo(found[at], within(found[at])); }
   }
   onMount(() => field.focus({ preventScroll: true }));
 </script>
 
-<div class="find keep" class:whole={place.narrow} style:right="{place.w - right + (place.narrow ? 12 : 24)}px" style:top="{place.top + 6}px" in:rise={{ y: -6 }} out:fadeOut role="search">
+<div data-catch class="find keep" class:whole={place.narrow} style:right="{place.w - right + (place.narrow ? 12 : 24)}px" style:top="{place.top + 6}px" in:rise={{ y: -6 }} out:fadeOut role="search">
   <div class="field"><Icon name="search" size={16} /><input bind:this={field} bind:value={text} onkeydown={key} placeholder="Find a passage" aria-label="Find a passage" autocomplete="off" spellcheck="false" /><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></div>
   {#if found.length}
     {#if !want}<p>Marked</p>{/if}
     <ul bind:this={list}>
       {#each found.slice(0, MOST) as one, i (one.key)}
         {@const [a, b, c] = piece(one)}
-        <li><button type="button" class:at={i === at && want !== ""} onclick={() => { at = i; ongo(one); }}>{#if one.starred}<Icon name="star" size={13} />{/if}<span>{a}{#if b}<mark>{b}</mark>{/if}{c}</span></button></li>
+        <li><button type="button" class:at={i === at && want !== ""} onclick={() => { at = i; ongo(one, within(one)); }}>{#if one.starred}<Icon name="star" size={13} />{/if}<span>{a}{#if b}<mark>{b}</mark>{/if}{c}</span></button></li>
       {/each}
     </ul>
     {#if found.length > MOST}<p>and {found.length - MOST} more</p>{/if}

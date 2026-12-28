@@ -2,7 +2,7 @@
   // What inside it pushed for this word: every neuron it has, first layer to last, each as bright as it fired just then.
   // The ones that pushed hardest leap out of the stream, up for the word and down against it, as far as they pushed. Take
   // one in hand and the next answer changes.
-  import { expand, fadeIn, rise, stagger } from "@stdlogits/logprob";
+  import { Icon, expand, fadeIn, stagger } from "@stdlogits/logprob";
   import { looks, pushes, type Anatomy, type Push } from "../../lib/simple/word";
   import { MARK } from "../../lib/simple/explore";
   import type { WordData } from "../../lib/simple/reading.svelte";
@@ -19,7 +19,7 @@
   import UnitRow from "../simple/UnitRow.svelte";
   import Waits from "../../lib/ui/Waits.svelte";
 
-  let { w, h, narrow, scene, data, anatomy, layers, word, onlit, ontry }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; layers: number; word: string; onlit: () => void; ontry: () => void } = $props();
+  let { w, h, narrow, scene, data, anatomy, layers, word, onlit, ontry, onfollow }: { w: number; h: number; narrow: boolean; scene: Scene | null; data: WordData; anatomy: Anatomy | null; layers: number; word: string; onlit: () => void; ontry: () => void; /** Back through the words before. */ onfollow?: () => void } = $props();
 
   const n = $derived(anatomy?.layers.length ?? layers), pad = 12;
   /** (On a phone on its side the list stands beside the picture: there is no room under it. The stream drifts a little past its last layer, and not under the list.) */
@@ -97,7 +97,7 @@
       {@const now = term(one.unit)}
       {@const toward = one.pole === "-" ? -1 : 1}
       {#if one.by < 0 && (i === 0 || list[i - 1].by > 0)}<h4 in:fadeIn={{ delay: 300 }}>Against it</h4>{/if}
-      <div class="row" class:dim={held !== null && held !== one.unit} style:--own={tint(one)} in:rise={{ delay: 120 + stagger(i) * 1.5, duration: 260 }}>
+      <div class="row" class:dim={held !== null && held !== one.unit} style:--own={tint(one)} in:fadeIn={{ delay: 120 + stagger(i) * 1.5, duration: 260 }}>
         <UnitRow unit={one.unit} kind={one.kind} fitted={one.fitted} late={i * 0.6} text={what.text} sure={what.sure} tint={tint(one)} share={Math.abs(one.by) / peak} told="{Math.round((Math.abs(one.by) / peak) * 100)}% of the hardest push{one.by < 0 ? ', against it' : ''}" amount={now ? (now.ablate ? "silenced" : amount(now.alpha)) : null}
           over={over === one.unit} held={held === one.unit} onover={(on) => { over = on ? one.unit : over === one.unit ? null : over; }} onclick={() => { held = held === one.unit ? null : one.unit; }} />
         {#if held === one.unit}
@@ -106,13 +106,14 @@
             <div class="does">
               <button type="button" aria-pressed={now?.ablate ?? false} onclick={() => setUnitTerm(one.unit, now?.ablate ? null : { ablate: true, alpha: 1 })}>{now?.ablate ? "Silenced" : "Silence it"}</button>
               <button type="button" onclick={() => openNeuron(one.unit, one.pole)}>Look closer</button>
-              {#if now}<button type="button" class="go" in:rise onclick={ontry}>Try it</button>{/if}
+              {#if now}<button type="button" class="go" in:fadeIn onclick={ontry}>Try it</button>{/if}
             </div>
           </div>
         {/if}
       </div>
     {/each}
-    {#if !anatomy && data.loading}<div class="wait"><Waits what="Finding what pushed for “{word}”" /></div>{:else if !anatomy}<p class="wait" in:rise>{data.error ?? "This model's neurons can't be read here."}</p>{/if}
+    {#if list.length && onfollow}<button type="button" class="on" in:fadeIn={{ delay: 420 }} onclick={onfollow}>Follow it back to earlier words<Icon name="right" size={16} /></button>{/if}
+    {#if !anatomy && data.loading}<div class="wait"><Waits what="Finding what pushed for “{word}”" /></div>{:else if !anatomy}<p class="wait" in:fadeIn>{data.error ?? "This model's neurons can't be read here."}</p>{/if}
   </div>
 </div>
 
@@ -130,6 +131,8 @@
   .does button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
   .does button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 30%, var(--paper)); }
   .does .go { background: var(--ink); color: var(--paper); }
+  .on { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 14px 0 0; padding: 0 10px; border: 0; border-radius: 14px; background: transparent; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: color var(--fast) var(--ease); }
+  .on:hover { color: var(--ink); }
   .wait { margin: 0 10px; color: var(--ink3); font: var(--type-body); }
   @container (max-width: 480px) { .hand { padding-left: 10px; } }
 </style>

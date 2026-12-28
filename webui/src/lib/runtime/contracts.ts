@@ -1,4 +1,5 @@
 import type { AttentionActivity, AttentionKind, FittedReadJSON, TokenAttention, TokenAttentionOptions } from "../attention";
+import type { Circuit, CircuitOptions } from "../circuit";
 import type {
   CorrelationData,
   CreateDiscoverManifoldRequest,
@@ -682,6 +683,18 @@ export interface RuntimeInstrumentsService {
     id?: string,
     onProgress?: (event: RuntimeProgressEvent) => void,
   ): Promise<LensGridJSON>;
+  /**
+   * What led up to one box of `lensGrid`: how far its word stands above an
+   * average one, as what the neurons, the attention neurons and the words
+   * before gave it, a few steps back
+   * (lib/circuit.ts). Optional, as `tokenAnatomy`; `onProgress` as there.
+   */
+  circuit?(
+    nodeId: string,
+    options: CircuitOptions,
+    id?: string,
+    onProgress?: (event: RuntimeProgressEvent) => void,
+  ): Promise<Circuit>;
   /** One attention head's whole pattern over a node's positions. Optional, as `tokenAnatomy`. */
   headPattern?(
     nodeId: string,
@@ -788,6 +801,7 @@ export interface RuntimeReplayCapabilities {
   tokenAttention: boolean;
   unitActivity: boolean;
   lensGrid: boolean;
+  circuit: boolean;
   headPattern: boolean;
 }
 
@@ -799,6 +813,7 @@ export function replayCapabilities(
     tokenAttention: typeof instruments.tokenAttention === "function",
     unitActivity: typeof instruments.unitActivity === "function",
     lensGrid: typeof instruments.lensGrid === "function",
+    circuit: typeof instruments.circuit === "function",
     headPattern: typeof instruments.headPattern === "function",
   };
 }
@@ -937,6 +952,7 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
     tokenAttention: true,
     unitActivity: true,
     lensGrid: true,
+    circuit: true,
     headPattern: true,
     unitRead: true,
     unitTop: true,

@@ -49,7 +49,7 @@
   {@const told = part.facts ? telling(part.kind, part.facts) : null}
   {@const label = part.fitted ? null : labels?.label(part.unit, part.kind, part.pole) ?? null}
   <button type="button" class="part" style:--tint={tint(part)} onclick={() => select({ kind: "unit", id: part.unit })}>
-    <UnitMark kind={part.kind} tint={tint(part)} fitted={part.fitted} size={10} />
+    <UnitMark kind={part.kind} tint={tint(part)} fitted={part.fitted} unit={part.unit} size={11} />
     <span class="uid">{unitShort(part.unit)}<small>{part.pole === "+" ? "+" : "−"}</small></span>
     <span class="says">{#if told}{#each told.tokens.slice(0, 5) as token, i (i)}{@render piece(token)}{/each}{:else if label}{label.text}{/if}</span>
     <span class="num" data-tip={part.fitted ? "How hard it fired, in spreads over ordinary text" : "Its activation"}>{signed(part.value)}{part.fitted ? "σ" : ""}</span>
@@ -75,7 +75,7 @@
         {#if open}
           <div class="looks" transition:expand>
             {#each word.looks as look (`${look.layer}.${look.head}`)}
-              <div class="look" style:--tint={depthTint(look.layer / last)}>
+              <div class="look" style:--tint={(look.asked.concat(look.found).some(({ fitted }) => fitted) ? depthTint2 : depthTint)(look.layer / last)}>
                 <div class="lhead">
                   <button type="button" class="uid" onclick={() => select({ kind: "unit", id: `L${look.layer}/${look.mixer === "deltanet" ? "V" : "Q"}${look.head}` })}>L{look.layer}{look.mixer === "deltanet" ? "V" : "Q"}{look.head}</button>
                   <span class="meta">weight <b>{formatP(look.weight)}</b> · push <b>{formatContribution(look.push)}</b>{Math.abs(look.common) > 0.005 ? ` · ${share(look.common)} the same for any token` : ""}</span>

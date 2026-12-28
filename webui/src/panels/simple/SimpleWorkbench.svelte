@@ -7,6 +7,7 @@
   import { joined } from "../../lib/simple/joined";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { loomTree } from "../../lib/stores/loom.svelte";
+  import { held } from "../../lib/loom/ways.svelte";
   import { sendFork, sendGenerate, sendStop, sendSubmit, sendTextFork } from "../../lib/stores/ws.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { refreshManifoldList, steerRack } from "../../lib/stores/steering.svelte";
@@ -20,10 +21,12 @@
   import Loom from "../loom/Loom.svelte";
   import Ways from "../loom/Ways.svelte";
   import Home from "./Home.svelte";
+  import Circuits from "./Circuits.svelte";
   import Explorer from "./Explorer.svelte";
   import SimpleChat from "./SimpleChat.svelte";
   import SimpleComposer from "./SimpleComposer.svelte";
   import { unlit } from "../../lib/river/panes";
+  import { pageIn, pageOut } from "../../lib/simple/pages";
   import Steer from "./Steer.svelte";
   import Share from "./Share.svelte";
   import Chats from "./Chats.svelte";
@@ -76,6 +79,8 @@
   // The lights are the model's own neurons (until it is known which model it is they stay as they are); while it writes, its graphics card comes first.
   $effect(() => { if (!sessionState.info) return; const { layers, units } = modelShape(sessionState.info.architecture); pictures.take({ layers, units }); });
   $effect(() => { pictures.busy = genStatus.active; });
+  // Once something new is written, the circuits are of that again, not of the word that was open in what came before.
+  $effect(() => { if (genStatus.active) simpleUi.circuit = { node: null, thinking: false, at: null, pressed: null }; });
   // One of them at a time: whichever was asked for last.
   $effect(() => { if (simpleUi.steerOpen) untrack(closeWordReading); });
   $effect(() => { if (reading) untrack(() => { simpleUi.steerOpen = false; }); });
@@ -121,7 +126,7 @@
   function look(looks: { list: readonly Look[]; depth: number; context: readonly string[]; before: number } | null): void {
     const spot = simpleUi.reading;
     if (!looks || !spot) { chat?.glow(null); return; }
-    chat?.glow(looks.list.flatMap(({ row, weight }) => { const box = whereRow(spot.turnIdx, row, looks.context, looks.before); return box ? [{ ...box, weight }] : []; }), looks.depth);
+    chat?.glow(looks.list.flatMap(({ row, weight, gold }) => { const box = whereRow(spot.turnIdx, row, looks.context, looks.before); return box ? [{ ...box, weight, gold }] : []; }), looks.depth);
   }
 
   // ---- asking, and trying what steering does ------------------------------------------------------------
@@ -134,6 +139,7 @@
     const raw = effectiveRawMode();
     if (loomed) {
       const parent = simpleUi.loomFocusNodeId ?? loomTree.active_node_id ?? undefined;
+      held.follow?.();
       await sendSubmit(raw ? joined(loomTree.nodes.get(parent ?? "")?.text ?? "", text) : text, "user", "assistant", { raw, parent_node_id: parent });
       return;
     }
@@ -187,10 +193,10 @@
 
   /** What stands over the field. (It goes with the field to a page that has none, and isn't folded away first.) */
   let stoodOver: Snippet | undefined;
-  const overField = $derived(viewMode.surface === "neurons" ? stoodOver : (stoodOver = loomed && !empty ? ways : undefined));
+  const overField = $derived(viewMode.surface === "neurons" || viewMode.surface === "circuits" ? stoodOver : (stoodOver = loomed && !empty ? ways : undefined));
 
   /** In the loom: what the next message would go on from, said where that isn't the end of the way that is being read. */
-  const from = $derived.by(() => {
+  const goesOn = $derived.by(() => {
     const id = simpleUi.loomFocusNodeId;
     if (!loomed || !id || id === loomTree.active_node_id) return null;
     const node = loomTree.nodes.get(id);
@@ -198,6 +204,9 @@
     const text = node.text.replace(/[*_`#]+/g, "").replace(/\s+/g, " ").trim();
     return text.length > 56 ? `…${text.slice(-54)}` : text;
   });
+  // (Not while the end is on its way: for a moment what has just been asked is not the end yet.)
+  let from: string | null = $state(null);
+  $effect(() => { const next = genStatus.active ? null : goesOn; if (next === null) { from = null; return; } const soon = setTimeout(() => { from = next; }, 180); return () => clearTimeout(soon); });
 
   // A word pressed on a phone is brought above the sheet that comes up. And where the window gets another size, it stays in sight.
   $effect(() => {
@@ -220,7 +229,9 @@
       </div>
     {/if}
   {:else if loomed}
-    <div class="layer" inert={covered} onoutrostart={unlit} in:fadeIn={{ delay: 90 }} out:fadeOut><Loom bind:this={loom} {place} foot={unfolded} round={viewMode.surface === "immersive"} beside={reading || simpleUi.steerOpen} /></div>
+    <div class="layer" data-shines inert={covered} onoutrostart={unlit} in:pageIn out:pageOut><Loom bind:this={loom} {place} foot={unfolded} round={viewMode.surface === "immersive"} beside={reading || simpleUi.steerOpen} /></div>
+  {:else if viewMode.surface === "circuits"}
+    <div class="layer" data-shines inert={covered} onoutrostart={unlit} in:pageIn out:pageOut><Circuits {place} ontry={() => void tryIt()} /></div>
   {:else if viewMode.surface === "neurons"}
     <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut><Explorer {place} ontry={() => void tryIt()} /></div>
   {/if}

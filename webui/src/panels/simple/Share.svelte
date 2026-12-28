@@ -50,7 +50,7 @@
 </script>
 
 <div class="behind" aria-hidden="true" onclick={onclose} in:fadeIn out:fadeOut></div>
-<div bind:this={host} class="share" role="dialog" aria-modal="true" aria-label="Share this answer" tabindex="-1" onkeydown={(event) => containTab(event, host)} in:paneIn={{ duration: 260 }} out:fadeOut>
+<div bind:this={host} class="share" data-catch role="dialog" aria-modal="true" aria-label="Share this answer" tabindex="-1" onkeydown={(event) => containTab(event, host)} in:paneIn={{ duration: 260 }} out:fadeOut>
   <header><h2>Share this answer</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
   <div class="card"><canvas bind:this={canvas} class:ready aria-label="A picture of the question and the answer"></canvas></div>
   <div class="ways">

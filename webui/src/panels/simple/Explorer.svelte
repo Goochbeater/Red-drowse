@@ -3,7 +3,7 @@
   // through it, or look for a word. Beside it stands what the one under the glass goes up or down on, what it writes, where
   // in this chat it fired, and the hand to turn it with.
   import { onDestroy, onMount, tick, untrack } from "svelte";
-  import { Icon, fadeIn, rise, stagger } from "@stdlogits/logprob";
+  import { Icon, fadeIn, stagger } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { runtimeClient } from "../../lib/runtime/client";
   import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
@@ -154,12 +154,12 @@
   $effect(() => { hold.lies(at, layers, each, r); });
   onDestroy(() => { hold.stop(); finder.stop(); });
 
-  const spot = (id: string, size: number, light: number): Spot | null => { const unit = parseUnit(id); return unit && unit.layer < layers ? { key: id, ...stands(at, layers, unit.layer, unit.index), size, kind: MARK[unit.kind], depth: depth(unit.layer), second: made(unit.kind, unit.layer), light } : null; };
+  const spot = (id: string, size: number, light: number): Spot | null => { const unit = parseUnit(id); return unit && unit.layer < layers ? { key: id, ...stands(at, layers, unit.layer, unit.index), size, kind: MARK[unit.kind], depth: depth(unit.layer), second: made(unit.kind, unit.layer), light, apart: id === ref?.id } : null; };
   /** What is in the list beside it stands out in the stream, too. */
   const listed = $derived(ref ? [] : finder.word ? finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)) : [...turned.map(({ id }) => id), ...(loudest?.list ?? []).map(({ unit }) => unit)]);
   const spots = $derived([...new Set([...(ref && inside ? [ref.id] : []), ...listed])].map((id) => spot(id, id === ref?.id ? clamp(r * 0.1, 4, 8) : id === over ? 7 : narrow ? 4 : 5, id === ref?.id || id === over ? 2.4 : 1.9)).filter((one): one is Spot => one !== null));
   $effect(() => { scene?.mark(hold.on ? hold.marks : spots); });
-  const looked = $derived(hold.glass ?? (() => { const own = over ? spots.find(({ key }) => key === over) : ref ? spots[0] : null; return own ? { x: own.x, y: own.y, r: over && !ref ? r * 0.6 : r, strength: over && !ref ? 2 : 4.4 } : null; })());
+  const looked = $derived(hold.glass ?? (() => { const own = over ? spots.find(({ key }) => key === over) : ref ? spots[0] : null; return own ? { x: own.x, y: own.y, r: over && !ref ? r * 0.6 : r, strength: over && !ref ? 2 : 4.4, gold: own.second } : null; })());
   // (With some of them picked out, the rest steps back.)
   $effect(() => { scene?.glass(looked, spots.length && !hold.on ? 0.55 : 0); });
 
@@ -204,7 +204,7 @@
 
   <div class="panel" style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{margin}px {outer}px">
     {#if canFind}
-      <label class="find"><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder="A word, or a neuron like L14n392" autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
+      <label class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder="A word, or a neuron like L14n392" autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
     {/if}
     <div class="body">
       {#if ref && inside}
@@ -212,7 +212,7 @@
           <header>
             {#if labelled}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : ref.kind === "qk" ? "Looks for" : "Fires on"}{guess ? " · a guess" : ""}</small>{/if}
             <h2 aria-label={title}><span use:sheet.says={title}></span></h2>
-            <p><UnitMark kind={ref.kind} tint={tintOf(ref.kind, ref.layer)} fitted={gold} size={10} />{title === `${NOUN[ref.kind]} ${ref.index}` ? "In" : `${NOUN[ref.kind]} ${ref.index} in`} layer {ref.layer}{poled ? (side === "+" ? ", positive side" : ", negative side") : ""}</p>
+            <p><UnitMark kind={ref.kind} tint={tintOf(ref.kind, ref.layer)} fitted={gold} unit={ref.id} size={12} />{title === `${NOUN[ref.kind]} ${ref.index}` ? "In" : `${NOUN[ref.kind]} ${ref.index} in`} layer {ref.layer}{poled ? (side === "+" ? ", positive side" : ", negative side") : ""}</p>
           </header>
 
           {#if reply && traced && (trace || active?.status === "loading")}
@@ -230,7 +230,7 @@
               {/if}
               <div class="does">
                 <button type="button" aria-pressed={entry?.ablate ?? false} onclick={() => setUnitTerm(ref.id, entry?.ablate ? null : { ablate: true, alpha: 1 })}>{entry?.ablate ? "Silenced" : "Silence it"}</button>
-                {#if entry}<button type="button" class="go" disabled={genStatus.active} in:rise onclick={ontry}>{reply ? "Try it" : "Ask something"}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
+                {#if entry}<button type="button" class="go" disabled={genStatus.active} in:fadeIn onclick={ontry}>{reply ? "Try it" : "Ask something"}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
               </div>
             </div>
           {/if}
@@ -263,7 +263,7 @@
         {#if none}<p class="note">{none}</p>{:else}<div class="rows">{@render line(asked.id, null, null, undefined, null)}</div>{/if}
       {:else if finder.word}
         {#each finder.hits as { by, list }, n (by)}
-          <div class="rows" in:rise={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null, null, by === "writes")}{/each}</div>
+          <div class="rows" in:fadeIn={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null, null, by === "writes")}{/each}</div>
         {/each}
         {#if finder.looking}<div class="note"><Waits what="Looking for “{finder.word}”" /></div>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
       {:else}

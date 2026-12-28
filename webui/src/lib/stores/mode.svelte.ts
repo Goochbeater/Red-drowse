@@ -16,9 +16,10 @@ import { sessionState } from "./session.svelte";
 import { goto, route } from "./rooms.svelte";
 import { handover } from "../handover.svelte";
 
+import type { Pressed, Spot } from "../simple/circuits.svelte";
 import { keepMode, keptMode, type AppMode } from "../appMode";
 export type { AppMode };
-export type SimpleSurface = "chat" | "loom" | "neurons" | "immersive";
+export type SimpleSurface = "chat" | "loom" | "neurons" | "circuits" | "immersive";
 export type ReadingTab = "instead" | "layers" | "neurons" | "attention";
 
 export interface SimpleReadingSpot {
@@ -54,6 +55,8 @@ export const simpleUi: {
   loomFocusNodeId: string | null;
   /** The neuron or head that is open among the neurons, and which of its two sides. */
   unit: { id: string; pole: "+" | "-" | null } | null;
+  /** Among the circuits: which answer (else the last), or what it thought before it; the word or the box of the lens that is open; and one that was pressed elsewhere, on its way there. */
+  circuit: { node: string | null; thinking: boolean; at: Spot | null; pressed: Pressed | null };
 } = $state({
   reading: null,
   readingTab: "instead",
@@ -64,6 +67,7 @@ export const simpleUi: {
   versus: null,
   loomFocusNodeId: null,
   unit: null,
+  circuit: { node: null, thinking: false, at: null, pressed: null },
 });
 
 /** Remember whether Technical had live per-token lens/SAE readouts on before pausing for Simple. */
@@ -227,6 +231,12 @@ export function setSimpleSurface(surface: SimpleSurface): void {
 export function openNeuron(id: string | null, pole: "+" | "-" | null = null): void {
   simpleUi.unit = id === null ? null : { id, pole };
   setSimpleSurface("neurons");
+}
+
+/** What led to a word of an answer, or to what the lens read on its way; without one, the whole answer. */
+export function openCircuit(node: string | null, { thinking = false, at = null, pressed = null }: { thinking?: boolean; at?: Spot | null; pressed?: Pressed | null } = {}): void {
+  simpleUi.circuit = { node, thinking, at, pressed };
+  setSimpleSurface("circuits");
 }
 
 export function openWordReading(

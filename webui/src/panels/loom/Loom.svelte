@@ -6,8 +6,9 @@
     kids: (id: string) => readonly string[];
     /** What follows these is folded away. */
     folded: ReadonlySet<string>;
-    /** Those that were looked for, or null. */
+    /** Those that were looked for, or null; and the words they were found by, in small letters. */
     found: ReadonlySet<string> | null;
+    words: string;
     /** Those that are to be compared. */
     picked: ReadonlySet<string>;
     /** Something more that is told of an answer, as what a probe reads in it. */
@@ -33,8 +34,8 @@
   import { stripped, type Place } from "../../lib/simple/place";
   import { Ball } from "../../lib/loom/ball";
   import { Camera, LEAST } from "../../lib/loom/camera";
-  import { FULL, LINE, headed, labels, lineOf, passages, place as placed, streamOf, undecided, wordAt, type Bounds, type Knot, type Label, type Line, type Passage, type Run, type Word } from "../../lib/loom/delta";
-  import { held, progress, swap, write, writing, type Start } from "../../lib/loom/ways.svelte";
+  import { FULL, LINE, OFF, UNDER, bywayOf, byways, columnAt, headed, labels, lineAt, lineOf, partsOf, passages, piecesOf, place as placed, settled, streamOf, undecided, wordAt, type Bounds, type Byway, type Knot, type Label, type Line, type Passage, type Run, type Spot, type Word } from "../../lib/loom/delta";
+  import { TOKENS, held, progress, swap, ways, write, writing, type Start } from "../../lib/loom/ways.svelte";
   import { along, clamp, evenly, longOf, smooth, type Point } from "../../lib/river/courses";
   import { lines, threads, type Course, type Scene } from "../../lib/river/stage.svelte";
   import River from "../../lib/river/River.svelte";
@@ -71,13 +72,15 @@
   /** Down one column: how far from the window's edge it begins. */
   const COLUMN = 34, wide = $derived(run === "down" ? Math.min(520, place.w - 36 - COLUMN) : place.narrow ? Math.min(WIDE, place.w - 2 * 34) : WIDE);
   const margin = $derived(Math.max(18, (place.w - wide - COLUMN) / 2));
+  /** How many lines of a passage stand one under another before it goes on beside itself: three ways of an answer can be seen at once. */
+  const rows = $derived(clamp(Math.floor((place.h - 330) / LINE), 7, 12));
 
   /** Every passage in full, or by its beginning and its end; and those that are the other way about. */
   const KEPT = "drowse.loom.whole";
   let whole = $state(globalThis.localStorage?.getItem(KEPT) !== "no"), opened = $state.raw<ReadonlyMap<string, boolean>>(new Map());
   function inFull(on: boolean): void { whole = on; opened = new Map(); localStorage.setItem(KEPT, on ? "yes" : "no"); if (inHand) { const { key } = inHand; void tick().then(() => { const one = laid.keys.get(key); if (one) bring(one); }); } }
   const folded = (one: Passage): boolean => one.lines.some(({ at }) => at < 0);
-  const fold = (one: Passage): void => { opened = new Map([...opened, [one.key, folded(one)]]); };
+  function fold(one: Passage): void { grip = one.key; opened = new Map([...opened, [one.key, folded(one)]]); if (run === "across") { const { key } = one; void tick().then(() => { const now = laid.keys.get(key); if (now) bring(now); }); } }
   const words = new WeakMap<LoomNodeJSON, Word[]>();
   type Row = { text: string; id?: number | null; token_id?: number | null; tokenId?: number | null; logprob?: number | null; odds?: { id: number; text: string; logprob: number }[] | null; top_alts?: { id: number; text: string; logprob: number }[] | null; topAlts?: { id: number; text: string; logprob: number }[] | null; raw_index?: number | null; rawIndex?: number | null };
   const word = (row: Row): Word => {
@@ -122,11 +125,25 @@
     return out;
   }
   let chosen = $state<string | null>(null);
+  /** The answer that is being written. */
+  const busy = $derived(writing()?.id ?? null);
+  /** How many lines of it there will likely be, going by the answers before it, and how many there may be. */
+  const ahead = $derived.by((): readonly [number, number] => busy === null ? [0, 0] : untrack(() => {
+    const most = progress() ? Math.ceil((TOKENS[ways.long] * 36) / wide) + 1 : Infinity;
+    const long = [...loomTree.nodes.values()].flatMap(({ id, role, text }) => (role === "assistant" && id !== busy && text ? [text.split("\n").reduce((sum, some) => sum + Math.max(1, Math.ceil(measure(some) / wide)), 0)] : [])).sort((a, b) => a - b);
+    return [Math.min(most, long[long.length >> 1] ?? 2), most];
+  }));
   const laid = $derived.by((): { all: Passage[]; box: Bounds; keys: Map<string, Passage> } => {
-    const { all, ...box } = placed(tree, { run, wide, roomy: place.narrow ? wide : 540, measure, over: (one) => about(one).map(({ text }) => text), whole, opened, picked: chosen });
+    const { all, ...box } = placed(tree, { run, wide, rows, ahead, measure, over: (one) => about(one).map(({ text }) => text), whole, opened, picked: chosen });
     return { all: [...all], box, keys: new Map(all.map((one) => [one.key, one])) };
   });
   const empty = $derived(tree.all.length === 0);
+  /** Nothing is being written, and nothing is about to be. */
+  let resting = $state(true);
+  $effect(() => { if (busy !== null || progress()) { resting = false; return; } const soon = setTimeout(() => { resting = true; ways.asked = 0; }, 700); return () => clearTimeout(soon); });
+  /** From near by, and while nothing is being written: the words the model nearly wrote, wherever there is room for them under what it did write. */
+  let detail = $state(true);
+  const nearly = $derived(!exact && !round && detail && resting && laid.all.length ? byways(laid.all, run, { wide, measure }) : []), bywaysOf = $derived.by(() => { const own = new Map<string, Byway[]>(); for (const way of nearly) own.set(way.one.key, [...(own.get(way.one.key) ?? []), way]); return own; });
 
   /** The passage in hand: what "go on", "cut" and the rest are about. */
   const inHand = $derived.by((): Passage | null => {
@@ -135,14 +152,15 @@
     const end = loomTree.active_node_id ? tree.byKnot.get(loomTree.active_node_id) : null;
     return end ?? laid.all.findLast(({ on }) => on) ?? null;
   });
-  let over = $state<{ key: string; word: number | null } | null>(null);
+  let over = $state<{ key: string; word: number | null; /** A word it nearly wrote. */ way?: Byway | null } | null>(null);
   /** A word in the middle of it to go on from: what comes after it would be written anew. */
   let from = $state<{ key: string; n: number } | null>(null);
   const parted = $derived(from && inHand?.key === from.key && inHand.words[from.n]?.raw != null ? from.n : null);
   /** What else could have stood at that word is up. */
   let asking = $state(false);
   $effect(() => { if (parted === null || genStatus.active) asking = false; });
-  let wanted = $state.raw<ReadonlySet<string> | null>(null), finding = $state(false);
+  let wanted = $state.raw<ReadonlySet<string> | null>(null), finding = $state(false), said = $state("");
+  const searched = $derived(bench ? bench.words : said);
   const sought = $derived(bench?.found ? new Set(tree.all.filter(({ knots }) => knots.some((id) => bench.found!.has(id))).map(({ key }) => key)) : wanted);
 
   // ---- what can be done from here --------------------------------------------------------------------
@@ -195,12 +213,12 @@
   }
   $effect(() => { if (!genStatus.active && later) { const to = later; later = null; if (loomTree.nodes.has(to)) untrack(() => void loomNavigate(to)); } });
 
-  function choose(one: Passage, look = true): void {
+  function choose(one: Passage, look = true, n: number | null = null): void {
     chosen = one.key;
     from = null;
     noting = false;
     // (Down one column the way that is read is the column: it has first to be laid anew.)
-    if (look) { if (run === "down" && !one.on) coming = one.key; else bring(one); }
+    if (look) { if (run === "down" && !one.on) coming = one.key; else bring(one, n); }
     void follow(one);
   }
   /** How wide the line of figures over what is in hand is: its card is at least that. */
@@ -246,7 +264,9 @@
     return [clamp(x, least, most), clamp(y, first, last_), true];
   };
 
-  const boxOf = (some: readonly Passage[]): Bounds => some.reduce((box, { x, y, w, h }) => ({ left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x + w), bottom: Math.max(box.bottom, y + h) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+  /** Where a passage ends: the last column of a long one, with what goes on from it. */
+  const endBox = (one: Passage): Passage => { const { x } = one.columns.at(-1)!; return { ...one, x: one.x + x, w: one.w - x }; };
+  const boxOf = (some: readonly Passage[]): Bounds => some.reduce((box, { x, y, w, tall }) => ({ left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x + w), bottom: Math.max(box.bottom, y + tall) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
   /** As small as a passage can still be read: ten pixels to the letter. */
   const READS = 0.62;
   /** Look at a part of it: as near as shows all of it, but no nearer than reads well. (While it opens, what stands at its
@@ -281,20 +301,22 @@
   /** Go to a passage: the one of an answer that has a piece of text in it, or its last. */
   export function go(id: string, text = ""): void {
     const own = tree.all.filter(({ knots }) => knots.includes(id)), at = text.trim().toLowerCase(), one = (at ? own.find((some) => some.text.toLowerCase().includes(at)) : null) ?? tree.byKnot.get(id) ?? own.at(-1);
-    if (one && run === "down" && !one.on) choose(one); else if (one) { chosen = one.key; from = null; bring(one); }
+    if (one && run === "down" && !one.on) choose(one); else if (one) { chosen = one.key; from = null; const i = at ? one.text.toLowerCase().indexOf(at) : -1; bring(one, i < 0 ? null : wordAt(one, i)); }
   }
   /** Look at what is in hand. */
   export function here(): void { if (inHand) bring(inHand); }
   export function zoomTo(zoom: number): void { following = fresh = false; cam.go({ zoom }); wake(); }
   export const looking = (): { zoom: number; x: number; y: number } => { const { zoom, x, y } = cam.now; return { zoom, x, y }; };
-  /** Move only as far as it takes to see a passage whole. */
-  function bring(one: Passage): void {
+  /** Move only as far as it takes to see a passage whole. Where there is no room for all of it: as far as it takes to see its beginning, its `n`th word, or what is being written. */
+  function bring(one: Passage, n: number | null = null): void {
     fresh = false;
     if (round) { ball.go(one.key); wake(); return; }
     const aim = cam.aim, z = aim.zoom < READS - 0.05 ? 0.94 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
     if (run === "down") { const y = one.y + one.h / 2, tall = one.h * z > 2 * half[1] * z - 120; cam.go({ zoom: 1, x: column(1), y: tall ? one.y + half[1] - 60 : clamp(aim.y, y - half[1] + one.h / 2 + 70, y + half[1] - one.h / 2 - 90), fx: middle[0], fy: middle[1] }); wake(); return; }
     const near = (lo: number, hi: number, at: number, room_: number) => (hi - lo > 2 * (room_ - pad / z) ? lo + room_ - pad / z : clamp(at, hi - room_ + pad / z, lo + room_ - pad / z));
-    cam.go({ zoom: z, x: near(one.x - 20, one.x + one.w, aim.x, half[0]), y: near(one.y - 30, one.y + one.h, aim.y, half[1]), fx: middle[0], fy: middle[1] });
+    n ??= one.rides === null ? null : Math.min(one.rides, one.words.length - 1);
+    const word = n === null ? null : boxAt(one, n), beside = one.live ? one.columns.at(-1)! : word ? columnAt(one, word.x) : null, part = beside && one.w > 2 * (half[0] - pad / z) ? [one.x + beside.x, one.x + Math.min(one.w, beside.x + wide)] : [one.x, one.x + one.w];
+    cam.go({ zoom: z, x: near(part[0] - 20, part[1], aim.x, half[0]), y: near(one.y - 30, one.y + one.tall + (one.live ? 14 : 0), aim.y, half[1]), fx: middle[0], fy: middle[1] });
     wake();
   }
   /** Where the eye goes when the loom is opened: all of it if that can be read, else what is being read and what is about it. */
@@ -304,7 +326,7 @@
     if (run === "down") { frame(laid.box, { most: 1, least: 1 }); return; }
     const fits = Math.min((room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left), (room.bottom - room.top - 80) / Math.max(1, laid.box.bottom - laid.box.top));
     if (fits > READS) { frame(laid.box, { most: 1 }); return; }
-    const about = boxOf([one, ...(one.up ? [one.up, ...one.up.kids] : []), ...one.kids]), least = place.w >= 900 ? 0.84 : 0.74;
+    const about = boxOf([one, ...(one.up ? [endBox(one.up), ...one.up.kids] : []), ...one.kids]), least = place.w >= 900 ? 0.84 : 0.74;
     // (In a low window what a long passage answers is far under its beginning: then it is seen by itself.)
     frame(one.up && one.up.y > about.top + (room.bottom - room.top) / least ? boxOf([one]) : about, { most: 1, least });
   }
@@ -319,26 +341,46 @@
       following = false;
       if (now) ball.arrange(tree.first); else scene?.glass(null);
       if (inHand) { if (now) ball.go(inHand.key, 0); else if (looked) bring(inHand); }
-      if (keysNow) scene?.lay(lay(), { seconds: reducedMotion() ? 0.01 : 1.15, swerve: 0.24 });
+      if (keysNow) scene?.lay(lay().map((course) => ({ ...course, carried: false })), { seconds: reducedMotion() ? 0.01 : 1.15, swerve: 0.24 });
       wake();
     });
   });
   $effect(() => { const w = room.right - room.left, h = room.bottom - room.top; ball.cx = middle[0]; ball.cy = middle[1]; ball.r = Math.max(110, Math.min(h * 0.455, w * 0.455)) * big; untrack(() => { if (round) { redraw = true; wake(); } }); });
   // The first look, once there is something to look at; and later what the eye follows: ways that are being written.
   $effect(() => { if (!empty && !looked) untrack(first); });
-  let kids = 0, wrote = false;
-  const under = (one: Passage): Passage[] => [one, ...one.kids.flatMap(under)];
+  // (An answer to something that was asked from here, too. Of several ways it is the first that is gone to: whoever then looks at something else isn't called back by the next.)
+  $effect(() => { if (busy !== null) untrack(() => { if (!progress()) following = true; }); });
+  // Everything finds a new place when something comes to it or goes, and what is being read stays where it is on the screen.
+  let grip: string | null = null, gone = false;
   $effect(() => {
-    const one = inHand, n = one ? one.kids.length : 0, live = one?.kids.some((kid) => kid.live) || laid.all.some((own) => own.live);
+    const { all: now, keys } = laid;
+    untrack(() => {
+      const one = [now.find((own) => own.live || own.rides !== null), grip === null ? null : keys.get(grip), inHand].flatMap((own) => (!own ? [] : spots.has(own.key) ? [own] : own.up && spots.has(own.up.key) ? [own.up] : []))[0];
+      grip = null;
+      if (!one || round) return;
+      const { to } = spots.get(one.key)!, dx = one.x - to[0], dy = one.y - to[1];
+      if (!dx && !dy) return;
+      for (const soft of spots.values()) for (const v of [soft.at, soft.to]) { v[0] += dx; v[1] += dy; }
+      cam.along(dx, dy);
+      scene?.along(dx, dy, cam.view());
+      gone = true;
+    });
+  });
+  /** All of it is in sight already, or will be. */
+  function within({ left, top, right, bottom }: Bounds): boolean { const { x, y, zoom, fx, fy } = cam.aim; return zoom > READS - 0.01 && fx + (left - x) * zoom > room.left + 8 && fx + (right - x) * zoom < room.right - 8 && fy + (top - y) * zoom > room.top + 26 && fy + (bottom - y) * zoom < room.bottom - 20; }
+  let kids = 0, wrote = false;
+  const under = (one: Passage): Passage[] => [one.kids.length ? endBox(one) : one, ...one.kids.flatMap(under)];
+  $effect(() => {
+    const one = inHand, n = one ? one.kids.length : 0, now = laid.all.find((own) => own.live || own.rides !== null), live = now !== undefined;
     void laid;
     untrack(() => {
       if (following && one && !round && (n !== kids || live)) {
-        const box = boxOf(n ? [one, ...one.kids] : [one, ...(one.up?.kids ?? [])]), now = laid.all.find((own) => own.live), fits = Math.min((room.right - room.left - 128) / (box.right - box.left), (room.bottom - room.top - 80) / (box.bottom - box.top));
+        const box = boxOf(n ? [endBox(one), ...one.kids] : [one, ...(one.up?.kids ?? [])]), fits = Math.min((room.right - room.left - 128) / (box.right - box.left), (room.bottom - room.top - 80) / (box.bottom - box.top));
         // (Where they can't all be read at once, it is the one being written that is looked at.)
-        if (run !== "down" && fits < READS && now) bring(now); else frame(box, { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: run === "down" ? 1 : READS, takes: 0.7 });
+        if (run !== "down" && fits < READS && now) bring(now); else if (run === "down" || !within(box)) frame(box, { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: run === "down" ? 1 : READS, takes: 0.7 });
       }
       // (Written, all that came of it is seen together.)
-      if (following && one && !round && run !== "down" && wrote && !live && !progress()) frame(boxOf(under(one)), { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: READS, takes: 0.9 });
+      if (following && one && !round && run !== "down" && wrote && !live && !progress() && !within(boxOf(under(one)))) frame(boxOf(under(one)), { most: Math.max(0.8, Math.min(1, cam.aim.zoom)), least: READS, takes: 0.9 });
       wrote = live;
       kids = n;
     });
@@ -346,14 +388,14 @@
   // The room changed: what was in its middle stays there. (Laid out the other way, that is somewhere else.)
   // (And what is in hand stays in sight, if it was.)
   let ranAs: Run | null = null, turning = 0, inSight = false;
-  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; if (fresh && !round && !anew) { first(); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) { bring(read); fresh = true; } return; } cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read); wake(); }); });
+  $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; if (fresh && !round && !anew) { first(); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) { bring(read, pressed!.n); fresh = true; } return; } cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read, pressed!.n); wake(); }); });
 
   // ---- drawing it ----------------------------------------------------------------------------------------
 
   /** How much of their width the streams are drawn with: in lines, so much less of it is enough to tell a wide way from a thin one. */
   const slim = $derived(exact ? 0.42 : looks.plain ? 0.6 : 1);
   const spots = new Map<string, Soft>(), els = new Map<string, HTMLElement>();
-  let courses = new Map<string, { sign: string; at: Float32Array; long: number }>();
+  let courses = new Map<string, { sign: string; at: Float32Array[]; long: number[] }>();
   /** A passage that is drawn. What it is made of changes in place when the loom is laid out anew: each laying has its own of these, so that it is drawn anew too. */
   interface Shown { one: Passage }
   let shown = new Map<string, Shown>(), shownOf: object | null = null;
@@ -369,33 +411,39 @@
     return { update: (next) => { if (next !== own) { els.delete(own); own = next; } els.set(own, el); put(own); }, destroy: () => { if (els.get(own) === el) els.delete(own); } };
   }
   function put(key: string): void { const el = els.get(key), at = spots.get(key)?.at; if (el && at) el.style.transform = `translate(${at[0].toFixed(2)}px, ${at[1].toFixed(2)}px)`; }
-  const spot = (one: Passage): Point => { const at = spots.get(one.key)?.at; return at ? [at[0], at[1]] : [one.x, one.y]; };
+  const spot: Spot = (one) => { const at = spots.get(one.key)?.at; return at ? [at[0], at[1], at[2]] : settled(one); };
 
   /** How far along the way each passage is, for its color: the first word asked is where the ramp begins. */
   const reach = $derived.by(() => { const far = new Map<string, number>(); let most = 1; const go = (one: Passage, from: number) => { const to = from + Math.max(1, one.lines.length); far.set(one.key, from); most = Math.max(most, to); for (const kid of one.kids) go(kid, to); }; for (const one of tree.first) go(one, 0); void laid; return { far, most }; });
   const lineage = $derived.by(() => { const own = new Set<string>(); for (let one = over ? laid.keys.get(over.key) ?? null : null; one; one = one.up) own.add(one.key); return own; });
 
   function source(): Point {
-    const one = tree.first[0], ends = tree.first.map((own) => { const [x, y] = spot(own); return [x + own.w / 2, y + lineOf(own)] as const; }), mid = ends.reduce((sum, [x, y]) => [sum[0] + x / ends.length, sum[1] + y / ends.length], [0, 0]);
+    const one = tree.first[0], ends = tree.first.map((own) => { const [x, y, down] = spot(own); return [x + own.w / 2, y + down] as const; }), mid = ends.reduce((sum, [x, y]) => [sum[0] + x / ends.length, sum[1] + y / ends.length], [0, 0]);
     const [x, y] = spot(one);
     return run === "across" ? [x - 250, mid[1]] : run === "down" ? [mid[0], y - 150] : [mid[0], y + one.h + 260];
   }
   function lay(): Course[] {
     if (!tree.first.length) return [];
     if (round) return wound();
-    const from = source(), next = new Map<string, { sign: string; at: Float32Array; long: number }>(), out: Course[] = [], calm = sought !== null, { far, most } = reach;
+    const from = source(), next = new Map<string, { sign: string; at: Float32Array[]; long: number[] }>(), out: Course[] = [], calm = sought !== null, { far, most } = reach;
     // The water comes from the model's own river, at the window's edge.
     const well: Point = run === "across" ? [from[0] - 4200, from[1]] : run === "down" ? [from[0], from[1] - 4200] : [from[0], from[1] + 1500];
-    out.push({ key: "loom:well", at: along(evenly([well, from], 12), () => FULL * slim), lights: 2600, from: 0, to: 0, world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.12, speed: 40, fade: 0.001, light: calm ? 0.3 : 1 });
+    out.push({ key: "loom:well", at: along(evenly([well, from], 12), () => FULL * slim), lights: 2600, from: 0, to: 0, world: true, carried: true, loose: 0, gather: 1, grain: 0.62, bed: 0.12, speed: 40, fade: 0.001, light: calm ? 0.3 : 1 });
     for (const one of laid.all) {
-      const [x, y] = spot(one), up = one.up ? spot(one.up) : from, sign = `${run}|${slim}|${x.toFixed(1)}|${y.toFixed(1)}|${one.w}|${one.h}|${one.lane.toFixed(2)}|${one.half.toFixed(2)}|${up[0].toFixed(1)}|${up[1].toFixed(1)}|${one.up?.w}|${one.up?.h}|${one.kids.length > 0}|${one.up?.kids.length}|${one.live || !one.kids.length ? one.lines.at(-1)?.wide.toFixed(0) : ""}`;
+      const [x, y, down] = spot(one), up = one.up ? spot(one.up) : from, sign = `${run}|${slim}|${x.toFixed(1)}|${y.toFixed(1)}|${down.toFixed(1)}|${one.w}|${one.h}|${one.lane.toFixed(2)}|${one.half.toFixed(2)}|${up[0].toFixed(1)}|${up[1].toFixed(1)}|${up[2]?.toFixed(1)}|${one.up?.w}|${one.up?.h}|${one.kids.length > 0}|${one.up?.kids.length}|${one.live || !one.kids.length ? one.lines.at(-1)?.wide.toFixed(0) : ""}`;
       let own = courses.get(one.key);
-      if (!own || own.sign !== sign) { const points = streamOf(one, run, from, spot); own = { sign, at: along(points, () => one.half * slim), long: longOf(points) }; }
+      if (!own || own.sign !== sign) { const points = streamOf(one, run, from, spot); own = { sign, ...(() => { const parts = partsOf(one, run, points); return { at: parts.map((some) => along(some, () => one.half * slim)), long: parts.map(longOf) }; })() }; }
       next.set(one.key, own);
       const lit = one.on || lineage.has(one.key), found = sought?.has(one.key) ?? false, a = (far.get(one.key) ?? 0) / most, b = Math.min(1, ((far.get(one.key) ?? 0) + one.lines.length) / most);
-      out.push({ key: `loom:${one.key}`, at: own.at, lights: Math.min(7000, own.long * one.half * 1.4), from: a, to: b, world: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: one.kids.length ? 0.001 : 0.04, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : lit ? 0.95 : 0.6 });
+      const { at: parts, long } = own, n = parts.length;
+      const hue = (line: number) => a + (b - a) * (n > 1 ? line / one.lines.length : line ? 1 : 0);
+      parts.forEach((at, i) => out.push({ key: i ? `loom:${one.key}/${i}` : `loom:${one.key}`, at, lights: Math.min(7000, long[i] * one.half * 1.4), from: hue(one.columns[i].from), to: hue(i < n - 1 ? one.columns[i].to : one.lines.length), world: true, carried: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: 0.001, tail: one.kids.length || i < n - 1 ? 0 : 39, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : lit ? 0.95 : 0.6 }));
     }
     courses = next;
+    for (const way of nearly) {
+      const { one, key, p } = way, [x, y, down] = spot(one), a = (far.get(one.key) ?? 0) / most, b = Math.min(1, ((far.get(one.key) ?? 0) + one.lines.length) / most), hue = a + (b - a) * Math.min(1, way.x / Math.max(1, one.w)), lit = over?.way?.key === key;
+      out.push({ key: `loom:${key}`, at: along(bywayOf(way, [x, y + down]), (s) => Math.max(0.7, one.half * p) * slim * (1 - 0.35 * s)), lights: 260 + 520 * p, from: hue, to: hue, world: true, carried: true, loose: 0, gather: 1, grain: 0.56, bed: lit ? 0.2 : 0.1, speed: 26, fade: 0.01, tail: 34, pale: calm ? 0.92 : lit ? 0 : 0.5, light: calm ? 0.2 : lit ? 1.1 : 0.55 });
+    }
     return out;
   }
 
@@ -434,7 +482,7 @@
   let close = true, told01 = 1;
   function turnTo(dt: number): boolean {
     const { zoom } = cam.now;
-    if (close ? zoom < READS - 0.05 : zoom > READS - 0.01) close = !close;
+    if (close ? zoom < READS - 0.05 : zoom > READS - 0.01) { close = !close; detail = close; }
     const goal = close ? 1 : 0;
     if (told01 === goal) return false;
     told01 = !shown.size || reducedMotion() ? goal : clamp(told01 + (close ? dt : -dt) / 0.3, 0, 1);
@@ -482,53 +530,59 @@
   function arrive(): void { cam.arrive(); for (const [key, soft] of spots) { soft.snap([...soft.to]); put(key); } redraw = true; }
   /** When anybody last did anything here. */
   let used = performance.now();
-  function wake(): void { used = performance.now(); if (!loop) { before = performance.now(); ran = before; loop = requestAnimationFrame(step); } else ran = performance.now(); }
+  function wake(): void { used = performance.now(); if (ended) return; if (!loop) { before = performance.now(); ran = before; loop = requestAnimationFrame(step); } else ran = performance.now(); }
 
   $effect(() => {
-    const { all: now, keys } = laid;
+    const { all: now, keys } = laid, ways = nearly;
     untrack(() => {
       const still = spots.size === 0;
       for (const one of now) {
         const soft = spots.get(one.key);
-        if (soft) soft.aim([one.x, one.y], 0.34);
+        if (soft) soft.aim([...settled(one)], 0.34);
         else {
           // One that is new comes from where the passage before it is.
-          const up = one.up ? spots.get(one.up.key) : null, start = up && !still ? [one.x + (up.at[0] - one.up!.x), one.y + (up.at[1] - one.up!.y)] : [one.x, one.y], own = new Soft(start, 0.34);
-          own.aim([one.x, one.y]);
+          const up = one.up ? spots.get(one.up.key) : null, start = up && !still ? [one.x + (up.at[0] - one.up!.x), one.y + (up.at[1] - one.up!.y), lineOf(one)] : [...settled(one)], own = new Soft(start, 0.34);
+          own.aim([...settled(one)]);
           spots.set(one.key, own);
         }
       }
       for (const key of spots.keys()) if (!keys.has(key)) { spots.delete(key); last.delete(key); }
+      // (The ground went elsewhere under all of this: the text and the streams go with it, in the same picture.)
+      if (gone) { gone = false; for (const key of spots.keys()) put(key); if (ground) look(); redraw = false; scene?.shift(lay()); }
       if (round) { ball.arrange(tree.first); if (inHand && !still && !keysNow.includes(inHand.key)) ball.go(inHand.key); }
-      const names = now.map(({ key }) => key).join();
+      const names = [...now.map((one) => `${one.key}/${piecesOf(one, run)}`), ...ways.map(({ key }) => key)].join();
       if (names !== keysNow) { scene?.lay(lay(), keysNow ? { seconds: 0.6, swerve: 0.05 } : { seconds: 1.3 }); keysNow = names; } else redraw = true;
       wake();
     });
   });
   // What is lit changes without anything moving.
-  $effect(() => { void lineage; void sought; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
+  $effect(() => { void lineage; void sought; void over?.way; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
   // (What it is drawn on may come after it has been worked out.)
   $effect(() => { if (scene) untrack(() => { if (tree.first.length) { scene!.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene!.lay(lay(), { seconds: 1.3 }); } }); });
-  onDestroy(() => cancelAnimationFrame(loop));
+  /** (What it is asked on its way out changes nothing any more.) */
+  let ended = false;
+  onDestroy(() => { ended = true; cancelAnimationFrame(loop); });
 
   // ---- a word of it ------------------------------------------------------------------------------------------
 
-  interface Hit { one: Passage; line: Line | null; word: number | null }
+  interface Hit { one: Passage; line: Line | null; word: number | null; way?: Byway }
   function hit(px: number, py: number): Hit | null {
     if (round) {
       const tag = tags.find(({ one, x, y, wide }) => (one === inHand ? Math.abs(px - x) < wide / 2 && py > y - card - 20 && py < y - 4 : Math.abs(px - x) < wide / 2 + 8 && Math.abs(py - y + (one.role === "user" ? 0 : 16)) < 16)), key = tag ? null : ball.nearest(px, py), one = tag?.one ?? tree.all.find((own) => own.key === key);
       return one ? { one, line: null, word: null } : null;
     }
     const [gx, gy] = cam.ground(px, py), { zoom } = cam.now, pad = Math.min(60, Math.max(8, 9 / zoom));
+    const way = near > 0.5 ? nearly.find(({ one, x, wide: long }) => { const [left, top, down] = spot(one), level = top + down + UNDER; return gx > left + x + OFF - 14 && gx < left + x + OFF + long + 46 && gy > level - 34 && gy < level + 9; }) : null;
+    if (way) return { one: way.one, line: null, word: null, way };
     let best: Passage | null = null, far = Infinity;
     for (const one of laid.all) {
       const [x, y] = spot(one), dx = Math.max(x - pad - gx, 0, gx - x - one.w - pad), dy = Math.max(y - pad - gy, 0, gy - y - one.h - pad), d = Math.hypot(dx, dy);
       if (d < far) { far = d; best = one; }
     }
     if (!best || far > 0) return null;
-    const [x, y] = spot(best), top = best.role === "user" ? 10 : 0, i = Math.floor((gy - y - top) / LINE), line = best.lines[i] ?? null;
+    const [x, y] = spot(best), top = best.role === "user" ? 10 : 0, column = columnAt(best, gx - x), i = column.from + Math.floor((gy - y - top) / LINE), line = i >= column.from && i < column.to ? best.lines[i] : null;
     if (!line || line.at < 0 || best.words.length < 2) return { one: best, line, word: null };
-    const own = gx - x;
+    const own = gx - x - column.x;
     if (own < -4 || own > line.wide + 4) return { one: best, line, word: null };
     let lo = 0, hi = line.text.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (measure(line.text.slice(0, mid + 1)) < own) lo = mid + 1; else hi = mid; }
@@ -541,8 +595,16 @@
     const from = one.starts[n], to = one.starts[n + 1] ?? one.text.length, raw = one.text.slice(from, to), lead = raw.length - raw.trimStart().length, start = from + lead, own = raw.trim();
     const i = one.lines.findIndex((line) => line.at >= 0 && start >= line.at && start <= line.at + line.text.length), line = one.lines[i];
     if (!line || !own) return null;
-    const before_ = measure(line.text.slice(0, start - line.at));
-    return { x: before_, y: i * LINE + (one.role === "user" ? 10 : 0), w: measure(line.text.slice(0, start - line.at + own.length)) - before_, text: line.text.slice(start - line.at, start - line.at + own.length) };
+    const before_ = measure(line.text.slice(0, start - line.at)), [x, y] = lineAt(one, i);
+    return { x: x + before_, y, w: measure(line.text.slice(0, start - line.at + own.length)) - before_, text: line.text.slice(start - line.at, start - line.at + own.length) };
+  }
+  /** Where in a passage the words that are looked for stand. (Words that go over the end of a line aren't marked.) */
+  function hitsIn(one: Passage): { x: number; y: number; w: number }[] {
+    return one.lines.flatMap((line, i) => {
+      const out: { x: number; y: number; w: number }[] = [], low = line.at < 0 ? "" : line.text.toLowerCase();
+      for (let at = low.indexOf(searched); at >= 0; at = low.indexOf(searched, at + searched.length)) { const before_ = measure(line.text.slice(0, at)), [x, y] = lineAt(one, i); out.push({ x: x + before_, y, w: measure(line.text.slice(0, at + searched.length)) - before_ }); }
+      return out;
+    });
   }
   /** What is marked in a passage: the words at which the model was of two minds, each as strongly as it was, and the word
       by which a way differs from those beside it. */
@@ -597,11 +659,14 @@
     asking = true;
     return true;
   }
+  /** Go the way the model nearly went. */
+  function goBeside({ one, n, id }: Byway): void { if (genStatus.active) return; closeWordReading(); chosen = null; over = null; swap(knotOf(one), one.words[n].raw!, id); }
   function press(px: number, py: number): void {
     const found = hit(px, py);
     from = null;
     if (!found) { return; }
-    const { one, line, word: n } = found;
+    const { one, line, word: n, way } = found;
+    if (way) { goBeside(way); return; }
     // (What is in hand on the ball is gone into: on the map it can be read word by word.)
     if (round && one === inHand) { setSimpleSurface("loom"); return; }
     if (line && line.at < 0 && near > 0.5) { fold(one); return; }
@@ -694,8 +759,8 @@
     wake();
   }
   function hover(at: Point): void {
-    const found = hit(...at), next = found ? { key: found.one.key, word: near > 0.7 && found.one.on && !round && found.word !== null && found.one.words[found.word].raw !== null ? found.word : null } : null;
-    if (next?.key !== over?.key || next?.word !== over?.word) over = next;
+    const found = hit(...at), next = found?.way ? { key: found.one.key, word: null, way: found.way } : found ? { key: found.one.key, word: near > 0.7 && found.one.on && !round && found.word !== null && found.one.words[found.word].raw !== null ? found.word : null } : null;
+    if (next?.key !== over?.key || next?.word !== over?.word || next?.way?.key !== over?.way?.key) over = next;
   }
   const nearer = (by: number) => { if (round) { big = clamp(big * by, 0.75, 3); wake(); return; } const { zoom } = cam.aim; cam.go({ zoom: zoom * by }); following = fresh = false; wake(); };
 
@@ -773,7 +838,7 @@
     <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
       {#each tags as { one, x, y, o, wide } (one.key)}
         {#if one === inHand}
-          <div class="card" class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
+          <div class="card" data-catch class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
             {#if headed(one)}<p class="head">{@render head(one)}</p>{/if}
             <p class="said">{one.text}</p>
           </div>
@@ -790,16 +855,19 @@
         {@const label = told.get(one.key)}
         <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px" style:--figures={one === inHand ? `${figures}px` : undefined}
           role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label={called(one)}>
-          <div class="in" in:fadeIn={{ duration: 260 }}>
+          <div class="in" data-catch={one.role === "user" ? "" : undefined} in:fadeIn={{ duration: one.live ? 360 : 260, delay: one.live ? 140 : 0 }}>
             {#if (headed(one) || (one.side && one.after) || away(one)) && near > 0.02}
               <p class="head">{@render head(one, one.side ? one.after : 0)}</p>
             {/if}
             {#if near > 0.02}
-              {@const stop = one === inHand && parted !== null ? one.starts[parted + 1] ?? one.text.length : Infinity}
-              <div class="lines">{#each one.lines as line, i (i)}<div class:more={line.at < 0} class:rest={line.at >= stop}>{#if line.at >= 0 && line.at < stop && line.at + line.text.length > stop}{line.text.slice(0, stop - line.at)}<span class="rest">{line.text.slice(stop - line.at)}</span>{:else}{line.text}{/if}</div>{/each}{#if one.live}<i class="caret" style:left="{(one.lines.at(-1)?.wide ?? 0) + 3}px"></i>{:else if one.role === "assistant" && near > 0.5}{@const marks = marksOf(one)}{#if marks.first && one.share !== null && siblings(one).length > 1 && !(one === inHand && parted !== null)}<i class="first" style:left="{marks.first.x - 3}px" style:top="{marks.first.y}px" style:width="{marks.first.w + 5}px"></i>{/if}{#each one.on || over?.key === one.key ? marks.near : [] as { x, y, w, much }, i (i)}<i class="undecided" style:left="{x}px" style:top="{y + 21}px" style:width="{w}px" style:--much={(0.28 + 0.72 * much).toFixed(2)}></i>{/each}{/if}</div>
+              {@const stop = one.rides !== null ? one.starts[one.rides] ?? one.text.length : one === inHand && parted !== null ? one.starts[parted + 1] ?? one.text.length : Infinity}
+              <div class="lines">{#each one.columns as { x, from: first, to } (first)}<div class="column" style:translate="{x}px 0">{#each one.lines.slice(first, to) as line, i (i)}<div class:more={line.at < 0} class:rest={line.at >= stop}>{#if line.at >= 0 && line.at < stop && line.at + line.text.length > stop}{line.text.slice(0, stop - line.at)}<span class="rest">{line.text.slice(stop - line.at)}</span>{:else}{line.text}{/if}</div>{/each}</div>{/each}{#if one.rides !== null}{@const box = one.rides ? boxAt(one, one.rides - 1) : null}<i class="caret" style:left="{box ? box.x + box.w + 3 : 0}px" style:top="{(box?.y ?? 0) + 2}px"></i>{:else if one.live}{@const [x, y] = lineAt(one, one.lines.length - 1)}<i class="caret" style:left="{x + (one.lines.at(-1)?.wide ?? 0) + 3}px" style:top="{y + 2}px"></i>{:else if one.role === "assistant" && near > 0.5}{@const marks = marksOf(one)}{#if marks.first && one.share !== null && siblings(one).length > 1 && !(one === inHand && parted !== null)}<i class="first" style:left="{marks.first.x - 3}px" style:top="{marks.first.y}px" style:width="{marks.first.w + 5}px"></i>{/if}{#each one.on || over?.key === one.key ? marks.near : [] as { x, y, w, much }, i (i)}<i class="undecided" style:left="{x}px" style:top="{y + 21}px" style:width="{w}px" style:--much={(0.28 + 0.72 * much).toFixed(2)}></i>{/each}{/if}</div>
             {/if}
+            {#each bywaysOf.get(one.key) ?? [] as way (way.key)}<div class="byway" class:over={over?.way?.key === way.key} style:translate="{way.x + OFF}px {lineOf(one) + UNDER - 27}px" in:fadeIn={{ duration: 420, delay: 260 }} out:fadeOut={{ duration: 120 }}>{way.text}<small>{percent(way.p)}</small></div>{/each}
+            {#if searched && near > 0.3 && sought?.has(one.key)}{#each hitsIn(one) as { x, y, w }, i (i)}<span class="hit" style:left="{x - 2}px" style:top="{y}px" style:width="{w + 4}px"></span>{/each}{/if}
+            {#if over?.way?.one.key === one.key}{@const box = boxAt(one, over.way.n)}{#if box}<span class="under" style:left="{box.x - 3}px" style:top="{box.y}px" style:width="{box.w + 6}px"></span>{/if}{/if}
             {#if label}<div class="brief" style:width="{label.wide}px" style:--lines={label.lines} style:--over="{label.over}px" style:--inset="{label.inset}px" in:fadeIn={{ duration: 180 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 160)}</div>{/if}
-            {#if one === inHand && parted !== null}{@const box = boxAt(one, parted)}{#if box}<i class="caret" style:left="{box.x + box.w + 1}px" style:top="{box.y + 2}px" in:rise></i>{/if}{/if}
+            {#if one === inHand && parted !== null}{@const box = boxAt(one, parted)}{#if box}<i class="caret" style:left="{box.x + box.w + 1}px" style:top="{box.y + 2}px" in:fadeIn></i>{/if}{/if}
             {#if pressed?.key === one.key}{@const box = boxAt(one, pressed.n)}{#if box}<span class="pressed" style:left="{box.x - 2}px" style:top="{box.y - 1}px" style:width="{box.w + 4}px">{box.text}</span>{/if}
             {:else if over?.key === one.key && over.word !== null}{@const box = boxAt(one, over.word)}{#if box}<span class="under" style:left="{box.x - 3}px" style:top="{box.y}px" style:width="{box.w + 6}px"></span>{/if}{/if}
           </div>
@@ -810,10 +878,10 @@
   {/if}
 
   {#if empty}
-    <div class="none" in:rise style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>{bench ? "Every way the conversation goes is kept here. You can go back to any of them." : "Ask something below. Every way the answer goes is kept here. You can go back to any of them."}</p></div>
+    <div class="none" in:fadeIn style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>{bench ? "Every way the conversation goes is kept here. You can go back to any of them." : "Ask something below. Every way the answer goes is kept here. You can go back to any of them."}</p></div>
   {/if}
 
-  {#if preview}<div class="preview" class:below={preview.under} style:left="{preview.x}px" style:top="{preview.y}px" transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
+  {#if preview}<div class="preview" data-catch class:below={preview.under} style:left="{preview.x}px" style:top="{preview.y}px" transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
 
   {#if fork}
     {@const { one, n } = fork}
@@ -823,7 +891,7 @@
   {/if}
 
   {#if tools && inHand && !finding && !fork}
-    <div class="tools keep" style:left="{tools.x}px" style:top="{tools.y}px" in:rise={{ y: 4 }} out:fadeOut>
+    <div class="tools keep" data-catch style:left="{tools.x}px" style:top="{tools.y}px" in:rise={{ y: 4 }} out:fadeOut>
       {#if noting}
         {@const id = endOf(inHand) ?? inHand.knots[0]}
         <!-- svelte-ignore a11y_autofocus -->
@@ -839,7 +907,7 @@
   {/if}
 
   {#if run !== "down" && (bench || !stripped(place))}
-    <div class="eye keep" style:right="{place.w - room.right + (place.w < 860 ? 12 : 24)}px" style:bottom="{beside || crowded ? foot + 14 : 28}px">
+    <div class="eye keep" data-catch style:right="{place.w - room.right + (place.w < 860 ? 12 : 24)}px" style:bottom="{beside || crowded ? foot + 14 : 28}px">
       {#if !round}
         <IconButton icon="search" label="Find a passage (/)" pressed={finding} onclick={find} />
         {#if place.h - foot > 380}<IconButton icon="plus" label="Nearer (+)" onclick={() => nearer(1.35)} /><IconButton icon="minus" label="Farther (−)" onclick={() => nearer(1 / 1.35)} />{/if}
@@ -850,9 +918,9 @@
     </div>
   {/if}
 
-  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found) => { wanted = found; }} ongo={(one) => choose(one)} onsee={(one) => { if (run === "down" && !one.on) return; chosen = one.key; from = null; bring(one); }} onclose={() => { finding = false; wanted = null; host.focus({ preventScroll: true }); }} />{/if}
+  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found, words) => { wanted = found; said = words; }} ongo={(one, at) => choose(one, true, at < 0 ? null : wordAt(one, at))} onsee={(one, at) => { if (run === "down" && !one.on) return; chosen = one.key; from = null; bring(one, at < 0 ? null : wordAt(one, at)); }} onclose={() => { finding = false; wanted = null; said = ""; host.focus({ preventScroll: true }); }} />{/if}
 
-  {#if cut}<div class="cut keep" style:left="{middle[0]}px" style:bottom="{foot + 18}px" in:rise out:fadeOut><span>{cut.n === 1 ? "One passage cut" : `${cut.n} passages cut`}</span><button type="button" onclick={undo}>Undo</button></div>{/if}
+  {#if cut}<div class="cut keep" data-catch style:left="{middle[0]}px" style:bottom="{foot + 18}px" in:rise out:fadeOut><span>{cut.n === 1 ? "One passage cut" : `${cut.n} passages cut`}</span><button type="button" onclick={undo}>Undo</button></div>{/if}
 </div>
 
 <style>
@@ -877,17 +945,20 @@
   .over:not(.on) { color: var(--ink2); }
   .dim { opacity: 0.35; }
   .in { position: absolute; inset: 0; }
-  .question .in::before { content: ""; position: absolute; inset: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) 7%, var(--wash)); transition: background-color var(--glide) var(--ease); }
+  /* (What the light beside it leaves on a bubble lies between its ground and its words.) */
+  .question .in { isolation: isolate; border-radius: 20px; }
+  .question .in::before { content: ""; position: absolute; z-index: -2; inset: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) 7%, var(--wash)); transition: background-color var(--glide) var(--ease); }
   /* (From far off, one whose words have no room is no empty box.) */
-  .question:not(.told) .in::before { opacity: var(--near); }
+  .question:not(.told) .in::before, .question:not(.told) .in::after { opacity: var(--near); }
   .question.on .in::before { background: color-mix(in oklab, var(--tint) 16%, var(--wash)); }
   .held:not(.question) .in::before { content: ""; position: absolute; inset: -7px min(-13px, 100% - var(--figures, 0px) - 13px) 0 -11px; border-radius: 14px; background: color-mix(in oklab, var(--tint) 9%, transparent); opacity: var(--near); }
   .held.headed:not(.question) .in::before { top: -27px; }
   .down .held:not(.question) .in::before { bottom: -7px; }
   .lines { position: absolute; inset: 0; opacity: var(--near); font: 400 16px/24px var(--text); white-space: pre; }
   /* (A line with nothing in it is one all the same.) */
-  .lines > div { min-height: 24px; }
-  .question .lines { padding: 10px 16px; }
+  .column > div { min-height: 24px; }
+  .column { position: absolute; left: 0; top: 0; }
+  .question .column { left: 16px; top: 10px; }
   .more { color: var(--tint); font-weight: 500; }
   .head { position: absolute; left: 0; bottom: calc(100% + 3px); display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0; color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: var(--near); }
   .on .head { color: var(--ink2); }
@@ -918,8 +989,13 @@
   .undecided { position: absolute; height: 2px; border-radius: 1px; background: var(--tint); opacity: calc(var(--much) * 0.8); }
   .first { position: absolute; z-index: -1; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 17%, transparent); }
   .question .undecided, .question .first { display: none; }
-  .caret { position: absolute; bottom: 3px; width: 6px; height: 19px; border-radius: 3px; background: var(--tint); }
+  /* A word the model nearly wrote, on its own little stream. */
+  .byway { position: absolute; left: 0; top: 0; z-index: 1; opacity: var(--near); color: var(--ink3); font: 400 16px/24px var(--text); white-space: pre; transition: color var(--fast) var(--ease); }
+  .byway small { margin-left: 7px; color: var(--ink3); font: 500 12px/24px var(--text); font-variant-numeric: tabular-nums; }
+  .byway.over { color: var(--ink); }
+  .caret { position: absolute; width: 6px; height: 19px; border-radius: 3px; background: var(--tint); }
   .pressed { position: absolute; height: 26px; padding: 0 2px; border-radius: 6px; background: var(--tint); color: var(--paper); font: 400 16px/26px var(--text); white-space: pre; }
+  .hit { position: absolute; z-index: -1; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 34%, transparent); opacity: var(--near); }
   .under { position: absolute; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 24%, transparent); }
 
   .none { position: absolute; width: min(420px, 84vw); translate: -50% -50%; text-align: center; }

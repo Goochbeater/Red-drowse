@@ -32,7 +32,7 @@
 <div class="ask" bind:this={whole}>
   <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={close} oncontextmenu={(event) => { event.preventDefault(); close(); }}></button>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
-  <div bind:this={menu} class="menu" role="menu" aria-label={ask.label} tabindex="-1" bind:offsetWidth={w} bind:offsetHeight={h} style:left="{left}px" style:top="{top}px" onkeydown={keys} in:rise out:fadeOut>
+  <div bind:this={menu} class="menu" data-catch role="menu" aria-label={ask.label} tabindex="-1" bind:offsetWidth={w} bind:offsetHeight={h} style:left="{left}px" style:top="{top}px" onkeydown={keys} in:rise out:fadeOut>
     {#if ask.about}<p>{ask.about}</p>{/if}
     {#each ask.groups as group, g (g)}
       {#if group.items.length}

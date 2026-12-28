@@ -59,7 +59,7 @@ export class WordData {
         const rows = (await cachedTokenReadout("lens", node, rawIndex, { topK: 8, steered: true, raw, layers: "all" })).measurements.instruments.lens?.readout?.layers ?? [];
         if (serial !== this.#serial) return;
         const deepest = Math.max(1, ...rows.map(({ layer }) => layer));
-        this.rungs = rows.map(({ layer, tokens }) => ({ layer, depth: layerDepth(layer, deepest) ?? 0, trust: 1, read: [], p: Math.exp(tokens.find(({ id }) => id === tokenId)?.logprob ?? -Infinity), top: tokens.map(({ token, logprob }) => ({ text: token, p: Math.exp(logprob) })) }));
+        this.rungs = rows.map(({ layer, tokens }) => ({ layer, depth: layerDepth(layer, deepest) ?? 0, trust: 1, read: [], p: Math.exp(tokens.find(({ id }) => id === tokenId)?.logprob ?? -Infinity), top: tokens.map(({ id, token, logprob }) => ({ text: token, p: Math.exp(logprob), id })) }));
       }
       this.of = key;
     } catch (error) {

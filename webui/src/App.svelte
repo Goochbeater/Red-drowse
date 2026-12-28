@@ -21,7 +21,7 @@
   import { workbenchUi } from "./lib/stores/workbench.svelte";
   import { paletteState, closePalette, openPalette } from "./lib/stores/palette.svelte";
   import { runtimeClient } from "./lib/runtime/client";
-  import { unitReadsAvailable } from "./lib/runtime/contracts";
+  import { replayCapabilities, unitReadsAvailable } from "./lib/runtime/contracts";
   import { userFacingError } from "./lib/runtime/userFacingError";
   import { restoreConversationSnapshot, restoreWorkspaceSettings } from "./lib/conversationWorkspace";
   import { resetSettings } from "./lib/stores/settingsReset.svelte";
@@ -32,12 +32,14 @@
     closeWordReading,
     dismissMigratedNote,
     initAppMode,
+    openCircuit,
     recallAppMode,
     setAppMode,
     setSimpleSurface,
     simpleUi,
     viewMode,
     type AppMode,
+    type SimpleSurface,
   } from "./lib/stores/mode.svelte";
   import { clearConversationOpen, peekConversationOpen } from "./lib/conversationOpen";
   import { newerWorkspaceDraft, readWorkspaceDraft } from "./lib/workspaceDraft";
@@ -94,11 +96,20 @@
 
 
   /** The three places of a conversation in Simple: what is said, every way it went, and what says it. */
-  const VIEWS: { value: "chat" | "loom" | "neurons"; label: string }[] = [
+  const VIEWS: { value: "chat" | "loom" | "circuits" | "neurons"; label: string }[] = [
     { value: "chat", label: "Chat" },
     { value: "loom", label: "Loom" },
+    ...(replayCapabilities(runtimeClient.instruments).circuit ? [{ value: "circuits" as const, label: "Circuits" }] : []),
     ...(unitReadsAvailable(runtimeClient) ? [{ value: "neurons" as const, label: "Neurons" }] : []),
   ];
+
+  /** From a word that is being read, the circuits open at that word. */
+  function view(to: SimpleSurface): void {
+    const at = to === "circuits" ? simpleUi.reading : null, thinking = at?.channel === "thinking", turn = at ? chatLog.turns[at.turnIdx] : null;
+    const token = at ? (thinking ? turn?.thinkingTokens : turn?.tokens)?.[at.tokenIdx] : null;
+    if (turn?.generated && turn.nodeId && token?.rawIndex != null) openCircuit(turn.nodeId, { thinking, pressed: { index: token.rawIndex, layer: null, id: null, text: token.text } });
+    else setSimpleSurface(to);
+  }
 
   recallAppMode();
   const isSimple = $derived(viewMode.mode === "simple");
@@ -383,6 +394,11 @@
           ev.preventDefault();
           return;
         }
+        if (viewMode.surface === "circuits") {
+          if (simpleUi.circuit.at || simpleUi.circuit.pressed) simpleUi.circuit = { ...simpleUi.circuit, at: null, pressed: null }; else setSimpleSurface("chat");
+          ev.preventDefault();
+          return;
+        }
         if (viewMode.surface === "neurons") {
           if (simpleUi.unit) simpleUi.unit = null; else setSimpleSurface("chat");
           ev.preventDefault();
@@ -525,12 +541,12 @@
       {#if isSimple}
         <div class="start">
           <button type="button" class="dw-mark mark" aria-label="drowse: the chat" onclick={clickMark}>drowse</button>
-          <button type="button" class="quiet" aria-label="Chats" aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}><Icon name="chat" size={17} /><span>Chats</span></button>
+          <button type="button" class="quiet" data-catch aria-label="Chats" aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}><Icon name="chat" size={17} /><span>Chats</span></button>
           {#if !phone && activeChatTitle}
             <div class="chat-name"><ChatName name={activeChatTitle} /></div>
           {/if}
         </div>
-        <div class="views"><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={setSimpleSurface} /></div>
+        <div class="views" class:four={VIEWS.length > 3}><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={view} /></div>
         <div class="dw-top-end">
           {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
           {#if !phone}<ThemeButton {theme} />{/if}
@@ -567,7 +583,7 @@
 
     <div class="notices" inert={dialogOpen || paletteState.open}>
       {#if !isSimple && viewMode.migratedNote && bootStatus === "ready"}
-        <div class="mode-note" role="status" in:rise out:fadeOut>
+        <div class="mode-note" role="status" in:fadeIn out:fadeOut>
           <span>Simple is a calmer layout for reading words, steering and branching.</span>
           <div class="mode-note-actions">
             <button type="button" class="dw-quiet" onclick={() => setAppMode("simple")}>Try Simple</button>
@@ -592,15 +608,15 @@
           <Workbench {phone} active={route.room === "workbench"} />
         </div>
         {#if route.room === "units"}
-          <div class="room" in:rise><UnitsRoom /></div>
+          <div class="room" in:fadeIn><UnitsRoom /></div>
         {:else if route.room === "lens"}
-          <div class="room" in:rise><LensRoom /></div>
+          <div class="room" in:fadeIn><LensRoom /></div>
         {:else if route.room === "probes"}
-          <div class="room" in:rise><ProbesRoom /></div>
+          <div class="room" in:fadeIn><ProbesRoom /></div>
         {:else if route.room === "artifacts"}
-          <div class="room" in:rise><ArtifactsRoom /></div>
+          <div class="room" in:fadeIn><ArtifactsRoom /></div>
         {:else if route.room === "model"}
-          <div class="room" in:rise><RoomSections room="model" /></div>
+          <div class="room" in:fadeIn><RoomSections room="model" /></div>
         {/if}
       {/if}
     </main>
@@ -649,10 +665,12 @@
      gives way to the ends, which are not alike.) */
   @media (max-width: 1099px) { .chat-name { display: none; } .dw-top.simple { grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); column-gap: var(--s5); } }
   /* (A small tablet upright.) */
-  @media (max-width: 799px) { .quiet { justify-content: center; width: 44px; padding: 0; } .quiet span { display: none; } }
+  @media (max-width: 879px) { .quiet { justify-content: center; width: 44px; padding: 0; } .quiet span { display: none; } }
   .views :global(.seg), .simple .mode-switch :global(.seg) { background: color-mix(in oklab, var(--wash2) 72%, transparent); }
   .views :global(.seg button) { padding: 0 20px; }
   @media (max-width: 799px) { .views :global(.seg button) { padding: 0 16px; } }
+  /* (A phone has room for four of them between its two buttons.) */
+  @media (max-width: 479px) { .views.four :global(.seg button) { padding: 0 clamp(3px, 6.6vw - 16px, 14px); font-size: clamp(12.5px, 3.85vw, 15.5px); } .dw-top.simple { column-gap: clamp(2px, 6vw - 16px, 8px); } }
   .mode-switch { flex: none; }
   .mode-switch :global(.seg) { padding: 3px; }
   .mode-switch :global(.seg button) { height: 28px; padding: 0 var(--s3); font: var(--type-meta); }

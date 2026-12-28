@@ -2,12 +2,18 @@ import { STOPS } from "./colour";
 
 /** How many places along a course its shape is told at, and how many facts about it come before them in its row. */
 export const SAMPLES = 44;
-export const HEAD = 4;
+export const HEAD = 6;
+/** A light's color is one number: its place in the ramp, and over that, in steps of 2, how much of it is the second ramp's. This much is all of it. */
+export const GOLD = 64;
 /** What a light that runs in no course is told: it goes out where it is. */
 export const NOWHERE = 65535;
+/** Added to the number of its course for a light that was in it already, and at its place there, when the picture last changed. */
+export const THERE = 16384;
 export const BEATS = 8;
 /** How many rings of touched light go out at once. */
 export const RINGS = 8;
+/** How many bodies at most the lights of a stream go around. */
+export const STONES = 4;
 /** How many words a braid tells apart, and how many layers it can go through. */
 export const LANES = 8;
 export const DEPTHS = 128;
@@ -29,6 +35,11 @@ vec2 slope(vec3 v) {
   return 32.*(w4.x*g0.xy + w4.y*g1.xy + w4.z*g2.xy + w4.w*g3.xy - 8.*(d.x*x0.xy + d.y*x1.xy + d.z*x2.xy + d.w*x3.xy));
 }`;
 
+// A color as one number: how deep, and how much of it is gold.
+const DYED = `
+float dyed(float deep, float gold) { return clamp(deep, 0., 1.) + 2.*floor(clamp(gold, 0., 1.)*${(GOLD / 2).toFixed(1)} + .5); }
+vec2 undyed(float hue) { return vec2(mod(hue, 2.), floor(hue*.5)/${(GOLD / 2).toFixed(1)}); }`;
+
 // Where every light is this moment. It runs in a course: a unit of the model stays by its own layer's place in it, and any
 // other light goes from one end to the other. While the picture changes, it is on its way from where it was seen last
 // (a, tone0) to there. Nothing is drawn here: the places are written down, and drawn from as often as is needed.
@@ -39,20 +50,29 @@ layout(location=0) in vec4 a;
 layout(location=1) in vec4 tone0;
 layout(location=2) in vec4 k;
 layout(location=3) in uint course;
+// Where it was a picture before it set out.
+layout(location=4) in vec2 b;
 uniform highp sampler2D ways, lanes;
 uniform float u, time, layers, lively, swerve, depths, pour, paper;
 uniform vec4 rings[${RINGS}];
-uniform vec2 shift;
+// What stands in the river: where, how far around, and how much of it is there.
+uniform vec4 stones[${STONES}];
+uniform vec2 shift, hop;
 // Where they are called from, how far that is heard, and how far they bow on their way, all to the same side. (Without a call each sets out in its own time.)
 uniform vec4 call;
 // What they were in goes on moving: out of this point, so much by the end of the run.
 uniform vec3 flow;
+// One over how long lies between those two places (0: not known), and the time since they set out: in seconds, and as the streams count it.
+uniform vec3 ago;
+// What is looked at was made for the model: about this place, so far around it, the lights are gold.
+uniform vec4 leaf;
 uniform mat3 view;
 uniform float zoom;
 out vec4 place;
 out vec4 tone1;
 const float PI = 3.14159265, TAU = 6.2831853;
 ${NOISE}
+${DYED}
 vec4 T(int x, int y) { return texelFetch(ways, ivec2(x, y), 0); }
 // Where a course is at a place along it, and which way it goes there: a curve through its samples.
 void way(int y, float at, out vec4 w, out vec2 t) {
@@ -86,14 +106,21 @@ float bell(float p, float q) { return sqrt(-2.*log(1. - p*.99999))*cos(TAU*q); }
 float glide(float v) { float w = 2. - 2.*v; return v < .5 ? 4.*v*v*v : 1. - w*w*w/2.; }
 void main() {
   seed = uint(gl_VertexID) + 1u;
-  float r0 = rnd(), r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), r5 = rnd(), r6 = rnd(), r7 = rnd(), r8 = rnd(), r9 = rnd();
+  float r0 = rnd(), r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), r5 = rnd(), r6 = rnd(), r7 = rnd(), r8 = rnd(), r9 = rnd(), ra = rnd();
   float depth = k.x/max(layers - 1., 1.);
   vec2 pos0 = a.xy + shift, from = pos0 - flow.xy;
   pos0 += from*max(0., from.y)*flow.z*u;
+  // What a light was doing it goes on with for a while, and the faster it was the sooner it has given that up: nothing that runs stops dead because the picture changes.
+  vec2 had = (a.xy - b - hop)*ago.x;
+  float fast = length(had);
+  if (u < 1. && flow.z == 0. && fast > 1. && fast < 3000.) pos0 += had/fast*140.*(1. - exp(-fast*ago.y/140.));
   vec2 pos = pos0;
+  bool over = false; float ebb = 1.;
   float size = .55, place_ = 0., light = 0., hue = tone0.x, pale = tone0.y, deep = tone0.z, long_ = 0., along = 0.;
+  bool carried = false;
   if (course != ${NOWHERE}u) {
-    int y = int(course);
+    int y = int(course & ${THERE - 1}u);
+    carried = course >= ${THERE}u && T(5, y).y > .5;
     vec4 h0 = T(0, y), h1 = T(1, y), h2 = T(2, y), h3 = T(3, y);
     float len = max(h0.x, 1.), at, seen, far = step(r7, .06)*step(.01, h0.w);
     bool own = h0.z > .5, braided = h0.z > 1.5;
@@ -102,13 +129,15 @@ void main() {
     if (own) {
       at = (k.x + .5 + .75*bell(r0, r1))/layers;
       at = at < 0. ? -at*.5 : at > 1. ? 1. - (at - 1.)*.5 : at;
-      float phase = fract(time/(${SLOW}. + ${VARY}.*r2) + r3);
+      float slow = ${SLOW}. + ${VARY}.*r2, phase = fract(time/slow + r3), was = phase - ago.z/slow;
+      over = was < 0.; ebb = smoothstep(0., .16, 1. - phase)/max(smoothstep(0., .16, 1. - max(was, 0.)), .02);
       at += ${REACH}.*h0.y*(phase - .5)/len;
       seen = smoothstep(0., .16, phase)*smoothstep(0., .16, 1. - phase);
       if (braided) seen *= smoothstep(from.x, from.x + ends.x*1.1, at)*smoothstep(from.y, from.y + ends.y*1.1, 1. - at);
     } else { // (The middle of a stream runs faster than its sides.)
-      float side = r4*2. - 1.;
-      at = fract(r3 + h0.y*(1. + .35*(1. - side*side)*step(.5, 1.)));
+      float side = r4*2. - 1., swift = 1. + .35*(1. - side*side), was;
+      at = fract(r3 + h0.y*swift); was = at - T(5, y).x*swift;
+      over = was < 0.; ebb = smoothstep(0., .05, 1. - at)/max(smoothstep(0., .05, 1. - max(was, 0.)), .02);
       seen = smoothstep(from.x, from.x + ends.x*1.1, at)*smoothstep(from.y, from.y + ends.y*1.1, 1. - at);
     }
     vec4 w; vec2 t;
@@ -140,6 +169,18 @@ void main() {
     if (side < 390.) off += bell(r6, r7)*min(.8, .03*side + .2);
     off += h2.y*(sin(TAU*(at*len/1060. - time/17.)) + .46*sin(TAU*(at*len/590. - time/11.5)));
     pos = w.xy + n*off + t*(at - clamp(at, 0., 1.))*len;
+    // What stands in a stream is flowed around, as water goes around a stone: no light is under it, and past it they close up again.
+    float near = 0.;
+    for (int i = 0; i < ${STONES}; i += 1) {
+      vec4 r = stones[i];
+      if (r.w <= 0.) continue;
+      // (About a neuron that is looked at each keeps its own distance, so that no edge is seen.)
+      if (own) { vec2 d = pos - r.xy; float far_ = max(length(d), .01), R = r.z*mix(.8, 2.1, r5*r5); pos = r.xy + d/far_*sqrt(far_*far_ + R*R*r.w*exp(-far_*far_/(7.*R*R))); continue; }
+      vec2 d = pos - r.xy; float x = dot(d, t), b = dot(d, n), much = r.w*exp(-x*x/(2.2*r.z*r.z)), far_ = sqrt(b*b + r.z*r.z*much);
+      pos += n*(b < 0. ? abs(b) - far_ : far_ - b);
+      rise -= sign(b)*x*much/(2.2*max(far_, 1.));
+      near = max(near, much*exp(-b*b/(9.*r.z*r.z)));
+    }
     place_ = clamp(at, 0., 1.);
     float q = k.y/255., star = step(.78, q)*step(r6, .15), lit = star > .5 ? .9 + 2.6*pow(r6/.15, 6.) : (.05 + .3*q*q)*(1. + .1*far);
     size = star > .5 ? 1. + 1.35*pow(r6/.15, 3.) : .55;
@@ -163,8 +204,14 @@ void main() {
       long_ = clamp(sqrt(1.9/max(length(t2 - t)/9., 1e-4)), 5., max(6., 30. + 8.*deep));
       light *= (braided ? .32 : 1.)*(star > .5 ? .3 : 1.)/(1. + 1.8*rise*rise)*30./long_;
       size = .5 + .05*h1.w;
+      long_ *= 1. - .7*near;
     }
-    hue = own ? depth : mix(h1.x, h1.y, clamp(at, 0., 1.));
+    hue = own ? dyed(depth, h1.x > 1.5 ? 1. : 0.) : mix(h1.x, h1.y, clamp(at, 0., 1.));
+    vec4 h4 = T(4, y);
+    if (!own && h4.x + h4.y > 0.) { // so many of its lights are gold here: each turns at a place of its own, and what was brought along it is gold as far as that has come
+      float s = clamp(at, 0., 1.), much = clamp(mix(h4.x, h4.y, smoothstep(.12, .96, s)), 0., 1.)*(1. - smoothstep(h4.z - .1, h4.z + .02, s + .05*(r5 - .5))), g = smoothstep(ra - .09, ra + .09, much*1.18 - .09);
+      hue = dyed(mix(hue, mix(max(0., h4.w - .42), min(1., h4.w + .42), s), g), g);
+    }
     pale = h2.x;
     if (h2.z > .5) {
       vec3 g = view*vec3(pos, 1.), g2 = view*vec3(pos + vec2(cos(along), sin(along)), 1.);
@@ -175,21 +222,25 @@ void main() {
       light *= clamp((g.z - .02)*4., 0., 1.);
     }
   }
-  if (u < 1. && pour > .5) { // it runs in from its beginning, brightest where it comes to
+  if (u < 1. && (pour > .5 || a.w < .0005)) { // it runs in from its beginning, brightest where it comes to; and so does a light that was out, instead of coming across the picture from where it last was
     float e = u*1.5 - place_ - .16*r2;
     light *= smoothstep(0., .1, e)*(1. + 1.5*exp(-e*e*36.)*(1. - u));
   } else if (u < 1.) {
     float later = call.z > 0. ? .92*min(1., length(pos0 - call.xy)/call.z) + .08*r2 : r2*.6 + depth*.4, v = glide(clamp(u*1.55 - later*.55, 0., 1.));
+    // (One that has come to its stream's end on the way begins again where the stream does, out of nothing: it is not carried back across the picture.)
+    if (over) { v = 1.; light *= smoothstep(0., .7, u); }
+    // (One that is carried along with its stream is where the stream is.)
     vec2 d = pos - pos0;
-    pos = pos0 + d*v + vec2(-d.y, d.x)*(call.z > 0. ? call.w : .5*swerve*(r5 - .5))*sin(PI*v);
+    if (!carried) pos = pos0 + d*v + vec2(-d.y, d.x)*(call.z > 0. ? call.w : .5*swerve*(r5 - .5))*sin(PI*v);
     size = mix(a.z, size, v);
-    light = mix(a.w, light, v);
-    hue = (hue > 1.5) == (tone0.x > 1.5) ? mix(tone0.x, hue, v) : v < .5 ? tone0.x : hue;
+    light = mix(a.w*min(ebb, 1.), light, v);
+    vec2 dye = mix(undyed(tone0.x), undyed(hue), v);
+    hue = dyed(dye.x, dye.y);
     pale = mix(tone0.y, pale, v);
     deep = mix(tone0.z, deep, v);
     // (On its way it is a light, and draws out again when it is there.)
     float was = floor(tone0.w/8.)*.5;
-    if (v < .5) { along = mod(tone0.w, 8.) - PI; long_ = was*(1. - smoothstep(0., .2, v)); } else long_ *= smoothstep(.8, 1., v);
+    if (carried) {} else if (v < .5) { along = mod(tone0.w, 8.) - PI; long_ = was*(1. - smoothstep(0., .2, v)); } else long_ *= smoothstep(.8, 1., v);
   }
   // Something was done near it: a ring goes out from there, and what it passes swells and gives way a little.
   for (int i = 0; i < ${RINGS}; i += 1) {
@@ -197,6 +248,10 @@ void main() {
     if (r.w <= 0.) continue;
     vec2 d = pos - r.xy; float far_ = length(d), e = (far_ - r.z)/(16. + .085*r.z), w = r.w*exp(-e*e);
     light *= 1. + 3.4*w; size += .4*w; pos += d/max(far_, 1.)*9.*w;
+  }
+  if (leaf.w > .003) { // (each light is one or the other, and the fewer of them are the farther off)
+    vec2 dye = undyed(hue); float off = length(pos - leaf.xy)/leaf.z, near = exp(-off*off), g = smoothstep(ra - .09, ra + .09, leaf.w*near*1.18 - .09);
+    hue = dyed(mix(dye.x, mix(.2, .95, near), g), max(dye.y, g));
   }
   place = vec4(pos, size, light);
   // (How long its thread is, in half px, and which way it lies.)
@@ -212,9 +267,11 @@ const TONE = `
 uniform vec3 pal[${STOPS * 2}];
 uniform vec3 grey;
 vec3 tone(float hue, float pale) {
-  float second = step(1.5, hue), at = clamp(hue - 2.*second, 0., 1.)*float(${STOPS - 1}), lo = floor(at);
-  int from = int(second)*${STOPS};
-  return mix(mix(pal[from + int(lo)], pal[from + int(min(lo + 1., ${STOPS - 1}.))], at - lo), grey, pale);
+  float gold = min(1., floor(hue*.5)/${(GOLD / 2).toFixed(1)}), at = clamp(mod(hue, 2.), 0., 1.)*float(${STOPS - 1}), lo = floor(at);
+  int a = int(lo), b = int(min(lo + 1., ${STOPS - 1}.));
+  vec3 own = mix(pal[a], pal[b], at - lo);
+  if (gold > 0.) own = mix(own, mix(pal[${STOPS} + a], pal[${STOPS} + b], at - lo), gold);
+  return mix(own, grey, pale);
 }`;
 
 // The glass: what is under it spreads from its middle and grows, and the colors part a little toward its rim, as they do in one.
@@ -253,7 +310,7 @@ void main() {
   float near = through(pos, bend, seen, grow);
   bool under = lens.w > 0. && length(pos - lens.xy) < lens.z;
   if (under) { pos = seen; size = mix(size, clamp(size*grow*.92, size, 10.5), near); light *= mix(1., .5 + .5*min(grow, 2.), near); }
-  float beat = 0., h = tone1.x - (tone1.x > 1.5 ? 2. : 0.);
+  float beat = 0., h = mod(tone1.x, 2.);
   for (int i = 0; i < ${BEATS}; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
   light *= (1. + beatBy*min(beat, 1.6))*alpha;
   if (dim > 0.) light *= 1. - dim*(under ? 0. : 1.);
@@ -322,7 +379,7 @@ void main() {
   if (light < .002) return;
   vec2 pos = place.xy + lean*tone1.z, t = vec2(cos(way), sin(way)), at = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2. - 1.;
   if (lens.w > 0. && length(pos - lens.xy) < lens.z) return;
-  float beat = 0., h = tone1.x - (tone1.x > 1.5 ? 2. : 0.);
+  float beat = 0., h = mod(tone1.x, 2.);
   for (int i = 0; i < ${BEATS}; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
   float wide = .5;
   p = at*vec2(1., 2.4);
@@ -346,6 +403,7 @@ uniform highp sampler2D ways;
 uniform mat3 view;
 uniform vec2 res;
 uniform float alpha, dpr, paper;
+uniform vec4 stones[${STONES}];
 out vec4 c;
 out float v;
 out float half_;
@@ -369,7 +427,15 @@ void main() {
   // (It is as wide on the screen however far off the map is.)
   if (h2.z > .5) { vec3 q = view*vec3(pos, 1.), n = view*vec3(pos + t, 1.); g = max(q.z, .02); pos = q.xy/g; t = n.xy/max(n.z, .02) - pos; t /= max(length(t), 1e-6); }
   pos += vec2(-t.y, t.x)*v;
-  c = vec4(tone(mix(h1.x, h1.y, at), h2.x), h3.x*(paper > .5 ? 2.6 : 1.)*ends*alpha*clamp((g - .02)*4., 0., 1.)*smoothstep(0., .02, w.y));
+  vec4 h4 = T(4, y);
+  vec3 own = tone(mix(h1.x, h1.y, at), h2.x);
+  if (h4.x + h4.y > 0.) {
+    float gold = clamp(mix(h4.x, h4.y, smoothstep(.12, .96, at)), 0., 1.)*(1. - smoothstep(h4.z - .1, h4.z + .02, at));
+    own = mix(own, tone(mix(max(0., h4.w - .42), min(1., h4.w + .42), at) + ${GOLD}., h2.x), gold);
+    own = mix(own, vec3(dot(own, vec3(.3, .59, .11))), paper*1.8*gold*(1. - gold)); // (blue and gold are green on paper)
+  }
+  for (int n = 0; n < ${STONES}; n += 1) { vec4 r = stones[n]; vec2 off = pos - r.xy; ends *= 1. - r.w*smoothstep(2.9, 1.2, length(off)/max(r.z, 1.)); }
+  c = vec4(own, h3.x*(paper > .5 ? 2.6 : 1.)*ends*alpha*clamp((g - .02)*4., 0., 1.)*smoothstep(0., .02, w.y));
   gl_Position = h3.x < .002 ? vec4(2., 2., 0., 1.) : vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
 }`;
 export const BED = `#version 300 es
@@ -390,17 +456,19 @@ layout(location=0) in vec4 a;
 layout(location=1) in vec4 b;
 layout(location=2) in vec4 stem;
 uniform vec2 res;
-uniform float dpr, alpha;
+uniform highp float dpr, solid;
+uniform float alpha;
 uniform int part;
 flat out vec4 c, B;
-flat out float s, turn;
+flat out vec2 stands;
+flat out float s, seed;
 out vec2 p;
 ${TONE}
 ${LENS}
 void main() {
   vec2 at = vec2(gl_VertexID & 1, gl_VertexID >> 1), own; float grow;
   c = vec4(tone(b.y, b.w), b.z*alpha);
-  turn = fract(float(gl_InstanceID)*.618);
+  seed = stem.w;
   float near = through(a.xy, 1., own, grow);
   B = b; s = a.z*mix(1., clamp(grow*.6, 1., 1.9), near*step(1.5, length(a.xy - lens.xy)));
   vec2 pos;
@@ -412,38 +480,93 @@ void main() {
     pos = from + t*n*at.y + side*p.x;
     if (n < 2. || stem.z <= 0.) pos = vec2(-1e5);
     c.a *= stem.z;
-  } else { float r = s*2.2 + 3.; p = (at*2. - 1.)*r; pos = own + p; }
+  } else { float r = s*2.2 + (solid < 0. ? 46. : 3.); p = (at*2. - 1.)*r; pos = own + p; }
+  stands = own;
   gl_Position = vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
 }`;
+// A neuron is a small body in the river. The model's own are glass: what is behind them is seen through them, bent, and
+// the river's own lights drift inside. One that was made for the model is beaten gold. Both mirror what is around them, so
+// that whatever passes by goes over them too; and they rock a little, as anything afloat does.
 export const MARK = `#version 300 es
 precision highp float;
 precision highp int;
 flat in vec4 c, B;
-flat in float s, turn;
+flat in vec2 stands;
+flat in float s, seed;
 in vec2 p;
-uniform float dpr, solid, time;
+uniform float dpr, solid, time, haze;
+uniform vec2 res;
 uniform int part;
+uniform sampler2D near, wide;
 out vec4 o;
+float some(vec2 q) { vec3 v = fract(vec3(q.xyx)*.1031); v += dot(v, v.yzx + 33.33); return fract((v.x + v.y)*v.z); }
+float both(float a, float b, float r) { float h = max(r - abs(a - b), 0.)/r; return max(a, b) + h*h*r*.25; }
+// How far outside of its edge a place is: a dot, a tile, a diamond, a slab, and the diamond's lower and its upper half.
+float outside(vec2 q) {
+  float kind = B.x;
+  if (kind < .5) return length(q) - s;
+  if (kind > 3.5) { // half of the diamond, all three of its corners round
+    float h = s*1.0135; q = vec2(abs(q.x), s*.4735 - (kind > 4.5 ? -q.y : q.y));
+    vec2 a = q - h*clamp((q.x + q.y)/(2.*h), 0., 1.), b = q - vec2(clamp(q.x, 0., h), h), m = min(vec2(dot(a, a), h*(q.y - q.x)), vec2(dot(b, b), h - q.y));
+    return -sqrt(m.x)*sign(m.y) - s*.26;
+  }
+  vec2 half_ = kind > 2.5 ? vec2(s*1.5, s*.56) : vec2(s*.92), z = kind > 1.5 && kind < 2.5 ? vec2(q.x + q.y, q.y - q.x)*.70710678 : q;
+  float r = kind > 2.5 ? s*.5 : s*(kind > 1.5 ? .26 : .42); vec2 e = abs(z) - half_ + r;
+  return length(max(e, 0.)) + min(both(e.x, e.y, s*.3), 0.) - r;
+}
+// The lights in a vessel: few of them large, and all of them on their way.
+float motes(vec2 q) {
+  const float cell = 3.3;
+  vec2 i = floor(q/cell); float all = 0.;
+  for (int a = -1; a <= 1; a += 1) for (int b = -1; b <= 1; b += 1) {
+    vec2 at = i + vec2(a, b); float r = some(at), t = some(at + 71.7), z = some(at + 23.1);
+    if (some(at + 9.4) < .3) continue;
+    float e = length(q - (at + .5 + .42*(vec2(r, t)*2. - 1.))*cell)/mix(.34, .95, z*z*z);
+    all = 1. - (1. - all)*(1. - (.7 + .3*sin(time*(.6 + r) + 6.28*t))*(exp(-e*e) + .22*exp(-e*e*.19)));
+  }
+  return all;
+}
+vec4 there(sampler2D from, vec2 q) { return texture(from, vec2(q.x/res.x, 1. - q.y/res.y)); }
+// On paper: the color of what is there, as far as there is any.
+vec3 inked(vec4 g, float by) { return mix(vec3(1.), g.rgb/max(g.a, 1e-4), 1. - exp(-g.a*by)); }
 void main() {
   if (part == 0) { // what a spark leaves behind it: fine, and brightest where it is now
     float e = abs(p.x), w = mix(.35, 1., p.y*p.y);
     o = vec4(c.rgb, 1.)*c.a*.34*p.y*p.y*(exp(-e*e/(w*w*.8)) + .16*exp(-e*e/(w*w*7.)));
     return;
   }
-  float d, kind = B.x;
-  if (kind < .5) d = length(p) - s;
-  else if (kind > 3.5) { // half a diamond: what looks for something is its lower half, what it is found by the upper
-    vec2 q = vec2(p.x, (kind > 4.5 ? -p.y : p.y) + s*.8), e = abs(vec2(q.x + q.y, q.y - q.x)*.70710678) - s*1.02;
-    d = max(length(max(e, 0.)) + min(max(e.x, e.y), 0.) - s*.14, -q.y);
+  float d = outside(p), cov = smoothstep(.8, -.8, d*dpr);
+  // The light it gives off.
+  if (solid >= 0. && solid <= 1.) { o = vec4(c.rgb, 1.)*c.a*solid*cov*(1. + .55*smoothstep(0., -s, d)); return; }
+  bool gold = B.y > 1.5, day = solid > 1., half_ = B.x > 3.5;
+  // Drawn as the river draws its own larger lights, whatever its shape: seen through, faint in the middle and brighter toward a soft edge.
+  vec2 from = p - (half_ ? vec2(0., B.x > 4.5 ? .12 : -.12)*s : vec2(0.)), e = vec2(.6, 0.), edge = vec2(outside(p + e.xy) - outside(p - e.xy), outside(p + e.yx) - outside(p - e.yx));
+  // (A small one is fuller: there is little of it to see through.)
+  float small = smoothstep(26., 9., s), core = B.x < .5 ? s : half_ ? s*.68 : s*.92, q = clamp(1. + d/core, 0., 1.), rim = smoothstep(.4, 1., q), inner = smoothstep(0., -core*.4, d);
+  // It is round to the light around it: which way a place faces turns all the way around, along a straight edge too.
+  vec2 faces = edge/max(length(edge), .35)*.5 + from/max(length(from), s*.25)*.5; faces /= max(length(faces), .3);
+  // The side the river's light comes from is lit, and the other falls away. Alone in the dark it is lit a little from above.
+  vec4 comes = vec4(0.); vec2 all = vec2(0.);
+  for (int i = 0; i < 10; i += 1) {
+    float turn = 6.2831853*(float(i) + .5)/10., k = max(dot(faces, vec2(cos(turn), sin(turn))), 0.); k *= k;
+    vec3 from_ = there(wide, stands + vec2(cos(turn), sin(turn))*(s*1.25 + 12.)).rgb; float much = max(from_.r, max(from_.g, from_.b));
+    comes += vec4(from_, much)*k; all += vec2(much*.1, k);
   }
-  else if (kind > 2.5) { vec2 e = abs(p) - vec2(s*1.5, s*.56) + s*.5; d = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - s*.5; }
-  else { float side = s*.92, rad = side*.42; vec2 z = kind > 1.5 ? vec2(p.x + p.y, p.y - p.x)*.70710678 : p, e = abs(z) - side + rad; d = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - rad; }
-  float cov = clamp(.5 - d*dpr, 0., 1.);
+  comes /= max(all.y, .01);
+  float lit = mix(.5 - .34*dot(faces, vec2(.42, .9)), smoothstep(.2, 1.75, comes.w/(all.x + .004)), smoothstep(.004, .05, all.x));
+  // Fine lights go through it the way the river's do, closer together where it is gold.
+  vec2 grain = p + 137.*vec2(fract(seed*7.13), fract(seed*3.77)) + time*vec2(-2.4, .5);
+  float held = inner*motes(gold ? grain*1.2 : grain*.92);
   vec3 own = c.rgb;
-  // (One that was made for the model is gold leaf: lighter toward the light, and now and then it catches it.)
-  if (B.y > 1.5) { float g = (p.x*.8 + p.y*.6)/s - (fract(time*.13 + turn)*13. - 3.); own = mix(own, vec3(1., .97, .87), clamp(.16 - .14*(p.x + p.y)/s, 0., .34) + .6*exp(-g*g*5.)); }
-  // (Solid, as on paper, it covers what is under it: so much color that nothing shows through.)
-  o = vec4(own, 1.)*c.a*(solid > 1. ? solid*cov*cov*cov : solid*cov*(1. + .55*smoothstep(0., -s, d)));
+  if (day) {
+    o = vec4(own, 1.)*cov*c.a*(.95 + rim*mix(.8, 6., lit))*(1. - .5*held);
+    return;
+  }
+  vec3 seen = own*(mix(gold ? .56 : .50, .74, small) + rim*mix(.20, .95, lit)) + mix(own, vec3(1.), gold ? .3 : .5)*held*.7 + mix(own*comes.w, comes.rgb, .5)*rim*lit*.55;
+  // (Without the glow of what is about it, which would lie over it like a fog. Its own goes out from it, by its shape.)
+  float here = clamp(c.a*.86, 0., 1.), off = max(d, 0.), hides = gold ? .93 : .74;
+  vec3 shines = own*c.a*(.22*exp(-off/3.6) + .05*exp(-off/10.) + .008*exp(-off/24.))*smoothstep(46., 14., off);
+  o = vec4((seen*mix(.55, 1., here)*(1. + .5*max(0., c.a - 1.6)) - there(near, stands + p).rgb*haze*hides)*cov*here + shines*(1. - cov), cov*here*hides);
 }`;
 
 export const WHOLE = `#version 300 es
@@ -533,6 +656,25 @@ void main() {
   else { float least = min(c.r, min(c.g, c.b)); if (least > .996) { o = vec4(0.); return; } o = vec4(c - least, 1. - least); }
 }`;
 
+// A small copy of the light for whoever stands about it (shed): how much of it there is on average, a few px to a cell, the
+// upper row first. It is to be read in bytes, so what has no upper end is laid between nothing and all.
+export const FEW = `#version 300 es
+precision highp float;
+in vec2 uv;
+uniform sampler2D from;
+uniform vec2 px, res, of;
+uniform vec4 edge, room;
+uniform float dark, by;
+out vec4 o;
+void main() {
+  // (Its cells are whole ones: the last of them reach past the picture's sides.)
+  vec2 p = uv*res, at = vec2(uv.x*of.x, 1. - uv.y*of.y);
+  vec4 out_ = clamp(vec4(room.xy - p, p - room.zw)/max(edge, vec4(.5)), 0., 1.);
+  out_ = 1. - out_*out_*(3. - 2.*out_);
+  vec4 g = (texture(from, at - px) + texture(from, at + px) + texture(from, at + px*vec2(1., -1.)) + texture(from, at + px*vec2(-1., 1.)))*.25*by*(out_.x*out_.y*out_.z*out_.w);
+  o = dark > .5 ? vec4(1. - exp(-g.rgb), 1.) : vec4(g.rgb/max(g.a, 1e-5), 1. - exp(-g.a));
+}`;
+
 // A pane of glass over the picture. Its rounded edge is a mirror of what is beside it: the nearer to the rim, the farther
 // away what it shows, so that a river under a pane lies along its lower edge, soft, and gone before the words. What is
 // behind it shines through, blurred. It is read off the same light, so it moves when that does.
@@ -548,7 +690,7 @@ in vec2 p;
 uniform vec2 res;
 uniform vec4 box, edge, room;
 uniform vec3 ground;
-uniform float bend, dpr, dark, much, near, reach;
+uniform float bend, dpr, dark, much, near, lit, reach;
 uniform sampler2D glow, far, wide;
 out vec4 o;
 float outside(vec2 q, vec2 h) { vec2 d = abs(q) - h + bend; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - bend; }
@@ -582,7 +724,7 @@ void main() {
   // What it mirrors: near the words what is close by, along the rim what is farther away.
   vec4 g = vec4(0.); float all = 0.;
   for (int i = -3; i <= 3; i += 1) { float w = exp(-.2*float(i*i)); g += w*of(wide, clamp(p + e*(10. + reach*k*(.45 + .55*k) + 15.*k*float((i*5 + 21) % 7 - 3)) + side*float(i)*(8. + 26.*k), from, to)); all += w; }
-  float fall = pow(k, 1.7), bright = 1. + .35*near;
+  float fall = pow(k, 1.7), bright = lit*(1. + .35*near);
   c = with(c, seen(g/all, dark > .5 ? .42 : .6), fall*mix(.42, .6, dark)*bright);
   // Along the very rim it is a little more of a mirror.
   vec4 rim = seen(of(wide, clamp(p + e*reach*.6, from, to)), dark > .5 ? .5 : .7);

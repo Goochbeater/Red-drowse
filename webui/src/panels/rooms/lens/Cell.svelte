@@ -2,6 +2,7 @@
   // The chosen cell: one layer's state at one position. Its words with their numbers (press one to follow it through the
   // grid), where the followed word, or the one that came next, ranks from layer to layer there, and what can be done with it:
   // steer toward it, read it on as the model writes, look it up on Neuron Lens.
+  import type { Snippet } from "svelte";
   import { Icon, Token } from "@stdlogits/logprob";
   import Ranks from "./Ranks.svelte";
   import { css, ramp } from "../../../lib/river/colour";
@@ -16,12 +17,14 @@
   import { userFacingError } from "../../../lib/runtime/userFacingError";
   import { pushLensToken } from "../../../lib/steerActions";
 
-  let { at, shade, onlayer, onfollow, onopen }: {
+  let { at, shade, onlayer, onfollow, onopen, led }: {
     at: { layer: number; position: number }; shade: Shade; onlayer: (layer: number) => void;
     /** A word to shade the grid by. */
     onfollow: (id: number, text: string) => void;
     /** Read the token this state wrote in the workbench (null: it wrote none of the reply's). */
     onopen: (() => void) | null;
+    /** What led to it, where that can be told. */
+    led?: Snippet;
   } = $props();
   let dark = $state(night());
   $effect(() => onNight(() => { dark = night(); }));
@@ -65,6 +68,7 @@
         <button type="button" aria-pressed={shade === id} onclick={() => onfollow(id, token)} data-tip="Follow it through the grid"><span class="no">{rank + 1}</span><span class="w"><Token {token} flags={id === target?.id ? 1 : 0} /></span><i><b style:width="{(strengthOf(value, read.unit) * 100).toFixed(1)}%"></b></i><em>{short(value, read.unit)}</em></button>
       {/each}
     </div>
+    {@render led?.()}
     {#if lead}
       <div class="line">
         <h3>{lead.id === shade ? "Rank of" : says ? "Rank of what came next," : "Rank of the token itself,"} <Token token={lead.text} /><span class="meta">{place(lead.ranks[l])}{lead.ranks[l] === 0 ? "st" : ""} at L{at.layer}</span></h3>

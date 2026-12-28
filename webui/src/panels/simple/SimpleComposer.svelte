@@ -75,6 +75,7 @@
 </script>
 
 <Pane as="form" field radius="28px" pad="8px" class="composer" onsubmit={send} {@attach glazed(28)}>
+  <i class="rim" data-catch="of" aria-hidden="true"></i>
   {@render over?.()}
   {#if from}
     <div class="from" transition:expand={{ duration: 200 }}><span>Going on from “{from}”</span>{#if onfrom}<button type="button" aria-label="Go on from the end instead" onclick={onfrom}><Icon name="close" size={13} /></button>{/if}</div>
@@ -105,6 +106,9 @@
   :global(form.composer.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); transition: background-color 0.24s var(--ease), box-shadow 0.4s var(--ease); }
   /* (The picture behind it draws the glass: lib/river/panes.) */
   :global(form.composer.pane-field[data-lit]::before) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--lit-shadow), inset 0 0 0 1px var(--pane-edge); }
+  /* (Light from a picture beside it. From one behind it, the glass has its own.) */
+  .rim { position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; transition: opacity 0.6s var(--ease); }
+  :global(form.composer.pane-field[data-lit]) .rim { opacity: 0; }
   /* On a phone it stands on the window's edge, where a wide shadow would be cut. */
   @media (max-width: 720px), (max-height: 520px) { :global(form.composer.pane-field) { --float: 0 1px 9px rgb(20 22 60 / 0.13); } }
   /* The words the model is writing over it light its upper edge (lib/river/panes, shine). */

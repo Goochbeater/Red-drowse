@@ -40,7 +40,7 @@
 
 <svelte:window onpointerdowncapture={(event) => { if (!(event.target as Element).closest(".fork, .ways, [role=application]")) onclose(); }} onkeydowncapture={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onclose(); } }} />
 
-<div class="fork keep {side}" style:left="{x}px" style:top="{y}px" style:max-height="{most}px" in:rise={{ y: side === "over" ? 6 : -6 }} out:fadeOut role="dialog" aria-label="What else could follow here">
+<div data-catch class="fork keep {side}" style:left="{x}px" style:top="{y}px" style:max-height="{most}px" in:rise={{ y: side === "over" ? 6 : -6 }} out:fadeOut role="dialog" aria-label="What else could follow here">
   {#if rows.length > 1}
     <ul>
       {#each rows as row (row.ids[0])}

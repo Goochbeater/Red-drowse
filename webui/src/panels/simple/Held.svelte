@@ -1,7 +1,7 @@
 <script lang="ts">
   // What is said at a finger held on the model: which neuron is under the glass, and what it fires on. After a press that
   // didn't last: how it is done.
-  import { fadeIn, fadeOut, rise } from "@stdlogits/logprob";
+  import { fadeIn, fadeOut } from "@stdlogits/logprob";
   import type { Holding } from "../../lib/simple/holding.svelte";
   import { clamp } from "../../lib/river/courses";
 
@@ -19,11 +19,11 @@
 </script>
 
 {#if at && found}
-  <div class="held {at.side}" style:left="{at.left}px" style:top="{at.top}px" style:width="{wide}px" aria-hidden="true" in:rise={{ duration: 200, y: 4 }} out:fadeOut>
+  <div class="held {at.side}" style:left="{at.left}px" style:top="{at.top}px" style:width="{wide}px" aria-hidden="true" in:fadeIn={{ duration: 200 }} out:fadeOut>
     <span><b class:quiet={!label}>{label?.text ?? `Neuron ${found.index}`}</b><small>Layer {found.layer}, neuron {found.index}{open ? ". Let go to open it" : ""}</small></span>
   </div>
 {:else if hold.hint}
-  <div class="held mid" style:left="{clamp(hold.hint.x - wide / 2, 12, w - wide - 12)}px" style:top="{hold.hint.y - 58}px" style:width="{wide}px" role="status" in:rise={{ duration: 200, y: 4 }} out:fadeOut><span><small>Press and hold to look closer</small></span></div>
+  <div class="held mid" style:left="{clamp(hold.hint.x - wide / 2, 12, w - wide - 12)}px" style:top="{hold.hint.y - 58}px" style:width="{wide}px" role="status" in:fadeIn={{ duration: 200 }} out:fadeOut><span><small>Press and hold to look closer</small></span></div>
 {/if}
 
 <style>

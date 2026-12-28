@@ -1,5 +1,6 @@
 import type { RuntimeProgressEvent, TokenAnatomyOptions } from "./contracts";
 import type { TokenAttention, TokenAttentionOptions } from "../attention";
+import type { Circuit, CircuitOptions } from "../circuit";
 import { apiInstruments } from "./services";
 import type { InstrumentFamily, MeasurementsEnvelopeJSON } from "../types";
 
@@ -103,6 +104,17 @@ export async function cachedTokenAttention(
   const { attention } = (await queued(key, "lens", nodeId, rawIndex, {}, call, undefined, priority)).measurements as { attention?: TokenAttention };
   if (!attention) throw new Error("No attention came back for this token. Select it again to retry.");
   return attention;
+}
+
+/** What led up to a box of the lens: the same queue, as it replays the model too. */
+export async function cachedCircuit(nodeId: string, options: CircuitOptions, priority: TokenReadoutPriority = "interactive"): Promise<Circuit> {
+  const fixed = { ...options }, key = JSON.stringify(["circuit", epochs.lens, nodeId, fixed.position, fixed.layer ?? null, fixed.site ?? "out", fixed.tokenId ?? null, fixed.steps ?? null, fixed.units ?? null, fixed.words ?? null, fixed.matches ?? null, fixed.steered ?? true, fixed.raw ?? false]);
+  const call = async (entry: CacheEntry): Promise<TokenReadoutResponse> => {
+    const read = apiInstruments.circuit;
+    if (!read) throw new Error("This runtime can't trace a word.");
+    return { measurements: { circuit: await read.call(apiInstruments, entry.nodeId, fixed, undefined, (event) => notify(entry, event)) } as unknown as MeasurementsEnvelopeJSON };
+  };
+  return ((await queued(key, "lens", nodeId, fixed.position, {}, call, undefined, priority)).measurements as unknown as { circuit: Circuit }).circuit;
 }
 
 function queued(

@@ -6,7 +6,7 @@
   import { unitShort } from "../../drawers/token/anatomy";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
 
-  let { unit, kind, fitted = false, late = 0, text, sure = true, tint, share = null, told = undefined, amount = null, over = false, held = null, onover, onclick, children }: {
+  let { unit, kind, fitted = false, late = 0, text, sure = true, tint, at = null, share = null, told = undefined, amount = null, over = false, held = null, onover, onclick, children }: {
     unit: string;
     kind: UnitKind;
     /** It was made for the model. */
@@ -16,6 +16,8 @@
     /** It has a name of its own, and one that can be relied on. */
     sure?: boolean;
     tint: string;
+    /** The word it fired at, where that isn't the one that is spoken of. */
+    at?: string | null;
     /** How long its bar is, from 0 to 1. */
     share?: number | null;
     /** The bar in words. */
@@ -32,9 +34,9 @@
 </script>
 
 <button type="button" class="unit" class:over class:held data-unit={unit} style:--own={tint} aria-expanded={held ?? undefined} onpointerenter={(event) => { if (event.pointerType !== "touch") onover?.(true); }} onpointerleave={() => onover?.(false)} {onclick}>
-  <span class="mark"><UnitMark {kind} {tint} {fitted} {late} /></span>
+  <span class="mark"><UnitMark {kind} {tint} {fitted} {late} {unit} size={12} /></span>
   <span class="what" class:quiet={!sure}>{text}</span>
-  <span class="which">{unitShort(unit)}{#if amount}<b>{amount}</b>{/if}</span>
+  <span class="which">{#if at}<em>{at}</em>{/if}{unitShort(unit)}{#if amount}<b>{amount}</b>{/if}</span>
   {#if share !== null}<span class="bar" role="img" aria-label={told}><i style:width="{Math.max(4, share * 100)}%"></i></span>{/if}
 </button>
 {#if held && children}{@render children()}{/if}
@@ -48,6 +50,7 @@
   .quiet { color: var(--ink2); font-weight: 500; }
   .which { display: flex; gap: 8px; color: var(--ink3); font: 500 13.5px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .which b { color: var(--ink); font-weight: 600; }
+  .which em { max-width: 90px; overflow: hidden; color: var(--ink2); font-style: normal; text-overflow: ellipsis; }
   .bar { display: block; width: 64px; height: 6px; }
   .bar i { display: block; height: 100%; border-radius: 3px; background: var(--own); transition: width var(--glide) var(--ease); }
   /* (As tall with a short label, or none yet, as with one of two lines: nothing under it moves when it comes.) */

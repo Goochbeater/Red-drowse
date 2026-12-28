@@ -9,8 +9,11 @@
   import { night, onNight } from "../../../lib/night";
   import { cellOf, cellTokens, place, rankStrength, short, strengthOf, type Density, type Shade } from "../../../lib/lensGrid";
   import { lensGrid as grid, lensView } from "../../../lib/stores/lensGrid.svelte";
+  import type { Circuit } from "../../../lib/circuit";
+  import { cellKey, roomOver, traceOver, type Frame } from "../../../lib/lensTraces";
+  import Traces from "./Traces.svelte";
 
-  let { density, shade, words, chosen, high, from = null, onchoose, onword }: {
+  let { density, shade, words, chosen, high, from = null, onchoose, onword, trace = null, unit = null, onunit, onpick }: {
     density: Density; shade: Shade; words: boolean;
     chosen: { layer: number; position: number } | null;
     /** The height there is for it. */
@@ -20,6 +23,8 @@
     onchoose: (at: { layer: number; position: number }) => void;
     /** A word over or under the grid pressed. */
     onword: (position: number, row: "said" | "read") => void;
+    /** What led to the chosen cell, drawn over the grid; the unit of it that is pointed at. */
+    trace?: Circuit | null; unit?: string | null; onunit?: (key: string | null) => void; onpick?: (key: string) => void;
   } = $props();
 
   const WIDE: Record<Density, number> = { shades: 14, words: 84, numbers: 112 };
@@ -63,7 +68,7 @@
   }
 
   const lay = $derived(Math.round(row * 0.5 + 0.5));
-  const cap = $derived(density === "shades" ? 1 : dark ? 0.62 : 0.46);
+  const cap = $derived(density === "shades" ? 1 : dark ? 0.52 : 0.46);
   /** A cell's shade: [strength, what it says]. */
   function look(l: number, position: number): { a: number; text: string; lead: boolean; more: string; same: boolean; rank: number } | null {
     const at = grid.at(position);
@@ -84,12 +89,21 @@
     if (w === undefined) { pen.font = `500 100px "Wix Madefor Text", system-ui, sans-serif`; w = pen.measureText(text).width / 100; wide.set(key, w); }
     return Math.max(8.5, Math.min(type, room / w));
   }
+  // What led to the chosen cell stands in the cells it comes from, whose words and numbers make room for it. (A column that
+  // had something in it lets go of its room as softly.)
+  const rowOf = (layer: number): number => { const at = layers.findIndex((own) => own.layer >= layer); return n - 1 - (at < 0 ? n - 1 : at); };
+  const small = $derived(density === "shades"), frame = $derived<Frame>({ col, row, rowOf, mark: small ? 8 : 10, full: small ? 5 : 8 }), traced = $derived(trace && trace.box.position < total ? trace : null);
+  const rooms = $derived(traced && !small ? roomOver(traceOver(traced, frame), frame) : new Map<string, number>());
+  let before: string[] = [];
+  const gives = $derived.by(() => { const now = [...rooms.keys()].map((key) => key.split("|")[0]), all = new Set([...now, ...before]); before = now; return all; });
   const flat = (token: string) => { const { text } = tokenParts(token); return text || "∅"; };
 
   const id = $props.id();
 
   // ---------- pointing
   let over = $state.raw<{ l: number; position: number } | null>(null), tip = $state.raw<{ x: number; y: number; up: boolean } | null>(null);
+  /** The cell that was pressed last: its words are told beside the grid, and what led to it is drawn here, so nothing lies over that. */
+  let hushed: { l: number; position: number } | null = null;
   function under(event: PointerEvent | MouseEvent): { l: number; position: number } | null {
     const box = scroller.getBoundingClientRect(), x = event.clientX - box.left - axis + scroller.scrollLeft, y = event.clientY - box.top - HEAD;
     const l = n - 1 - Math.floor(y / row), position = Math.floor(x / col);
@@ -98,13 +112,14 @@
   function move(event: PointerEvent): void {
     if (event.pointerType === "touch") return;
     over = under(event);
-    if (!over) { tip = null; return; }
+    if (hushed && (hushed.l !== over?.l || hushed.position !== over.position)) hushed = null;
+    if (!over || hushed) { tip = null; return; }
     const box = scroller.getBoundingClientRect(), x = axis + over.position * col - scroller.scrollLeft + col / 2, y = HEAD + (n - 1 - over.l) * row;
     tip = { x: Math.max(118, Math.min(box.width - 118, x)), y, up: y > 190 };
     if (event.shiftKey) onchoose({ layer: layers[over.l].layer, position: over.position });
   }
   const told = $derived.by(() => { if (!over) return null; const at = grid.at(over.position); return at ? { layer: layers[over.l].layer, read: at.run.grid.columns[at.column].token, unit: at.run.grid.unit, tokens: cellTokens(at.run.grid, over.l, at.column) } : null; });
-  function press(event: MouseEvent): void { const at = under(event); if (at) onchoose({ layer: layers[at.l].layer, position: at.position }); }
+  function press(event: MouseEvent): void { const at = under(event); if (!at) return; hushed = at; tip = null; onchoose({ layer: layers[at.l].layer, position: at.position }); }
   function keys(event: KeyboardEvent): void {
     if (event.metaKey || event.ctrlKey || event.altKey || !n) return;
     const now = chosen ?? { layer: layers[Math.round(n * 0.7)].layer, position: seen[0] + 3 }, l = layers.findIndex(({ layer }) => layer === now.layer);
@@ -157,16 +172,17 @@
       </div>
       {#each columns as position (position)}
         {@const at = grid.at(position)}
-        <div class="column" class:prompt={shape !== null && position < shape.prompt - 1} class:first={shape !== null && position === shape.prompt - 1} class:on={chosen?.position === position} class:over={over?.position === position} style:left="{axis + position * col}px" role="row" aria-rowindex={position + 1}>
+        <div class="column" class:prompt={shape !== null && position < shape.prompt - 1} class:first={shape !== null && position === shape.prompt - 1} class:on={chosen?.position === position} class:over={over?.position === position} class:gives={gives.has(String(position))} style:left="{axis + position * col}px" role="row" aria-rowindex={position + 1}>
           {#if at}
             {@const here = at.run.grid.columns[at.column]}
             <button type="button" role="gridcell" class="said" tabindex="-1" aria-label="Next: {here.next}" onclick={(event) => { event.stopPropagation(); onword(position, "said"); }}>{#if density !== "shades"}<span style:font-size="{fit(flat(here.next), col - 8)}px">{flat(here.next)}</span>{/if}</button>
             {#each layers as { layer, weight }, i (i)}
               {@const l = n - 1 - i}
               {@const c = look(l, position)}
+              {@const room = rooms.get(cellKey(position, i)) ?? 0}
               <span class="cell" class:same={c?.same} class:strong={c !== null && c.a > 0.3} class:on={chosen?.position === position && chosen.layer === layers[l].layer} role="gridcell" id="{id}-{layers[l].layer}-{position}" aria-selected={chosen?.position === position && chosen.layer === layers[l].layer} aria-label="{flat(here.token)}, L{layers[l].layer}: {c?.text}"
-                style:background={c && c.a > 0.02 ? css(tints[l], +(c.a * cap * faint(layers[l].weight)).toFixed(3)) : undefined}>
-                {#if c && density !== "shades"}<b style:font-size="{fit((c.lead ? "·" : "") + c.text, col - (density === "numbers" ? 44 : c.rank ? 18 : 8))}px">{#if c.lead}<i>·</i>{/if}{c.text}</b>{#if c.rank}<sup>{c.rank + 1}</sup>{/if}{#if density === "numbers"}<em>{c.more}</em>{/if}{/if}
+                style:background={c && c.a > 0.02 ? css(tints[l], +(c.a * cap * faint(layers[l].weight)).toFixed(3)) : undefined} style:padding-right={room ? `${room + 4}px` : undefined}>
+                {#if c && !small}<b style:font-size="{fit((c.lead ? "·" : "") + c.text, col - (density === "numbers" ? 44 : c.rank ? 18 : 8) - room)}px">{#if c.lead}<i>·</i>{/if}{c.text}</b>{#if c.rank}<sup>{c.rank + 1}</sup>{/if}{#if density === "numbers"}<em>{c.more}</em>{/if}{/if}
               </span>
             {/each}
             <button type="button" role="gridcell" class="read" tabindex="-1" aria-label="Token: {here.token}" onclick={(event) => { event.stopPropagation(); onword(position, "read"); }}>{#if density !== "shades"}<span style:font-size="{fit(flat(here.token), col - 8)}px">{flat(here.token)}</span>{/if}</button>
@@ -175,6 +191,7 @@
           {/if}
         </div>
       {/each}
+      {#if traced}{#key traced}<Traces trace={traced} {frame} lines={n} left={axis} top={HEAD} {dark} over={unit} onover={(key) => { over = null; tip = null; onunit?.(key); }} onpick={(key) => onpick?.(key)} />{/key}{/if}
     </div>
   </div>
   {#if tip && told}
@@ -218,6 +235,8 @@
   .cell { position: relative; display: flex; align-items: center; height: calc(var(--row) - 1px); margin-bottom: 1px; padding: 0 4px; overflow: hidden; border-radius: 4px; color: var(--ink3); font: 500 var(--type)/1 var(--text); white-space: pre; cursor: pointer; animation: come 180ms var(--ease) both; }
   .shades .cell { padding: 0; border-radius: 1px; }
   .cell b { min-width: 0; font-weight: inherit; line-height: 1.2; }
+  .gives .cell { transition: padding var(--fast) var(--ease); }
+  .gives .cell b { transition: font-size var(--fast) var(--ease); }
   .cell i { color: var(--ink3); font-style: normal; opacity: 0.7; }
   .cell.strong { color: var(--ink); }
   .cell.same { color: var(--ink); font-weight: 650; }

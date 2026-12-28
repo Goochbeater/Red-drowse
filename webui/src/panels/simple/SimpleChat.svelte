@@ -10,8 +10,10 @@
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { endBelow, loomBranch, loomNavigate, loomRegenerateNode, loomTree } from "../../lib/stores/loom.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
+  import { runtimeClient } from "../../lib/runtime/client";
+  import { replayCapabilities } from "../../lib/runtime/contracts";
   import { sendGenerate } from "../../lib/stores/ws.svelte";
-  import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
+  import { closeWordReading, openCircuit, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { captureTurnTops, firstDiffWordSplit, formatSteeringSummary, regroupTurns } from "../../lib/simple/wordReplace";
   import type { Place } from "../../lib/simple/place";
   import { sheet } from "../../lib/ink/change";
@@ -35,7 +37,7 @@
   let copied = $state<number | null>(null);
 
   const turns = $derived(chatLog.turns);
-  const base = $derived(effectiveRawMode());
+  const base = $derived(effectiveRawMode()), traces = $derived(replayCapabilities(runtimeClient.instruments).circuit);
   /** How much of the bottom is covered: by the field, or on a phone by the sheet over it. */
   const under = $derived(place.narrow && simpleUi.reading ? Math.max(foot, place.h - place.read.top) : foot);
   const last = $derived(turns.length - 1);
@@ -290,7 +292,7 @@
     {#each turns as turn, turnIdx (turnIdx)}
       {@const pending = genStatus.active && chatLog.pendingIndex === turnIdx}
       {#if turn.role === "user"}
-        <article class="asked" data-turn-key="t{turnIdx}" in:rise={{ duration: 240, y: 10 }}>
+        <article class="asked" data-turn-key="t{turnIdx}" in:fadeIn={{ duration: 240 }}>
           {#if turn.nodeId && simpleUi.editingNodeId === turn.nodeId}
             <form class="edit" onsubmit={(event) => { event.preventDefault(); void save(turn); }}>
               <textarea use:focus bind:value={draft} aria-label="Edit your message" oninput={(event) => fit(event.currentTarget)} onkeydown={(event) => {
@@ -300,7 +302,7 @@
               <div class="acts end"><button type="button" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button><button type="submit" class="go">{base ? "Go on from this" : "Ask this instead"}</button></div>
             </form>
           {:else}
-            <p><span>{base ? turn.text.trim() : turn.text}</span></p>
+            <p data-catch><span>{base ? turn.text.trim() : turn.text}</span></p>
             <div class="acts end under">
               {@render pager(turn)}
               {#if !genStatus.active && turn.nodeId}<button type="button" onclick={() => edit(turn)}>Edit</button>{/if}
@@ -334,7 +336,8 @@
               <div class="more">
                 <button type="button" aria-haspopup="menu" aria-expanded={menu === turnIdx} onclick={() => { menu = menu === turnIdx ? null : turnIdx; }}>More</button>
                 {#if menu === turnIdx}
-                  <div class="menu" role="menu" aria-label="More for this reply" use:menuKeys in:rise={{ y: -4 }} out:fadeOut>
+                  <div class="menu" data-catch role="menu" aria-label="More for this reply" use:menuKeys in:rise={{ y: -4 }} out:fadeOut>
+                    {#if traces && turn.tokens?.length}<button type="button" role="menuitem" onclick={() => openCircuit(turn.nodeId ?? null)}>See what led to it</button>{/if}
                     <button type="button" role="menuitem" onclick={() => { menu = null; simpleUi.shareTurnIdx = turnIdx; }}>Share as a picture</button>
                     {#if turn.appliedSteering?.trim()}<button type="button" role="menuitem" disabled={genStatus.active} onclick={() => unsteered(turn)}>Compare without steering</button>{/if}
                     <button type="button" role="menuitem" disabled={genStatus.active} onclick={() => three(turn)}>Write three more ways</button>
@@ -358,7 +361,7 @@
     {/each}
   </div>
 </div>
-{#if away && genStatus.active}<button type="button" class="latest" style:left="{x + place.own / 2}px" style:bottom="{foot + 14}px" in:rise out:fadeOut onclick={() => { away = false; follow(); }}><Icon name="down" size={15} />Back to what it's writing</button>{/if}
+{#if away && genStatus.active}<button type="button" class="latest" data-catch style:left="{x + place.own / 2}px" style:bottom="{foot + 14}px" in:fadeIn out:fadeOut onclick={() => { away = false; follow(); }}><Icon name="down" size={15} />Back to what it's writing</button>{/if}
 
 {#snippet pager(turn: ChatTurn)}
   {@const all = ways(turn)}

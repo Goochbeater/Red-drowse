@@ -14,4 +14,6 @@
 
 <style>
   .light { position: absolute; pointer-events: none; }
+  /* (Its light has gone over into another picture: what it leaves here isn't shown.) */
+  .light:global([data-over]) > :global(canvas) { visibility: hidden; }
 </style>

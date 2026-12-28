@@ -76,7 +76,7 @@ function instrumentAvailability(feature: InstrumentFeature, selected?: Instrumen
   };
 }
 
-type ReplayMethod = "tokenAnatomy" | "tokenAttention" | "unitActivity" | "lensGrid" | "headPattern";
+type ReplayMethod = "tokenAnatomy" | "tokenAttention" | "unitActivity" | "lensGrid" | "circuit" | "headPattern";
 
 function replayAvailability(method: ReplayMethod): AppTool["available"] {
   return (context) => {
@@ -486,6 +486,10 @@ function instrumentTools(): AppTool[] {
       description: "Replay a committed node and read a lens at every layer of a run of positions: the top tokens of each cell, and the value and rank of the token that came next and of any watched vocabulary ids. family R is what the state is disposed to say, S what it has read. Positions count the node's prompt first, then its tokens; at most 64 a call. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
       inputSchema: objectSchema({ node_id: name, family: choices("R", "S"), site: choices("out", "mid"), start: integer(), stop: integer(1), k: integer(1, 16), watch: { type: "array", items: integer(), maxItems: 8 }, steered: flag, raw: flag }, ["node_id"]),
       execute: async (input, context) => { const call = replayMethod(context, "lensGrid"); return job(context, "lens-grid", input, (progress) => call(input.node_id as string, request(input, ["node_id"]), undefined, progress)); } }),
+    tool({ name: "drowse_circuit", group: "analysis", services: ["instruments.circuit"], surfaces: ["token_drilldown"], readOnly: true, available: replayAvailability("circuit"),
+      description: "Replay a committed node and trace what led up to one cell of the lens grid: how far a token's logit (default: the cell's likeliest) stands above an average token's at a layer and position, split exactly over the token read there, the neurons, attention's looks at earlier tokens and the steering, then the strongest units split the same way, steps back from the cell. A node's flow is what of that goes through it, direct what it gave the cell itself; links to=-1 end in the cell. Norm scales, gates and attention weights are held as they were, so it says how this forward came about, not what would happen without a unit. position counts the prompt first, then the node's tokens; layer defaults to the last. Returns a job; replay is not capture.",
+      inputSchema: objectSchema({ node_id: name, position: integer(), layer: integer(), site: choices("out", "mid"), tokenId: integer(), steps: integer(1, 6), units: integer(1, 128), words: integer(0, 16), matches: flag, steered: flag, raw: flag }, ["node_id", "position"]),
+      execute: async (input, context) => { const call = replayMethod(context, "circuit"); return job(context, "circuit", input, (progress) => call(input.node_id as string, { ...request(input, ["node_id", "position"]), position: input.position as number }, undefined, progress)); } }),
     tool({ name: "drowse_head_pattern", group: "analysis", services: ["instruments.headPattern"], surfaces: ["token_drilldown"], readOnly: true, available: replayAvailability("headPattern"),
       description: "Replay a committed node and read one attention head's whole pattern over its positions (L20/Q17): the lower triangle row by row, little-endian float16 in base64. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
       inputSchema: objectSchema({ node_id: name, unit: text("A head such as L20/Q17.", 64), steered: flag, raw: flag }, ["node_id", "unit"]),

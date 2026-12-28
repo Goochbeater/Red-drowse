@@ -99,4 +99,4 @@ class LensGridStore {
 
 export const lensGrid = new LensGridStore();
 /** How the room is set, kept from one visit to the next. */
-export const lensView = $state<{ family: LensFamily; site: LensSite; density: Density; shade: Shade; words: boolean; steered: boolean; both: boolean }>({ family: "R", site: "out", density: "words", shade: "top", words: true, steered: true, both: false });
+export const lensView = $state<{ family: LensFamily; site: LensSite; density: Density; shade: Shade; words: boolean; steered: boolean; both: boolean; /** How many steps back what led to a box is followed. */ steps: number }>({ family: "R", site: "out", density: "words", shade: "top", words: true, steered: true, both: false, steps: 3 });

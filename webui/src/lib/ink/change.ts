@@ -122,10 +122,13 @@ class Sheet {
     if (!rect || !rect.width || !text.trim() || el.getClientRects().length > 1) return null;
     const look = getComputedStyle(el), size = Number.parseFloat(look.fontSize), face: Face = { font: `${look.fontStyle} ${look.fontWeight} ${look.fontSize} ${look.fontFamily}`, spacing: Number.parseFloat(look.letterSpacing) || 0, size };
     const own = this.carried.get(host)?.carrier, m = measured(text, face), over = Math.ceil(Math.max(m.fontBoundingBoxAscent, m.actualBoundingBoxAscent)), under = Math.ceil(Math.max(m.fontBoundingBoxDescent, m.actualBoundingBoxDescent));
+    // (A box of its own is as high as its lines are, and its letters stand somewhere in it: they are asked themselves.)
+    let left = Number.parseFloat(look.paddingLeft) || 0, top = Number.parseFloat(look.paddingTop) || 0;
+    if (look.display !== "inline") { const letters = document.createRange(); letters.selectNodeContents(el); const line = letters.getClientRects()[0]; if (line) { left = line.left - rect.left; top = line.top - rect.top; } }
     // (Letters stand on whole pixels of the screen.)
-    const pad = Number.parseFloat(look.paddingTop) || 0, padX = Number.parseFloat(look.paddingLeft) || 0, dpr = devicePixelRatio || 1, into = { x: padX, base: pad + drop(face), over }, base = Math.round((rect.top + into.base) * dpr) / dpr;
+    const dpr = devicePixelRatio || 1, into = { x: left, base: top + drop(face), over }, base = Math.round((rect.top + into.base) * dpr) / dpr;
     const seen = this.hidden.has(el) ? color(el.dataset.ink ?? look.color) : color(look.color);
-    return { text, face, color: seen, box: { x: rect.left + padX - (own?.x ?? 0), y: base - over - (own?.y ?? 0), w: m.width, h: over + under }, in: into };
+    return { text, face, color: seen, box: { x: rect.left + left - (own?.x ?? 0), y: base - over - (own?.y ?? 0), w: m.width, h: over + under }, in: into };
   }
   /** A word on its way lands where the page has it now: a line may have been broken elsewhere since it set out. */
   private track(word: Word): void {

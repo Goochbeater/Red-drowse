@@ -16,6 +16,8 @@ export interface Glazed {
   /** How much of it is drawn there, and how near somebody is to using it. */
   much: number;
   near: number;
+  /** How far the light beside it has come to its edge, from 0 to 1. */
+  light: number;
   since: number;
   /** Nothing lies over it, as of the last time somebody looked. */
   open: boolean;
@@ -26,7 +28,7 @@ export const panes = new Set<Glazed>();
 
 /** An element that is a pane of glass: `{@attach glazed(28)}`. Its style says what it looks like while `data-lit` is on it: only what stands in it. */
 export const glazed = (round: number): Attachment<HTMLElement> => (el) => {
-  const pane: Glazed = { el, round, by: null, scene: null, not: null, much: 0, near: 0, since: 0, open: false, looked: -1e9 };
+  const pane: Glazed = { el, round, by: null, scene: null, not: null, much: 0, near: 0, light: 0, since: 0, open: false, looked: -1e9 };
   panes.add(pane);
   const sized = new ResizeObserver(() => pane.by?.wake());
   sized.observe(el);

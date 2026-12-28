@@ -6,12 +6,12 @@ import { createServer } from "vite";
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 
 try {
-  const { passages, place, labels, lineOf, streamOf, undecided, wordAt, FULL } = await server.ssrLoadModule("/src/lib/loom/delta.ts");
+  const { columnAt, lineAt, passages, place, settled, labels, lineOf, streamOf, undecided, wordAt, FULL } = await server.ssrLoadModule("/src/lib/loom/delta.ts");
   const { Ball } = await server.ssrLoadModule("/src/lib/loom/ball.ts");
   const { firstDiffWordSplit, suggestedConversationName } = await server.ssrLoadModule("/src/lib/simple/wordReplace.ts");
 
   const knots = new Map(), kids = new Map([["root", []]]), ids = new Map();
-  const words = (text, odds = 0.5) => text.match(/\s*\S+/g).map((piece, raw) => { if (!ids.has(piece)) ids.set(piece, ids.size); return { id: ids.get(piece), text: piece, p: odds, raw }; });
+  const words = (text, odds = 0.5) => (text.match(/\s*\S+/g) ?? []).map((piece, raw) => { if (!ids.has(piece)) ids.set(piece, ids.size); return { id: ids.get(piece), text: piece, p: odds, raw }; });
   const add = (id, up, role, text, more = {}) => {
     knots.set(id, { id, up, role, text, words: role === "assistant" ? words(text, more.odds) : null, steered: null, starred: false, note: "", live: false, ...more });
     kids.get(up).push(id);
@@ -65,6 +65,53 @@ try {
     assert.equal(folded.lines.filter(({ at }) => at >= 0).reduce((sum, { text }) => sum + text.split(" ").length, 0) + parseInt(cut.text), LONG_.trim().split(" ").length, "what is folded away is counted right");
     assert.equal(said(of({ opened: new Map([[full.key, false]]) })), said(folded));
     assert.equal(said(of({ whole: false, opened: new Map([[full.key, true]]) })), said(full));
+  }
+
+  // A long passage goes on beside itself: every line is in one column, none is higher than it may be, and no paragraph
+  // begins at a column's foot. A line that has been written stays where it is, whatever comes after it.
+  {
+    const TALK = Array.from({ length: 9 }, (_, i) => `${i + 1}. A heading\n${"- Something is said about it at some length, and then a little more of it. ".repeat(1 + (i % 3)).trim()}`).join("\n"), ROWS = 10;
+    const of = (text, run = "across", rows = ROWS) => { knots.set("talk", { id: "talk", up: "q", role: "assistant", text, words: words(text), steered: null, starred: false, note: "", live: true }); if (!kids.get("q").includes("talk")) { kids.get("q").push("talk"); kids.set("talk", []); } const tree = passages(knots, (id) => kids.get(id) ?? [], "root", new Set(["q", "talk"])); place(tree, { run, wide: 420, rows, measure, whole: true, opened: new Map() }); return tree.byKnot.get("talk"); };
+    const full = of(TALK), begins = (one, i) => one.lines[i].at > 0 && one.text[one.lines[i].at - 1] === "\n";
+    assert.ok(full.columns.length > 3);
+    assert.deepEqual(full.columns.flatMap(({ from, to }) => Array.from({ length: to - from }, (_, i) => from + i)), full.lines.map((_, i) => i));
+    for (const { from, to } of full.columns) { assert.ok(to - from <= ROWS); for (let i = from + ROWS - 2; i < to; i += 1) assert.ok(!begins(full, i), `a paragraph begins on line ${i - from} of a column`); }
+    assert.equal(full.h, Math.max(...full.columns.map(({ from, to }) => to - from)) * 24);
+    assert.ok(full.lines.every((line, i) => { const [x] = lineAt(full, i); return x + line.wide <= full.w && columnAt(full, x + line.wide / 2).x === x; }));
+    const pieces = TALK.match(/\s*\S+/g);
+    for (let n = 6; n < pieces.length; n += 5) { const some = of(pieces.slice(0, n).join("")); for (let i = 0; i < some.lines.length - 1; i += 1) { assert.equal(some.lines[i].text, full.lines[i].text); assert.deepEqual(lineAt(some, i), lineAt(full, i), `line ${i} moved after ${n} words`); } }
+    assert.equal(of(TALK, "down").columns.length, 1, "down a page it is one column");
+    // (Where there are empty lines between the paragraphs, none stands at the head of a column, and a column is no higher for one at its foot.)
+    const airy = of(TALK.replaceAll("\n", "\n\n"));
+    assert.ok(airy.columns.length >= full.columns.length, `${airy.columns.length} columns for ${full.columns.length}`); assert.ok(airy.h <= ROWS * 24, `${airy.h / 24} lines high`);
+    for (const { from, to } of airy.columns) { assert.ok(airy.lines[from].text.trim(), `an empty line at the head of a column, ${from}`); assert.ok(airy.lines.slice(from + ROWS, to).every(({ text }) => !text.trim()), `${to - from} lines in a column`); }
+    knots.delete("talk"); kids.set("q", kids.get("q").filter((id) => id !== "talk"));
+  }
+
+  // An answer that is being written goes along the words it shares with another, and nothing moves for it until it says
+  // something else. Then its words stay where they are, and what they stand on goes down as there are more of them.
+  {
+    const said = "The sky is blue because the air scatters its light", other = said + " in all directions and most of all the blue", put = (id, text, live) => { knots.set(id, { id, up: "lone", role: "assistant", text, words: words(text), steered: null, starred: false, note: "", live }); if (!kids.get("lone").includes(id)) { kids.get("lone").push(id); kids.set(id, []); } };
+    const lay = (ahead = [3, 12]) => { const tree = passages(knots, (id) => kids.get(id) ?? [], "lone", new Set(["new"])); const { all } = place(tree, { run: "across", wide: 200, rows: 12, ahead, measure, whole: true, opened: new Map() }); return { tree, all }; };
+    kids.set("lone", []); put("old", other, false);
+    const before = lay().all.map(({ key, x, y, w, h }) => ({ key, x, y, w, h })), parts = words(said);
+    for (let n = 0; n <= parts.length; n += 1) {
+      put("new", parts.slice(0, n).map(({ text }) => text).join(""), true);
+      const { tree, all } = lay(), on = tree.byKnot.get("new");
+      assert.deepEqual(all.map(({ key, x, y, w, h }) => ({ key, x, y, w, h })), before, `something moved after ${n} words that were said before`);
+      assert.equal(on, tree.byKnot.get("old")); assert.equal(on.rides, n); assert.ok(on.on);
+    }
+    let first = null;
+    for (const more of ["for", "for a", "for a reason", "for a reason that has to do with how it is made", "for a reason that has to do with how it is made and with what there is in it, all the way up to where it ends"]) {
+      put("new", `${said} ${more}`, true);
+      const { tree } = lay(), one = tree.byKnot.get("new"), [, , down] = settled(one);
+      assert.equal(one.rides, null); assert.ok(one.live && one.up && one.from === parts.length);
+      first ??= [one.x, one.y]; assert.deepEqual([one.x, one.y], first, "what is being written moved");
+      assert.ok(down > one.lines.length * 24, "its stream runs through its text");
+    }
+    // (Something that has no words yet is not shown beside answers that have.)
+    put("new", "", false); assert.deepEqual(lay().all.map(({ key }) => key), before.map(({ key }) => key));
+    for (const id of ["old", "new"]) { knots.delete(id); kids.delete(id); } kids.delete("lone");
   }
 
   // Any conversation at all, against the answers it was made of.

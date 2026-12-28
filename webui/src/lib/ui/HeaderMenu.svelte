@@ -84,14 +84,14 @@
 </script>
 
 <div class="menu-host">
-  <button bind:this={button} type="button" class="menu-button" class:bare aria-label={label} data-tip={label}
+  <button bind:this={button} type="button" class="menu-button" data-catch={bare ? undefined : ""} class:bare aria-label={label} data-tip={label}
     aria-haspopup="menu" aria-expanded={open} aria-controls={id} onclick={() => void toggle()}>
     <Icon name={icon} />
   </button>
   {#if open}
     <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => close()}></button>
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div bind:this={menu} class="menu" class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} use:more in:rise out:fadeOut>
+    <div bind:this={menu} class="menu" data-catch class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} use:more in:rise out:fadeOut>
       {#if extra && lead}<div class="extra">{@render extra()}</div>{/if}
       {#each groups as group, g (g)}
         {#if group.items.length}

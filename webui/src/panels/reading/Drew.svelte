@@ -4,13 +4,15 @@
   // one's eyes: the word sends out what it looks for, that meets what the earlier word is found by, and what was in it is
   // brought back. Under it, the neurons that were each of the three. (Only what it is given is drawn, so a recorded word is
   // shown the same way: Attention.svelte is this in the app.)
-  import { fadeIn, reducedMotion, rise, stagger } from "@stdlogits/logprob";
+  import { untrack } from "svelte";
+  import { fadeIn, reducedMotion, stagger } from "@stdlogits/logprob";
   import type { AttentionPart, TokenAttention } from "../../lib/attention";
   import { heads, naming, seen, telltale, type Seen } from "../../lib/simple/looks";
   import { percent, type Look } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
-  import { clamp, confluence } from "../../lib/river/courses";
-  import type { Scene } from "../../lib/river/stage.svelte";
+  import { clamp, confluence, smooth } from "../../lib/river/courses";
+  import type { Mark } from "../../lib/river/engine";
+  import type { Rider, Riders, Scene } from "../../lib/river/stage.svelte";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { look as drawn } from "../../lib/look.svelte";
   import { unitShort } from "../../drawers/token/anatomy";
@@ -53,7 +55,7 @@
   /** The word all this is told of: the last one's, for as long as its reading still stands here. */
   const self = $derived(read ? plainly(read.token.token) : word);
   const told = $derived(read && one && look ? `${read.token.raw_index}/${one.row}/${look.layer}.${look.head}.${look.row}` : "");
-  $effect(() => { onlook?.(read && list.length ? list.map(({ row, text, share }) => ({ row, text, weight: share })) : null, depth); return () => onlook?.(null, 0); });
+  $effect(() => { onlook?.(read && list.length ? list.map(({ row, text, share }) => ({ row, text, weight: share, gold: leaf?.key === `drew:${row}` })) : null, depth); return () => onlook?.(null, 0); });
 
   /** (Too little room for the word itself where they end: it is the title of all this.) */
   const tight = $derived(narrow || w < 460);
@@ -74,9 +76,38 @@
     if (!scene) return;
     const now = `${read?.token.raw_index}|${courses.map(({ key }) => key).join()}`;
     scene.floor = null; scene.mark([]); scene.glass(null); scene.fire(null);
-    scene.lay(courses, now === was ? { seconds: 0.3, swerve: 0 } : { seconds: 1.05 });
+    scene.lay(untrack(() => gilded), now === was ? { seconds: 0.3, swerve: 0 } : { seconds: 1.05 });
     was = now;
   });
+
+  /** Where a synthetic neuron was at work, the line between the two words is gold: from the end it stands at, and at the other in the color of what stands there. */
+  interface Gilt { from: number; to: number; deep: number; come: number }
+  const leaf = $derived.by((): { key: string; of: Omit<Gilt, "come"> } | null => {
+    if (!look || !one) return null;
+    const made = (...sides: Line["side"][]) => lines.some(({ side, part }) => part.fitted && sides.includes(side)), from = made("q", "k") ? 1 : 0, to = made("ov") ? 0.74 : 0;
+    return from || to ? { key: `drew:${one.row}`, of: { from, to, deep: depth } } : null;
+  });
+  const gilding = $derived(leaf ? `${told}|${leaf.key}|${leaf.of.from}|${leaf.of.to}` : told);
+  let gilt = $state.raw<Readonly<Record<string, Gilt>>>({});
+  // It goes with the neurons: what looks for something leaves along the line, and what is brought back gilds it on its way.
+  $effect(() => {
+    void gilding;
+    const own = untrack(() => leaf), before = untrack(() => gilt), began = performance.now();
+    if (drawn.plain || reducedMotion()) { gilt = own ? { [own.key]: { ...own.of, come: 1 } } : {}; return; }
+    let frame = 0;
+    const step = () => {
+      const t = (performance.now() - began) / 1000, next: Record<string, Gilt> = {};
+      for (const [key, old] of Object.entries(before)) { const come = old.come * (1 - (key === own?.key ? smooth((t - 0.14) / 0.62) : smooth(t / 0.45))); if (come > 0.002) next[key] = { ...old, come }; }
+      const comes = smooth((t - 0.86) / 0.76);
+      if (own && comes > 0) next[own.key] = { ...own.of, come: comes };
+      gilt = next;
+      if (t < 1.7) frame = requestAnimationFrame(step);
+    };
+    step();
+    return () => cancelAnimationFrame(frame);
+  });
+  const gilded = $derived(courses.map((course) => (gilt[course.key] ? { ...course, gold: gilt[course.key] } : course)));
+  $effect(() => { scene?.shift(gilded); });
 
   /** The way between the two words, along the middle of their stream: as long as there is room for the marks at its ends. */
   const way = $derived.by(() => {
@@ -93,31 +124,10 @@
       let i = 1;
       while (i < far.length - 1 && far[i] < want) i++;
       const k = (want - far[i - 1]) / Math.max(1e-6, far[i] - far[i - 1]), [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
-      return `${(ax + (bx - ax) * k).toFixed(2)}px ${(ay + (by - ay) * k).toFixed(2)}px`;
+      return [ax + (bx - ax) * k, ay + (by - ay) * k] as const;
     };
-    return { d: `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}`, from: points[0], spot };
+    return { spot };
   });
-  /** Puts a mark on the stream, and brings it there from its other end. (By points of the stream rather than CSS's offset-path:
-   *  Safari leaves what moves along one of those in the corner until it has arrived.) */
-  interface Ride { way: NonNullable<typeof way>; to: 0 | 1; seconds?: number; late?: number; ease?: string }
-  function rides(node: HTMLElement, ride: Ride) {
-    const frames = ({ way, to }: Ride) => Array.from({ length: 25 }, (_, i) => ({ translate: way.spot(to ? i / 24 : 1 - i / 24) }));
-    let flight: Animation | null = null;
-    node.style.translate = ride.way.spot(ride.to);
-    if (ride.seconds && !drawn.plain && !reducedMotion()) {
-      const time = { duration: ride.seconds * 1000, delay: (ride.late ?? 0) * 1000, fill: "backwards" as const };
-      flight = node.animate(frames(ride), { ...time, easing: ride.ease });
-      node.animate([{ opacity: 0 }, { opacity: 1, offset: 0.16 }, { opacity: 1 }], time);
-    }
-    return {
-      update(next: Ride) {
-        if (next.way.d === ride.way.d) return;
-        ride = next;
-        node.style.translate = ride.way.spot(ride.to);
-        (flight?.effect as KeyframeEffect | null | undefined)?.setKeyframes(frames(ride));
-      },
-    };
-  }
   const tint = (part: Pick<AttentionPart, "layer" | "fitted">) => (part.fitted ? depthTint2 : depthTint)(deep(part.layer)) ?? "var(--tint)";
   $effect(() => onneed?.(looks.flatMap(({ asked, found, brought }) => [asked, found, brought].flatMap((parts) => parts.slice(0, 1).filter(({ fitted, facts }) => !fitted && !facts)))));
   const SHORT = { q: "Looked for", k: "Marked as", ov: "Brought back" };
@@ -135,6 +145,31 @@
     // (A QK neuron is both what looked and what was found.)
     return [...row("q", "It looked for words like", look.asked), ...(look.asked[0]?.kind === "qk" ? [] : row("k", "It was marked as one like", look.found)), ...row("ov", "And brought back", look.brought)];
   });
+  // ---- what attention does, once: out to the other word, a meeting there, and back --------------------------------------
+
+  const since = $derived.by(() => { void told; return performance.now(); }), swell = { q: 1, k: 1, ov: 1 };
+  const riders = $derived.by((): Riders | null => {
+    if (!way || !lines.length) return null;
+    const { spot } = way, part = (side: Line["side"]) => lines.find((one) => one.side === side)?.part ?? null, q = part("q"), both = q?.kind === "qk", k = both ? q : part("k"), ov = part("ov"), s = narrow ? 7.6 : 8.4;
+    const body = (side: Line["side"], own: AttentionPart, kind: Mark["kind"], x: number, y: number, light: number, trail?: Mark["stem"]) => {
+      swell[side] += ((lit === (both && side === "k" ? "q" : side) ? 1.28 : 1) - swell[side]) * 0.2;
+      return { key: `${side}${own.unit}`, x, y, size: s * swell[side], kind, depth: deep(own.layer), second: own.fitted, light, stem: trail };
+    };
+    return {
+      since, lasts: drawn.plain || reducedMotion() ? 0 : 1.8,
+      at: (t) => {
+        const whole = drawn.plain || reducedMotion(), within = (from: number, takes: number) => (whole ? 1 : clamp((t - from) / takes)), goes = (v: number) => (v < 0.5 ? 4 * v ** 3 : 1 - (2 - 2 * v) ** 3 / 2);
+        // (Their light rises as they come to fit together, and sinks again.)
+        const met = whole ? 0 : smooth((t - 0.62) / 0.16) * Math.exp(-Math.max(0, t - 0.76) * 4.6), marks: Rider[] = [], stones: [number, number, number, number][] = [], [x, y] = spot(0);
+        if (k) { const v = smooth(within(0.26, 0.36)); marks.push(body("k", k, 5, x, y - s * 0.8 * swell.k - 0.6 - 5 * (1 - v), 1.5 * v + 2.6 * met)); stones.push([x, y, 1.4 * s, 0.4 * v]); }
+        if (q) { const v = goes(within(0.14, 0.62)), [qx, qy] = spot(1 - v), [tx, ty] = spot(Math.min(1, 1.17 - v)); marks.push(body("q", q, 4, qx, qy + s * 0.8 * swell.q + 0.6, 1.5 * within(0.14, 0.12) + 2.6 * met, [tx, ty + s * 0.8, 1.5 * Math.sin(Math.PI * v)])); if (v < 1) stones.push([qx, qy + s * 0.6, 1.2 * s, 0.4 * within(0.14, 0.12)]); }
+        if (ov) { const v = goes(within(0.86, 0.72)), here = smooth(within(0.84, 0.2)), [ox, oy] = spot(v), [tx, ty] = spot(Math.max(0, v - 0.17)); if (here > 0) { marks.push(body("ov", ov, 1, ox, oy, 1.5 * here, [tx, ty, 1.5 * Math.sin(Math.PI * v)])); stones.push([ox, oy, 1.35 * s, 0.4 * here]); } }
+        return { marks, stones };
+      },
+    };
+  });
+  $effect(() => { scene?.ride(riders); });
+
   let tall = $state(0);
   const under = $derived(beside ? 0 : high + (narrow || low ? 6 : 14));
   $effect(() => { if (whole && tall) ontall?.(under + tall); });
@@ -146,28 +181,13 @@
     {#key read}
       <ul aria-label="The earlier words it drew on, the strongest first">
         {#each rows.all as { own, top, height, size }, i (own.row)}
-          <li style:top="{top}px" style:height="{height}px" style:width="{starts}px" in:rise={{ delay: 60 + stagger(i) * 1.4 }}>
+          <li style:top="{top}px" style:height="{height}px" style:width="{starts}px" in:fadeIn={{ delay: 60 + stagger(i) * 1.4 }}>
             <button type="button" aria-pressed={own.row === one.row} aria-label="“{text(own)}”, {percent(own.share)}{own.push < 0 ? ', against it' : ''}" onpointerenter={(event) => { if (event.pointerType === "mouse") over = own.row; }} onpointerleave={() => { over = null; }} onclick={() => { chosen = { of: read, row: own.row, look: null }; }}><span class="word" style:font-size="{size}px">{text(own)}</span><span class="p">{percent(own.share)}{#if own.push < 0}<small>against</small>{/if}</span></button>
           </li>
         {/each}
       </ul>
-      {#if !tight}<p class="self" style:left="{ends + 10}px" style:top="{joins}px" style:font-size="{Math.min(24, 24 * (w - ends - 11) / Math.max(1, most))}px" in:rise={{ delay: 420 }}>{self}</p>{/if}
+      {#if !tight}<p class="self" style:left="{ends + 10}px" style:top="{joins}px" style:font-size="{Math.min(24, 24 * (w - ends - 11) / Math.max(1, most))}px" in:fadeIn={{ delay: 420 }}>{self}</p>{/if}
     {/key}
-
-    {#if way && lines.length}
-      {@const [q, own, ov] = (["q", "k", "ov"] as const).map((side) => lines.find((one) => one.side === side))}
-      {@const both = q?.part.kind === "qk"}
-      {@const k = both ? q : own}
-      {#key told}
-        <div class="play" class:plain={drawn.plain} style:--gold={tint((q ?? ov ?? lines[0]).part)} style:--back={tint((ov ?? lines[0]).part)} aria-hidden="true">
-          <svg width={w} height={high}><path class="out" d={way.d} pathLength="1" /><path class="back" d={way.d} pathLength="1" /></svg>
-          <i class="meets" style:left="{way.from[0]}px" style:top="{way.from[1]}px"></i>
-          {#if k}<span class="rider found" use:rides={{ way, to: 0 }} class:lit={lit === (both ? "q" : "k")}><span><UnitMark kind="k" tint={tint(k.part)} fitted={k.part.fitted} size={15} /></span></span>{/if}
-          {#if q}<span class="rider asks" use:rides={{ way, to: 0, seconds: 0.62, late: 0.14, ease: "cubic-bezier(0.5, 0, 0.25, 1)" }} class:lit={lit === "q"}><span><UnitMark kind="q" tint={tint(q.part)} fitted={q.part.fitted} size={15} /></span></span>{/if}
-          {#if ov}<span class="rider brings" use:rides={{ way, to: 1, seconds: 0.68, late: 0.86, ease: "cubic-bezier(0.42, 0, 0.2, 1)" }} class:lit={lit === "ov"}><span><UnitMark kind="ov" tint={tint(ov.part)} fitted={ov.part.fitted} size={16} /></span></span>{/if}
-        </div>
-      {/key}
-    {/if}
 
     <div bind:offsetHeight={tall} class="tells" class:whole class:low class:down onscroll={(event) => { down = event.currentTarget.scrollTop > 4; }} style:top="{under}px" style:left="{beside ? pw + 6 : -10}px">
       {#if looks.length > 1}
@@ -178,8 +198,8 @@
       {#key told}
         <p class="how" in:fadeIn>In layer {look.layer}, a head gave “{text(one)}” <b>{percent(look.weight)}</b> of its attention{(look.made?.place ?? 0) >= 0.6 ? ", mostly because of where it stands" : ""}.</p>
         {#each lines as { side, caption, name, part, much, tip }, i (side)}
-          <svelte:element this={onopen ? "button" : "div"} role={onopen ? undefined : "group"} type={onopen ? "button" : undefined} class="row" class:still={!onopen} style:--own={tint(part)} in:rise|global={{ delay: 80 + 190 * i }} onpointerenter={() => { lit = side; }} onpointerleave={() => { lit = null; }} onclick={() => onopen?.(part.unit, part.pole)}>
-            <span class="mark"><UnitMark kind={part.kind} tint={tint(part)} fitted={part.fitted} size={13} late={i * 0.5} /></span>
+          <svelte:element this={onopen ? "button" : "div"} role={onopen ? undefined : "group"} type={onopen ? "button" : undefined} class="row" class:still={!onopen} style:--own={tint(part)} in:fadeIn|global={{ delay: 80 + 190 * i }} onpointerenter={() => { lit = side; }} onpointerleave={() => { lit = null; }} onclick={() => onopen?.(part.unit, part.pole)}>
+            <span class="mark"><UnitMark kind={part.kind} tint={tint(part)} fitted={part.fitted} unit={part.unit} size={14} late={i * 0.5} /></span>
             <span class="what"><small><span class="whole">{caption}</span><span class="short" aria-hidden="true">{SHORT[side]}</span></small><b class:quiet={name === null}>{name ?? "Something without a name"}</b></span>
             <span class="which"><span>{unitShort(part.unit)}</span><span data-tip={tip}>{much}</span></span>
           </svelte:element>
@@ -188,7 +208,7 @@
       {/key}
       {#if gold}<div class="why"><WhyGold some={real} /></div>{/if}
     </div>
-  {:else if loading}<Waits what="Finding the words it drew on" />{:else}<p class="wait" in:rise>{error ?? (read ? "It drew on nothing that was said here." : "This model's attention can't be read here.")}</p>{/if}
+  {:else if loading}<Waits what="Finding the words it drew on" />{:else}<p class="wait" in:fadeIn>{error ?? (read ? "It drew on nothing that was said here." : "This model's attention can't be read here.")}</p>{/if}
 </div>
 
 <style>
@@ -202,32 +222,6 @@
   .p small { font: 500 11.5px/13px var(--text); }
   @media (hover: hover) { li button:hover .word { color: var(--ink); } }
   .self { position: absolute; right: 0; margin: 0; translate: 0 -50%; overflow: hidden; color: var(--ink); font: 600 24px/1.25 var(--display); white-space: pre; text-overflow: ellipsis; }
-
-  /* What attention does, once: out to the other word, a meeting there, and back. */
-  .play { position: absolute; inset: 0 0 auto; pointer-events: none; }
-  .play svg { position: absolute; left: 0; top: 0; overflow: visible; }
-  .play path { fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.16 2; opacity: 0; filter: blur(0.6px) drop-shadow(0 0 5px var(--gold)); }
-  .play path.back { stroke: var(--back); filter: blur(0.6px) drop-shadow(0 0 5px var(--back)); }
-  .out { animation: out-trail 0.62s cubic-bezier(0.5, 0, 0.25, 1) 0.14s; }
-  .back { animation: back-trail 0.68s cubic-bezier(0.42, 0, 0.2, 1) 0.86s; }
-  @keyframes out-trail { from { stroke-dashoffset: -1; opacity: 0; } 18%, 74% { opacity: 0.9; } to { stroke-dashoffset: 0; opacity: 0; } }
-  @keyframes back-trail { from { stroke-dashoffset: 0.16; opacity: 0; } 18%, 74% { opacity: 0.9; } to { stroke-dashoffset: -0.84; opacity: 0; } }
-  /* A rider is a point of the stream; its mark stands on it by its middle, its top or its foot. */
-  .rider { position: absolute; left: 0; top: 0; display: grid; grid: 0 / 0; place-items: center; }
-  .rider > span { display: grid; transition: scale var(--fast) var(--ease); }
-  .rider.lit > span { scale: 1.35; }
-  .asks { align-items: start; }
-  .asks > span { transform-origin: 50% 0; }
-  .found { align-items: end; }
-  .found > span { animation: there 0.34s var(--ease) 0.3s backwards; transform-origin: 50% 100%; }
-  .brings > span { animation: grows 0.2s var(--ease) 0.86s backwards; }
-  @keyframes there { from { scale: 0.4; opacity: 0; } }
-  @keyframes grows { from { scale: 0.5; } }
-  .meets { position: absolute; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--gold), white 45%), color-mix(in oklab, var(--gold) 55%, transparent) 34%, transparent); opacity: 0; animation: meets 0.6s ease-out 0.72s; }
-  @keyframes meets { from { scale: 0.2; opacity: 0; } 26% { opacity: 0.95; } to { scale: 1.25; opacity: 0; } }
-  .plain :is(.rider > span, .meets, path) { animation: none; }
-  .plain .rider { filter: drop-shadow(0 0 1px var(--paper)) drop-shadow(0 0 1px var(--paper)); }
-  @media (prefers-reduced-motion: reduce) { .rider > span, .meets, .play path { animation: none; } }
 
   .tells { position: absolute; right: -10px; bottom: 0; display: flex; flex-direction: column; padding: 0 10px 28px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; --above: #000; -webkit-mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); container-type: inline-size; }
   .down { --above: transparent; }

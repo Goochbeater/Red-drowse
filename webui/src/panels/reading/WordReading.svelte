@@ -8,9 +8,10 @@
   import { replayIndex } from "../../lib/tokenRows";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
-  import { closeWordReading, openWordReading, setAppMode, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
+  import { closeWordReading, openCircuit, openWordReading, setAppMode, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
   import { runtimeClient } from "../../lib/runtime/client";
+  import { replayCapabilities } from "../../lib/runtime/contracts";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { WordData } from "../../lib/simple/reading.svelte";
   import { options, percent, stretches, type Look, type Option } from "../../lib/simple/word";
@@ -101,6 +102,12 @@
   });
   onDestroy(() => data.stop());
 
+  /** What led to this word can be followed back through the words before it, and so can what a layer would have said here. */
+  const follows = $derived(Boolean(turn.generated && node && token?.rawIndex != null && replayCapabilities(runtimeClient.instruments).circuit));
+  function follow(layer: number | null = null, of: { id: number | null; text: string } = { id: null, text: token?.text ?? "" }): void {
+    if (token?.rawIndex != null) openCircuit(node, { thinking: channel === "thinking", pressed: { index: token.rawIndex, layer, id: of.id, text: of.text } });
+  }
+
   function step(by: number): void {
     for (let to = at + by; to >= 0 && to < tokens.length; to += by) if (tokens[to].text.trim() && stands(turnIdx, channel, to)) { openWordReading(turnIdx, to, { channel, tab, step: true }); return; }
   }
@@ -145,9 +152,9 @@
     {:else if blind || (tab === "attention" && shallow)}
       <div class="view need" in:fadeIn={{ duration: 160 }}><div class="get"><p>{unfitted ? "A lens turns what a layer holds into words. Looking inside a word goes through one." : "It reads what each layer ends with. Attention is read halfway through a layer and only some lenses reach that."}</p>{#if runtimeClient.mode === "http"}<button type="button" class="dw-button" onclick={() => { closeWordReading(); setAppMode("technical"); goto("artifacts", "lenses"); }}>{unfitted ? "Get a lens" : "Choose a lens"}</button>{/if}</div></div>
     {:else if tab === "layers"}
-      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
+      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} onfollow={follows ? follow : undefined} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}
-      <div class="view" in:fadeIn={{ duration: 160 }}><Neurons {w} {h} narrow={place.narrow} {scene} {data} anatomy={data.anatomy} layers={sessionState.info?.architecture?.layers ?? 24} word={word.trim()} onlit={() => { if (turn.nodeId && raw !== null) void data.light(turn.nodeId, raw); }} {ontry} /></div>
+      <div class="view" in:fadeIn={{ duration: 160 }}><Neurons {w} {h} narrow={place.narrow} {scene} {data} anatomy={data.anatomy} layers={sessionState.info?.architecture?.layers ?? 24} word={word.trim()} onlit={() => { if (turn.nodeId && raw !== null) void data.light(turn.nodeId, raw); }} {ontry} onfollow={follows ? () => follow() : undefined} /></div>
     {:else if tab === "attention" && heeds}
       <div class="view" in:fadeIn={{ duration: 160 }}><Attention {w} {h} narrow={place.narrow} {scene} read={heard} said={uttered} loading={data.attending || !heard} error={data.attentionError} word={word.trim() || word} labels={data.labels} onlook={(list, depth) => onlook?.(list && heard ? { list, depth, context: heard.context, before: heard.token.prompt_length ?? 0 } : null)} /></div>
     {:else if tab === "attention"}

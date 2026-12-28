@@ -4,7 +4,7 @@
   import About from "../../lib/ui/About.svelte";
   import Waits from "../../lib/ui/Waits.svelte";
   import { onDestroy, onMount } from "svelte";
-  import { Icon, IconButton, fadeIn, rise } from "@stdlogits/logprob";
+  import { Icon, IconButton, fadeIn } from "@stdlogits/logprob";
   import type { ManifoldInfo, SteerEntry, Variant } from "../../lib/types";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { fitGeometry } from "../../lib/manifolds/fitKind";
@@ -156,7 +156,7 @@
   {#snippet head()}
     <div class="top"><h2>Steer</h2><div class="ends"><IconButton icon="close" label="Close (Esc)" onclick={() => { simpleUi.steerOpen = false; }} /></div></div>
     <p>Turn something up and ask again. <About topic="steering-vector" text="About steering" small={place.w < 420} /></p>
-    <div class="find"><Icon name="search" size={16} /><input bind:value={finder.query} oninput={search} aria-label="Find something to turn" placeholder={hasUnits ? place.w < 420 ? "A trait, a word, or a neuron" : "A trait, a word, or a neuron like L14n392" : "Find a trait"} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.query = ""; search(); }}><Icon name="close" size={14} /></button>{/if}</div>
+    <div class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={search} aria-label="Find something to turn" placeholder={hasUnits ? place.w < 420 ? "A trait, a word, or a neuron" : "A trait, a word, or a neuron like L14n392" : "Find a trait"} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.query = ""; search(); }}><Icon name="close" size={14} /></button>{/if}</div>
   {/snippet}
   {#snippet picture()}
     <div bind:this={list} class="list">
@@ -200,7 +200,7 @@
       {#if steerRack.readOnlyRecipe}<p class="note">Steering by a recipe: <code>{steerRack.readOnlyRecipe}</code></p>{/if}
     </div>
     {#if active.length || steerRack.readOnlyRecipe}
-      <div class="foot" class:heavy in:rise>
+      <div class="foot" class:heavy in:fadeIn={{ duration: 420 }}>
         {#if heavy}<p in:fadeIn>Together these may be too much. The answer can fall apart.</p>{/if}
         <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : "Ask something"}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>{#if heavy}<button type="button" in:fadeIn onclick={ease}>Ease them</button>{/if}
       </div>
@@ -218,7 +218,10 @@
   .find button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
   .list { container-type: inline-size; position: absolute; top: -10px; left: -10px; right: -10px; bottom: 0; padding: 18px 10px 24px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 14px calc(100% - 30px), transparent); }
   section { display: grid; gap: 2px; margin-bottom: 32px; }
-  h3 { margin: 0 0 8px; color: var(--ink2); font: 600 14px/20px var(--text); }
+  /* (Under it there is room for the strength that stands over a thumb.) */
+  h3 { margin: 0 0 14px; color: var(--ink2); font: 600 14px/20px var(--text); }
+  /* (A dial's strength stands over its thumb.) */
+  h3:has(+ .one :global(.dial)) { margin-bottom: 22px; }
   .one :global(.unit) { width: calc(100% + 20px); margin: 0 -10px; }
   .hand { display: flex; align-items: center; gap: 14px; padding: 0 0 10px 18px; }
   .hand :global(.dial) { flex: 1; min-width: 0; }

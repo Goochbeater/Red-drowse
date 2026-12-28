@@ -10,11 +10,11 @@ export type Anatomy = Omit<TokenAnatomy, "layers" | "units"> & { layers: Layer[]
 
 export interface Option { id: number | null; text: string; p: number; chosen: boolean }
 /** What each layer's own best guess was, and how likely the word that was written is there. */
-export interface Rung { layer: number; depth: number; /** The final word's share here. */ p: number; top: { text: string; p: number }[]; /** What the layer has taken in, by the S-lens. */ read: { text: string; z: number }[]; /** How far this layer is the R-lens's to read, from 0 to 1. */ trust: number }
+export interface Rung { layer: number; depth: number; /** The final word's share here. */ p: number; top: { text: string; p: number; id?: number }[]; /** What the layer has taken in, by the S-lens. */ read: { text: string; z: number }[]; /** How far this layer is the R-lens's to read, from 0 to 1. */ trust: number }
 
 export function rungs(anatomy: Anatomy, tokenId: number): Rung[] {
   return anatomy.layers.map(({ layer, depth, reads_as: { r, s } }) => {
-    const top = r.absent === null ? r.tokens.map(({ token, value }) => ({ text: token, p: value })) : [];
+    const top = r.absent === null ? r.tokens.map(({ token, value, token_id }) => ({ text: token, p: value, id: token_id })) : [];
     return { layer, depth, top, p: r.absent === null ? r.tokens.find(({ token_id }) => token_id === tokenId)?.value ?? 0 : 0, read: s.absent === null ? s.tokens.map(({ token, value }) => ({ text: token, z: value })) : [], trust: r.absent === null ? r.weight : 0 };
   });
 }
@@ -76,7 +76,7 @@ export function pushes(anatomy: Anatomy, most: number, kinds: readonly Kind[] = 
   });
 }
 
-export interface Look { row: number; text: string; weight: number }
+export interface Look { row: number; text: string; weight: number; /** A synthetic neuron was at work there. */ gold?: boolean }
 /** Where a head looked from the word, strongest first. The first word of all takes what a head has no use for: it is told apart. */
 export function looks(pattern: AnatomyPattern, context: readonly string[], most: number): { sink: number; list: Look[] } {
   const rows = pattern.weights.map((weight, row) => ({ row, weight, text: context[row] ?? "" }));

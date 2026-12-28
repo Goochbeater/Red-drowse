@@ -7,8 +7,9 @@
 // the courses, which are one row each of a small texture, and written down there once a frame (transform feedback). They
 // are drawn as light, with no upper end, and only then made into what a screen can show (`SEEN`).
 import { palette, STOPS } from "./colour";
+import type { Glow } from "./shed";
 import { hardware } from "./context";
-import { BEATS, BED, BEDS, DEPTHS, DOWN, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, RINGS, SAMPLES, SEEN, SLAB, SLABS, THREAD, THREADS, UP, WHOLE } from "./shaders";
+import { BEATS, BED, BEDS, DEPTHS, DOWN, FEW, GOLD, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, RINGS, SAMPLES, THERE, SEEN, SLAB, SLABS, STONES, THREAD, THREADS, UP, WHOLE } from "./shaders";
 
 export { LANES, SAMPLES };
 
@@ -27,6 +28,8 @@ export interface Course {
   to?: number;
   /** Brass, for the second kind of unit. */
   second?: boolean;
+  /** So many of its lights are gold where it begins and where it ends, and the others have its own color. (Beyond 0 and 1 it is all of one, and turns the sooner: from -1 to 2 in its middle third.) `come`: how far along it the gold has come by now. `deep`: which of the second ramp's colors it is about. */
+  gold?: { from: number; to: number; come?: number; deep?: number };
   /** How fast it runs, in px a second; for the model's river, how far each unit is carried (1 is as far as it goes). */
   speed?: number;
   /** 0: lights lie evenly from side to side. 1: thick in the middle, with a few far out. */
@@ -40,6 +43,8 @@ export interface Course {
   sway?: number;
   /** It is on the loom's own ground, which is looked at through `view`, not on the screen. */
   world?: boolean;
+  /** What it belongs to moves by itself: the lights that run in it already are carried along, and don't each find their own way to where it is next. */
+  carried?: boolean;
   /** The share of its length over which it comes in at one end and goes out at the other. */
   fade?: number;
   /** How much longer it takes to go out at its far end. */
@@ -58,13 +63,17 @@ export interface Run { seconds?: number; swerve?: number; pour?: boolean; shift?
 export interface Model { /** How many layers, and how many units of each kind there are in one: dots, squares, diamonds. */ layers: number; units: readonly [number, number, number]; seed?: number }
 export interface Glass { x: number; y: number; r: number; strength: number; clear?: boolean }
 /** A unit that is looked at by itself. Kinds: 0 a dot, 1 a square, 2 a diamond, 3 a bar, 4 and 5 the lower and the upper half of a diamond. */
-export interface Mark { x: number; y: number; size: number; kind: 0 | 1 | 2 | 3 | 4 | 5; depth: number; second?: boolean; light?: number; pale?: number; /** Where in the stream it came from, and how strong the trail from there is. */ stem?: readonly [x: number, y: number, light: number] }
+export interface Mark { x: number; y: number; size: number; kind: 0 | 1 | 2 | 3 | 4 | 5; depth: number; second?: boolean; light?: number; pale?: number; /** Which one it is, from 0 to 1: no two have the same grain. */ seed?: number; /** It is on a line, and not over it. */ rides?: boolean; /** Where in the stream it came from, and how strong the trail from there is. */ stem?: readonly [x: number, y: number, light: number] }
 
 /** A pane of glass over the picture, in px of the canvas: how round it is, how much of it is there, and how near somebody is to using it. */
-export interface Slab { x: number; y: number; w: number; h: number; round: number; much: number; near: number; /** How far off its edge still sees. */ reach: number }
-interface Kept { course: Course; row: number; from: Float32Array | null; now: Float32Array; run: number; bed: number; bed0: number; going: boolean; len: number; count: number }
+export interface Slab { x: number; y: number; w: number; h: number; round: number; much: number; near: number; /** How much of the light beside it has come to its edge. */ lit: number; /** How far off its edge still sees. */ reach: number }
+interface Kept { course: Course; row: number; /** How far from its new way it was when the picture changed: that much of it is still to go, wherever its way has moved since. */ off: Float32Array | null; now: Float32Array; run: number; bed: number; bed0: number; going: boolean; /** Its lights were carried along when the picture changed the last time. */ rode: boolean; len: number; count: number; /** How far its lights have run since the picture began to change. */ ran: number }
 interface Pane { texture: WebGLTexture; frame: WebGLFramebuffer; w: number; h: number }
 
+/** By how much light is weighed where it has to go into one byte. */
+const FEWER = 0.55;
+/** How much of the glow lies over the lights themselves. */
+const HAZE = 0.125;
 const WIDE = HEAD + SAMPLES, ROWS = 1024, STRIDE = 32, LEVELS = 5;
 
 const compile = (gl: WebGL2RenderingContext, sources: readonly [string, string], captured?: string[]): WebGLProgram => {
@@ -92,15 +101,23 @@ export function mulberry(seed: number): () => number {
   };
 }
 
+/** (Two colors that are light in the dark are mud on paper: a stream of mostly gold has less of its own there.) */
+const gilt = (much = 0, dark: boolean) => (dark || much < 0.5 || much > 1 ? much : 1 - (1 - much) * 0.28);
 const smooth = (v: number) => { const x = Math.max(0, Math.min(1, v)); return x * x * (3 - 2 * x); };
 const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/** Where a course that lies on some ground is on the screen, seen through this view of it. */
+export function through(v: ArrayLike<number>, course: Float32Array): Float32Array {
+  const at = course.slice(), near = Math.hypot(v[0], v[1]);
+  for (let i = 0; i < at.length; i += 4) { const x = at[i], y = at[i + 1], far = Math.max(0.02, v[2] * x + v[5] * y + v[8]); at[i] = (v[0] * x + v[3] * y + v[6]) / far; at[i + 1] = (v[1] * x + v[4] * y + v[7]) / far; at[i + 2] *= near / far; }
+  return at;
+}
 export function lengthOf(at: Float32Array): number {
   let sum = 0;
   for (let i = 1; i < SAMPLES; i += 1) sum += Math.hypot(at[4 * i] - at[4 * i - 4], at[4 * i + 1] - at[4 * i - 3]);
   return sum;
 }
 
-type Name = "places" | "lights" | "threads" | "beds" | "marks" | "down" | "up" | "seen" | "slabs";
+type Name = "places" | "lights" | "threads" | "beds" | "marks" | "down" | "up" | "seen" | "slabs" | "few";
 
 export class River {
   readonly canvas: HTMLCanvasElement;
@@ -113,7 +130,11 @@ export class River {
   /** How fast time goes by: 0 at rest. */
   pace = 1;
   glass: Glass = { x: 0, y: 0, r: 80, strength: 0 };
+  /** About this place, so far around it, the lights are gold: what is looked at there was made for the model. */
+  leaf = { x: 0, y: 0, r: 1, much: 0 };
   marks: readonly Mark[] = [];
+  /** What stands in a stream, so that its lights go around it: where, how far around, and how much of it is there. */
+  stones: readonly (readonly [x: number, y: number, r: number, much: number])[] = [];
   /** Panes of glass over the picture, and what they are made of. */
   slabs: readonly Slab[] = [];
   ground: readonly [number, number, number] = [0, 0, 0];
@@ -147,9 +168,19 @@ export class River {
   private sharp: Pane | null = null;
   private glows: Pane[] = [];
   private format: readonly [number, number, number] | null = null;
-  /** The buffer the lights set out from, and the one they are in now. */
+  /** The buffer the lights set out from, the one they are in now, the one they were in a picture before that, and the one they were in a picture before they set out: from the two they set out from comes how fast they were. */
   private from = 0;
   private now = 1;
+  private last = 2;
+  private past = 3;
+  /** How many of `now` and `last` are of these courses; for how many pictures more what lies between two places is no movement; how long the last picture stood; one over how long lies between the two they set out from; and the time since, in seconds and as the streams count it. */
+  private known = 1;
+  private leaps = 2;
+  private tick = 0;
+  private rate = 0;
+  private since: [number, number] = [0, 0];
+  /** What the lights' places are worked out from. */
+  private path: WebGLVertexArrayObject | null = null;
   private table = new Float32Array(WIDE * 4 * 16);
   private high = 0;
   private kept = new Map<string, Kept>();
@@ -157,6 +188,10 @@ export class River {
   private rows = 0;
   private course: Uint16Array = new Uint16Array(0);
   private order: Uint32Array = new Uint32Array(0);
+  /** Those that don't shine: they are in no course, and have been for a while. */
+  private unlit: Uint8Array = new Uint8Array(0);
+  /** Those that were in the course they are in when the picture last changed, and had come to their place in it. */
+  private there: Uint8Array = new Uint8Array(0);
   private fact: Uint8Array = new Uint8Array(0);
   private model: Model | null = null;
   private stands = 1;
@@ -176,8 +211,14 @@ export class River {
   private fresh = true;
   private pour = false;
   private shift: readonly [number, number] = [0, 0];
+  /** How far the picture was moved between the two their speed is told from. */
+  private hop: readonly [number, number] = [0, 0];
+  private left = 0;
   private call: Run["call"];
   private flow: Run["flow"];
+  /** Whoever wants to know where there is light, and how large a cell of the copy they get is to be, in px. */
+  private asked: { cell: number; then: (glow: Glow) => void } | null = null;
+  private copy: { pane: Pane; bytes: WebGLBuffer; cell: number; done: WebGLSync | null; then: (glow: Glow) => void } | null = null;
   /** Where the light is whole, in px of the canvas, and how far past each side of that it has gone out: left, top, right, bottom. */
   room: readonly [number, number, number, number] | null = null;
   edge: readonly [number, number, number, number] = [0, 0, 0, 0];
@@ -192,15 +233,15 @@ export class River {
   private start(): boolean {
     const gl = this.gl!;
     this.spots.clear();
-    this.sharp = null; this.glows = [];
+    this.sharp = null; this.glows = []; this.asked = this.copy = null;
     try {
-      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), threads: compile(gl, [THREADS, THREAD]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]), slabs: compile(gl, [SLABS, SLAB]) };
+      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), threads: compile(gl, [THREADS, THREAD]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]), slabs: compile(gl, [SLABS, SLAB]), few: compile(gl, [WHOLE, FEW]) };
     } catch (error) { console.warn("[river] could not start", error); this.programs = null; return false; }
     const float = gl.getExtension("EXT_color_buffer_float"), half = gl.getExtension("EXT_color_buffer_half_float");
     this.format = float || half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
     this.facts = gl.createBuffer();
     this.where = gl.createBuffer();
-    this.states = [gl.createBuffer(), gl.createBuffer()];
+    this.states = [0, 1, 2, 3].map(() => gl.createBuffer());
     this.feedback = gl.createTransformFeedback();
     this.bare = gl.createVertexArray();
     [this.vaos, this.threads] = [0, 1].map((each) => this.states.map((state) => {
@@ -217,6 +258,15 @@ export class River {
       if (each) for (let i = 0; i < 4; i += 1) gl.vertexAttribDivisor(i, 1);
       return vao;
     }));
+    this.path = gl.createVertexArray();
+    gl.bindVertexArray(this.path);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.facts);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.where);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribIPointer(3, 1, gl.UNSIGNED_SHORT, 0, 0);
+    this.depart();
     this.single = gl.createBuffer();
     this.singles = gl.createVertexArray();
     gl.bindVertexArray(this.singles);
@@ -272,6 +322,8 @@ export class River {
     this.order = Uint32Array.from({ length: this.count }, (_, n) => n);
     for (let n = this.count - 1; n > 0; n -= 1) { const m = Math.floor(random() * (n + 1)); [this.order[n], this.order[m]] = [this.order[m], this.order[n]]; }
     this.course = new Uint16Array(this.count).fill(NOWHERE);
+    this.unlit = new Uint8Array(this.count).fill(1);
+    this.there = new Uint8Array(this.count);
     if (before.length) this.course.set(before.subarray(0, this.count));
     this.lively = this.livelier = 0;
     if (this.gl && this.programs) this.fill();
@@ -293,6 +345,7 @@ export class River {
     for (let i = 0; i < this.count; i += 1) first.set([random() * w, random() * h, 0.55, 0, this.fact[4 * i] / Math.max(1, this.model!.layers - 1), 0, 0, 0], 8 * i);
     for (const state of this.states) { gl.bindBuffer(gl.ARRAY_BUFFER, state); gl.bufferData(gl.ARRAY_BUFFER, first, gl.DYNAMIC_COPY); }
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    this.known = 1; this.leaps = 2; this.rate = 0;
     this.fresh = true;
   }
 
@@ -310,8 +363,8 @@ export class River {
     this.fresh = true;
   }
 
-  private pane(w: number, h: number): Pane {
-    const gl = this.gl!, texture = gl.createTexture(), frame = gl.createFramebuffer(), [inside, kind, type] = this.format!;
+  private pane(w: number, h: number, plain = false): Pane {
+    const gl = this.gl!, texture = gl.createTexture(), frame = gl.createFramebuffer(), [inside, kind, type] = plain ? [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE] : this.format!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, inside, w, h, 0, kind, type, null);
     for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
@@ -330,9 +383,12 @@ export class River {
 
   /** Which light runs where. Those that are in a course already stay in it as far as they are wanted there. */
   private share(courses: readonly Course[]): void {
-    const { count, course, order } = this;
+    const { count, course, order, unlit, there } = this;
     if (!count) return;
-    const want = new Int32Array(ROWS), loose: number[] = [];
+    const had = course.slice(), came = this.u >= 1;
+    // (One that was given up only just now is still to be seen on its way out.)
+    for (let i = 0; i < count; i += 1) if (course[i] !== NOWHERE) unlit[i] = 0; else if (this.u > 0.5) unlit[i] = 1;
+    const want = new Int32Array(ROWS), lit: number[] = [], out: number[] = [];
     let river = NOWHERE, asked = 0;
     for (const one of courses) {
       const { row } = this.kept.get(one.key)!;
@@ -345,34 +401,53 @@ export class River {
     for (const i of order) {
       const row = course[i];
       if (row !== NOWHERE && row !== river && want[row] > 0) want[row] -= 1;
-      else loose.push(i);
+      else (this.unlit[i] ? out : lit).push(i);
     }
-    let n = 0;
+    // Those that shine already are shared out among all that want any: no stream takes them all and leaves the next to those that have to come from nowhere.
+    const missing = want.reduce((sum, one) => sum + Math.max(0, one), 0), part = Math.min(1, lit.length / Math.max(1, missing));
+    let n = 0, m = 0, owed = 0;
     for (const one of courses) {
       if (one.units) continue;
       const { row } = this.kept.get(one.key)!;
-      for (; want[row] > 0 && n < loose.length; n += 1, want[row] -= 1) course[loose[n]] = row;
+      for (; want[row] > 0 && (n < lit.length || m < out.length); want[row] -= 1) {
+        owed += part;
+        if (n < lit.length && (owed >= 1 || m >= out.length)) { course[lit[n]] = row; n += 1; owed -= 1; } else if (m < out.length) { course[out[m]] = row; m += 1; }
+      }
     }
-    for (; n < loose.length; n += 1) course[loose[n]] = river;
+    for (; n < lit.length; n += 1) course[lit[n]] = river;
+    for (; m < out.length; m += 1) course[out[m]] = river;
+    // (One that was still on its way goes on to find its own.)
+    const rode = new Uint8Array(ROWS);
+    for (const one of this.kept.values()) if (one.rode && !one.going) rode[one.row] = 1;
+    for (let i = 0; i < count; i += 1) there[i] = course[i] !== NOWHERE && course[i] === had[i] && (came || (there[i] && rode[course[i]])) ? 1 : 0;
     const each = new Int32Array(this.rows);
     for (const row of course) if (row !== NOWHERE) each[row] += 1;
     for (const one of this.kept.values()) if (!one.going) one.count = each[one.row];
     const { gl } = this;
-    if (gl && this.programs) { gl.bindBuffer(gl.ARRAY_BUFFER, this.where); gl.bufferSubData(gl.ARRAY_BUFFER, 0, course); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
+    if (gl && this.programs) { gl.bindBuffer(gl.ARRAY_BUFFER, this.where); gl.bufferSubData(gl.ARRAY_BUFFER, 0, course.map((row, i) => (there[i] ? row | THERE : row))); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
   }
 
   /** Change the picture: the lights go from where they are to these courses, in `seconds`; or they run in along them from their beginnings (`pour`). `shift`: how far what they were in has moved. */
   run(courses: readonly Course[], { seconds = 1.1, swerve = 1, pour = false, shift = [0, 0], call, flow }: Run = {}): void {
     if (courses.length > ROWS) courses = courses.slice(0, ROWS);
-    // Where the lights are now is where they set out from.
-    [this.from, this.now] = [this.now, this.from];
+    // Where the lights are now is where they set out from, and what they were doing is known from where they were a picture before. (Nothing was drawn since they last set out: then that is where they still are.)
+    if (this.known) this.hop = this.known > 1 ? [0, 0] : this.shift;
+    if (shift[0] || shift[1]) for (const { course, now } of this.kept.values()) if (!course.world) for (let i = 0; i < now.length; i += 4) { now[i] += shift[0]; now[i + 1] += shift[1]; }
+    if (this.known > 1) [this.from, this.now, this.last, this.past] = [this.now, this.from, this.past, this.last];
+    else if (this.known) [this.from, this.now, this.last, this.past] = [this.now, this.last, this.past, this.from];
+    if (this.known) this.rate = this.tick > 0 && (this.known > 1 || !this.leaps) ? 1 / this.tick : 0;
+    else shift = [shift[0] + this.shift[0], shift[1] + this.shift[1]];
+    this.known = 0; this.since = [0, 0];
+    this.depart();
     for (const [key, one] of this.kept) if (one.going) { this.free.push(one.row); this.kept.delete(key); }
     const wanted = new Set(courses.map(({ key }) => key));
-    for (const [key, one] of this.kept) if (!wanted.has(key)) { one.going = true; one.bed0 = one.bed; one.from = null; }
+    for (const [key, one] of this.kept) if (!wanted.has(key)) { one.going = true; one.bed0 = one.bed; one.off = null; }
+    // (There is room for so many. Where one full picture comes after another, nothing of the one before is kept.)
+    if (this.rows - this.free.length + courses.filter(({ key }) => !this.kept.has(key)).length > ROWS) for (const [key, one] of this.kept) if (one.going) { this.free.push(one.row); this.kept.delete(key); }
     for (const course of courses) {
       const old = this.kept.get(course.key);
-      if (old) Object.assign(old, { course, from: old.now.slice(), going: false, bed0: old.bed, len: lengthOf(course.at) });
-      else this.kept.set(course.key, { course, row: this.free.pop() ?? this.rows++, from: null, now: course.at.slice(), run: 0, bed: 0, bed0: 0, going: false, len: lengthOf(course.at), count: 0 });
+      if (old) Object.assign(old, { course, off: old.now.map((v, i) => v - course.at[i]), going: false, rode: old.course.carried ?? false, bed0: old.bed, len: lengthOf(course.at), ran: 0 });
+      else this.kept.set(course.key, { course, row: this.free.pop() ?? this.rows++, off: null, now: course.at.slice(), run: 0, bed: 0, bed0: 0, going: false, rode: false, len: lengthOf(course.at), count: 0, ran: 0 });
     }
     const braid = courses.find((course) => course.braid)?.braid;
     if (braid) this.weave(braid);
@@ -401,6 +476,17 @@ export class River {
     this.gl.flush();
   }
 
+  /** Somebody else's picture comes next: what is in this one goes out where it is on the screen, whatever ground it lay on. */
+  part(): void {
+    for (const [key, one] of [...this.kept]) {
+      this.kept.delete(key);
+      this.kept.set(`${key}~${(this.left += 1)}`, { ...one, ...(one.course.world ? { now: through(this.view, one.now), course: { ...one.course, world: false } } : {}) });
+    }
+  }
+
+  /** The ground that courses lie on is numbered anew, and it is looked at accordingly: nothing of that is seen. */
+  along(dx: number, dy: number): void { for (const { course, now } of this.kept.values()) if (course.world) for (let i = 0; i < now.length; i += 4) { now[i] += dx; now[i + 1] += dy; } }
+
   /** The same courses, somewhere a little different: what they belong to has moved. */
   move(courses: readonly Course[]): void {
     for (const course of courses) { const old = this.kept.get(course.key); if (old && !old.going) { old.course = course; old.len = lengthOf(course.at); } }
@@ -412,7 +498,7 @@ export class River {
   /** Another picture was made of the same lights: they are where it had them, and set out from there. For each: x, y, size, light, color, how gray, how far off, 0. */
   put(places: Float32Array): void {
     const { gl } = this;
-    if (gl && this.programs) { gl.bindBuffer(gl.ARRAY_BUFFER, this.states[this.now]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, places); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
+    if (gl && this.programs) { gl.bindBuffer(gl.ARRAY_BUFFER, this.states[this.now]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, places); gl.bindBuffer(gl.ARRAY_BUFFER, null); this.known = 1; this.leaps = 2; }
   }
 
   /** A pass through the model: a word is being written. */
@@ -451,13 +537,13 @@ export class River {
     const { table } = this, mix = smooth(this.u);
     for (let row = 0; row < need; row += 1) table[4 * WIDE * row + 12] = 0;
     for (const one of this.kept.values()) {
-      const { course: c } = one, o = 4 * WIDE * one.row, second = c.second ? 2 : 0;
+      const { course: c } = one, o = 4 * WIDE * one.row, second = c.second ? GOLD : 0;
       if (!one.going) {
-        if (one.from && this.u < 1) for (let i = 0; i < 4 * SAMPLES; i += 1) one.now[i] = one.from[i] + (c.at[i] - one.from[i]) * mix;
+        if (one.off && this.u < 1) for (let i = 0; i < 4 * SAMPLES; i += 1) one.now[i] = c.at[i] + one.off[i] * (1 - mix);
         else one.now.set(c.at);
       }
       one.bed = one.bed0 + ((one.going ? 0 : c.bed ?? 0) - one.bed0) * (this.u < 1 ? smooth(one.going ? this.u * 2.2 : (this.u - 0.25) * 1.6) : 1);
-      table.set([one.len, c.units ? c.speed ?? 1 : one.run, c.units ? 1 : c.braid ? 2 : 0, c.loose ?? (c.units ? 1 : 0), (c.from ?? 0) + second, (c.to ?? 1) + second, c.light ?? 1, c.grain ?? 1, c.pale ?? 0, c.sway ?? 0, c.world ? 1 : 0, Math.max(0.0001, c.fade ?? 0.03), one.bed, one.count, c.gather ?? 0, c.tail ?? 0], o);
+      table.set([one.len, c.units ? c.speed ?? 1 : one.run, c.units ? 1 : c.braid ? 2 : 0, c.loose ?? (c.units ? 1 : 0), (c.from ?? 0) + second, (c.to ?? 1) + second, c.light ?? 1, c.grain ?? 1, c.pale ?? 0, c.sway ?? 0, c.world ? 1 : 0, Math.max(0.0001, c.fade ?? 0.03), one.bed, one.count, c.gather ?? 0, c.tail ?? 0, gilt(c.gold?.from, this.dark), gilt(c.gold?.to, this.dark), (c.gold?.come ?? 1) * 1.14 - 0.02, c.gold?.deep ?? 0.5, one.ran, c.carried ? 1 : 0, 0, 0], o);
       table.set(one.now, o + 4 * HEAD);
     }
     gl.activeTexture(gl.TEXTURE0);
@@ -486,9 +572,26 @@ export class River {
   private lens(program: WebGLProgram): void { const { x, y, r, strength } = this.glass; this.gl!.uniform4f(this.at(program, "lens"), x, y, Math.max(1, r), r > 1 ? strength : 0); }
   private toned(program: WebGLProgram): void { const gl = this.gl!; gl.uniform3fv(this.at(program, "pal"), this.pal.stops); gl.uniform3f(this.at(program, "grey"), ...this.pal.gray); }
 
+  /** From where, and from where before that. */
+  private depart(): void {
+    const { gl } = this;
+    if (!gl || !this.path) return;
+    gl.bindVertexArray(this.path);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.states[this.from]);
+    for (const [i, offset] of [[0, 0], [1, 16]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, STRIDE, offset); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.states[this.past]);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 2, gl.FLOAT, false, STRIDE, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindVertexArray(null);
+  }
+  private stood(): Float32Array { const all = new Float32Array(4 * STONES); this.stones.slice(0, STONES).forEach((one, i) => all.set(one, 4 * i)); return all; }
   /** Work out where every light is now, and write it down. */
   private step(): void {
     const gl = this.gl!, program = this.use("places");
+    if (this.known) [this.now, this.last] = [this.last, this.now];
+    if (this.leaps) { this.leaps -= 1; this.known = this.leaps ? 1 : 2; } else this.known = Math.min(2, this.known + 1);
+    gl.uniform3f(this.at(program, "ago"), this.rate, ...this.since);
     gl.uniform1i(this.at(program, "ways"), 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.lanes);
@@ -503,14 +606,17 @@ export class River {
     gl.uniform1f(this.at(program, "pour"), this.pour ? 1 : 0);
     gl.uniform1f(this.at(program, "paper"), this.dark ? 0 : 1);
     gl.uniform2f(this.at(program, "shift"), ...this.shift);
+    gl.uniform2f(this.at(program, "hop"), ...this.hop);
     gl.uniform4f(this.at(program, "call"), this.call?.x ?? 0, this.call?.y ?? 0, this.call?.far ?? 0, this.call?.bow ?? 0);
+    gl.uniform4f(this.at(program, "leaf"), this.leaf.x, this.leaf.y, Math.max(1, this.leaf.r), this.leaf.much);
     gl.uniform3f(this.at(program, "flow"), this.flow?.x ?? 0, this.flow?.y ?? 0, this.flow?.much ?? 0);
     const rings = new Float32Array(4 * RINGS);
     this.rings.forEach(({ x, y, much, age }, i) => rings.set([x, y, 20 + 620 * age, much * Math.min(1, age * 14) * Math.exp(-age * 1.9) * Math.min(1, (1.9 - age) * 2)], 4 * i));
     gl.uniform4fv(this.at(program, "rings"), rings);
+    gl.uniform4fv(this.at(program, "stones"), this.stood());
     gl.uniformMatrix3fv(this.at(program, "view"), false, this.view);
     gl.uniform1f(this.at(program, "zoom"), this.zoom);
-    gl.bindVertexArray(this.vaos[this.from]);
+    gl.bindVertexArray(this.path);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     gl.enable(gl.RASTERIZER_DISCARD);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, this.feedback);
@@ -526,7 +632,9 @@ export class River {
   draw(dt: number): void {
     const { gl } = this;
     this.time += dt * this.pace;
-    for (const one of this.kept.values()) if (!one.course.units) one.run = (one.run + (dt * this.pace * (one.course.speed ?? 26)) / Math.max(1, one.len)) % 1000;
+    this.tick = dt;
+    this.since = [this.since[0] + dt, this.since[1] + dt * this.pace];
+    for (const one of this.kept.values()) if (!one.course.units) { const on = (dt * this.pace * (one.course.speed ?? 26)) / Math.max(1, one.len); one.run = (one.run + on) % 1000; one.ran += on; }
     if (this.u < 1) this.u = Math.min(1, this.u + dt / this.lasts);
     this.beats = this.beats.map((at) => at + dt * 1.9).filter((at) => at < 1.35);
     for (const ring of this.rings) ring.age += dt;
@@ -557,6 +665,7 @@ export class River {
       gl.uniform1f(this.at(beds, "alpha"), this.alpha);
       gl.uniform1f(this.at(beds, "dpr"), dpr);
       gl.uniform1f(this.at(beds, "paper"), this.dark ? 0 : 1);
+      gl.uniform4fv(this.at(beds, "stones"), this.stood());
       this.toned(beds);
       gl.bindVertexArray(this.bare);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (3 * (SAMPLES - 1) + 1), this.rows);
@@ -588,7 +697,7 @@ export class River {
     }
     if (this.marks.length) {
       const all = new Float32Array(12 * this.marks.length), marks = this.use("marks");
-      this.marks.forEach(({ x, y, size, kind, depth, second, light = 1, pale = 0, stem }, i) => all.set([x, y, size, 0, kind, Math.max(0, Math.min(1, depth)) + (second ? 2 : 0), light, pale, stem?.[0] ?? x, stem?.[1] ?? y, stem?.[2] ?? 0, 0], 12 * i));
+      this.marks.forEach(({ x, y, size, kind, depth, second, light = 1, pale = 0, seed = 0, stem }, i) => all.set([x, y, size, 0, kind, Math.max(0, Math.min(1, depth)) + (second ? GOLD : 0), light, pale, stem?.[0] ?? x, stem?.[1] ?? y, stem?.[2] ?? 0, seed], 12 * i));
       gl.bindVertexArray(this.singles);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.single);
       gl.bufferData(gl.ARRAY_BUFFER, all, gl.DYNAMIC_DRAW);
@@ -599,7 +708,8 @@ export class River {
       this.toned(marks); this.lens(marks);
       // (On paper its glow is that of a small light, and it stands over it.)
       gl.uniform1f(this.at(marks, "solid"), this.dark ? 1 : 0.55);
-      for (const part of [0, 1]) { gl.uniform1i(this.at(marks, "part"), part); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.marks.length); }
+      // (In the dark what they give off is drawn with them, after the glow: what they mirror is not themselves.)
+      for (const part of this.dark ? [0] : [0, 1]) { gl.uniform1i(this.at(marks, "part"), part); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.marks.length); }
     }
     gl.bindVertexArray(this.bare);
     gl.disable(gl.BLEND);
@@ -626,14 +736,22 @@ export class River {
       gl.uniform1f(this.at(up, "by"), 0.9);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    if (!this.dark && this.marks.length) {
+    if (this.marks.length) {
       const marks = this.use("marks");
-      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.blendFunc(gl.ONE, this.dark ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, sharp!.frame);
       gl.viewport(0, 0, sharp!.w, sharp!.h);
       gl.bindVertexArray(this.singles);
-      gl.uniform1f(this.at(marks, "solid"), 12);
+      gl.uniform1f(this.at(marks, "solid"), this.dark ? -1 : 12);
       gl.uniform1i(this.at(marks, "part"), 1);
+      // (They mirror what is around them: read from the glow, which is of everything but themselves as they are now.)
+      gl.uniform1i(this.at(marks, "near"), 0);
+      gl.uniform1f(this.at(marks, "haze"), HAZE);
+      gl.uniform1i(this.at(marks, "wide"), 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, (glows[2] ?? glows[0] ?? sharp!).texture);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, (glows[0] ?? sharp!).texture);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.marks.length);
       gl.bindVertexArray(this.bare);
     }
@@ -652,7 +770,7 @@ export class River {
     gl.uniform1i(this.at(seen, "far"), 2);
     gl.uniform2f(this.at(seen, "res"), w, h);
     gl.uniform1f(this.at(seen, "dark"), this.dark ? 1 : 0);
-    gl.uniform1f(this.at(seen, "haze"), 0.125);
+    gl.uniform1f(this.at(seen, "haze"), HAZE);
     gl.uniform1f(this.at(seen, "airy"), this.airy);
     gl.uniform1f(this.at(seen, "dpr"), dpr);
     gl.uniform1f(this.at(seen, "noise"), (this.time * 61) % 97);
@@ -681,12 +799,72 @@ export class River {
         gl.uniform1f(this.at(slab, "bend"), Math.min(one.round, one.w / 2, one.h / 2));
         gl.uniform1f(this.at(slab, "much"), one.much);
         gl.uniform1f(this.at(slab, "near"), one.near);
+        gl.uniform1f(this.at(slab, "lit"), one.lit);
         gl.uniform1f(this.at(slab, "reach"), one.reach);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       gl.disable(gl.BLEND);
     }
+    this.small();
     gl.bindVertexArray(null);
+  }
+
+  /** Tell how the light lies in the next picture. The graphics card is not waited for: it is told a few pictures later, by `answer`. */
+  ask(cell: number, then: (glow: Glow) => void): void { if (this.gl && !this.asking) this.asked = { cell, then }; }
+  get asking(): boolean { return this.asked !== null || (this.copy?.done ?? null) !== null; }
+  private small(): void {
+    const { gl, asked, glows, size: { w, h, dpr } } = this;
+    if (!gl || !asked || !glows.length) return;
+    this.asked = null;
+    const { cell, then } = asked, cols = Math.max(1, Math.ceil(w / cell)), rows = Math.max(1, Math.ceil(h / cell));
+    if (this.copy && (this.copy.pane.w !== cols || this.copy.pane.h !== rows)) { gl.deleteTexture(this.copy.pane.texture); gl.deleteFramebuffer(this.copy.pane.frame); this.copy = null; }
+    // (Every answer has a buffer of its own: one that is written to again may have to be waited for.)
+    const { pane } = this.copy ?? { pane: this.pane(cols, rows, true) }, bytes = gl.createBuffer()!, few = this.use("few");
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, bytes);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, 4 * cols * rows, gl.STREAM_READ);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    // (Out of the level whose own cells are about half as large. Each holds what is in all the coarser ones, too.)
+    const level = Math.max(0, Math.min(glows.length - 1, Math.floor(Math.log2(cell * dpr)) - 1));
+    let whole = 1;
+    for (let i = glows.length - 1; i > level; i -= 1) whole = 1 + 0.9 * whole;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, pane.frame);
+    gl.viewport(0, 0, cols, rows);
+    gl.bindTexture(gl.TEXTURE_2D, glows[level].texture);
+    gl.uniform1i(this.at(few, "from"), 0);
+    gl.uniform2f(this.at(few, "px"), 0.25 / cols, 0.25 / rows);
+    gl.uniform2f(this.at(few, "res"), cols * cell, rows * cell);
+    gl.uniform2f(this.at(few, "of"), (cols * cell) / w, (rows * cell) / h);
+    gl.uniform1f(this.at(few, "dark"), this.dark ? 1 : 0);
+    gl.uniform1f(this.at(few, "by"), FEWER / whole);
+    gl.uniform4f(this.at(few, "edge"), ...this.edge);
+    gl.uniform4f(this.at(few, "room"), ...(this.room ?? ([-1e4, -1e4, 1e5, 1e5] as const)));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, bytes);
+    gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.copy = { pane, bytes, cell, then, done: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) };
+    gl.flush();
+  }
+  /** Whether the graphics card has what it was asked for by now: then it is told. */
+  answer(): void {
+    const { gl, copy } = this;
+    if (!gl || !copy?.done || gl.isContextLost()) return;
+    const how = gl.clientWaitSync(copy.done, 0, 0);
+    if (how === gl.TIMEOUT_EXPIRED) return;
+    gl.deleteSync(copy.done);
+    copy.done = null;
+    if (how === gl.WAIT_FAILED) { gl.deleteBuffer(copy.bytes); return; }
+    const { pane: { w: cols, h: rows }, bytes, cell, then } = copy, raw = new Uint8Array(4 * cols * rows), light = new Float32Array(raw.length), much = (v: number) => -Math.log(1 - Math.min(254, v) / 255) / FEWER;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, bytes);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, raw);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.deleteBuffer(bytes);
+    for (let i = 0; i < raw.length; i += 4) {
+      if (this.dark) for (let k = 0; k < 3; k += 1) light[i + k] = much(raw[i + k]);
+      else { const a = much(raw[i + 3]); light[i + 3] = a; for (let k = 0; k < 3; k += 1) light[i + k] = (a * raw[i + k]) / 255; }
+    }
+    then({ cell, cols, rows, light });
   }
 
   dispose(): void {

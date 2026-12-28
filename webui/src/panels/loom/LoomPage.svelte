@@ -128,6 +128,7 @@
     kids: kidsOf,
     folded,
     get found() { return filterState.matchingIds; },
+    get words() { return filterState.matchingIds && filterState.mode === "text" ? filterState.expr.trim().toLowerCase() : ""; },
     get picked() { return new Set([...nodeSelection.ids, ...(pinnedComparison.nodeId ? [pinnedComparison.nodeId] : [])]); },
     reading: (node) => { const name = highlightState.target, value = name ? node.aggregate_readings?.[name] : undefined; return typeof value === "number" ? `${name!.split("/").at(-1)} ${value.toFixed(2)}` : null; },
     look: (id, raw, thought) => void openToken(id, raw, thought),

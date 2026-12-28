@@ -1,14 +1,17 @@
 <script lang="ts">
   // The Lens room (#/lens): a lens at every layer and every position of a reply, its prompt and all (LensGrid), and beside it
   // the cell that is chosen (Cell). The grid is shaded by each cell's own likeliest token, by the token that came next, or by
-  // a watched word. Under it, on request, the chosen token through both lenses side by side, and the lens probes' values over
+  // a watched word, and what led to the chosen cell is drawn over it (Traces) and told beside it (Led). Under it, on request, the chosen token through both lenses side by side, and the lens probes' values over
   // the reply. Fitting and fetching lenses live in the Artifacts room; without a lens the room links there.
   import { onDestroy, onMount, untrack } from "svelte";
   import { Icon, IconButton, Segmented, Switch, Token } from "@stdlogits/logprob";
   import LensGrid from "./lens/LensGrid.svelte";
   import Cell from "./lens/Cell.svelte";
+  import Led from "./lens/Led.svelte";
   import LensLayers from "./lens/LensLayers.svelte";
-  import { cachedTokenAnatomy } from "../../lib/runtime/tokenReadoutCache";
+  import { cachedCircuit, cachedTokenAnatomy } from "../../lib/runtime/tokenReadoutCache";
+  import { runtimeClient } from "../../lib/runtime/client";
+  import { replayCapabilities } from "../../lib/runtime/contracts";
   import { apiInstruments } from "../../lib/runtime/services";
   import { readingError, userFacingError } from "../../lib/runtime/userFacingError";
   import { chatLog, genStatus, effectiveRawMode } from "../../lib/stores/chat.svelte";
@@ -24,7 +27,8 @@
   import { cursorAtIndex, moveCursor, replyTurnFor, settled, tokenCursor, turnNodeId } from "../../lib/stores/tokenCursor.svelte";
   import { depthTint, readingText } from "../../lib/charts/depth";
   import { probeTitle } from "../rack/probeRows";
-  import type { Density, Shade } from "../../lib/lensGrid";
+  import { cellOf, type Density, type Shade } from "../../lib/lensGrid";
+  import type { Circuit } from "../../lib/circuit";
   import type { LensLayerRead } from "../../lib/lensRoom";
   import type { ScalarReadingJSON } from "../../lib/types";
 
@@ -74,6 +78,28 @@
   function drop(id: number): void { if (view.shade === id) view.shade = "top"; grid.unwatch(id); }
   // The words the lens probes watch while it writes are watched here too.
   $effect(() => { for (const name of probeRack.active) { const info = probeRack.entries.get(name)?.info; if (info?.family === "lens" && typeof info.token_id === "number") { const { token_id: id, word: text } = info; untrack(() => grid.watch(id, text)); } } });
+
+  // ---------- what led to the chosen cell: its own word, or the one that is followed through the grid
+  const boxed = $derived.by(() => {
+    if (!chosen || !shape || !setting || view.family !== "R" || !replayCapabilities(runtimeClient.instruments).circuit) return null;
+    const held = grid.at(chosen.position), l = shape.layers.findIndex((one) => one.layer === chosen.layer), read = held?.run.grid;
+    if (!held || !read || l < 0) return null;
+    const { next_id, next } = read.columns[held.column], cell = cellOf(read, l, held.column, view.words) ?? cellOf(read, l, held.column, false);
+    const word = typeof view.shade === "number" ? { id: view.shade, token: grid.watched.find(({ id }) => id === view.shade)?.text ?? "" } : view.shade === "target" ? { id: next_id, token: next } : cell;
+    return word && { node: setting.nodeId, token: word.token, options: { position: chosen.position, layer: chosen.layer, site: setting.site, tokenId: word.id, steps: view.steps, steered: setting.steered, raw: setting.raw } };
+  });
+  const keyOf = (one: typeof boxed): string | null => (one ? JSON.stringify([one.node, one.options]) : null);
+  const boxKey = $derived(keyOf(boxed)), asked = settled(() => boxed, 240);
+  let led_ = $state.raw<{ key: string; trace: Circuit | null; error: string | null } | null>(null), over = $state<string | null>(null), picked = $state<string | null>(null), tries = $state(0);
+  $effect(() => {
+    const now = asked.current, key = keyOf(now);
+    void tries;
+    if (!now || !key || genStatus.active || untrack(() => led_?.key === key && led_.trace !== null)) return;
+    cachedCircuit(now.node, { ...now.options, units: 48, words: 8, matches: true }).then(
+      (trace) => { if (keyOf(asked.current) === key) { led_ = { key, trace, error: null }; over = null; picked = null; } },
+      (error: unknown) => { if (keyOf(asked.current) === key) led_ = { key, trace: null, error: readingError(error, "This cell could not be followed back.") }; });
+  });
+  const fresh = $derived(led_ !== null && led_.key === boxKey);
 
   // ---------- the chosen token through both lenses
   const token = settled(() => (chosen && nodeId ? { nodeId, index: grid.at(chosen.position)?.run.grid.columns[grid.at(chosen.position)!.column].raw_index ?? null } : null));
@@ -131,7 +157,7 @@
     <div class="split" bind:this={top}>
       <div class="board">
         {#if shape}
-          <LensGrid bind:this={board} density={view.density} shade={view.shade} words={view.words} {chosen} high={Math.max(420, tall - above - 28)} from={position} onchoose={choose} onword={(at) => choose({ layer: chosen?.layer ?? shape.layers.at(-1)!.layer, position: at })} />
+          <LensGrid bind:this={board} density={view.density} shade={view.shade} words={view.words} {chosen} high={Math.max(420, tall - above - 28)} from={position} onchoose={choose} onword={(at) => choose({ layer: chosen?.layer ?? shape.layers.at(-1)!.layer, position: at })} trace={fresh ? led_!.trace : null} unit={over ?? picked} onunit={(key) => (over = key)} onpick={(key) => (picked = picked === key ? null : key)} />
         {:else if readingDataMissing()}
           <div class="need"><ReadingData /></div>
         {:else if !grid.error}
@@ -139,7 +165,9 @@
         {/if}
         {#if grid.error}<p class="meta fault">{grid.error}<button type="button" class="dw-text" onclick={() => grid.again()}>Try again</button></p>{/if}
       </div>
-      {#if chosen}<aside><Cell at={chosen} shade={view.shade} onlayer={(to) => (layer = to)} onfollow={follow} onopen={cursorOf(chosen.position) ? () => { choose(chosen); goto("workbench"); } : null} /></aside>{/if}
+      {#if chosen}<aside><Cell at={chosen} shade={view.shade} onlayer={(to) => (layer = to)} onfollow={follow} onopen={cursorOf(chosen.position) ? () => { choose(chosen); goto("workbench"); } : null}>
+        {#snippet led()}{#if boxed}<Led trace={led_?.trace ?? null} error={fresh ? led_!.error : null} stale={!fresh} token={boxed.token} bind:over bind:picked onplace={(at) => { choose(at); board?.show(at.position); }} onagain={() => { led_ = null; tries += 1; }} />{/if}{/snippet}
+      </Cell></aside>{/if}
     </div>
 
     {#if shape}
@@ -189,8 +217,8 @@
   form input { width: 112px; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: var(--type-control); }
   form input::placeholder { color: var(--ink3); }
   .split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: var(--s6); min-width: 0; }
-  .board { min-width: 0; }
-  aside { position: sticky; top: var(--s4); min-width: 0; }
+  /* (Whichever is the lower of the two stays in view beside the other.) */
+  .board, aside { position: sticky; top: var(--s4); min-width: 0; }
   .need { padding: var(--s6) 0; }
   .ghost { display: grid; place-items: center; border-radius: var(--r-box); background: var(--wash); }
   .fault { display: flex; gap: 12px; margin: 8px 0 0; }
@@ -208,7 +236,7 @@
   .probe i b { display: block; height: 100%; border-radius: 2px; background: var(--tint); }
   .probe em { color: var(--ink2); font: var(--type-meta); font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
   .from { margin: 0; color: var(--ink3); }
-  @media (max-width: 1080px) { .split { grid-template-columns: minmax(0, 1fr); } aside { position: static; } }
+  @media (max-width: 1080px) { .split { grid-template-columns: minmax(0, 1fr); } .board, aside { position: static; } }
   @media (max-width: 720px), (pointer: coarse) { .by, .x, form { height: 44px; } .x { width: 36px; } .fold { height: 44px; } }
   @media (max-width: 720px) {
     .tools { justify-content: flex-start; gap: 10px; }

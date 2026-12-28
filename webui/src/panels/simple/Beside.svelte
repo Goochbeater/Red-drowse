@@ -62,7 +62,7 @@
 <svelte:window onpointerdown={(event) => { pressed = { x: event.clientX, y: event.clientY }; }} onpointerup={away} />
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<section bind:this={host} class="beside" class:over={place.narrow} class:pulling role={place.narrow ? "dialog" : "region"} aria-label={label} tabindex="-1"
+<section bind:this={host} class="beside" data-catch={place.narrow ? "" : undefined} class:over={place.narrow} class:pulling role={place.narrow ? "dialog" : "region"} aria-label={label} tabindex="-1"
   style:left="{place.read.left}px" style:top="{place.read.top}px" style:width="{wide}px" style:height="{tall}px" style:--past="{place.narrow ? place.read.left : 0}px" style:translate={pull ? `0 ${pull}px` : undefined}
   onkeydown={(event) => { if (place.narrow && host) containTab(event, host); }} in:enter out:leave>
   <!-- svelte-ignore a11y_no_static_element_interactions -->

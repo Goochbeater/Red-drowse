@@ -29,6 +29,31 @@
 .dw-model .meta { color: var(--ink3); }
 .dw-model-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
+/* ---------- the light of a picture on what stands about it: what falls where on a rim is told by lib/river/shed */
+
+@property --shed { syntax: "*"; inherits: false; }
+:where([data-catch], .seg, .icon, .dw-quiet) { position: relative; isolation: isolate; }
+[data-shed]::after {
+  --shed: inherit;
+  --rim: linear-gradient(#000 0 0);
+  --in: min(26px, 40%);
+  --glow: rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.2) calc(0.26 * var(--in)), rgb(0 0 0 / 0.07) calc(0.6 * var(--in)), transparent var(--in) calc(100% - var(--in)), rgb(0 0 0 / 0.07) calc(100% - 0.6 * var(--in)), rgb(0 0 0 / 0.2) calc(100% - 0.26 * var(--in)), rgb(0 0 0 / 0.42);
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--shed);
+  -webkit-mask-image: linear-gradient(var(--glow)), linear-gradient(90deg, var(--glow)), var(--rim), var(--rim);
+  mask-image: linear-gradient(var(--glow)), linear-gradient(90deg, var(--glow)), var(--rim), var(--rim);
+  -webkit-mask-clip: border-box, border-box, content-box, border-box;
+  mask-clip: border-box, border-box, content-box, border-box;
+  -webkit-mask-composite: source-over, source-over, xor, source-over;
+  mask-composite: add, add, exclude, add;
+  pointer-events: none;
+}
+
 /* ---------- the workbench: Thread | Page | Inspector on paper, wrapping at narrow widths */
 
 .dw-main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s7); padding: var(--s4) var(--s6) var(--s8); }
@@ -193,8 +218,9 @@
   --solid: #edf0fb;
   --solid2: #e0e4f6;
 }
-:root[data-theme="dark"] { --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
+/* (The night's quieter inks, a little lighter than Logprob's: they stand beside light here.) */
+:root[data-theme="dark"] { --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
 /* (A field one writes in has the page's light for an edge, and hardly a line of its own.) */
 :root:not([data-look="plain"]) form.pane-field { --pane-edge: color-mix(in oklab, #5a60c8 6%, transparent); }
 :root[data-theme="dark"]:not([data-look="plain"]) form.pane-field { --pane-edge: color-mix(in oklab, var(--ink) 4%, transparent); }

@@ -3,7 +3,7 @@
   // neuron it has. Held anywhere, it opens under the finger and says which neuron is there; let go of, that
   // neuron is opened. What the model is made of is told to whoever asks.
   import { onDestroy } from "svelte";
-  import { Icon, expand, fadeIn, fadeOut, rise } from "@stdlogits/logprob";
+  import { Icon, expand, fadeIn, fadeOut } from "@stdlogits/logprob";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { effectiveRawMode } from "../../lib/stores/chat.svelte";
   import { openNeuron } from "../../lib/stores/mode.svelte";
@@ -74,7 +74,7 @@
 
 <section bind:this={host} bind:clientWidth={w} bind:clientHeight={h} class="home" class:narrow={place.narrow} class:middle style:--x="{x}px" style:--own="{place.own}px" style:right={beside ? `${Math.max(0, place.w - place.read.left + 8)}px` : undefined} style:padding-bottom="{middle ? 0 : foot}px" onoutrostart={unlit} in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
   <River bind:scene edge={{ left: 0, top: 0, right: beside ? 90 : 0, bottom: 0 }} />
-  <div class="who" bind:clientHeight={high} in:rise={{ duration: 420, y: 14 }}>
+  <div class="who" bind:clientHeight={high} in:fadeIn={{ duration: 420 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>
     <p>{base ? "Write the beginning of something and press any word it adds." : "Ask it something and press any word it writes."}</p>
     {#if !middle}{@render about()}{/if}

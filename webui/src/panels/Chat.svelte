@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Switch } from "@stdlogits/logprob";
+  import { Switch, fadeIn } from "@stdlogits/logprob";
   import { chatViewSchema } from "../lib/interfaceSchemas";
   import { handover } from "../lib/handover.svelte";
   import { registerInterfaceController } from "../lib/workspaceController";
@@ -48,7 +48,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { registerComposerController } from "../lib/workspaceController";
   import { SvelteMap } from "svelte/reactivity";
-  import { expand, fadeOut, reducedMotion, rise, GLIDE } from "@stdlogits/logprob";
+  import { expand, fadeOut, reducedMotion, GLIDE } from "@stdlogits/logprob";
   import StatusFooter from "./StatusFooter.svelte";
   import PendingBubbles from "./PendingBubbles.svelte";
   import RawBuffer from "./RawBuffer.svelte";
@@ -1253,7 +1253,7 @@
   >
     <div class="log-content" bind:this={logContentRef}>
     {#if chatLog.turns.length === 0}
-      <div class="empty" in:rise out:fadeOut>
+      <div class="empty" in:fadeIn out:fadeOut>
         <span class="dw-mark">{modelShort}</span>
         <p class="meta">{sessionState.info?.is_base_model ? "Write the opening text below" : "Write the first message below"}</p>
       </div>
@@ -1320,7 +1320,7 @@
 
     <div class="turn-plan-shell" bind:this={rolePlanShell}>
       {#if rolePlanOpen}
-        <div id="turn-role-controls" class="turn-plan" aria-label="Next turn" in:rise>
+        <div id="turn-role-controls" class="turn-plan" aria-label="Next turn" in:fadeIn>
           <label class="plan-card">
             <span class="head">You write as</span>
             <Combobox value={authoredRoleValue} options={roleLabelOptions} onchange={selectAuthoredRole}
@@ -1427,14 +1427,14 @@
 {#snippet bubble(turn: ChatTurn, turnIdx: number, isShadow: boolean)}
   {#if turn.role === "system"}
     <!-- A stage direction: a note about the scene, not a speaker. -->
-    <div class="dw-turn stage" class:shadow={isShadow} in:rise>
+    <div class="dw-turn stage" class:shadow={isShadow} in:fadeIn>
       <span class="dw-seat">System</span>
       <p class="stage-text" dir="auto">{turn.text}</p>
     </div>
   {:else}
   {@const generating = genStatus.active && (isShadow ? abState.pendingTurnIdx === turnIdx : !abState.processingAb && chatLog.pendingIndex === turnIdx)}
   {@const user = turn.role === "user"}
-  <div class="dw-turn msg" class:user class:shadow={isShadow} class:historical={turnIdx < chatLog.turns.length - 8} in:rise>
+  <div class="dw-turn msg" class:user class:shadow={isShadow} class:historical={turnIdx < chatLog.turns.length - 8} in:fadeIn>
     <span class="dw-seat" class:end={user}>{seatLabel(turn)}</span>
 
     {#if (turn.thinkingTokens?.length ?? 0) > 0 || turn.thinking}
