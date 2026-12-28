@@ -3,6 +3,7 @@ through the model's own modules, and a whole pack set from a fitted lens."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import sys
@@ -12,7 +13,7 @@ from typing import Any
 import pytest
 import torch
 from rslens import RSLenses, fit_rs_lenses, load_bundle
-from safetensors.torch import load_file
+from safetensors.torch import load_file, save_file
 
 ROOT = Path(__file__).parents[1]
 sys.path[:0] = [str(ROOT / "browser-runtime"), str(ROOT / "tests")]
@@ -422,6 +423,53 @@ def test_units_pack_binds_what_it_averages_over(built: Path) -> None:
             assert all(value.ndim <= 2 for value in tensors.values())
     assert core["neutral_rows"] == {"file": "neutral-rows.safetensors", "rows": 30}
     assert core["neutral"]["rows_sha256"] == packs.sha256_file(built / "core/neutral-rows.safetensors")
+
+
+def publish_core(built: Path, core: Path) -> Path:
+    """`built`'s core as a published pack holds it: its rows gone, their whitener in their place."""
+    (core / "2048").mkdir(parents=True)
+    record = json.loads((built / "core/neutral-statistics.json").read_text())
+    tensors = {}
+    for name, rows in load_file(built / "core/neutral-rows.safetensors").items():
+        mean = rows.double().mean(0)
+        eigenvalues, vectors = torch.linalg.eigh((rows.double() - mean).T @ (rows.double() - mean) / len(rows))
+        for part, value in (("mean", mean), ("eigenvalues", eigenvalues), ("basis", vectors.T)):
+            tensors[f"{name}.{part}"] = value.float().contiguous()
+    save_file(tensors, core / "2048/neutral-whitener.safetensors")
+    record["whitener"] = {"tensors_sha256": {"2048": packs.sha256_file(core / "2048/neutral-whitener.safetensors")}}
+    (core / "neutral-statistics.json").write_text(json.dumps(record))
+    return core
+
+
+def test_units_bind_a_published_core_pack_they_reproduce(
+    built: Path, prepared: tuple[Path, Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model, inputs, lens = prepared
+    core = publish_core(built, tmp_path / "core")
+    build = lambda name: packs.build(  # noqa: E731
+        load_browser_model(model), packs.load_inputs(inputs), packs.load_lens(lens, packs.load_inputs(inputs)),
+        tmp_path / name, ["jlens", "slens", "units"], words=["a"], core_pack=core,
+    )
+    pass_again = packs.neutral_pass
+
+    def nudged(scale: float) -> Any:
+        def run(*args: Any) -> Any:
+            neutral = pass_again(*args)
+            return dataclasses.replace(neutral, rows=neutral.rows * (1 + scale))
+        return run
+
+    # Another machine's last bits pass; another pass does not.
+    monkeypatch.setattr(packs, "neutral_pass", nudged(1e-6))
+    build("near")
+    assert not (tmp_path / "near/core").exists()
+    record = json.loads((tmp_path / "near/units/packs/units/units.json").read_text())
+    assert record["binding"]["neutral"] == json.loads((core / "neutral-statistics.json").read_text())["neutral"]
+    assert record["neutral_rows"]["recomputed"] is True
+    assert 0 < record["neutral_rows"]["largest_relative_error"]["covariance"] < 1e-5
+    monkeypatch.setattr(packs, "neutral_pass", nudged(1e-3))
+    with pytest.raises(packs.PackBuildError, match="do not reproduce"):
+        build("far")
+    assert not (tmp_path / "far").exists()
 
 
 def test_browser_vocabulary_keeps_the_single_token_words(built: Path, prepared: tuple[Path, Path, Path]) -> None:

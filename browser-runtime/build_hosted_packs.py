@@ -56,6 +56,9 @@ UNITS_MODEL = "units-model.safetensors"
 CORE_STATISTICS = "neutral-statistics"
 NEUTRAL_ROWS = "neutral-rows.safetensors"
 NEUTRAL_CAPTURE_VERSION = 2
+#: How far rows recomputed on another machine may sit from a published whitener: fp32 forwards
+#: agree to about 7e-6.
+NEUTRAL_TOLERANCE = 5e-5
 VOCABULARY_FORMAT = "drowse-jlens-vocabulary-v2"
 WORD_SEEDS = HERE / "release-corpus" / "jlens-word-seeds.txt"
 #: The corpus every hosted lens is fitted on, and its approved attribution, which travels with
@@ -383,6 +386,7 @@ def write_browser_vocabulary(pack: Path, browser: BrowserModel, words: Iterable[
 def write_units_pack(
     pack: Path, browser: BrowserModel, lens: LensMatrix, embeddings: EmbeddingStats,
     neutral: NeutralPass, binding: Mapping[str, Any], inputs: Mapping[str, Any], say: Any,
+    recomputed: Mapping[str, Any] | None = None,
 ) -> None:
     """Per layer ``reads.layer-L`` and ``contrast.layer-L``, the null basis, and ``units.json``,
     which binds the lens packs, the embedding statistics and the neutral pass they average over."""
@@ -416,6 +420,7 @@ def write_units_pack(
             "rule": "the S mask's kept ids below the unembedding's rows",
         },
         "layers": entries,
+        **({} if recomputed is None else {"neutral_rows": dict(recomputed)}),
     })
 
 
@@ -449,19 +454,55 @@ def write_core_statistics(core: Path, neutral: NeutralPass, inputs: Mapping[str,
     return identity
 
 
+def published_neutral(core: Path, neutral: NeutralPass, inputs: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The neutral identity of a published core pack, for a units pack built over ``neutral``, the
+    same pass run again, and the note the pack carries about it.  The published rows are not kept,
+    and a forward on another machine differs in its last bits, so the rows are held to the whitener
+    fitted from the published ones instead: each layer's mean and covariance."""
+    record = json.loads((core / f"{CORE_STATISTICS}.json").read_text(encoding="utf-8"))
+    capture = {"capture_version": NEUTRAL_CAPTURE_VERSION, "rows": inputs["neutral"]["rows"]}
+    if (
+        record["runtime_identity_sha256"] != inputs["runtimeIdentitySha256"]
+        or record["neutral"]["capture_sha256"] != canonical_digest(capture)
+    ):
+        raise PackBuildError(f"{core} was measured on another model or other neutral rows")
+    context = min(record["whitener"]["tensors_sha256"], key=int)
+    path = core / context / "neutral-whitener.safetensors"
+    if sha256_file(path) != record["whitener"]["tensors_sha256"][context]:
+        raise PackBuildError(f"{path} is not the whitener its core pack names")
+    whitener = load_file(path)
+    errors = {"mean": 0.0, "covariance": 0.0}
+    for layer, rows in enumerate(neutral.rows.double()):
+        mean, basis, eigenvalues = (whitener[f"layer_{layer}.{part}"].double() for part in ("mean", "basis", "eigenvalues"))
+        centred = rows - rows.mean(0)
+        covariance = basis.T @ (eigenvalues[:, None] * basis)
+        for name, ours, theirs in (("mean", rows.mean(0), mean), ("covariance", centred.T @ centred / len(rows), covariance)):
+            errors[name] = max(errors[name], float((ours - theirs).norm() / theirs.norm()))
+    if max(errors.values()) > NEUTRAL_TOLERANCE:
+        raise PackBuildError(f"the neutral rows do not reproduce {core}'s whitener: {errors}")
+    return record["neutral"], {
+        "recomputed": True, "largest_relative_error": errors,
+        "detail": "the neutral pass run again; its rows reproduce the bound core pack's whitener to these errors, not bit for bit",
+    }
+
+
 # --------------------------------------------------------------------------- driver
 
 def build(
     browser: BrowserModel, inputs: Mapping[str, Any], lens: RawLens | None, output: Path, kinds: Iterable[str],
     device: str = "cpu", words: Iterable[str] | None = None, say: Any = lambda message: None,
+    core_pack: Path | None = None,
 ) -> dict[str, Any]:
     """Build ``kinds`` into ``output`` (which must not exist), through a partial directory renamed
     at the end; returns the build record.  The model stays where it is loaded; lens and unit
-    arithmetic runs on ``device``."""
+    arithmetic runs on ``device``.  With ``core_pack``, a published core pack, no core statistics
+    are written and the units bind that pack's."""
     kinds = set(kinds)
     if not kinds or not kinds <= set(KINDS):
         raise PackBuildError(f"unknown pack kinds {sorted(kinds)}")
-    if "units" in kinds and kinds != set(KINDS):
+    if core_pack is not None and kinds != set(KINDS) - {"core"}:
+        raise PackBuildError("a published core pack goes with the lens and units packs built beside it")
+    if "units" in kinds and core_pack is None and kinds != set(KINDS):
         raise PackBuildError("a units pack is built with the lens packs and the core statistics it binds")
     if kinds != {"core"} and lens is None:
         raise PackBuildError("lens and units packs need the model's fitted lens")
@@ -477,12 +518,17 @@ def build(
             "packs": sorted(kinds),
         }
         binding: dict[str, Any] = {}
+        recomputed = None
         if "core" in kinds:
             say("core: the neutral pass")
             core = partial / "core"
             core.mkdir(parents=True)
             neutral = neutral_pass(browser, inputs["neutral"]["rows"])
             binding["neutral"] = write_core_statistics(core, neutral, inputs)
+        elif core_pack is not None:
+            say("units: the published core pack's neutral pass, again")
+            neutral = neutral_pass(browser, inputs["neutral"]["rows"])
+            binding["neutral"], recomputed = published_neutral(core_pack, neutral, inputs)
         if lens is not None and kinds != {"core"}:
             record["lens_bundle_sha256"] = lens.sha256
             embed = spec.embed_weight.float().to(device)
@@ -507,7 +553,7 @@ def build(
             pack = partial / "units" / "packs" / "units"
             pack.mkdir(parents=True)
             write_units_pack(
-                pack, browser, shipped_matrices(partial, spec.n_layers, device), embeddings, neutral, binding, inputs, say,
+                pack, browser, shipped_matrices(partial, spec.n_layers, device), embeddings, neutral, binding, inputs, say, recomputed,
             )
             (pack / ATTRIBUTION).write_text(corpus_attribution(), encoding="utf-8")
         write_json(partial / "build.json", {**record, "binding": binding})
@@ -524,13 +570,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inputs", required=True, type=Path, help="hosted-pack-inputs.mjs's record for it")
     parser.add_argument("--lens", type=Path, help="fit_lens.py's output directory (not needed for core alone)")
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--kinds", default=",".join(KINDS))
+    parser.add_argument("--kinds", default=None, help=f"{','.join(KINDS)}; without core when --core-pack is given")
+    parser.add_argument("--core-pack", type=Path, help="a published core pack the units bind in place of a new one")
     parser.add_argument("--device", default="cpu", help="where lens and unit arithmetic runs")
     args = parser.parse_args(argv)
     inputs = load_inputs(args.inputs)
     record = build(
         load_browser_model(args.model), inputs, None if args.lens is None else load_lens(args.lens, inputs),
-        args.output, args.kinds.split(","), device=args.device,
+        args.output, args.kinds.split(",") if args.kinds else [k for k in KINDS if k != "core" or args.core_pack is None],
+        device=args.device, core_pack=args.core_pack,
         say=lambda message: print(message, file=sys.stderr, flush=True),
     )
     print(json.dumps(record, indent=2, sort_keys=True))

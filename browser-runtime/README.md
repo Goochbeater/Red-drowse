@@ -295,7 +295,11 @@ python3 ../browser-runtime/fit_lens.py MODEL_DIR --inputs INPUTS.json --output L
    the law, takes the unit statistics (`unit_statistics.py`) and writes PACKS_DIR; the script
    assembles each pack, reads it back through the browser registry and records sizes
    (`hosted-pack-sizes.mjs`). Nothing is published. `KINDS=core` needs no lens and is all GPT-2
-   and Pythia take.
+   and Pythia take. A model whose lenses alone are fitted again keeps its core pack:
+   `CORE_PACK=DIR` names the published one, and the units bind its neutral pass. The rows it was
+   measured from are not published, so the pass runs again, must reproduce that pack's whitener
+   (each layer's mean and covariance to 5e-5; fp32 on two machines agrees to about 7e-6), and
+   `units.json` says so (`neutral_rows`).
 
 **The readout law.** A bundle stores a lens as fitted. How it must be conditioned before it is
 multiplied depends on what goes in: a vector (a residual, or what a neuron or head writes) or a
