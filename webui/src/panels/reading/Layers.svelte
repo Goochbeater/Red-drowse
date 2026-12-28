@@ -117,7 +117,7 @@
   .p { flex: none; width: 46px; color: var(--ink3); font: 500 14px/34px var(--text); font-variant-numeric: tabular-nums; text-align: right; }
   .word { overflow: hidden; color: var(--ink2); font-family: var(--display); font-weight: 600; line-height: 34px; white-space: pre; text-overflow: ellipsis; }
   li:first-child .word { color: var(--ink); }
-  .own .word, .own:first-child .word { color: var(--tint); }
+  .own .word, .own:first-child .word { margin: 0 -8px; padding: 0 8px; border-radius: 9px; background: var(--tint); color: var(--paper); }
   p { max-width: 34em; margin: 0; color: var(--ink2); font: 500 17px/28px var(--text); text-wrap: pretty; }
   p i { color: var(--ink); font-style: normal; }
   .hint { margin: 8px 0 0; color: var(--ink3); font: 400 14px/24px var(--text); }

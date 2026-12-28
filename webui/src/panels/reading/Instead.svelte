@@ -123,10 +123,11 @@
   .row { position: absolute; right: 0; }
   .row > button { display: flex; align-items: center; width: 100%; height: 100%; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .row > button:disabled { cursor: default; }
-  .in { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+  .in { display: flex; align-items: baseline; gap: 18px; min-width: 0; }
   .p { flex: none; width: 46px; color: var(--ink3); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; text-align: right; }
   .word { min-width: 0; overflow: hidden; font-family: var(--display); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; white-space: pre; text-overflow: ellipsis; transition: translate var(--glide) var(--ease); }
-  .chosen .word { color: var(--tint); }
+  /* (Blue is the word that is being looked at, here as in the sentence.) */
+  .chosen .word { margin: 0 -8px; padding: 0 8px; border-radius: 9px; background: var(--tint); color: var(--paper); }
   @media (hover: hover) { button:not(:disabled):hover .word { translate: 5px 0; } }
   .other { display: flex; align-items: center; color: var(--ink3); font: 500 15px/20px var(--text); }
   form { position: absolute; right: 0; display: flex; gap: 8px; }

@@ -27,6 +27,12 @@ export type Act = (layer: number, kind: number, index: number) => number;
 
 interface Leap { spot: Spot; from: { x: number; y: number; size: number; light: number; stem: number }; now: { x: number; y: number; size: number; light: number; stem: number }; begins: number; takes: number; going: boolean; fresh: boolean }
 
+/** They go out where they are, in a third of a second. */
+const parting = (riders: Riders): Riders => {
+  const now = performance.now(), { marks } = riders.at(Math.min(riders.lasts, (now - riders.since) / 1000));
+  return { since: now, lasts: 0.3, at: (t) => { const left = 1 - t / 0.3; return { marks: left > 0 ? marks.map((one) => ({ ...one, light: (one.light ?? 1) * left, stem: undefined })) : [] }; } };
+};
+
 /** Its own grain, whenever it is drawn. */
 const grainOf = (key: string): number => { let n = 2166136261; for (let i = 0; i < key.length; i += 1) n = Math.imul(n ^ key.charCodeAt(i), 16777619); return ((n ^ (n >>> 15)) >>> 0) / 4294967296; };
 
@@ -71,7 +77,7 @@ export class Scene {
   /** The units that stand out by themselves. */
   mark(spots: readonly Spot[]): void { this.spots = spots; this.#stage.marked(this); }
   /** Marks that ride along a stream, or none. */
-  ride(riders: Riders | null): void { this.riders = riders; this.#stage.wake(this); }
+  ride(riders: Riders | null): void { this.riders = riders ?? (this.riders && parting(this.riders)); this.#stage.wake(this); }
   /** Where the glass is to be, or none; or, asked anew at every picture, where it is by then. */
   glass(lens: Scene["lens"], dim = 0): void { this.lens = lens; this.dim = dim; this.#stage.wake(this); }
   /** Light each unit by how strongly it fired, or (null) all of them alike. */

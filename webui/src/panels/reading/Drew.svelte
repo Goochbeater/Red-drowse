@@ -168,7 +168,7 @@
       },
     };
   });
-  $effect(() => { scene?.ride(riders); });
+  $effect(() => { const on = scene; on?.ride(riders); return () => on?.ride(null); });
 
   let tall = $state(0);
   const under = $derived(beside ? 0 : high + (narrow || low ? 6 : 14));
@@ -186,7 +186,7 @@
           </li>
         {/each}
       </ul>
-      {#if !tight}<p class="self" style:left="{ends + 10}px" style:top="{joins}px" style:font-size="{Math.min(24, 24 * (w - ends - 11) / Math.max(1, most))}px" in:fadeIn={{ delay: 420 }}>{self}</p>{/if}
+      {#if !tight}<p class="self" style:left="{ends + 14}px" style:max-width="{w - ends - 6}px" style:top="{joins}px" style:font-size="{Math.min(24, 24 * (w - ends - 24) / Math.max(1, most))}px" in:fadeIn={{ delay: 420 }}>{self}</p>{/if}
     {/key}
 
     <div bind:offsetHeight={tall} class="tells" class:whole class:low class:down onscroll={(event) => { down = event.currentTarget.scrollTop > 4; }} style:top="{under}px" style:left="{beside ? pw + 6 : -10}px">
@@ -221,7 +221,7 @@
   .p { display: grid; flex: none; width: 44px; color: var(--ink3); font: 500 14px/18px var(--text); font-variant-numeric: tabular-nums; text-align: left; }
   .p small { font: 500 11.5px/13px var(--text); }
   @media (hover: hover) { li button:hover .word { color: var(--ink); } }
-  .self { position: absolute; right: 0; margin: 0; translate: 0 -50%; overflow: hidden; color: var(--ink); font: 600 24px/1.25 var(--display); white-space: pre; text-overflow: ellipsis; }
+  .self { position: absolute; margin: 0 -8px; padding: 0 8px; translate: 0 -50%; overflow: hidden; border-radius: 9px; background: var(--tint); color: var(--paper); font: 600 24px/1.25 var(--display); white-space: pre; text-overflow: ellipsis; }
 
   .tells { position: absolute; right: -10px; bottom: 0; display: flex; flex-direction: column; padding: 0 10px 28px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; --above: #000; -webkit-mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); mask-image: linear-gradient(var(--above), #000 22px calc(100% - 28px), transparent); container-type: inline-size; }
   .down { --above: transparent; }
