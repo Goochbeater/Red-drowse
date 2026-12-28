@@ -17,6 +17,8 @@
   import { absentUnit, isFitted, isFittedRead, parseUnit, peakPole, unitTitle } from "../../lib/units";
   import { about, along, bed, capital, firings, MARK, near, stands, telling } from "../../lib/simple/explore";
   import { Finder } from "../../lib/simple/finder.svelte";
+  import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
+  import ReadingData from "../../lib/ui/ReadingData.svelte";
   import { Named, NOUN } from "../../lib/simple/named.svelte";
   import { Holding } from "../../lib/simple/holding.svelte";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
@@ -152,6 +154,8 @@
   $effect(() => { scene?.lay([{ key: "river", units: true, lights: 0, sway: clamp(mh * 0.008, 1, 5), gather: 1, fade: 0.012, come: 1, at }]); });
   const hold = new Holding(true, 0);
   $effect(() => { hold.lies(at, layers, each, r); });
+  $effect(() => { if (finder.left && readingData.state !== "missing") untrack(() => finder.search(canFind)); });
+  onMount(() => void checkReadingData());
   onDestroy(() => { hold.stop(); finder.stop(); });
 
   const spot = (id: string, size: number, light: number): Spot | null => { const unit = parseUnit(id); return unit && unit.layer < layers ? { key: id, ...stands(at, layers, unit.layer, unit.index), size, kind: MARK[unit.kind], depth: depth(unit.layer), second: made(unit.kind, unit.layer), light, apart: id === ref?.id } : null; };
@@ -180,7 +184,7 @@
     event.preventDefault();
     step(go);
   }
-  onMount(() => { if (!steerRack.entries.size) return; labels.want([...steerRack.entries.keys()].map((unit) => ({ unit }))); });
+  onMount(() => { if (!steerRack.entries.size) return; labels.want([...steerRack.entries.keys()].flatMap((key) => { const unit = parseUnit(key); return unit ? [{ unit: unit.id }] : []; })); });
 </script>
 
 {#snippet line(id: string, own: "+" | "-" | null, share: number | null, told: string | undefined, by: string | null, on: string | null = null, writes = false)}
@@ -265,7 +269,7 @@
         {#each finder.hits as { by, list }, n (by)}
           <div class="rows" in:fadeIn={{ delay: stagger(n) }}><h3>{by === "writes" ? "Write" : "Fire on"} “{finder.word}”</h3>{#each list as hit (`${hit.unit}${hit.pole}`)}{@render line(hit.unit, hit.pole, null, undefined, null, null, by === "writes")}{/each}</div>
         {/each}
-        {#if finder.looking}<div class="note"><Waits what="Looking for “{finder.word}”" /></div>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
+        {#if finder.left}<div class="note"><ReadingData /></div>{:else if finder.looking}<div class="note">{#if readingDataMissing()}<ReadingData small />{:else}<Waits what="Looking for “{finder.word}”" />{/if}</div>{:else if finder.nothing}<p class="note" in:fadeIn>{finder.nothing}</p>{/if}
       {:else}
         <p class="lead">{unitsState.unread ? "Neurons can't be read in this model yet" : look.plain ? `Every line is a layer of ${each.toLocaleString("en-US")} neurons` : pictures.each > 1 ? `Each light is ${Math.ceil(pictures.each)} neurons` : "Every light is a neuron"}.{unitsState.unread ? "" : " Drag over them or look for a word."}</p>
         {#if turned.length}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}

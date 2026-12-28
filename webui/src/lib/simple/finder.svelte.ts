@@ -2,6 +2,7 @@
 import { apiInstruments } from "../runtime/services";
 import { wordSearchError } from "../runtime/userFacingError";
 import { sessionState } from "../stores/session.svelte";
+import { readingData } from "../stores/readingData.svelte";
 import { fitsAttention, noteUnread } from "../stores/units.svelte";
 import { absentUnit, parseQuery } from "../units";
 import type { UnitTopHitJSON } from "../types";
@@ -12,6 +13,8 @@ export class Finder {
   hits: { by: "writes" | "fires"; list: UnitTopHitJSON[] }[] = $state.raw([]);
   looking = $state(false);
   nothing: string | null = $state(null);
+  /** The model's neurons were left out at the download, so there is nothing to look through until they are fetched. */
+  left = $state(false);
   readonly asked = $derived(parseQuery(this.query));
   /** The address names nothing this model has: why. */
   readonly missing = $derived(this.asked.mode === "id" && this.asked.ref ? absentUnit(this.asked.ref, sessionState.info?.architecture, fitsAttention()) : null);
@@ -25,10 +28,11 @@ export class Finder {
   search(able: boolean): void {
     this.stop();
     const own = ++this.#serial, { asked } = this;
-    this.hits = []; this.nothing = null; this.looking = false;
+    this.hits = []; this.nothing = null; this.looking = false; this.left = false;
     if (asked.mode === "id") { this.nothing = this.missing; if (asked.ref && !this.missing) this.labels.want([{ unit: asked.ref.id }]); return; }
     const word = this.word;
     if (!word || !able) return;
+    if (readingData.state === "missing") { this.left = true; return; }
     this.looking = true;
     this.#timer = setTimeout(async () => {
       try {

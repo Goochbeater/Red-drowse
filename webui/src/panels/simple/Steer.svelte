@@ -3,7 +3,7 @@
   // single neuron. A dial that is off is a line; one that is on has the color of the layers where it acts.
   import About from "../../lib/ui/About.svelte";
   import Waits from "../../lib/ui/Waits.svelte";
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { Icon, IconButton, fadeIn } from "@stdlogits/logprob";
   import type { ManifoldInfo, SteerEntry, Variant } from "../../lib/types";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
@@ -23,6 +23,8 @@
   import { capital } from "../../lib/simple/explore";
   import { Named } from "../../lib/simple/named.svelte";
   import { Finder } from "../../lib/simple/finder.svelte";
+  import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
+  import ReadingData from "../../lib/ui/ReadingData.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { load, pressed, strengthOf, wordStrength } from "../../lib/simple/strengths";
   import type { Place } from "../../lib/simple/place";
@@ -124,23 +126,17 @@
   const total = $derived([...used.values()].reduce((sum, own) => sum + own, 0)), heavy = $derived(used.size > 1 && total > 1.15);
   /** Bring all of them down together until the model stands it. */
   function ease(): void { const by = 1 / total; for (const one of concepts) { const value = lean(one); if (value) turn(one, Math.sign(value) * Math.max(0.05, Math.abs(value) * by), one.labels.length > 2 ? undefined : one.labels[value < 0 ? 1 : 0]); } }
-  /** Words that are being checked, at the strengths they were given: the first check waits for the lens. */
-  let coming = $state<Record<string, number>>({});
+  /** A word is on as soon as it is turned, and taken off again if the model has no one piece for it. */
   async function keep(key: string, own: string, value: number): Promise<void> {
-    if (value === 0) { delete coming[key]; removeSteerEntry(key); return; }
-    if (!steerRack.entries.has(key)) {
-      const waits = key in coming;
-      coming[key] = value;
-      if (waits) return;
-      try { const known = await apiInstruments.validateLensToken?.(own); if (known && "valid" in known && known.valid === false) { nothing = `To this model “${own}” is more than one piece. It can't be kept in mind as one word.`; delete coming[key]; return; } } catch { /* (It is checked again when the answer is asked for.) */ }
-      if (!(key in coming)) return;
-      value = coming[key];
-      delete coming[key];
-      addJLensToRack(own);
-    }
+    if (value === 0) { removeSteerEntry(key); return; }
+    const fresh = !steerRack.entries.has(key);
+    if (fresh) addJLensToRack(own);
     patchSteerEntry(key, { alpha: Number(value.toFixed(2)) } as never, ["jlens"]);
+    if (!fresh) return;
+    try { await apiInstruments.validateLensToken?.(own); }
+    catch (error) { if ((error as { code?: string }).code === "MULTI_TOKEN_WORD") { nothing = `To this model “${own}” is more than one piece. It can't be kept in mind as one word.`; removeSteerEntry(key); } /* (Anything else is said when the answer is asked for.) */ }
   }
-  const alphaOf = (key: string) => { if (key in coming) return coming[key]; const entry = entryOf(key); return entry && "alpha" in entry && typeof entry.alpha === "number" && !("ablate" in entry && entry.ablate) ? entry.alpha : 0; };
+  const alphaOf = (key: string) => { const entry = entryOf(key); return entry && "alpha" in entry && typeof entry.alpha === "number" && !("ablate" in entry && entry.ablate) ? entry.alpha : 0; };
   const silenced = (key: string) => { const entry = entryOf(key); return entry?.mode === "unit" && entry.ablate; };
 
   const active = $derived([...steerRack.entries].filter(([, entry]) => entry.enabled));
@@ -156,7 +152,8 @@
     return at.fitted.reduce((sum, layer, i) => sum + layer * at.share[i], 0) / all;
   }
   const tintOf = (key: string) => { const at = middle(key), unit = parseUnit(key); return (at === null ? null : (unit && isFitted(unit, sessionState.info?.architecture) ? depthTint2 : depthTint)(depthOf(at))) ?? "var(--tint)"; };
-  onMount(() => { if (!steerRack.catalog.length && !steerRack.loading) void refreshManifoldList(); if (active.length) labels.want(active.flatMap(([key]) => { const unit = parseUnit(key); return unit ? [{ unit: unit.id, kind: unit.kind, layer: unit.layer, index: unit.index }] : []; }) as never); });
+  $effect(() => { if (finder.left && readingData.state !== "missing") untrack(() => finder.search(hasUnits)); });
+  onMount(() => { void checkReadingData(); if (!steerRack.catalog.length && !steerRack.loading) void refreshManifoldList(); if (active.length) labels.want(active.flatMap(([key]) => { const unit = parseUnit(key); return unit ? [{ unit: unit.id, kind: unit.kind, layer: unit.layer, index: unit.index }] : []; }) as never); });
   onDestroy(() => finder.stop());
 </script>
 
@@ -204,7 +201,7 @@
           {/each}
         </section>
       {/each}
-      {#if finder.looking}<div class="note"><Waits what="Looking for neurons that write “{word}”" /></div>{:else if nothing ?? finder.nothing}<p class="note" in:fadeIn>{nothing ?? finder.nothing}</p>
+      {#if finder.left}<div class="note"><ReadingData /></div>{:else if finder.looking}<div class="note">{#if readingDataMissing()}<ReadingData small />{:else}<Waits what="Looking for neurons that write “{word}”" />{/if}</div>{:else if nothing ?? finder.nothing}<p class="note" in:fadeIn>{nothing ?? finder.nothing}</p>
       {:else if !shown.length}<p class="note">{steerRack.loading ? "Getting its traits ready" : finder.query.trim() ? "Nothing by that name." : "No traits have been measured for this model. Search for a word or a neuron."}</p>{/if}
       {#if steerRack.readOnlyRecipe}<p class="note">Steering by a recipe: <code>{steerRack.readOnlyRecipe}</code></p>{/if}
     </div>

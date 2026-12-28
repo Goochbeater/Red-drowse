@@ -254,6 +254,8 @@ export class HostedRuntimeWorker {
   });
   /** Whether lens files a word's reading needs are not on the device: it waits for them. */
   private lensFilesMissing = false;
+  /** Whether any file a reading goes through is missing, the units' with them: a search through every layer waits for all. */
+  private readingFilesMissing = false;
   private readOnTurn = 0;
   private checkedCapabilities: RuntimeCapabilities | null = null;
   private admittedDownloadRequestId: string | null = null;
@@ -419,7 +421,16 @@ export class HostedRuntimeWorker {
         request.payload.service === "instruments" && ["tokenAnatomy", "tokenAttention", "lensGrid", "circuit"].includes(request.payload.method)
       ) {
         const [nodeId, rawIndex] = request.payload.args;
-        void this.enqueueWithLensFiles(request, nodeId, ["lensGrid", "circuit"].includes(request.payload.method) ? null : rawIndex);
+        const index = ["lensGrid", "circuit"].includes(request.payload.method) ? null : rawIndex;
+        void this.enqueueWithLensFiles(request, (done, total) => anatomyProgress(nodeId, index, "fetching", done, total));
+        return;
+      }
+      if (
+        request.command === "request" && this.readingFilesMissing && this.snapshot.lifecycle === "ready" &&
+        request.payload.service === "instruments" && ["unitTop", "unitFind"].includes(request.payload.method)
+      ) {
+        const { method, args } = request.payload;
+        void this.enqueueWithLensFiles(request, (done, total) => unitReadProgress(method === "unitTop" ? String(args[0]) : "", done, total), true);
         return;
       }
       if (
@@ -533,17 +544,21 @@ export class HostedRuntimeWorker {
     }
   }
 
-  /** A word or a lens grid read before its lens files are on the device waits for them outside the queue, so the
-   *  chat goes on, and says how far they are. */
-  private async enqueueWithLensFiles(request: WorkerRequest, nodeId: unknown, rawIndex: unknown): Promise<void> {
+  /** A word or a lens grid read before its lens files are on the device, or a search through the units before all
+   *  of theirs are (`whole`), waits for them outside the queue, so the chat goes on, and says how far they are. */
+  private async enqueueWithLensFiles(
+    request: WorkerRequest,
+    said: (done: number, total: number) => RuntimeProgressEvent["data"],
+    whole = false,
+  ): Promise<void> {
     try {
       await this.lensPreparation.fetched(({ progress }) => {
         if (progress?.unit !== "bytes") return;
         this.emitBackendRequestEvent({
           event: "progress",
-          data: anatomyProgress(nodeId, rawIndex, "fetching", progress.current ?? 0, progress.total ?? 0),
+          data: said(progress.current ?? 0, progress.total ?? 0),
         }, request.requestId);
-      });
+      }, whole);
     } catch (error) {
       this.error(request.requestId, asFailure(error));
       return;
@@ -604,7 +619,7 @@ export class HostedRuntimeWorker {
       const objectHashes = install.objectHashes.filter((hash) => kept.has(hash));
       if (objectHashes.length < install.objectHashes.length) await this.contentStore.registerInstall({ ...install, objectHashes });
     }
-    this.lensFilesMissing = true;
+    this.lensFilesMissing = this.readingFilesMissing = true;
   }
 
   /** A unit whose layer's files are not on the device yet waits for them outside the queue and
@@ -683,6 +698,7 @@ export class HostedRuntimeWorker {
       }));
     const missing = files.filter((entry) => !entry.held);
     this.lensFilesMissing = missing.some(({ pack }) => pack.kind !== "units");
+    this.readingFilesMissing = missing.length > 0;
     return { missing, totalBytes: files.reduce((sum, { file }) => sum + file.bytes, 0) };
   }
 

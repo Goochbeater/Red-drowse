@@ -52,6 +52,8 @@ interface Job {
   readonly controller: AbortController;
   /** Settles when the files are on the device, or will not be. */
   readonly fetched: Promise<void>;
+  /** The same, with the units' files. */
+  readonly whole: Promise<void>;
   readonly settled: Promise<void>;
 }
 
@@ -95,13 +97,13 @@ export class LensPreparation {
     this.job = null;
   }
 
-  /** Resolves once every file a reading needs is on the device. */
-  async fetched(follow: (status: PreparationStatusJSON) => void): Promise<void> {
+  /** Resolves once every file a word's reading needs is on the device; `whole`, once the units' are too. */
+  async fetched(follow: (status: PreparationStatusJSON) => void, whole = false): Promise<void> {
     this.start();
     this.followers.add(follow);
     follow(this.status());
     try {
-      await this.job!.fetched;
+      await (whole ? this.job!.whole : this.job!.fetched);
     } finally {
       this.followers.delete(follow);
     }
@@ -113,6 +115,9 @@ export class LensPreparation {
     let files!: { resolve(): void; reject(error: unknown): void };
     const fetched = new Promise<void>((resolve, reject) => { files = { resolve, reject }; });
     fetched.catch(() => undefined);
+    let all!: { resolve(): void; reject(error: unknown): void };
+    const whole = new Promise<void>((resolve, reject) => { all = { resolve, reject }; });
+    whole.catch(() => undefined);
     const report = (change: Partial<PreparationStatusJSON>) => {
       job.status = { ...job.status, ...change };
       for (const follow of this.followers) follow(job.status);
@@ -129,7 +134,7 @@ export class LensPreparation {
         await free();
         const { missing, totalBytes } = await this.ports.files();
         if (!missing.some(({ pack }) => pack.kind !== "units")) files.resolve();
-        if (missing.length === 0) break;
+        if (missing.length === 0) { all.resolve(); break; }
         if (this.ports.busy()) continue;
         const ready = totalBytes - missing.reduce((sum, { file }) => sum + file.bytes, 0);
         const { pack } = missing[0];
@@ -164,9 +169,11 @@ export class LensPreparation {
       () => report({ state: "done", message: "The lenses are ready", finished_at: Date.now() / 1000, cancellable: false }),
       (error: unknown) => {
         const cancelled = signal.aborted;
-        files.reject(cancelled
+        const why = cancelled
           ? Object.assign(new Error("The lens download was cancelled"), { code: "LENS_PREPARATION_CANCELLED", status: 409, recoverable: true })
-          : error);
+          : error;
+        files.reject(why);
+        all.reject(why);
         report({
           state: cancelled ? "done" : "error",
           message: cancelled ? "cancelled" : "The lenses could not be prepared",
@@ -187,6 +194,7 @@ export class LensPreparation {
       },
       controller,
       fetched,
+      whole,
       settled,
     };
     this.job = job;

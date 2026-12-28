@@ -3810,6 +3810,27 @@ try {
     assert.deepEqual([status.state, status.message, status.error], ["done", "cancelled", null]);
   });
 
+  test("a search through the units waits for all their files beside the chat, not in front of it", async () => {
+    const { scope, downloads, calls, held, instruments, eventually } = await lensPreparationFixture();
+    const search = instruments("unitTop", "ocean", { by: "writes", k: 8 });
+    await eventually(() => downloads.length === 1);
+    downloads[0].progress(64);
+    const { payload } = scope.messages.filter((message) => message.event === "progress").at(-1);
+    assert.deepEqual([payload.kind, payload.unit, payload.phase, payload.completed, payload.total], ["unit_read", "ocean", "fetching", 64, 256]);
+    scope.send(request("beside", "generate", { type: "generate", input: "hello", stateless: true }));
+    await eventually(() => calls.includes("generate"));
+    held.reply();
+    assert.equal((await response(scope, "beside")).ok, true);
+    // (The transfer the reply stopped starts again, then the other packs' files come.)
+    for (let count = 2; count <= 4; count += 1) {
+      await eventually(() => downloads.length === count);
+      assert.equal(calls.includes("unitTop"), false);
+      downloads.at(-1).finish();
+    }
+    await search;
+    assert.equal(calls.includes("unitTop"), true);
+  });
+
   test("says what a word's reading still has to download, and a unit read fetches its own layer's files", async () => {
     const { scope, downloads, calls, instruments, eventually } = await lensPreparationFixture();
     assert.deepEqual(await instruments("readingFiles"), { missingBytes: 256, totalBytes: 256 });
