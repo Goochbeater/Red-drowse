@@ -280,15 +280,23 @@ test("the example announces a committed setting after a key press or a pointer d
   await expect(live).toHaveText(`Less welcoming, strength -0.15. Reply: ${recording.runs[0].text.trim()}`);
 });
 
-for (const [width, height] of [[390, 844], [874, 402], [1440, 900]] as const) {
+for (const [width, height] of [[390, 844], [600, 900], [874, 402], [1440, 900], [1920, 1080]] as const) {
   test(`the parts that load on the way down move nothing under them at ${width}x${height}`, async ({ page }) => {
+    // (The steering example is held back until its empty place has been measured.)
+    let bring = () => {};
+    const asked = new Promise<void>((resolve) => { bring = resolve; });
+    await page.route(/RecordedDemo\.svelte/, async (route) => { await asked; await route.continue(); });
     // The room kept for each is measured (Landing.svelte: --sample, --ways). A change of their height has to change it too.
     await page.setViewportSize({ width, height });
     await page.goto("http://127.0.0.1:4176/");
     const part = page.locator("#what-you-can-do"), tall = () => part.evaluate((el) => el.getBoundingClientRect().height);
     await page.evaluate(() => document.fonts.ready.then(() => {}));
-    let before = -1;
-    await expect.poll(async () => { const was = before; before = await tall(); return before === was; }, { intervals: [200] }).toBe(true);
+    // (The steering example comes by itself, and its place is as tall as it is: CapabilityDemo.svelte.)
+    const before = await tall();
+    await expect(page.locator(".capability-demo")).toHaveCount(0);
+    bring();
+    await expect(page.locator(".capability-demo")).toBeVisible();
+    expect(Math.abs(await tall() - before)).toBeLessThanOrEqual(1);
     await expect(page.locator(".sample")).toHaveCount(0);
     await part.scrollIntoViewIfNeeded();
     await expect(page.locator(".sample")).toBeVisible();
