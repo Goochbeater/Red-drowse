@@ -87,6 +87,9 @@ export class BlobWeightSource implements WeightSource {
 }
 
 /** What a model's tokenizer files say about its special tokens. */
+/** `<start_of_image>`, `<|vision_start|>`, `<|video_pad|>` and their like. */
+const WORDLESS = /image|vision|video|audio/i;
+
 export interface TokenizerSettings {
   /** The id the tokenizer's post-processor prepends to a single sequence, if any. */
   bosTokenId: number | null;
@@ -94,6 +97,8 @@ export interface TokenizerSettings {
   eosTokenIds: number[];
   /** Every added token marked special. */
   specialTokenIds: number[];
+  /** Those of them that stand for a picture or a sound. */
+  wordlessTokenIds: number[];
   /** Whether the model ships no chat template (a base model: raw completion or markers). */
   baseModel: boolean;
   /** Every added token's id by its content (a special prompt segment's lookup). */
@@ -180,6 +185,7 @@ export function tokenizerSettings(
     bosTokenId,
     eosTokenIds: [...eos].sort((a, b) => a - b),
     specialTokenIds: added.filter((token) => token.special).map((token) => token.id),
+    wordlessTokenIds: added.filter((token) => token.special && WORDLESS.test(token.content)).map((token) => token.id),
     baseModel: tokenizerConfiguration.chat_template == null && chatTemplate === null,
     addedTokens: new Map(added.map((token) => [token.content, token.id])),
   };
@@ -217,6 +223,7 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
   readonly vocabSize: number;
   readonly stopTokenIds: ReadonlySet<number>;
   readonly specialTokenIds: readonly number[];
+  readonly wordlessTokenIds: readonly number[];
   readonly baseModel: boolean;
   /** How a chat input renders, or null when drowse-core has no grammar for this family. */
   readonly promptFormat: PromptFormat | null;
@@ -247,6 +254,7 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     this.vocabSize = model.info.vocab_size;
     this.stopTokenIds = new Set(settings.eosTokenIds);
     this.specialTokenIds = settings.specialTokenIds;
+    this.wordlessTokenIds = settings.wordlessTokenIds;
     this.baseModel = baseModel;
     this.sessionPrefix = new SessionPrefix(session);
     const grammar = baseModel ? null : grammarName(model.info.model_type);

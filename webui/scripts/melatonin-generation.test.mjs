@@ -142,6 +142,18 @@ try {
     assert.equal(result.meanLogprob, 0);
   }
 
+  // A token that stands for a picture or a sound isn't drawn, unless the request names it.
+  for (const [logit_bias, text] of [[undefined, "aac"], [{ 1: 0 }, "abc"]]) {
+    const script = [0, 1, 2, EOS];
+    const model = new ScriptedModel({ next: (step) => script[step] });
+    const engine = { ...engineFor(model, PreparedSteering), wordlessTokenIds: [1] };
+    const { result } = await run(streamMelatoninGeneration, engine, {
+      input: { kind: "raw", prompt: "abcab" },
+      sampling: { ...greedy, logit_bias },
+    });
+    assert.equal(result.text, text);
+  }
+
   // The length limit: the last token is emitted without a forward after it.
   {
     const model = new ScriptedModel({ next: () => 4 });
@@ -494,6 +506,7 @@ try {
     assert.equal(qwen.addedTokens.get("<think>"), 11);
     assert.equal(qwen.addedTokens.get("</think>"), 12);
     assert.deepEqual(qwen.specialTokenIds, [10, 13]);
+    assert.deepEqual(qwen.wordlessTokenIds, [13]);
     assert.deepEqual(qwen.eosTokenIds, [10]);
   }
 

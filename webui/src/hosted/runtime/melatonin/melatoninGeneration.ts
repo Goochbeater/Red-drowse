@@ -78,6 +78,9 @@ export interface MelatoninGenerationEngine {
   readonly stopTokenIds: ReadonlySet<number>;
   /** The ids a reply's mean logprob leaves out. */
   readonly specialTokenIds: readonly number[];
+  /** Tokens that stand for a picture or a sound. This engine is given text alone, so none is drawn
+   *  unless a request's own `logit_bias` names it. */
+  readonly wordlessTokenIds?: readonly number[];
   /** The prompt's ids and the thinking state decode starts in (drowse-core's render). */
   renderPrompt(plan: PromptPlan): RenderedPrompt;
   /** What generating into the plan's seat stops on, `stop` included. */
@@ -150,7 +153,7 @@ export async function streamMelatoninGeneration(
   const replayRequested = plan.replay != null;
   const returnTopK = sampling.return_top_k ?? 0;
   const topLogprobCount = Math.max(returnTopK, replayRequested ? 32 : 0, 1);
-  const sampler = new DrowseSampler(samplingParams(sampling), engine.vocabSize);
+  const sampler = new DrowseSampler(samplingParams(sampling, engine.wordlessTokenIds), engine.vocabSize);
   const thinking = new ThinkingStreamState(plan.thinking && plan.thinkingProfile
     ? { ...plan.thinkingProfile, startsInThinking: rendered.thinking }
     : null);
@@ -379,14 +382,19 @@ async function aggregate(
   return envelope === undefined ? {} : { measurements: envelope };
 }
 
-function samplingParams(sampling: WSSampling) {
+/** Far below any logit. */
+const NEVER = -1e4;
+
+function samplingParams(sampling: WSSampling, wordless: readonly number[] = []) {
   return {
     temperature: sampling.temperature ?? 1,
     topP: sampling.top_p ?? 1,
     topK: sampling.top_k ?? 0,
     presencePenalty: sampling.presence_penalty ?? 0,
     frequencyPenalty: sampling.frequency_penalty ?? 0,
-    logitBias: sampling.logit_bias ?? null,
+    logitBias: wordless.length === 0
+      ? sampling.logit_bias ?? null
+      : { ...Object.fromEntries(wordless.map((id) => [id, NEVER])), ...sampling.logit_bias },
     seed: sampling.seed ?? null,
   };
 }
