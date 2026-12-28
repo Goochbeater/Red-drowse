@@ -6,8 +6,8 @@ The source of [drowse.ai](https://drowse.ai): an interpretability workbench that
 inference, steering, probes, SAE features, the R and S lenses and unit reads on the
 device through WebGPU, plus the landing and content pages and the `/api/contact`
 Worker. (The Neuron Lens explorer that lived at `/neuron-lens` is now its own site,
-`stdlogits/neuron-lens.com`; `_redirects` sends `/neuron-lens*` and `/neurons*` there with their
-query strings, so keep those lines.)
+`stdlogits/neuron-lens.com`; the `_redirects` lines for `/neuron-lens*` and `/neurons*` keep its
+old links working, query strings included.)
 
 Everything it needs is here: the dashboard, the browser runtime, drowse-core and the pack
 tools. It takes three packages from other Standard Logits repositories, each pinned: the engine
@@ -21,15 +21,15 @@ drowse-core came over with their history, so `git log` and `git blame` reach bac
 commits brought from there cite its pull requests as `drowse#N`. In code and docs, "native"
 means that edition's behaviour, which the browser runtime was written to match.
 
-`ARCHITECTURE.md` explains the design; read it before touching anything that crosses the
-runtime seam. `README.md` says what Drowse does, and the site's guides link to its headings
-(`webui/scripts/site-content.mjs`; `npm run test:metadata` checks them).
+`ARCHITECTURE.md` explains the design, the runtime seam first of all. `README.md` says what
+Drowse does, and the site's guides link to its headings (`webui/scripts/site-content.mjs`), so
+renaming one breaks a link; `npm run test:metadata` catches it.
 
 ## Layout
 
 - `package.json` — npm workspace root (`webui` and `crates/drowse-core-wasm`). `npm ci`
-  installs everything here. Scripts live in `webui/package.json`; run them from
-  `webui/` (or `npm run <script> -w webui`). Its version is the app's.
+  installs everything here. Scripts live in `webui/package.json` and run from
+  `webui/` (or as `npm run <script> -w webui`). Its version is the app's.
 - `webui/` — the app:
   - `src/App.svelte`, `src/lib/`, `src/panels/`, `src/drawers/` — the dashboard. It reaches
     the runtime only through `src/lib/runtime/client.ts`; `src/drawers/LocalRuntimeDrawer.svelte`
@@ -63,26 +63,31 @@ runtime seam. `README.md` says what Drowse does, and the site's guides link to i
 The steering grammar, composition, reads, prompt rendering and fit math are
 drowse-core (`crates/drowse-core`), and `@stdlogits/drowse-core`
 (`crates/drowse-core-wasm`) is its wasm build (wasm-bindgen, `--target web`),
-committed in `dist/`. After changing Rust, run `scripts/build_core_wasm.sh`, commit
-`dist/` with the change, and put the new wasm digest in
-`browser-runtime/runtime-lock.json`; `scripts/check_core_wasm_dist.sh` checks that
-`dist/` came from the sources beside it. `src/hosted/runtime/drowseCore.ts` loads
-it once per context: the workers fetch the `.wasm` from beside the module (Vite
-emits it as an asset that loads on demand, and offline setup caches it with the
-runtime's app code), and Vite's SSR runner, which the script tests use, reads the
-bytes instead. The page itself never loads it. `steeringExpression.ts` awaits the load at the top level, so a runtime worker
-entry imports `src/hosted/runtime/workerInbox.ts` first: with that await in its
-graph the worker receives messages before the runtime listens, and the inbox
-holds them until it does. The fitting worker loads the core on its first job.
+committed in `dist/`. A change to the Rust reaches the app through
+`scripts/build_core_wasm.sh`, `dist/` committed with it, and the new wasm digest in
+`browser-runtime/runtime-lock.json`; `scripts/check_core_wasm_dist.sh` fails while
+`dist/` is older than the sources beside it.
+
+`src/hosted/runtime/drowseCore.ts` loads it once per context: the workers fetch the
+`.wasm` from beside the module (Vite emits it as an asset that loads on demand, and
+offline setup caches it with the runtime's app code), and Vite's SSR runner, which the
+script tests use, reads the bytes instead. The page itself never loads it.
+`steeringExpression.ts` awaits the load at the top level, so a runtime worker entry
+imports `src/hosted/runtime/workerInbox.ts` first: with that await in its graph the
+worker receives messages before the runtime listens, and the inbox holds them until it
+does. The fitting worker loads the core on its first job.
+
 A browser fit is the browser's capture and the core's geometry: the coordinator
 (`src/hosted/fitting/coordinator.ts`) captures into the activation spool, pools
 each node's centroid, and hands the worker one `geometry` job
-(`src/hosted/fitting/geometry.ts`), which runs the core's `fitGeometry`:
-the whitener from the core pack's low-rank factors, and for a curved raw fit the σ-field from the retained
-capture, streamed through the core's covariance accumulator. One builder,
-`browserFittedPack`, writes the pack from the core's `Manifold` and its
+(`src/hosted/fitting/geometry.ts`), which runs the core's `fitGeometry`: the
+whitener from the core pack's low-rank factors, and for a curved raw fit the σ-field
+from the retained capture, streamed through the core's covariance accumulator. One
+builder, `browserFittedPack`, writes the pack from the core's `Manifold` and its
 provenance. The core's errors carry an error class as `name` and `kind`, and the
-fitting worker reports them as `DROWSE_CORE_<KIND>`. A fit's capture identity is the core's too
+fitting worker reports them as `DROWSE_CORE_<KIND>`.
+
+A fit's capture identity is the core's too
 (`src/hosted/runtime/activationCapture.ts`, capture version 4): the render of its rows
 (each row's ids and pool position, in the fit's node partition) bound to the model identity
 the sidecar records as `model_fingerprint`, with the context binding recorded beside it. An
@@ -93,21 +98,22 @@ core is the reference: where the browser disagrees with it, the browser changes.
 ## Checking numbers
 
 - `tests/fixtures/` holds what native computed: prompt renders, programs, wires, capture
-  digests, token rows. They are fixed. Change one only when you mean to change behaviour, and
-  say in the commit what moves for the fits and chats people already have.
-- melatonin's own tests hold the engine to Transformers. When a change here moves numerics
-  (the runtime, a pack, the engine pin), run "Checking a model" in `browser-runtime/README.md`
-  on a real model and commit nothing from it.
+  digests, token rows. Nothing regenerates them. A changed fixture is a change in behaviour for
+  the fits and chats people already have, so its commit says what moves.
+- melatonin's own tests hold the engine to Transformers. The tests here run on fixtures and tiny
+  models, so a change that moves numerics (the runtime, a pack, the engine pin) is only checked
+  on a real model by hand: "Checking a model" in `browser-runtime/README.md`.
 - The pack builder's numbers are core's. `tests/test_hosted_packs.py` builds packs for tiny
   models of every hosted architecture and checks them against `rslens` directly.
-- Small input data a test needs may live in `browser-runtime/fixtures/` or beside the code
-  that imports it. Never commit weights, activations or logits.
+- Small input data a test needs lives in `browser-runtime/fixtures/` or beside the code
+  that imports it. Weights, activations and logits stay out of the repository: they are large,
+  and the tools make them again.
 
 ## Release
 
 Release builds record this repository's exact HEAD as the source revision
-(`drowse-source-url` points at `stdlogits/drowse.ai/tree/<sha>`). `./deploy.sh` checks for a clean HEAD pushed to `main`,
-reinstalls exactly the pinned packages with `npm ci` (its clean-tree check cannot see
+(`drowse-source-url` points at `stdlogits/drowse.ai/tree/<sha>`). `./deploy.sh`
+checks for a clean HEAD pushed to `main`, reinstalls exactly the pinned packages with `npm ci` (its clean-tree check cannot see
 `node_modules`), and builds the release (`build:hosted:release`: the lock and catalog check,
 the build and its output checks), uploads `webui/dist-hosted` to the `drowse-web` Pages project
 with Wrangler and verifies the live site; `--dry-run` stops before the upload. The Cloudflare
