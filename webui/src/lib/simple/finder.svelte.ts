@@ -1,6 +1,6 @@
 // Looking for a neuron by a word it writes or fires on, or by its address.
 import { apiInstruments } from "../runtime/services";
-import { readingError } from "../runtime/userFacingError";
+import { wordSearchError } from "../runtime/userFacingError";
 import { sessionState } from "../stores/session.svelte";
 import { fitsAttention, noteUnread } from "../stores/units.svelte";
 import { absentUnit, parseQuery } from "../units";
@@ -39,7 +39,7 @@ export class Finder {
           this.labels.want(list);
         }
         if (!this.hits.length) this.nothing = `No neuron stands out for “${word}”.`;
-      } catch (error) { noteUnread(error); if (own === this.#serial && !this.hits.length) this.nothing = readingError(error, `“${word}” can't be looked up right now.`); }
+      } catch (error) { noteUnread(error); if (own === this.#serial && !this.hits.length) this.nothing = wordSearchError(error, `“${word}” can't be looked up right now.`); }
       finally { if (own === this.#serial) this.looking = false; }
     }, 240);
   }

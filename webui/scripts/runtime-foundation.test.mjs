@@ -793,6 +793,13 @@ try {
     assert.equal(userErrors.unreadable(new Error("The download was cancelled.")), null);
   });
 
+  test("a search for a word says so when the model has no pack for it", () => {
+    const none = new Error("Olmicro 275M Base ships no units pack, so a unit's writes and reads aren't available on it. Its units' activity and steering still work.");
+    assert.equal(userErrors.wordSearchError(none, "Later."), userErrors.NO_WORD_SEARCH);
+    assert.ok(!/this one/iu.test(userErrors.NO_WORD_SEARCH), "it speaks of no single neuron");
+    assert.equal(userErrors.wordSearchError(new Error("one line\nand another"), "Later."), "Later.");
+  });
+
   test("turns runtime failures into actionable interface copy", () => {
     // A reading that needs a file it can't reach doesn't speak of the model's own download.
     for (const code of ["DOWNLOAD_NETWORK_ERROR", "DOWNLOAD_OFFLINE"]) {

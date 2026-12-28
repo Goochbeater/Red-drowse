@@ -144,6 +144,33 @@ test("the Units room's search finds a word's writers and a unit by its ID", asyn
   await expect(results).not.toContainText("Matches");
 });
 
+test("Labelled lists what the catalog names, though the reading brings no labels along", async ({ page }) => {
+  await openLayoutWorkbench(page);
+  await sendMessage(page, "Name my units.");
+  // The catalog of a browser: asked by a unit's name. It names every even neuron, on both sides.
+  await page.evaluate(async ({ url, units }) => {
+    const { instruments } = (await import(url)).getRuntimeClient();
+    const catalog = { ...await instruments.unitCatalog(), available: true, bound: true, credit: "Labels by Claude Haiku 5.5" };
+    instruments.unitCatalog = async () => catalog;
+    // (No more than 128 of them at a time, as the browser's own service has it.)
+    instruments.unitLabels = async (asked: string[]) => { if (asked.length > 128) throw new Error("units names at most 128 units"); return ({
+      catalog,
+      labels: asked.flatMap((unit) => Number(/\d+$/.exec(unit)![0]) % 2 ? [] : ["+", "-"].map((pole) => ({ unit, pole, label: { writes: `the words of ${unit}` } }))),
+    }); };
+    await (await import(units)).loadCatalog();
+  }, { url: registryUrl, units: sourceUrl("lib/stores/units.svelte.ts") });
+  await selectRoom(page, "Units");
+  const { atlas, results } = room(page);
+  await page.getByRole("group", { name: "Units shown", exact: true }).getByRole("button", { name: "Labelled", exact: true }).click();
+  await expect(results).toContainText("Labelled in this reply");
+  await expect(results.getByRole("button", { name: /the words of/ }).first()).toBeVisible();
+  const names = await results.getByRole("button", { name: /the words of/ }).locator(".uid").allTextContents();
+  expect(names.length).toBeGreaterThan(3);
+  expect(names.every((name) => Number(/\d+$/.exec(name.trim())![0]) % 2 === 0)).toBe(true);
+  // And the picture above the list has them.
+  expect(await atlas.locator("button.u").count()).toBeGreaterThan(3);
+});
+
 test("without a catalog the units carry no labels and the Artifacts room says so", async ({ page }) => {
   await openLayoutWorkbench(page);
   await sendMessage(page, "Label my units.");

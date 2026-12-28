@@ -10,6 +10,10 @@ const UNREADABLE: ReadonlyArray<[RegExp, string]> = [
   [/ ships no .+ so a unit's writes and reads aren't available/u, "What this one fires on and writes can't be read in this model. How strongly it fires can, and steering works."],
   [/ (?:is|are) read-only or unavailable here$/u, "This kind of neuron can't be read, turned up or silenced in the browser yet."],
 ];
+/** What a search for a word says in a model without the pack that knows what each neuron writes. */
+export const NO_WORD_SEARCH = "This model's neurons can't be looked up by a word yet, only by a name like L4n392.";
+export const wordSearchError = (error: unknown, fallback: string): string =>
+  / ships no .+ so a unit's writes and reads aren't available/u.test(errorMessage(error)) ? NO_WORD_SEARCH : readingError(error, fallback);
 export const unreadable = (error: unknown): string | null => {
   const raw = errorMessage(error);
   return UNREADABLE.find(([pattern]) => pattern.test(raw))?.[1] ?? null;

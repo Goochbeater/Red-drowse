@@ -31,6 +31,7 @@
     requestUnitsForWord,
     retryUnits,
     unitActivityAvailable,
+    labelsComing,
     unitLabelFor,
     unitsAvailable,
     unitsForWord,
@@ -241,7 +242,7 @@
     const mine = activeRows.filter(r => r.kind === kind);
     return filter === "labelled" ? mine.filter(r => r.label) : mine;
   });
-  const rowsLoading = $derived(kind === "attention" ? !attended && heeding?.status !== "error" : word ? writers?.status === "loading" || writers === null : (loading === null || loading.status === "loading") && !data);
+  const rowsLoading = $derived(kind === "attention" ? !attended && heeding?.status !== "error" : word ? writers?.status === "loading" || writers === null : (loading === null || loading.status === "loading") && !data || filter === "labelled" && !rows.length && labelsComing());
   const rowsFrom = $derived(kind === "attention" ? heeding : word ? writers : loading);
   const rowsError = $derived(rowsFrom?.status === "error" ? rowsFrom.error : null);
   const top = $derived(Math.max(1e-9, ...rows.map(r => Math.abs(r.value ?? 0))));

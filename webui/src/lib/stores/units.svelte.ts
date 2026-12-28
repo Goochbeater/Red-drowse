@@ -13,7 +13,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { runtimeClient } from "../runtime/client";
 import type { RuntimeProgressEvent, UnitCatalogEntryJSON } from "../runtime/contracts";
 import { replayCapabilities, unitReadsAvailable } from "../runtime/contracts";
-import { readingError, UNITS_UNAVAILABLE, unreadable, userFacingError } from "../runtime/userFacingError";
+import { readingError, UNITS_UNAVAILABLE, unreadable, userFacingError, wordSearchError } from "../runtime/userFacingError";
 import type {
   TokenScore,
   UnitReadJSON,
@@ -100,7 +100,7 @@ let model: string | null | undefined;
 
 /** One keyed load into ``map``, unless the entry is there (loading, ready, or failed: a failure
  *  waits for ``retry``) or a generation holds the model. A new model forgets the old one's reads. */
-function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgress: (event: RuntimeProgressEvent) => void) => Promise<T>, onReady?: (value: T) => void): void {
+function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgress: (event: RuntimeProgressEvent) => void) => Promise<T>, onReady?: (value: T) => void, said = readingError): void {
   const current = sessionState.info?.model_id ?? null;
   if (model !== undefined && model !== current) forgetUnits();
   model = current;
@@ -121,7 +121,7 @@ function load<T>(map: SvelteMap<string, Loaded<T>>, key: string, run: (onProgres
     },
     (error) => {
       noteUnread(error);
-      map.set(key, { status: "error", value: null, error: readingError(error, "This could not be read. Try again."), never: unreadable(error) !== null });
+      map.set(key, { status: "error", value: null, error: said(error, "This could not be read. Try again."), never: unreadable(error) !== null });
     },
   );
 }
@@ -165,8 +165,13 @@ export function requestUnitRead(id: string, hideHubs: boolean): void {
 /** The units whose label has been asked for by itself. */
 const asked = new Set<string>();
 let asking: string[] = [];
+/** How many units one request may name. */
+const LABELS_A_REQUEST = 128;
+const labelling = $state({ requests: 0 });
+/** Labels are on their way, so a unit without one may still get it. */
+export const labelsComing = (): boolean => labelling.requests > 0;
 
-/** Ask the catalog for a unit's label: what is asked for at once goes in one request. */
+/** Ask the catalog for a unit's label: what is asked for at once goes together. */
 function askLabel(id: string): void {
   if (asked.has(id) || !parseUnit(id) || !runtimeClient.instruments.unitLabels) return;
   asked.add(id);
@@ -174,13 +179,16 @@ function askLabel(id: string): void {
   queueMicrotask(() => {
     const ids = asking, own = sessionState.info?.model_id;
     asking = [];
-    runtimeClient.instruments.unitLabels!(ids).then(({ labels: rows }) => {
-      if (sessionState.info?.model_id !== own) return;
-      for (const { unit, pole, label } of rows) {
-        const text = labelText(label);
-        if (text) labels.set(labelKey(unit, pole === "-" ? "-" : "+"), text);
-      }
-    }).catch(() => { /* A row without its label says what kind of unit it is. */ });
+    for (let at = 0; at < ids.length; at += LABELS_A_REQUEST) {
+      labelling.requests += 1;
+      runtimeClient.instruments.unitLabels!(ids.slice(at, at + LABELS_A_REQUEST)).then(({ labels: rows }) => {
+        if (sessionState.info?.model_id !== own) return;
+        for (const { unit, pole, label } of rows) {
+          const text = labelText(label);
+          if (text) labels.set(labelKey(unit, pole === "-" ? "-" : "+"), text);
+        }
+      }).catch(() => { /* A row without its label says what kind of unit it is. */ }).finally(() => { labelling.requests -= 1; });
+    }
   });
 }
 
@@ -301,7 +309,7 @@ export function requestUnitsForWord(word: string, by: "writes" | "fires" = "writ
       const label = labelText(hit.label);
       if (label) labels.set(labelKey(hit.unit, hit.pole === "-" ? "-" : "+"), label);
     }
-  });
+  }, wordSearchError);
 }
 
 // ---------------------------------------------------------------- the catalog
