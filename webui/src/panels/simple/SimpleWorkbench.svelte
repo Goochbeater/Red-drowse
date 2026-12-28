@@ -260,5 +260,5 @@
   .shore { position: absolute; visibility: hidden; width: var(--shore); }
   .dock { position: absolute; left: 0; bottom: 0; z-index: 24; display: grid; gap: 8px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .settled { transition: translate var(--shift) var(--ease), width var(--shift) var(--ease); }
-  @media (max-width: 859px) { .dock { padding-bottom: max(10px, env(safe-area-inset-bottom)); } }
+  @media (max-width: 859px) { .dock { padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
 </style>

@@ -18,9 +18,9 @@
   } = $props();
 
   let host: HTMLElement, high = $state(118), pull = $state(0), pulling = $state(false);
-  const side = $derived(place.narrow ? 18 : 0);
+  const side = $derived(place.narrow ? 20 : 0);
   const wide = $derived(place.read.right - place.read.left), tall = $derived(place.read.bottom - place.read.top);
-  const top = $derived(high + (place.narrow ? 12 : 24)), bottom = $derived((place.narrow ? 14 : 8) + foot);
+  const top = $derived(high + (place.narrow ? 12 : 24)), bottom = $derived((place.narrow ? 16 : 8) + foot);
 
   onMount(() => {
     if (!place.narrow) return;
@@ -73,13 +73,14 @@
 <style>
   .beside { --under: var(--paper); position: fixed; z-index: 26; outline: 0; }
   /* (Its own color, though what is under it draws the same: an iPhone takes the strip behind its address bar from here.) */
-  .over { --under: var(--sheet, var(--wash)); --ground: var(--wash2); z-index: 47; border-radius: 28px 28px 0 0; background-color: var(--under); transition: translate var(--glide) var(--ease); }
+  /* (Its corner, 38, lies about the round button in it, 18, with 20 between them above and beside.) */
+  .over { --under: var(--sheet, var(--wash)); --ground: var(--wash2); z-index: 47; border-radius: 38px 38px 0 0; background-color: var(--under); transition: translate var(--glide) var(--ease); }
   /* (It is as wide as the window, on a tablet too, where what is on it keeps to its column. And it goes on below, for when it is pulled up.) */
-  .over::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--past, 0px)) -40vh; border-radius: 28px 28px 0 0; background: var(--under); }
+  .over::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--past, 0px)) -40vh; border-radius: 38px 38px 0 0; background: var(--under); }
   .pulling { transition: none; }
   .grab { position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: color-mix(in oklab, var(--ink3) 45%, transparent); }
   header { position: relative; z-index: 1; display: grid; gap: 6px; }
-  .over header { --wash: var(--wash2); padding: 20px 12px 0 20px; touch-action: none; }
+  .over header { --wash: var(--wash2); padding: 20px 20px 0; touch-action: none; }
   .picture { position: absolute; }
   header :global(.top) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   header :global(h2) { min-width: 0; margin: 0; overflow: hidden; color: var(--ink); font: 600 clamp(28px, 3.1vw, 46px)/1.15 var(--display); letter-spacing: -0.015em; white-space: nowrap; text-overflow: ellipsis; padding-bottom: 0.06em; }

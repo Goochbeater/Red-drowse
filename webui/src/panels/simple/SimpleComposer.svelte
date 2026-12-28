@@ -140,9 +140,9 @@
   @media (hover: hover) { .off:hover, .from button:hover { background: color-mix(in oklab, var(--tint) 13%, transparent); } }
   /* In a window that is wide and short (a phone on its side, a Duo unfolded) the field and what stands under it are one row. */
   @media (max-height: 620px) and (min-width: 480px) {
-    :global(form.composer) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; padding: 5px; }
+    :global(form.composer) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
     :global(form.composer > *) { grid-column: 1 / -1; }
-    :global(form.composer) > textarea { grid-column: 1; max-height: 76px; padding: 7px 8px 7px 14px; }
+    :global(form.composer) > textarea { grid-column: 1; max-height: 76px; padding: 7px 8px 8px 14px; }
     :global(form.composer) > .row { grid-column: 2; }
   }
 </style>

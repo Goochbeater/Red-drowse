@@ -123,7 +123,7 @@
   .behind { position: fixed; inset: 0; z-index: 48; background: color-mix(in oklab, var(--paper) 52%, transparent); }
   .chats { position: fixed; top: calc(var(--top) - 4px); bottom: 16px; left: max(16px, var(--shore)); z-index: 49; display: flex; flex-direction: column; width: 372px; border-radius: 28px; background: color-mix(in oklab, var(--wash) 98%, transparent); box-shadow: 0 0 0 1px var(--pane-edge), 0 30px 90px -30px rgb(0 0 0 / 0.4); -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); outline: 0; }
   .narrow { top: 14%; right: 0; bottom: 0; left: 0; width: auto; max-width: 660px; margin: 0 auto; border-radius: 28px 28px 0 0; }
-  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 6px 22px; }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px 22px; }
   h2 { margin: 0; color: var(--ink); font: 600 28px/1.2 var(--display); letter-spacing: -0.015em; }
   .new { display: flex; align-items: center; gap: 10px; height: 48px; margin: 6px 14px 8px; padding: 0 18px; border: 0; border-radius: 24px; background: color-mix(in oklab, var(--tint) 22%, transparent); color: var(--ink); font: 600 16px/24px var(--text); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .new:active { scale: 0.985; }
@@ -147,8 +147,8 @@
   li:has(.ends button:focus-visible) .open { padding-right: 92px; }
   @media (hover: hover) { li:hover { background: color-mix(in oklab, var(--tint) 9%, transparent); } li:hover .ends { opacity: 1; } li:hover .open { padding-right: 92px; } .ends button:hover { background: color-mix(in oklab, var(--tint) 13%, transparent); color: var(--ink); } }
   @media (hover: none) { .ends { opacity: 1; } .open { padding-right: 92px; } }
-  form, .ask { padding: 9px; }
-  form input { width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--wash2); color: var(--ink); font: 500 16px/24px var(--text); }
+  form, .ask { padding: 8px; }
+  form input { width: 100%; height: 42px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--wash2); color: var(--ink); font: 500 16px/24px var(--text); }
   .ask { display: flex; align-items: center; gap: 6px; padding-left: 14px; color: var(--ink); font: 500 15px/22px var(--text); }
   .ask span { flex: 1; }
   .ask button, footer button { height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: var(--wash2); color: var(--ink); font: var(--type-control); cursor: pointer; }

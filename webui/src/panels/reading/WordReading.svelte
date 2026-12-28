@@ -165,7 +165,7 @@
 
 <style>
   .tabs { margin-top: 16px; }
-  .full { margin: 12px 8px 0 -4px; }
+  .full { margin-top: 12px; }
   .full :global(.seg) { display: flex; }
   .full :global(.seg button) { flex: 1; padding: 0 4px; }
   .view { position: absolute; inset: 0; }
