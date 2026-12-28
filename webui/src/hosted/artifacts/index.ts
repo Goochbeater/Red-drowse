@@ -47,6 +47,7 @@ export {
 export {
   SafetensorsValidator,
   decodeFp32Safetensors,
+  decodeHalfSafetensors,
   encodeFp32Safetensors,
   writeFp32Safetensors,
 } from "./safetensors";

@@ -1,4 +1,4 @@
-import { decodeFp32Safetensors, type Fp32SafetensorsReader } from "../artifacts";
+import { decodeFp32Safetensors, decodeHalfSafetensors, type Fp32SafetensorsReader } from "../artifacts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { ProbeInfo } from "../../lib/types";
@@ -49,6 +49,8 @@ const LOCAL_LENS_V8_KEYS = [
 const LENS_INPUTS = ["write", "read"] as const;
 const LENS_V8_SITE_KEYS = ["layers", "read", "split_half", "write"];
 const LENS_BUNDLE_FORMAT = "stdlogits.lens.v1";
+/** A v8 shard's `[d]` fp32 tensor: the power of two each column of its fp16 matrix is stored over. */
+const LENS_COLUMN_SCALE = "column_scale";
 /** The bundle's fields every shard's metadata repeats. */
 const LENS_BUNDLE_SHARD_FIELDS = [
   "rules", "rules_hash", "target_layer", "skip_first", "doc_weighting", "n_docs", "d_model", "n_layers",
@@ -1513,7 +1515,7 @@ function browserLensSites(
       ? bundle === null || manifest.kind !== family || !positiveInteger(manifest.seq_len)
       : manifest.format_version !== 7 || !FAMILY_KINDS[family].has(manifest.kind as string) ||
         manifest.checkpoint !== false || manifest.consumed_prefix_sha256 !== null) ||
-    manifest.dtype !== "float32" || manifest.d_model !== hiddenSize ||
+    manifest.dtype !== (v8 ? "float16" : "float32") || manifest.d_model !== hiddenSize ||
     !nonnegativeInteger(manifest.n_prompts) ||
     !boundToModel(manifest.model_fingerprint, request) ||
     manifest.model_source_fingerprint !== request.variant.runtimeIdentity.model.sourceRevision ||
@@ -1521,7 +1523,7 @@ function browserLensSites(
   ) {
     throw instrumentError(
       code,
-      `The lens pack is not an ${family}-family lens in drowse's v7 or v8 fp32 format with an out site`,
+      `The lens pack is not an ${family}-family lens in drowse's v7 or v8 format with an out site`,
     );
   }
   for (const site of sites.values()) {
@@ -1624,12 +1626,12 @@ async function readLensShard(
   if (files.sha256(path) !== shards.tensorDigests[String(layer)]) {
     throw instrumentError(code, `Lens layer ${layer} has a mismatched tensor digest`);
   }
-  const reader = await tensorArtifactReader(await files.file(path, signal), signal);
+  const reader = await tensorArtifactReader(await files.file(path, signal), signal, bundle !== null);
   const expected = site.layers
     .filter((candidate) => shards.tensorFiles[String(candidate)] === shards.tensorFiles[String(layer)])
-    .map((candidate) => `layer_${candidate}`)
-    .sort();
-  if (!sameStrings(reader.keys, expected)) {
+    .map((candidate) => `layer_${candidate}`);
+  if (bundle !== null) expected.push(LENS_COLUMN_SCALE);
+  if (!sameStrings(reader.keys, expected.sort())) {
     throw instrumentError(code, `Lens shard ${path} has unexpected tensor keys`);
   }
   if (bundle !== null) {
@@ -1650,7 +1652,12 @@ async function readLensShard(
       throw instrumentError(code, `Lens shard ${path} says it is not ${family}:${siteName} ${input} at layer ${layer} of this bundle`);
     }
   }
-  return reader.tensor(`layer_${layer}`, [hiddenSize, hiddenSize]).data;
+  const matrix = reader.tensor(`layer_${layer}`, [hiddenSize, hiddenSize]).data;
+  if (bundle !== null) {
+    const scale = reader.tensor(LENS_COLUMN_SCALE, [hiddenSize]).data;
+    for (let index = 0; index < matrix.length; index += 1) matrix[index] *= scale[index % hiddenSize];
+  }
+  return matrix;
 }
 
 async function loadJlens(
@@ -2343,11 +2350,12 @@ function jsonObject(artifact: BrowserModelArtifact, text: string): Record<string
 async function tensorArtifactReader(
   artifact: BrowserModelArtifact,
   signal: AbortSignal,
+  halves = false,
 ): Promise<Fp32SafetensorsReader> {
   signal.throwIfAborted();
   const bytes = new Uint8Array(await artifact.file.arrayBuffer());
   signal.throwIfAborted();
-  return decodeFp32Safetensors(bytes, artifact.manifest.path);
+  return (halves ? decodeHalfSafetensors : decodeFp32Safetensors)(bytes, artifact.manifest.path);
 }
 
 function siblingPath(path: string, basename: string): string {

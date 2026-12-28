@@ -24,6 +24,7 @@ try {
     browserFittedPack,
     buildDrowseArchive,
     decodeFp32Safetensors,
+    decodeHalfSafetensors,
     encodeFp32Safetensors,
     inspectDrowseArchive,
     parseDrowseTensorFilename,
@@ -766,6 +767,18 @@ try {
       () => decodeFp32Safetensors(wrongDtype, "dtype.safetensors"),
       (error) => error.code === "SAFETENSORS_INVALID" && /fp32/.test(error.message),
     );
+    // fp16 is read only where a caller admits it: one, minus two, the smallest subnormal, the largest value.
+    const halves = (bits) => rawSafetensors({
+      x: { dtype: "F16", shape: [2, 2], data_offsets: [0, 8] },
+      y: { dtype: "F32", shape: [1], data_offsets: [8, 12] },
+    }, new Uint8Array([...new Uint8Array(new Uint16Array(bits).buffer), ...new Uint8Array(new Float32Array([0.1]).buffer)]));
+    const half = halves([0x3c00, 0xc000, 0x0001, 0x7bff]);
+    const read = decodeHalfSafetensors(half);
+    assert.deepEqual([...read.tensor("x", [2, 2]).data], [1, -2, 2 ** -24, 65504]);
+    assert.deepEqual([...read.tensor("y").data], [Math.fround(0.1)]);
+    assert.throws(() => decodeFp32Safetensors(half), (error) => /must be fp32/.test(error.message));
+    assert.throws(() => decodeHalfSafetensors(wrongDtype), (error) => /fp16 or fp32/.test(error.message));
+    assert.throws(() => decodeHalfSafetensors(halves([0, 0, 0, 0x7c00])).tensor("x"), (error) => /non-finite fp16/.test(error.message));
     const nonFinite = encodeFp32Safetensors({ x: { shape: [1], data: new Float32Array([1]) } });
     const dataOffset = 8 + new DataView(nonFinite.buffer, nonFinite.byteOffset, 8).getUint32(0, true);
     new DataView(nonFinite.buffer, nonFinite.byteOffset).setUint32(dataOffset, 0x7f800000, true);

@@ -50,6 +50,7 @@ KINDS = ("jlens", "slens", "units", "core")
 FAMILY_KIND = {"R": "jlens", "S": "slens"}
 SITES = ("out", "mid")
 DIRECTIONS = ("write", "read")
+COLUMN_SCALE = "column_scale"
 EMBEDDING_STATISTICS = "embedding-statistics"
 UNITS_MODEL = "units-model.safetensors"
 CORE_STATISTICS = "neutral-statistics"
@@ -288,12 +289,13 @@ def write_lens_pack(
                 if not bool(torch.isfinite(matrix).all()):
                     raise PackBuildError(f"{family} {site} {direction} at layer {layer} is not finite")
                 name = f"{site}.{direction}.layer-{layer}.safetensors"
-                save_bundle(pack / name, {f"layer_{layer}": matrix}, LensBundleMeta(
+                half, scale = halved(matrix)
+                save_bundle(pack / name, {f"layer_{layer}": half, COLUMN_SCALE: scale}, LensBundleMeta(
                     rules=meta.rules, rules_hash=meta.rules_hash, kind=family, target_layer=meta.target_layer,
                     skip_first=meta.skip_first, doc_weighting=meta.doc_weighting, n_docs=meta.n_docs,
                     d_model=meta.d_model, n_layers=meta.n_layers,
                     extra={"site": site, "input": direction, "layer": layer, "bundle_sha256": lens.sha256},
-                ), dtype=torch.float32)
+                ))
                 files[str(layer)] = name
                 digests[str(layer)] = sha256_file(pack / name)
             entry[direction] = {"tensor_files": files, "tensor_sha256": digests}
@@ -304,7 +306,7 @@ def write_lens_pack(
         "format": "drowse-lens-pack",
         "format_version": 8,
         "kind": family,
-        "dtype": "float32",
+        "dtype": "float16",
         "d_model": lens.lenses.d_model,
         "n_prompts": corpus["documents"],
         "seq_len": corpus["sequence_length"],
@@ -319,6 +321,15 @@ def write_lens_pack(
     return canonical_digest(manifest)
 
 
+def halved(matrix: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """``matrix`` in fp16 and the fp32 ``[d]`` powers of two its columns were divided by, chosen so
+    that each column's largest entry lands in [2^14, 2^15), near the top of fp16's range: an R read
+    matrix holds entries past 1e9 beside columns a million times smaller."""
+    matrix = matrix.float()
+    scale = torch.exp2(torch.frexp(matrix.abs().amax(0).clamp_min(1e-30)).exponent.float() - 15)
+    return (matrix / scale).half(), scale
+
+
 def shipped_matrices(root: Path, n_layers: int, device: str) -> LensMatrix:
     """The lens packs' own files as ``unit_statistics`` reads them, so a units pack averages over
     exactly what the browser reads with."""
@@ -327,7 +338,8 @@ def shipped_matrices(root: Path, n_layers: int, device: str) -> LensMatrix:
             return None
         kind = FAMILY_KIND[family]
         path = root / kind / "packs" / kind / f"{site}.{direction}.layer-{layer}.safetensors"
-        return load_file(path, device=device)[f"layer_{layer}"]
+        stored = load_file(path, device=device)
+        return stored[f"layer_{layer}"].float() * stored[COLUMN_SCALE]
     return matrix
 
 

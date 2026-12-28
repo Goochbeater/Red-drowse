@@ -244,7 +244,7 @@ await assert.rejects(
 const bundledLens = (family) => {
   const { sites } = nativeLens(family);
   return {
-    format: "drowse-lens-pack", format_version: 8, kind: family, dtype: "float32",
+    format: "drowse-lens-pack", format_version: 8, kind: family, dtype: "float16",
     d_model: modelLock.hiddenSize, model_layer_count: depth, n_prompts: 64, seq_len: 128,
     readout: { law: "canonical", rslens: "1.1.0" },
     bundle: { sha256: "f".repeat(64), meta: { extra: { corpus: {

@@ -10,7 +10,12 @@ export type SafetensorsShape =
   | readonly [number]
   | readonly [number, number];
 
+export type SafetensorsDtype = "F32" | "F16";
+
+const DTYPE_BYTES: Readonly<Record<SafetensorsDtype, number>> = { F32: 4, F16: 2 };
+
 export interface SafetensorsTensorDescription {
+  readonly dtype: SafetensorsDtype;
   readonly shape: SafetensorsShape;
   readonly dataOffsets: readonly [start: number, end: number];
 }
@@ -57,6 +62,8 @@ export class SafetensorsValidator {
   constructor(
     private readonly path: string,
     private readonly fileBytes: number,
+    /** Admit fp16 tensors too. Their values are checked when a tensor is read, not here. */
+    private readonly halves = false,
   ) {}
 
   push(chunk: Uint8Array): void {
@@ -90,6 +97,7 @@ export class SafetensorsValidator {
           this.path,
           headerEnd,
           this.fileBytes,
+          this.halves,
         );
         this.prefixChunks.length = 0;
         this.prefixBytes = 0;
@@ -109,6 +117,7 @@ export class SafetensorsValidator {
 
   private scanFinite(chunk: Uint8Array): void {
     this.dataBytes += chunk.length;
+    if (this.halves) return;
     let bytes = chunk;
     if (this.finiteCarry.length !== 0) {
       const merged = new Uint8Array(this.finiteCarry.length + chunk.length);
@@ -159,6 +168,35 @@ export function decodeFp32Safetensors(
   validator.push(bytes);
   const description = validator.finish();
   return new Reader(bytes, description, path);
+}
+
+/** A file whose tensors may be fp16 as well as fp32; every tensor reads as fp32. */
+export function decodeHalfSafetensors(
+  bytes: Uint8Array,
+  path = "safetensors",
+): Fp32SafetensorsReader {
+  if (bytes.byteLength > DROWSE_ARCHIVE_MAX_FILE_BYTES) fail(path, "is larger than 512 MiB");
+  const validator = new SafetensorsValidator(path, bytes.byteLength, true);
+  validator.push(bytes);
+  return new Reader(bytes, validator.finish(), path);
+}
+
+let halfValues: Float32Array | null = null;
+
+/** The value of each of the 65,536 fp16 bit patterns. */
+function halfTable(): Float32Array {
+  if (halfValues !== null) return halfValues;
+  const table = new Float32Array(65_536);
+  for (let bits = 0; bits < table.length; bits += 1) {
+    const exponent = (bits >> 10) & 0x1f;
+    const fraction = bits & 0x3ff;
+    const magnitude = exponent === 0 ? fraction * 2 ** -24
+      : exponent === 31 ? (fraction === 0 ? Infinity : NaN)
+      : (1 + fraction / 1024) * 2 ** (exponent - 15);
+    table[bits] = bits & 0x8000 ? -magnitude : magnitude;
+  }
+  halfValues = table;
+  return table;
 }
 
 export function encodeFp32Safetensors(
@@ -227,7 +265,9 @@ class Reader implements Fp32SafetensorsReader {
       }
     }
     const [start, end] = tensor.dataOffsets;
-    const elements = (end - start) / 4;
+    const width = DTYPE_BYTES[tensor.dtype];
+    const elements = (end - start) / width;
+    const halves = tensor.dtype === "F16" ? halfTable() : null;
     const data = new Float32Array(elements);
     const source = new DataView(
       this.bytes.buffer,
@@ -235,8 +275,8 @@ class Reader implements Fp32SafetensorsReader {
       end - start,
     );
     for (let index = 0; index < elements; index += 1) {
-      const value = source.getFloat32(index * 4, true);
-      if (!Number.isFinite(value)) fail(this.path, "contains a non-finite fp32 tensor value");
+      const value = halves === null ? source.getFloat32(index * 4, true) : halves[source.getUint16(index * 2, true)];
+      if (!Number.isFinite(value)) fail(this.path, `contains a non-finite ${halves === null ? "fp32" : "fp16"} tensor value`);
       data[index] = value;
     }
     return Object.freeze({ name, shape: tensor.shape, data });
@@ -292,7 +332,7 @@ function planEncoding(
     const tensorBytes = elements * 4;
     if (dataBytes > DROWSE_ARCHIVE_MAX_FILE_BYTES - tensorBytes) fail(path, "is larger than 512 MiB");
     const dataOffsets = Object.freeze([dataBytes, dataBytes + tensorBytes]) as readonly [number, number];
-    planned.push(Object.freeze({ name, shape, data: input.data, dataOffsets }));
+    planned.push(Object.freeze({ name, dtype: "F32", shape, data: input.data, dataOffsets }));
     dataBytes += tensorBytes;
   }
 
@@ -323,7 +363,7 @@ function planEncoding(
   prefix.fill(0x20, 8 + rawHeader.length);
   const tensors = new Map<string, SafetensorsTensorDescription>();
   for (const tensor of planned) {
-    tensors.set(tensor.name, Object.freeze({ shape: tensor.shape, dataOffsets: tensor.dataOffsets }));
+    tensors.set(tensor.name, Object.freeze({ dtype: tensor.dtype, shape: tensor.shape, dataOffsets: tensor.dataOffsets }));
   }
   const description = Object.freeze({
     shapes: new Map([...tensors].map(([name, tensor]) => [name, tensor.shape])),
@@ -459,6 +499,7 @@ function validateHeader(
   path: string,
   dataOffset: number,
   fileBytes: number,
+  halves: boolean,
 ): SafetensorsDescription {
   if (!isRecord(value)) fail(path, "header must be a JSON object");
   const metadata: Record<string, string> = Object.create(null) as Record<string, string>;
@@ -466,6 +507,7 @@ function validateHeader(
     key: string;
     start: number;
     end: number;
+    dtype: SafetensorsDtype;
     shape: SafetensorsShape;
   }> = [];
   for (const [key, raw] of Object.entries(value)) {
@@ -479,7 +521,10 @@ function validateHeader(
     if (!isRecord(raw) || !hasExactKeys(raw, ["data_offsets", "dtype", "shape"])) {
       fail(path, `key ${JSON.stringify(key)} has an invalid record`);
     }
-    if (raw.dtype !== "F32") fail(path, `key ${JSON.stringify(key)} must be fp32`);
+    if (raw.dtype !== "F32" && !(halves && raw.dtype === "F16")) {
+      fail(path, `key ${JSON.stringify(key)} must be ${halves ? "fp16 or fp32" : "fp32"}`);
+    }
+    const dtype: SafetensorsDtype = raw.dtype;
     const shape = validateShape(raw.shape as readonly number[], path, key);
     const elements = shape.reduce((total, dimension) => total * dimension, 1);
     if (
@@ -490,10 +535,10 @@ function validateHeader(
       fail(path, `key ${JSON.stringify(key)} has invalid data offsets`);
     }
     const [start, end] = raw.data_offsets as number[];
-    if (end < start || end - start !== elements * 4) {
+    if (end < start || end - start !== elements * DTYPE_BYTES[dtype]) {
       fail(path, `key ${JSON.stringify(key)} byte range does not match its shape`);
     }
-    records.push({ key, start, end, shape });
+    records.push({ key, start, end, dtype, shape });
   }
   if (records.length === 0 || records.length > MAX_KEYS) {
     fail(path, "must contain between 1 and 4096 tensor keys");
@@ -510,6 +555,7 @@ function validateHeader(
   const tensors = new Map(records.map((record) => [
     record.key,
     Object.freeze({
+      dtype: record.dtype,
       shape: record.shape,
       dataOffsets: Object.freeze([record.start, record.end]) as readonly [number, number],
     }),

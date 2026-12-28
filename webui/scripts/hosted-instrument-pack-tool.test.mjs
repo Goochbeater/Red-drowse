@@ -292,7 +292,10 @@ for (const name of ["out", "mid"]) {
   for (const input of ["write", "read"]) {
     const file = `${name}.${input}.layer-0.safetensors`;
     const bytes = encodeFp32Safetensors(
-      { layer_0: { shape: [lock.hiddenSize, lock.hiddenSize], data: new Float32Array(lock.hiddenSize * lock.hiddenSize) } },
+      {
+        column_scale: { shape: [lock.hiddenSize], data: new Float32Array(lock.hiddenSize).fill(1) },
+        layer_0: { shape: [lock.hiddenSize, lock.hiddenSize], data: new Float32Array(lock.hiddenSize * lock.hiddenSize) },
+      },
       { metadata: {
         format: "stdlogits.lens.v1",
         meta: JSON.stringify({ ...bundleMeta, kind: "R", extra: { site: name, input, layer: 0, bundle_sha256: "d".repeat(64) } }),
@@ -303,7 +306,7 @@ for (const name of ["out", "mid"]) {
   }
 }
 const jlens8Manifest = Buffer.from(`${JSON.stringify({
-  bundle: { meta: bundleMeta, sha256: "d".repeat(64) }, d_model: lock.hiddenSize, dtype: "float32",
+  bundle: { meta: bundleMeta, sha256: "d".repeat(64) }, d_model: lock.hiddenSize, dtype: "float16",
   format: "drowse-lens-pack", format_version: 8, kind: "R", model_fingerprint: fingerprint,
   model_layer_count: lock.layerMap.length, model_source_fingerprint: lock.sourceRevision, n_prompts: 1,
   readout: { law: "canonical", rslens: "1.1.0" }, seq_len: 4, sites: sites8,

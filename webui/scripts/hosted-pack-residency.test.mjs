@@ -23,8 +23,9 @@ function safetensors(tensors, metadata) {
   let offset = 0;
   const parts = [];
   for (const [name, { shape, data }] of Object.entries(tensors)) {
-    const bytes = new Uint8Array(new Float32Array(data).buffer);
-    header[name] = { dtype: "F32", shape, data_offsets: [offset, offset + bytes.length] };
+    const half = data instanceof Uint16Array;
+    const bytes = new Uint8Array(half ? data.buffer : new Float32Array(data).buffer);
+    header[name] = { dtype: half ? "F16" : "F32", shape, data_offsets: [offset, offset + bytes.length] };
     offset += bytes.length;
     parts.push(bytes);
   }
@@ -35,7 +36,18 @@ function safetensors(tensors, metadata) {
   return new Uint8Array(Buffer.concat([prefix, Buffer.from(json), ...parts.map((part) => Buffer.from(part))]));
 }
 
+/** A v8 shard's tensors: `values` (whole numbers) in fp16 over a power of two per column. */
+function halved(name, d, values) {
+  const scale = Array.from({ length: d }, (_, column) => 2 ** (3 * column - 4));
+  return {
+    [name]: { shape: [d, d], data: Uint16Array.from(values, (value, index) => float16Bits(value / scale[index % d])) },
+    column_scale: { shape: [d], data: scale },
+  };
+}
+
+let float16Bits;
 try {
+  ({ float16Bits } = await server.ssrLoadModule("/src/hosted/runtime/units/nodeReplay.ts"));
   const {
     lensReadoutLayers,
     packFileResidency,
@@ -246,7 +258,7 @@ try {
             if (name === "mid" && input === "read" && layer === 1) shard(meta, metadata);
             const file = `${name}.${input}.layer-${layer}.safetensors`;
             const bytes = safetensors(
-              { [`layer_${layer}`]: { shape: [d, d], data: matrix(family, name, input, layer) } },
+              halved(`layer_${layer}`, d, matrix(family, name, input, layer)),
               { ...metadata, meta: JSON.stringify(meta) },
             );
             held.set(`${root}/${file}`, bytes);
@@ -258,7 +270,7 @@ try {
         sites[name] = entry;
       }
       const manifest = {
-        format: "drowse-lens-pack", format_version: 8, kind: family, dtype: "float32", d_model: d,
+        format: "drowse-lens-pack", format_version: 8, kind: family, dtype: "float16", d_model: d,
         n_prompts: 64, seq_len: 128, model_fingerprint: variant.modelIdentitySha256,
         model_source_fingerprint: variant.runtimeIdentity.model.sourceRevision, model_layer_count: 5,
         bundle: { sha256: bundleSha, meta: structuredClone(bundleMeta) },

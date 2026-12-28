@@ -324,10 +324,10 @@ every layer.
 | `slens/` steering atoms, the footprint a token leaves (`M @ e_v`) | S `out` `read` |
 
 - **`jlens`** and **`slens`** (format version 8): one shard per site, input and layer
-  (`<site>.<write|read>.layer-<L>.safetensors`, key `layer_<L>`, fp32), each a `stdlogits.lens.v1`
-  file that `rslens.load_bundle` opens and that names the bundle it came from. `manifest.json`
-  carries the model binding (`model_fingerprint`, the model identity's digest;
-  `model_source_fingerprint`, its source revision; `model_layer_count`), the bundle's digest and
+  (`<site>.<write|read>.layer-<L>.safetensors`, key `layer_<L>`, fp16, each column over the
+  power of two in `column_scale`, fp32 `[d]`), each a `stdlogits.lens.v1` file that
+  `rslens.load_bundle` opens and that names the bundle it came from. `manifest.json` carries the
+  model binding (`model_fingerprint`, the model identity's digest; `model_source_fingerprint`, its source revision; `model_layer_count`), the bundle's digest and
   metadata, `readout` (`{"law": "canonical", "rslens": VERSION}`), and per site the layers, each
   shard's digest and the fit's split-half difference. The R pack brings the curated browser
   vocabulary. The S pack brings the statistics of the embeddings it scores against: their mean
@@ -367,9 +367,9 @@ The published packs (version 7):
 | gemma3-1b-instruct, gemma3-1b-pt | 259 MiB (41.1) | 268 MiB (5.1) | 339 MiB (0.1) | 2.4 MiB |
 | qwen3-1.7b | 881 MiB (129) | 912 MiB (16) | 240 MiB (0.2) | 2.6 MiB |
 
-One lens matrix is `d² · 4` bytes (1.6, 5.1, 16 and 25 MiB for d = 640, 1152, 2048, 2560). A
-version 8 lens pack holds two per site and layer, so about twice the bytes, and installs as much
-as before. A units layer is about 11.4 MiB of contrast statistics on Gemma's 262k vocabulary
+One version 7 lens matrix is `d² · 4` bytes (1.6, 5.1, 16 and 25 MiB for d = 640, 1152, 2048,
+2560). A version 8 pack holds two per site and layer at half the width, so about the same bytes,
+and installs about half as much. A units layer is about 11.4 MiB of contrast statistics on Gemma's 262k vocabulary
 (6 MiB on Qwen's 152k) plus its reads.
 
 ## Checking a model

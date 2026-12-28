@@ -344,7 +344,7 @@ function validateNativeLens(kind, manifest, vocabulary, modelLock, corpus) {
       : manifest?.format_version !== 7 || manifest.checkpoint !== false ||
         manifest.corpus_spec !== corpus.corpusSpec || manifest.corpus_hash_kind !== "token_ids_v1" ||
         manifest.estimator_policy?.direction !== (family === "R" ? "output" : "input")) ||
-    manifest.kind !== family || manifest.dtype !== "float32" ||
+    manifest.kind !== family || manifest.dtype !== (v8 ? "float16" : "float32") ||
     manifest.d_model !== modelLock.hiddenSize || manifest.model_layer_count !== modelLock.layerMap.length ||
     canonical(Object.keys(sites).sort()) !== canonical(["mid", "out"]) ||
     Object.entries(expected).some(([site, wanted]) =>

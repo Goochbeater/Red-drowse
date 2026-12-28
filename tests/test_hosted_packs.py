@@ -363,7 +363,8 @@ def test_lens_packs_hold_one_core_bundle_per_layer_and_input(built: Path, prepar
                     name = entry[direction]["tensor_files"][str(layer)]
                     assert entry[direction]["tensor_sha256"][str(layer)] == packs.sha256_file(pack / name)
                     tensors, meta = load_bundle(pack / name)
-                    matrices[direction, layer] = tensors[f"layer_{layer}"]
+                    assert (tensors[f"layer_{layer}"].dtype, tensors["column_scale"].dtype) == (torch.float16, torch.float32)
+                    matrices[direction, layer] = tensors[f"layer_{layer}"].float() * tensors["column_scale"]
                     assert matrices[direction, layer].shape == (WIDTH, WIDTH)
                     assert (meta.kind, meta.extra["site"], meta.extra["input"], meta.extra["layer"]) == (family, site, direction, layer)
                     named.add(name)
@@ -371,6 +372,16 @@ def test_lens_packs_hold_one_core_bundle_per_layer_and_input(built: Path, prepar
                 assert not torch.allclose(matrices["write", layer], matrices["read", layer], rtol=1e-3)
         assert named <= {path.name for path in pack.iterdir()}
         assert "HuggingFaceFW/fineweb-edu" in (pack / "ATTRIBUTION.md").read_text()
+
+
+def test_halved_keeps_every_column_of_a_matrix_fp16_cannot_hold() -> None:
+    columns = torch.logspace(-9, 9, 64)
+    matrix = torch.randn(256, 64, generator=torch.Generator().manual_seed(0)) * columns
+    matrix[:, 5] = 0
+    half, scale = packs.halved(matrix)
+    assert half.dtype == torch.float16 and bool(torch.isfinite(half).all())
+    error = (half.float() * scale - matrix).abs().amax(0)
+    assert bool((error <= matrix.abs().amax(0) * 2**-11).all())
 
 
 def test_s_pack_records_the_tokens_it_ranks(built: Path, prepared: tuple[Path, Path, Path]) -> None:
