@@ -223,8 +223,9 @@ void main() {
     }
   }
   if (u < 1. && (pour > .5 || a.w < .0005)) { // it runs in from its beginning, brightest where it comes to; and so does a light that was out, instead of coming across the picture from where it last was
-    float e = u*1.5 - place_ - .16*r2;
-    light *= smoothstep(0., .1, e)*(1. + 1.5*exp(-e*e*36.)*(1. - u));
+    // (A few run ahead, and the rest gather behind them: it has no edge.)
+    float e = u*1.86 - place_ - .52*r2*r2;
+    light *= smoothstep(0., .34, e)*(1. + 1.1*exp(-pow((e - .2)*5., 2.))*(1. - u));
   } else if (u < 1.) {
     float later = call.z > 0. ? .92*min(1., length(pos0 - call.xy)/call.z) + .08*r2 : r2*.6 + depth*.4, v = glide(clamp(u*1.55 - later*.55, 0., 1.));
     // (One that has come to its stream's end on the way begins again where the stream does, out of nothing: it is not carried back across the picture.)
