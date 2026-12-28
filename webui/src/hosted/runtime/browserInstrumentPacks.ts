@@ -62,6 +62,9 @@ const LENS_BUNDLE_SHARD_FIELDS = [
 // pack and stay resident, every other layer is fetched and decoded on its first read.
 const FAMILY_KINDS = { R: new Set(["J", "R"]), S: new Set(["S"]) } as const;
 const JLENS_DIRECTION_CACHE_MAX_ENTRIES = 64;
+/** The average word is taken over so many, spread over the vocabulary, and read in batches. */
+const JLENS_COMMON_WORDS = 1024;
+const JLENS_COMMON_BATCH = 128;
 const JLENS_DIRECTION_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 /** Decoded on-demand lens layers kept in memory across both families (the GPU keeps its own
  *  resident copies); the least recently read go first. */
@@ -236,6 +239,9 @@ interface BrowserJlens {
   readonly resolvedByTokenId: Map<number, ReadonlyMap<number, Float32Array>>;
   readonly pinnedTokenIds: Set<number>;
   resolvedBytes: number;
+  /** The average word's directions (the mean unembedding row through each layer's Jacobian), once
+   *  a steering expression asked for them. */
+  common: ReadonlyMap<number, Float32Array> | null;
 }
 
 /** One site of an installed lens pack: the layers it holds and the fit's split-half difference
@@ -996,6 +1002,33 @@ export class BrowserInstrumentRegistry {
     };
   }
 
+  /** Read the average word off the model, which a push toward a word is held against. */
+  async prepareJlensCommon(resolver: BrowserJlensRuntimeResolver): Promise<void> {
+    const jlens = this.jlens;
+    if (jlens === null || jlens.common !== null) return;
+    const vocabulary = resolver.vocabularySize();
+    const many = Math.min(JLENS_COMMON_WORDS, vocabulary);
+    const mean = new Float64Array(jlens.hiddenSize);
+    for (let start = 0; start < many; start += JLENS_COMMON_BATCH) {
+      const ids = Array.from(
+        { length: Math.min(JLENS_COMMON_BATCH, many - start) },
+        (_, index) => Math.floor(((start + index) * vocabulary) / many),
+      );
+      const rows = await resolver.unembeddingRows(ids);
+      if (rows.length !== ids.length * jlens.hiddenSize || rows.some((value) => !Number.isFinite(value))) {
+        throw instrumentError(
+          "JLENS_DIRECTION_INVALID",
+          "The loaded model runtime returned invalid unembedding rows",
+        );
+      }
+      for (let index = 0; index < rows.length; index += 1) mean[index % jlens.hiddenSize] += rows[index] / many;
+    }
+    jlens.common = new Map(jlens.layerMap.map((layer) => [
+      layer,
+      jLensTokenDirection(mean, jlens.jacobians.get(layer)!),
+    ]));
+  }
+
   async prepareJlensWords(
     words: readonly string[],
     resolver: BrowserJlensRuntimeResolver,
@@ -1061,6 +1094,10 @@ export class BrowserInstrumentRegistry {
       });
     }
     trimJlensDirectionCache(jlens);
+  }
+
+  jlensCommon(): ReadonlyMap<number, Float32Array> | null {
+    return this.jlens?.common ?? null;
   }
 
   jlensToken(word: string): BrowserJlensToken {
@@ -1813,6 +1850,7 @@ async function loadJlens(
     resolvedByTokenId: new Map(),
     pinnedTokenIds: new Set(),
     resolvedBytes: 0,
+    common: null,
   };
 }
 

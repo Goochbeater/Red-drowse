@@ -182,6 +182,12 @@ footprint) steers along its raised vector `Σu`, whose fold reads with `Σ⁻¹�
 `!jlens/x` zeroes exactly that token's reading. Hence the rule: never write along a read row or
 read with a write row.
 
+A push toward a `jlens/` word is held against the average word `c`, the mean of 1,024 unembedding rows spread
+over the vocabulary, taken through the same Jacobian. The write is `Σu − (c·Σu / c·Σc) Σc`, which
+leaves the average word's reading where it was. Without this a push toward any word also pushes
+toward whatever all words share, and that raises to the greetings the neutral replies have in
+common. `!jlens/x`, a word that is projected away and an S footprint are taken as they are.
+
 **Discovering geometry.** Discover modes average every fit layer's whitened, node-centred
 `(K, K)` Gram into a consensus. Whitening puts layers in common units, so the average is
 signal-weighted, and a layer where the nodes do not separate drops out on its own. PCA

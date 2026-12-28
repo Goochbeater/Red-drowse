@@ -246,10 +246,11 @@ export class BrowserFeasibilityCorePackCompiler {
     string,
     { manifold: CoreManifold; topN: number; probe: CoreGeometryProbe }
   >();
-  /** Each lens atom's read covectors (by their map's identity) raised to steering writes. */
+  /** Each lens atom's read covectors (by their map's identity) raised to steering writes: as they
+   *  are (null), and held against the average word. */
   private readonly raisedReads = new WeakMap<
     ReadonlyMap<number, Float32Array>,
-    ReadonlyMap<number, Float32Array>
+    Map<ReadonlyMap<number, Float32Array> | null, ReadonlyMap<number, Float32Array>>
   >();
 
   private constructor(
@@ -514,6 +515,7 @@ export class BrowserFeasibilityCorePackCompiler {
         if (attached?.family === "lens" && attached.namespace === "jlens") words.push(attached.word);
       }
     }
+    if (words.length > 0) await this.instruments.prepareJlensCommon(resolver);
     await this.instruments.prepareJlensWords(words, resolver);
   }
 
@@ -1778,7 +1780,7 @@ export class BrowserFeasibilityCorePackCompiler {
       );
     }
     const base = term.selector.manifoldPosition === null
-      ? this.resolveAtom(term.selector.base)
+      ? this.resolveAtom(term.selector.base, !term.ablation)
       : this.resolveManifoldAtom(term.selector.base);
     const projection = term.selector.projection === null
       ? null
@@ -1964,13 +1966,20 @@ export class BrowserFeasibilityCorePackCompiler {
   /** Native `LensInstrument._raised`: a `jlens/` atom (`W_U[v] J_l`) or an `slens/` atom
    *  (`K_l ẽ_v`) is a read, and its steering profile is the vector it raises to, `Σu`: the write
    *  that moves the reading furthest per unit of Mahalanobis displacement. Folded, it reads with
-   *  `u` again, so `!` zeroes exactly the token's reading (LEACE). Probes keep the reads. */
+   *  `u` again, so `!` zeroes exactly the token's reading (LEACE). Probes keep the reads.
+   *
+   *  A push toward a word is held against `common`, the average word: what raises every word alike
+   *  makes none likelier, but it can be most of `u` (0.65 of a row's norm in Olmicro 275M) and
+   *  raises to whatever the neutral replies have in common, their greetings. So `u` gives up as
+   *  much of it as leaves the average word where it stood. */
   private raisedLensReads(
     key: string,
     reads: ReadonlyMap<number, Float32Array>,
+    common: ReadonlyMap<number, Float32Array> | null = null,
   ): ReadonlyMap<number, Float32Array> {
-    const memo = this.raisedReads.get(reads);
-    if (memo !== undefined) return memo;
+    const memo = this.raisedReads.get(reads) ?? new Map();
+    const known = memo.get(common);
+    if (known !== undefined) return known;
     const layers = [...reads.keys()].sort((left, right) => left - right);
     if (layers.some((layer) => !this.whiteners.has(layer))) {
       throw coreError(
@@ -1978,15 +1987,19 @@ export class BrowserFeasibilityCorePackCompiler {
         `${key} needs a Mahalanobis whitener covering its layers [${layers.join(", ")}]: a lens atom is a read, and steering writes along its whitener-raised vector`,
       );
     }
-    const raised = new Map(layers.map((layer) => [
-      layer,
-      Float32Array.from(raiseLensRead(this.whiteners.get(layer)!, reads.get(layer)!)),
-    ]));
-    this.raisedReads.set(reads, raised);
+    const raised = new Map(layers.map((layer) => {
+      const whitener = this.whiteners.get(layer)!;
+      const write = raiseLensRead(whitener, reads.get(layer)!);
+      const shared = common?.get(layer);
+      return [layer, Float32Array.from(shared === undefined ? write : againstCommon(whitener, write, shared))];
+    }));
+    memo.set(common, raised);
+    this.raisedReads.set(reads, memo);
     return raised;
   }
 
-  private resolveAtom(atom: SteeringAtom): ResolvedCoreAtom {
+  /** `pushed`: this is what a term pushes toward, and not what it takes away or leaves alone. */
+  private resolveAtom(atom: SteeringAtom, pushed = false): ResolvedCoreAtom {
     if (atom.namespace === "sae") {
       if (atom.variant !== "raw") {
         throw coreError("CORE_PACK_VARIANT_UNAVAILABLE", "SAE atoms do not take manifold variants");
@@ -2009,7 +2022,7 @@ export class BrowserFeasibilityCorePackCompiler {
         kind: "instrument",
         key: token.key,
         family: "jlens",
-        directions: this.raisedLensReads(token.key, token.directions),
+        directions: this.raisedLensReads(token.key, token.directions, pushed ? this.instruments.jlensCommon() : null),
         saeFeature: null,
       };
     }
@@ -3538,6 +3551,20 @@ export function raiseLensRead(
     }
   }
   return output;
+}
+
+/** `write` less as much of the average word's own raised write as leaves the average word's
+ *  reading `common · write` at zero. */
+function againstCommon(
+  whitener: SerializedMahalanobisWhitener,
+  write: Float64Array,
+  common: Float32Array,
+): Float64Array {
+  const own = raiseLensRead(whitener, common);
+  const reading = dot(common, own);
+  if (!(reading > 0)) return write;
+  const share = dot(common, write) / reading;
+  return write.map((value, index) => value - share * own[index]);
 }
 
 function dot(left: ArrayLike<number>, right: ArrayLike<number>): number {

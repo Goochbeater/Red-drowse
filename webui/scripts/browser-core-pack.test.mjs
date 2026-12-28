@@ -1527,6 +1527,8 @@ try {
       },
       // The engine hands back unembedding rows; the J-lens direction u·J is taken on the CPU.
       async unembeddingRows(tokenIds) {
+        // (The average word is read off the whole vocabulary first: here it says nothing.)
+        if (tokenIds.length === 128) return new Float32Array(256);
         assert.ok(tokenIds.length > 0 && tokenIds.length <= 8);
         batches.push([...tokenIds]);
         return Float32Array.from(tokenIds.flatMap((token) => [token, token + 1]));
@@ -1628,6 +1630,7 @@ try {
     const { request } = await fixture({ withWhitener: true, withJlens: true, partialJlens: true });
     const compiler = await BrowserFeasibilityCorePackCompiler.load(request);
     const resolver = {
+      vocabularySize() { return 16; },
       async tokenizeText(text) {
         return text.trim() === "novel" ? [7] : [100, 101];
       },
@@ -1635,6 +1638,7 @@ try {
         return ids.length === 1 && ids[0] === 7 ? " novel" : "not-novel";
       },
       async unembeddingRows(tokenIds) {
+        if (tokenIds.length === 16) return new Float32Array(32);
         assert.deepEqual(tokenIds, [7]);
         return new Float32Array([7, 8]);
       },
@@ -1647,6 +1651,36 @@ try {
     const input = new Float32Array([0.4, -0.2]);
     assertFloatArray(steeredResidual(program, 0, input), input);
     assertParallel(steeredResidual(program, 1, input).map((value, index) => value - input[index]), [3.5, 77]);
+  });
+
+  test("steers toward a word without steering toward the average word", async () => {
+    const { request } = await fixture({ withWhitener: true, withJlens: true });
+    const compiler = await BrowserFeasibilityCorePackCompiler.load(request);
+    let shared = 0;
+    const resolver = {
+      vocabularySize() { return 300; },
+      async tokenizeText(text) { return text.trim() === "novel" ? [7] : [100, 101]; },
+      async decodeTokens(ids) { return ids.length === 1 && ids[0] === 7 ? " novel" : "not-novel"; },
+      async unembeddingRows(tokenIds) {
+        assert.ok(tokenIds.length <= 128);
+        if (tokenIds.length === 1) return new Float32Array([7, 8]);
+        shared += tokenIds.length;
+        return Float32Array.from(tokenIds.flatMap(() => [2, 1]));
+      },
+    };
+    await compiler.prepareJlensSelectors("0.5 jlens/novel", resolver);
+    const program = compiler.compileMelatonin("0.5 jlens/novel"), input = new Float32Array([0.4, -0.2]);
+    const wrote = (layer) => [...steeredResidual(program, layer, input).map((value, index) => value - input[index])];
+    // Through J (I at layer 0, [[1, 2], [0, 1]] at layer 1) the word reads [7, 8] and [7, 22], the average word [2, 1] and [2, 5].
+    for (const [layer, common, own] of [[0, [2, 1], [7, 8]], [1, [2, 5], [7, 22]]]) {
+      const push = wrote(layer), size = Math.hypot(...push) * Math.hypot(...common);
+      assert.ok(size > 0);
+      assert.ok(Math.abs(push[0] * common[0] + push[1] * common[1]) < 1e-5 * size, "the average word's reading stays where it was");
+      assert.ok(push[0] * own[0] + push[1] * own[1] > 0, "and the word's own rises");
+    }
+    assert.equal(shared, 300);
+    await compiler.prepareJlensSelectors("0.3 jlens/novel", resolver);
+    assert.equal(shared, 300, "the average word is read once");
   });
 
   test("lists an inactive lens pack whose manifest fails the loader without coverage", async () => {

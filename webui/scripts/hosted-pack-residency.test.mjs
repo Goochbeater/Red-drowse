@@ -358,7 +358,7 @@ try {
     assert.deepEqual([...registry.jlensToken("yes").directions.get(2)], atom(2));
     await registry.prepareJlensWords(["zz"], {
       tokenizeText: async () => [9], vocabularySize: () => 16, decodeTokens: async () => "zz",
-      unembeddingRows: async () => Float32Array.of(1, 0, 0, 0),
+      unembeddingRows: async (ids) => Float32Array.from(ids.flatMap(() => [1, 0, 0, 0])),
     });
     assert.deepEqual([...registry.jlensToken("zz").directions.get(3)], atom(3));
     // The units members' view of the same packs passes the input through.

@@ -171,7 +171,7 @@ Chips, saved recipes and browser agents all speak one expression format:
 | `@prompt`, `@response`, `@after`, `@thinking`, … | Restrict the phase where a term applies |
 | `@first:N`, `@after:N` | Restrict a term to the first N generated tokens, or those after them |
 | `@when:<probe><op><value>` | Apply a term only while a live probe reading holds |
-| `jlens/<word>`, `jlens/#<id>`, `sae/<id>` | Steer toward saying a token (the raised vector of its R-lens read) or along an SAE decoder row |
+| `jlens/<word>`, `jlens/#<id>`, `sae/<id>` | Steer toward saying a token (the raised vector of its R-lens read, held against the average word's) or along an SAE decoder row |
 | `slens/<word>`, `slens/#<id>` | Steer toward having read a token: its S-lens footprint at each layer, raised to a vector |
 | `L8/n344`, `L20/Q17` | A unit, an MLP neuron or a head: push along a neuron's write, or mean-ablate either (`!L20/Q17`) |
 
