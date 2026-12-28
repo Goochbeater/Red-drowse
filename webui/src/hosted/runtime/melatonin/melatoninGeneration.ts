@@ -153,7 +153,9 @@ export async function streamMelatoninGeneration(
   const replayRequested = plan.replay != null;
   const returnTopK = sampling.return_top_k ?? 0;
   const topLogprobCount = Math.max(returnTopK, replayRequested ? 32 : 0, 1);
-  const sampler = new DrowseSampler(samplingParams(sampling, engine.wordlessTokenIds), engine.vocabSize);
+  // (A tokenizer can list a token the model has no row for.)
+  const wordless = engine.wordlessTokenIds?.filter((id) => id < engine.vocabSize);
+  const sampler = new DrowseSampler(samplingParams(sampling, wordless), engine.vocabSize);
   const thinking = new ThinkingStreamState(plan.thinking && plan.thinkingProfile
     ? { ...plan.thinkingProfile, startsInThinking: rendered.thinking }
     : null);

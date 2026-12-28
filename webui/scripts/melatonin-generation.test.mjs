@@ -142,11 +142,12 @@ try {
     assert.equal(result.meanLogprob, 0);
   }
 
-  // A token that stands for a picture or a sound isn't drawn, unless the request names it.
+  // A token that stands for a picture or a sound isn't drawn, unless the request names it. Gemma 3's
+  // text models list one past the end of their vocabulary (262144 of 262144), which has no logit to push.
   for (const [logit_bias, text] of [[undefined, "aac"], [{ 1: 0 }, "abc"]]) {
     const script = [0, 1, 2, EOS];
     const model = new ScriptedModel({ next: (step) => script[step] });
-    const engine = { ...engineFor(model, PreparedSteering), wordlessTokenIds: [1] };
+    const engine = { ...engineFor(model, PreparedSteering), wordlessTokenIds: [1, engineFor(model, PreparedSteering).vocabSize] };
     const { result } = await run(streamMelatoninGeneration, engine, {
       input: { kind: "raw", prompt: "abcab" },
       sampling: { ...greedy, logit_bias },
