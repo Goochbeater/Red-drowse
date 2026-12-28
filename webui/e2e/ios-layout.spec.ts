@@ -125,7 +125,10 @@ async function savedChatsAndToken(page: Page) {
   await sendMessage(page, "Inspect this reply on a phone.");
   const token = await inspectToken(page, "deterministic");
   await expect(token.getByRole("heading", { name: "deterministic" })).toBeVisible();
-  await expectNoHorizontalOverflow(token);
+  // Its slowest part is there, and nothing in what scrolls it is wider than it.
+  await expect(token.getByRole("heading", { name: "Attention" })).toBeVisible();
+  await expect(token.locator(".word").first()).toBeVisible();
+  await expectNoHorizontalOverflow(token.locator("xpath=ancestor-or-self::*[contains(@class, 'sheet-body') or contains(@class, 'dw-insp')][1]"));
   await expectNoPageOverflow(page);
 }
 

@@ -855,7 +855,8 @@
   }
   .ctok { display: inline; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; white-space: inherit; text-align: inherit; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   @media (hover: hover) { .ctok:hover { color: var(--ink); } }
-  .ctok.here { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 2px var(--ink); }
+  /* (It grows only up and down, so it never covers the letter beside it.) */
+  .ctok.here { padding-block: 2px; background: var(--ink); color: var(--paper); }
 
   .out { display: inline-flex; align-items: center; gap: 6px; padding: 0 var(--s2); text-decoration: none; }
   .branch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; }

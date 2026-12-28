@@ -100,7 +100,7 @@
 
 <style>
   h3 { margin: 0; }
-  .words { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s3)); transition: opacity var(--fast) var(--ease); }
+  .words { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 calc(-1 * var(--s3)); transition: opacity var(--fast) var(--ease); }
   .stale { opacity: 0.55; }
   .word { display: grid; grid-template-columns: 34px minmax(56px, 160px) minmax(40px, 1fr) 54px 14px; align-items: center; gap: var(--s3); min-height: 36px; padding: 4px var(--s3); border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .word > :global(svg) { color: var(--ink3); }
@@ -139,4 +139,6 @@
   a { color: var(--ink2); }
   .ghost { display: block; height: 160px; border-radius: var(--r-box); background: var(--wash); }
   @container (max-width: 460px) { .side { grid-template-columns: minmax(0, 1fr); } .part { grid-template-columns: 16px 92px minmax(0, 1fr) 44px; } .part .num:not(:nth-of-type(3)), .part .wide { display: none; } }
+  /* (Under 300 px the numbers say what the line did.) */
+  @container (max-width: 300px) { .word { grid-template-columns: 28px minmax(0, 1fr) auto 14px; gap: var(--s2); } .word .meter { display: none; } }
 </style>
