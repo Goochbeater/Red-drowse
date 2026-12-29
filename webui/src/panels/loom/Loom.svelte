@@ -47,6 +47,7 @@
   import { madeIn } from "../../lib/units";
   import { apiTree } from "../../lib/runtime/services";
   import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
+  import { crossing, reaches, solid, wordsIn, type Placed, type Stand } from "../../lib/writing/crossing";
   import Find from "./Find.svelte";
   import Fork from "./Fork.svelte";
 
@@ -264,7 +265,7 @@
   const column = (zoom: number): number => laid.box.left + (middle[0] - margin) / zoom;
   cam.keep = (x, y, zoom) => {
     const { left, top, right, bottom } = laid.box, w = (room.right - room.left) / zoom, h = (room.bottom - room.top) / zoom;
-    if (run !== "down") return [clamp(x, left - w * 0.2, right + w * 0.2), clamp(y, top - h * 0.2, bottom + h * 0.2), false];
+    if (run !== "down") return [clamp(x, left, right), clamp(y, top, bottom), false];
     const least = column(zoom), most = Math.max(least, right - w / 2 + margin / zoom), first = top + (middle[1] - room.top - 40) / zoom, last_ = Math.max(first, bottom - (room.bottom - 34 - middle[1]) / zoom);
     return [clamp(x, least, most), clamp(y, first, last_), true];
   };
@@ -277,15 +278,15 @@
   /** Look at a part of it: as near as shows all of it, but no nearer than reads well. (While it opens, what stands at its
    *  foot still grows: it is where it belongs at once, and doesn't drift there.) */
   const born = performance.now(), opening = (): boolean => performance.now() - born < 450;
-  function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5, past = 0 }: { most?: number; least?: number; takes?: number; /** How much is left free at the right for what is told of the last of them. */ past?: number } = {}): void {
+  function frame(box: Bounds, { most = 1, least = LEAST, takes = 0.5, past = 0, end = false }: { most?: number; least?: number; takes?: number; /** How much is left free at the right for what is told of the last of them. */ past?: number; /** What doesn't fit is seen from where it ends. */ end?: boolean } = {}): void {
     if (!Number.isFinite(box.left)) return;
     // (The margin over and under it gives way before the text gets smaller than it should.)
     const pad = place.narrow ? 26 : 64, w = room.right - room.left - 2 * pad - past, high = room.bottom - room.top, h = Math.max(high - 2 * Math.min(pad, 40), Math.min(high - 24, (box.bottom - box.top) * least)), zoom = clamp(Math.min(w / Math.max(60, box.right - box.left), h / Math.max(40, box.bottom - box.top)), least, most);
     const go = { x: (box.left + box.right + past / zoom) / 2, y: (box.top + box.bottom) / 2, zoom, fx: middle[0], fy: middle[1] };
     if (run === "down") { go.zoom = clamp(h / Math.max(40, box.bottom - box.top), least, most); go.x = column(go.zoom); if ((box.bottom - box.top) * go.zoom > h + 2) go.y = box.bottom - h / 2 / go.zoom; if (looked && !opening()) cam.go(go, takes); else cam.set(go); looked = true; wake(); return; }
     // (What doesn't fit is seen from where it begins.)
-    if ((box.right - box.left) * zoom > w + 2) go.x = box.left + (w + past) / 2 / zoom;
-    if ((box.bottom - box.top) * zoom > h + 2) go.y = box.top + h / 2 / zoom;
+    if ((box.right - box.left) * zoom > w + 2) go.x = end ? box.right - (w - past) / 2 / zoom : box.left + (w + past) / 2 / zoom;
+    if ((box.bottom - box.top) * zoom > h + 2) go.y = end ? box.bottom - h / 2 / zoom : box.top + h / 2 / zoom;
     if (looked && !opening()) cam.go(go, takes); else cam.set(go);
     looked = true;
     wake();
@@ -333,8 +334,9 @@
     const least = place.w >= 900 ? 0.84 : 0.74;
     if (fits > least) { frame(laid.box, { most: 1 }); return; }
     const about = boxOf([one, ...(one.up ? [endBox(one.up), ...one.up.kids] : []), ...one.kids]);
+    // (A text is seen where it ends, as its page is.)
     // (In a low window what a long passage answers is far under its beginning: then it is seen by itself.)
-    frame(one.up && one.up.y > about.top + (room.bottom - room.top) / least ? boxOf([one]) : about, { most: 1, least });
+    frame(one.up && one.up.y > about.top + (room.bottom - room.top) / least ? boxOf([one]) : about, { most: 1, least, end: base });
   }
   // From the map to the ball and back every light goes from its place on one to its place on the other.
   const ball = new Ball();
@@ -397,6 +399,43 @@
   // (And what is in hand stays in sight, if it was.)
   let ranAs: Run | null = null, turning = 0, inSight = false;
   $effect(() => { const [fx, fy] = middle, anew = ranAs !== null && ranAs !== run; ranAs = run; if (anew) turning = performance.now() + 700; untrack(() => { if (!looked) return; if (fresh && !round) { first(); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) { bring(read, pressed!.n); fresh = true; } return; } cam.go({ fx, fy }); if ((inSight || performance.now() < turning) && !round && inHand) bring(inHand); const read = pressed ? laid.keys.get(pressed.key) : null; if (read) bring(read, pressed!.n); wake(); }); });
+
+  // ---- to the page and back -------------------------------------------------------------------------------
+
+  /** The passages of the way that is read, from its beginning. */
+  function way(): Passage[] { const all: Passage[] = []; for (let one = laid.all.findLast(({ on, kids }) => on && !kids.some((kid) => kid.on)) ?? null; one; one = one.up) all.unshift(one); return all; }
+  /** Where the words of that way stand, for them to go to their page or come from it; null, where they can't be read. */
+  export function stand(): Stand | null {
+    if (!looked || round || !spots.size || near < 0.99) return null;
+    const own = host.getBoundingClientRect(), [up] = reaches(16), words: Placed[] = [];
+    let before = 0;
+    for (const one of way()) {
+      const columns = els.get(one.key)?.querySelectorAll<HTMLElement>(".column") ?? [], { key } = one, at = spots.get(key)?.at;
+      // (One that is out of sight isn't there.)
+      if (!at || columns.length !== one.columns.length) { before += solid(one.text); continue; }
+      const [left, top] = cam.screen(at[0], at[1]), { zoom } = cam.now;
+      one.columns.forEach(({ from, to }, i) => one.lines.slice(from, to).forEach((line, n) => {
+        const el = columns[i].children[n] as HTMLElement | undefined;
+        if (line.at < 0 || !el) return;
+        for (const { at: n, text, box, by } of wordsIn(el, before + solid(one.text.slice(0, line.at)))) {
+          const x = (box.left - own.left - left) / zoom, y = (box.top - own.top - top) / zoom + up;
+          words.push({ at: n, text, now: () => { const to = spots.get(key)?.at ?? at, [px, py] = cam.screen(to[0] + x, to[1] + y); return [px + own.left, py + own.top, 16 * cam.now.zoom] as const; }, color: () => getComputedStyle(by).color });
+        }
+      }));
+      before += solid(one.text);
+    }
+    return !words.length ? null : { words, seen: (x, y) => (x < own.left - 400 || x > own.right + 40 ? 0 : clamp(Math.min((y - own.top - place.top + 8) / 26, (own.bottom - foot + 6 - (y - own.top) - own.top) / 40), 0, 1)) };
+  }
+  /** After how many letters of that way the word is that was pressed, or the passage in hand ends where that isn't the end of it all. */
+  export function left(word = false): number | null {
+    let before = 0;
+    for (const one of way()) {
+      if (one === inHand && parted !== null) return before + solid(one.text.slice(0, one.starts[parted + 1] ?? one.text.length));
+      before += solid(one.text);
+      if (one === inHand) return !word && chosen !== null && one.kids.some(({ on }) => on) ? before : null;
+    }
+    return null;
+  }
 
   // ---- drawing it ----------------------------------------------------------------------------------------
 
@@ -496,6 +535,32 @@
     told01 = !shown.size || reducedMotion() ? goal : clamp(told01 + (close ? dt : -dt) / 0.3, 0, 1);
     return true;
   }
+  /** What a passage said when it was last drawn, and how far down it stood. */
+  const drawn = new Map<string, { lines: string[]; over: string; y: number }>();
+  /** The loom is laid out anew. A line that is gone goes out where it stood and one that is new comes in once it has its room; and a passage that goes past others goes out and comes in at its new place, so that no two texts ever lie on each other. */
+  function turns(): void {
+    const before = new Map(drawn), going: HTMLElement[] = [], coming_: (() => Animation[])[] = [];
+    drawn.clear();
+    const now = laid.all.filter(({ key }) => els.has(key)).map((one) => ({ one, was: before.get(one.key), lines: one.lines.map(({ text }) => text), over: about(one, one.side ? one.after : 0).map(({ text }) => text).join(" "), y: settled(one)[1] }));
+    for (const { one, lines, over, y } of now) drawn.set(one.key, { lines, over, y });
+    if (reducedMotion() || near < 0.5 || !before.size) return;
+    const passes = new Set<string>(), known = now.filter(({ was }) => was);
+    if (run === "down") for (const a of known) for (const b of known) if (a.was!.y < b.was!.y - 1 && a.y > b.y + 1) passes.add(Math.abs(a.y - a.was!.y) >= Math.abs(b.y - b.was!.y) ? a.one.key : b.one.key);
+    const leaves = (el: HTMLElement, keeps: (old: HTMLElement) => void): void => { const old = el.cloneNode(true) as HTMLElement; old.removeAttribute("role"); old.ariaHidden = "true"; old.classList.add("left"); keeps(old); ground!.append(old); going.push(old); };
+    for (const { one, was, lines, over } of known) {
+      const el = els.get(one.key)!;
+      if (one.live) continue;
+      if (passes.has(one.key)) { leaves(el, () => {}); coming_.push(() => [el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.62 }, { opacity: 1 }], { duration: 560, easing: "ease-out" })]); continue; }
+      let same = 0;
+      while (same < lines.length && same < was!.lines.length && lines[same] === was!.lines[same]) same += 1;
+      const less = same < was!.lines.length, more = same < lines.length, other = over !== was!.over;
+      if (!less && !more && !other) continue;
+      if (less || other && was!.over) leaves(el, (old) => { let n = 0; for (const line of old.querySelectorAll<HTMLElement>(".column > div")) if (n++ < same) line.style.visibility = "hidden"; for (const mark of old.querySelectorAll<HTMLElement>(".lines > i, .byway, .caret, .under, .pressed")) mark.remove(); if (!other) old.querySelector(".head")?.remove(); });
+      coming_.push(() => { const all: Element[] = more ? [...el.querySelectorAll(".column > div")].slice(same) : [], head = other ? el.querySelector(".head") : null; if (head) all.push(head); return all.map((line) => line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 230, easing: "ease-out", fill: "backwards" })); });
+    }
+    for (const old of going) void old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-out", fill: "forwards" }).finished.catch(() => {}).then(() => old.remove());
+    void tick().then(() => { for (const comes of coming_) comes(); });
+  }
   /** What of it is on the screen, and how it is told there. */
   function look(): void {
     const { zoom } = cam.now, pad = 260;
@@ -507,7 +572,7 @@
     near = smooth(told01 * 2 - 1);
     brief = smooth(1 - told01 * 2);
     step8 = Math.round(Math.log(zoom) / 0.08);
-    if (shownOf !== laid) { shownOf = laid; shown = new Map(laid.all.map((one) => [one.key, { one }])); }
+    if (shownOf !== laid) { if (shownOf) turns(); shownOf = laid; shown = new Map(laid.all.map((one) => [one.key, { one }])); }
     const inside = laid.all.filter((one) => {
       const [x, y] = spot(one), [left, top] = cam.screen(x, y), [right, bottom] = cam.screen(x + one.w, y + one.h);
       return right > -pad && left < place.w + pad && bottom > -pad && top < place.h + pad;
@@ -566,7 +631,16 @@
   // What is lit changes without anything moving.
   $effect(() => { void lineage; void sought; void over?.way; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
   // (What it is drawn on may come after it has been worked out.)
-  $effect(() => { if (scene) untrack(() => { if (tree.first.length) { scene!.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene!.lay(lay(), { seconds: 1.3 }); } }); });
+  $effect(() => { if (scene) untrack(() => { if (tree.first.length) { scene!.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene!.lay(lay(), { seconds: 1.3 }); if (crossing.on) grows(); } }); });
+  /** Under words that come from their page the stream runs in from its beginning, in one piece. */
+  function grows(): void {
+    const light = host.querySelector<HTMLElement>(".light");
+    if (!light || round) return;
+    scene!.settle();
+    const down = run === "down", from = down ? "50% 100%" : "100% 50%", to = down ? "50% 0%" : "0% 50%";
+    Object.assign(light.style, { maskImage: `linear-gradient(to ${down ? "bottom" : "right"}, #000 42%, transparent 58%)`, maskSize: down ? "100% 260%" : "260% 100%", maskRepeat: "no-repeat" });
+    void light.animate([{ maskPosition: from }, { maskPosition: to }], { duration: 760, delay: 60, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.catch(() => {}).then(() => { for (const what of ["mask-image", "mask-size", "mask-repeat"]) light.style.removeProperty(what); });
+  }
   /** (What it is asked on its way out changes nothing any more.) */
   let ended = false;
   onDestroy(() => { ended = true; cancelAnimationFrame(loop); });
@@ -903,7 +977,7 @@
       onwrite={() => { if (held.from) write([held.from]); asking = false; }} onlook={() => inside(one, n)} />
   {/if}
 
-  {#if tools && inHand && !finding && !fork}
+  {#if tools && inHand && !finding && !fork}{#key inHand.key}
     <div class="tools keep" data-catch style:left="{tools.x}px" style:top="{tools.y}px" in:rise={{ y: 4 }} out:fadeOut>
       {#if noting}
         {@const id = endOf(inHand) ?? inHand.knots[0]}
@@ -917,7 +991,7 @@
         {#if bench}<IconButton icon="menu" label="More" onclick={() => menuOf(inHand!)} />{/if}
       {/if}
     </div>
-  {/if}
+  {/key}{/if}
 
   {#if run !== "down" && (bench || !stripped(place))}
     <div class="eye keep" data-catch style:right="{place.w - room.right + (place.w < 860 ? 12 : 24)}px" style:bottom="{beside || crowded ? foot + 14 : 28}px">
@@ -974,6 +1048,7 @@
   .column > div { min-height: 24px; }
   .column { position: absolute; left: 0; top: 0; }
   .question .column { left: 16px; top: 10px; }
+  .left { pointer-events: none; }
   .more { color: color-mix(in oklab, var(--tint) 80%, var(--ink)); font-weight: 500; }
   .head { position: absolute; left: 0; bottom: calc(100% + 3px); display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0; color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: var(--near); }
   .on .head { color: var(--ink2); }

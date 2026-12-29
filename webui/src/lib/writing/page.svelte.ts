@@ -43,6 +43,8 @@ class Page {
   trying = $state.raw<{ turn: number; token: number; text: string } | null>(null);
   /** What was taken back last, to be had again. */
   gone = $state<string | null>(null);
+  /** After how many letters it was left off in the loom, for the page to be opened there. */
+  opens: number | null = null;
   /** Who changed the text last. What was typed is there as it is typed; anything else is turned into. */
   last = $state<"you" | "model">("model");
   /** For what the model wrote, where the text was before it was asked. */
@@ -160,6 +162,20 @@ class Page {
     const end = this.own ? null : this.end?.nodeId;
     if (!end) return;
     await this.ask(end, at < cutFrom && was ? was : end);
+  }
+  /** End the text at a place before its end, to be written on from there. What stood behind that stays in the loom, and can be had again. */
+  async cut(at: number): Promise<void> {
+    if (this.busy) return;
+    await this.settle();
+    const was = this.end?.nodeId ?? null, text = this.text.slice(0, at);
+    if (!was || !text.trim() || !this.text.slice(at).trim()) return;
+    simpleUi.versus = null;
+    this.holds = was;
+    this.type(text);
+    this.last = "model";
+    await this.settle();
+    this.holds = null;
+    this.gone = was;
   }
   /** A text that was begun before there was anyone to go on with it. */
   async begin(text: string): Promise<void> { this.type(this.text + text); await this.go(); }

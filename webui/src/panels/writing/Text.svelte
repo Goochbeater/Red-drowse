@@ -2,6 +2,7 @@
   // The text, and the place it is typed into, as one. What is seen are its words, each an element of its own: yours in ink,
   // the model's in its light. The field lies over them see-through and has the caret, the selection and the keys, so that
   // it is written in as any text is. A word of the model's opens when it is pressed.
+  import { reaches, wordsIn, type Placed } from "../../lib/writing/crossing";
   import { onMount, untrack } from "svelte";
   import { fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import { sheet, type Taken } from "../../lib/ink/change";
@@ -201,6 +202,14 @@
   export function element({ turn, token }: Word): HTMLElement | null { return words?.querySelector<HTMLElement>(`[data-w="${turn}:${token}"]`) ?? null; }
   /** It comes in where something else stood a moment ago. */
   export function fades(): void { words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMotion() ? 1 : 220, delay: 50, fill: "backwards", easing: "ease-out" }); }
+  /** Its words as they stand, for the way to the loom and back (lib/writing/crossing). */
+  export function placed(): Placed[] {
+    const own = words.getBoundingClientRect(), size = parseFloat(getComputedStyle(words).fontSize), [up] = reaches(size);
+    let time = -1, dx = 0, dy = 0;
+    // (Asked once in every picture, where all of it is.)
+    const moved = () => { const now = document.timeline.currentTime as number; if (now === time) return; time = now; const box = words.getBoundingClientRect(); dx = box.left - own.left; dy = box.top - own.top; };
+    return wordsIn(words).map(({ at, text, box, by }) => ({ at, text, now: () => { moved(); return [box.left + dx, box.top + dy + up, size] as const; }, color: () => getComputedStyle(by).color }));
+  }
   export function box(): DOMRect { return host.getBoundingClientRect(); }
   export function selects(): boolean { return field.selectionStart !== field.selectionEnd; }
   /** The word of the model's that the caret stands in or after. */

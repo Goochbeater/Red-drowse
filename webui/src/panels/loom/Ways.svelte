@@ -2,7 +2,8 @@
   // What can be written from the passage in hand: how many ways on, how long each of them, from here or from the end of
   // every branch. How much that is stands on the button before anything is asked for; while it is being written, how far
   // it has come, and a way to stop it.
-  import { IconButton, Segmented, fadeIn } from "@stdlogits/logprob";
+  import { untrack } from "svelte";
+  import { IconButton, Segmented, fadeIn, reducedMotion } from "@stdlogits/logprob";
   import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { MOST, held, progress, stop, ways, write, type Long } from "../../lib/loom/ways.svelte";
 
@@ -16,9 +17,18 @@
   const many = $derived(held.ends.length), all = $derived(Math.min(MOST, many * Math.max(1, Math.min(n, Math.floor(MOST / Math.max(1, many))))));
   /** On a phone there is room for one of the two: seen whole it is about all of it, seen near about what is in hand. */
   const both = $derived(many > 1 && !less), whole = $derived(less && held.far && many > 1);
+
+  // (On a phone it is a row less while they are written: what stands over it follows.)
+  let own: HTMLElement, high = 0;
+  const writes = $derived(at !== null);
+  $effect.pre(() => { void writes; high = own?.offsetHeight ?? 0; });
+  $effect(() => {
+    void writes;
+    untrack(() => { const to = own.offsetHeight; if (high && Math.abs(to - high) > 2) own.animate([{ height: `${high}px`, overflow: "clip" }, { height: `${to}px`, overflow: "clip" }], { duration: reducedMotion() ? 1 : 220, easing: "cubic-bezier(.3,0,.1,1)" }); });
+  });
 </script>
 
-<div class="ways" class:narrow class:tight>
+<div bind:this={own} class="ways" class:narrow class:tight>
   {#if at}
     <p class="at" in:fadeIn role="status"><b>Writing {at.at} of {at.of}</b></p>
     <span class="end">
@@ -42,7 +52,7 @@
 </div>
 
 <style>
-  .ways { display: flex; align-items: center; gap: 6px 14px; padding: 0 0 6px 10px; color: var(--ink2); font: var(--type-control); }
+  .ways { box-sizing: border-box; display: flex; align-items: center; gap: 6px 14px; padding: 0 0 6px 10px; color: var(--ink2); font: var(--type-control); }
   .at { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
   .many { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; cursor: pointer; }
   .dots { display: flex; }

@@ -18,6 +18,7 @@
   import { stir } from "../../lib/river/panes";
   import { Follow } from "../../lib/writing/follow";
   import { page, stillThere } from "../../lib/writing/page.svelte";
+  import { after, type Stand } from "../../lib/writing/crossing";
   import { textOf } from "../../lib/writing/spans";
   import type { Glow } from "../simple/Glows.svelte";
   import Head from "./Head.svelte";
@@ -145,7 +146,7 @@
   }
 
   // A text that is opened is opened at its end, and stays there until somebody does something: its lines may still find their width.
-  let opened: string | null = null, still = false;
+  let opened: string | null = null, still = false, set = false;
   $effect(() => { void long; void under; void high; if (still && !simpleUi.reading && !genStatus.active) untrack(() => { const by = ends(); if (by > 0) scroller.scrollTop += by; }); });
   onMount(() => { const moves = () => { still = false; }; for (const what of ["pointerdown", "wheel", "keydown", "touchstart"]) addEventListener(what, moves, { capture: true, passive: true }); return () => { for (const what of ["pointerdown", "wheel", "keydown", "touchstart"]) removeEventListener(what, moves, { capture: true }); }; });
   $effect(() => {
@@ -153,7 +154,17 @@
     if (!high || !root || root === opened) return;
     opened = root;
     still = true;
-    untrack(() => void tick().then(tick).then(() => { if (simpleUi.reading || genStatus.active) return; const by = ends(); if (by > 0) scroller.scrollTop += by; }));
+    untrack(() => void tick().then(tick).then(() => {
+      const { opens } = page;
+      set = true;
+      page.opens = null;
+      if (simpleUi.reading || genStatus.active || !text) return;
+      const by = ends();
+      if (by > 0) scroller.scrollTop += by;
+      // (From the loom it is opened where one was looking.)
+      const box = opens === null || by <= 0 ? null : text.letters(Math.max(0, after(page.text, opens) - 1), after(page.text, opens)), low = box ? host.getBoundingClientRect().top + (high - under) * 0.62 - box.bottom : 0;
+      if (low > 0) { still = false; scroller.scrollTop -= low; }
+    }));
   });
 
   /** The line the caret is on stays in sight, above the bar and, on a phone, above the keyboard. */
@@ -277,6 +288,12 @@
   export function word(turn: number, _channel: string, token: number): HTMLElement | null { return text?.element({ turn, token }) ?? null; }
   /** Look at another word in the place of one; null: as it was. */
   export function swap(turn: number, _channel: string, token: number, other: string | null): void { page.trying = other === null ? null : { turn, token, text: other }; }
+  /** Where its words stand, for the way to the loom and back; null, while it isn't opened yet. */
+  export function stand(): Stand | null {
+    if (!set || !text) return null;
+    const box = host.getBoundingClientRect(), bottom = box.bottom - foot, first = fresh && !down;
+    return { words: text.placed(), seen: (_, y) => Math.max(0, Math.min(1, first ? 1 : (y - box.top) / 40, (bottom - 12 - y) / 32)) };
+  }
   export function latest(): void { follow.away = away = false; follow.on(); }
   export function bring(turn: number, _channel: string, token: number, from: number, to: number, now = false): void {
     const box = text?.element({ turn, token })?.getBoundingClientRect();

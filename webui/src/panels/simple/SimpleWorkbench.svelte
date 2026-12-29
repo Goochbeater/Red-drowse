@@ -26,6 +26,7 @@
   import SimpleComposer from "./SimpleComposer.svelte";
   import Page from "../writing/Page.svelte";
   import Tools from "../writing/Tools.svelte";
+  import { after, crossing } from "../../lib/writing/crossing";
   import { page } from "../../lib/writing/page.svelte";
   import { keyboard } from "../../lib/writing/keyboard.svelte";
   import { unlit } from "../../lib/river/panes";
@@ -144,10 +145,30 @@
     else void fork((node, raw) => sendTextFork(node, raw, word), word);
   }
 
-  /** From the loom to the page, with the text up to the passage in hand on it. */
+  // From the page to the loom and back the words of the text go from their place in the one to their place in the other.
+  let surface = untrack(() => viewMode.surface);
+  $effect.pre(() => {
+    const now = viewMode.surface;
+    untrack(() => {
+      const was = surface;
+      surface = now;
+      if (was === now) return;
+      if (!writes || !(was === "chat" && now === "loom" || was === "loom" && now === "chat")) { crossing.end(); return; }
+      if (now === "loom") { crossing.go(host, "loom", paper?.stand() ?? null, (late) => (page.typed && !late ? null : loom?.stand() ?? null)); return; }
+      const from = loom?.stand() ?? null;
+      page.opens = loom?.left() ?? null;
+      crossing.go(host, "page", from, () => paper?.stand() ?? null);
+    });
+  });
+  onMount(() => () => crossing.end());
+
+  /** From the loom to the page, with the text up to the passage in hand on it, or up to the word that was pressed. */
   async function writeHere(): Promise<void> {
     const at = simpleUi.loomFocusNodeId;
     if (at && at !== loomTree.active_node_id) await loomNavigate(at);
+    await tick();
+    const word = loom?.left(true) ?? null;
+    if (word !== null) { await page.cut(after(page.text, word)); await tick(); }
     simpleUi.loomFocusNodeId = null;
     setSimpleSurface("chat");
     await tick();
@@ -303,4 +324,12 @@
   .settled { transition: translate var(--shift) var(--ease), width var(--shift) var(--ease); }
   @media (max-width: 859px) { .dock { padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
   .dock.lifted { padding-bottom: 8px; }
+  /* (On their way between the page and the loom: lib/writing/crossing.) */
+  .simple :global(> .crossing) { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  .simple :global(> .crossing > span) { position: absolute; left: 0; top: 0; transform-origin: 0 0; white-space: pre; }
+  :global([data-crossing] .writing .words), :global([data-crossing] .loom .passage.on .lines) { visibility: hidden; }
+  :global([data-crossing="loom"] .loom .passage:not(.on) .in), :global([data-crossing="loom"] .loom .passage.on .head), :global([data-crossing="loom"] .loom .byway) { animation: later 260ms 240ms ease-out backwards; }
+  :global([data-crossing="page"] .writing .under), :global([data-crossing] .loom .lines > i) { opacity: 0 !important; }
+  :global(.writing .under), :global(.loom .lines > i:not(.caret)) { transition: opacity 220ms ease-out; }
+  @keyframes -global-later { from { opacity: 0; } }
 </style>
