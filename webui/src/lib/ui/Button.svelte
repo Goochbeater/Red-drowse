@@ -92,6 +92,7 @@
   .solid { padding-inline: var(--s5); background: var(--ink); color: var(--paper); }
   .solid.sm { padding-inline: var(--s4); }
   .solid.accented { background: var(--btn-accent); }
+  .solid:disabled { opacity: 1; background: var(--wash2); color: var(--ink-off); }
   .solid:hover:not(:disabled) { opacity: 0.86; }
 
   .ghost, .danger { background: var(--wash); }

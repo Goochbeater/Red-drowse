@@ -326,8 +326,8 @@
   .does { display: flex; flex-wrap: wrap; gap: 8px; }
   .does button, .again { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
   .does button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 24%, transparent); }
-  .does .go { background: var(--ink); color: var(--paper); }
-  .does .go:disabled { opacity: var(--off); }
+  .does .go { background: var(--ink); color: var(--paper); transition: background-color var(--glide) var(--ease), color var(--glide) var(--ease); }
+  .does .go:disabled { background: var(--wash2); color: var(--ink-off); }
   output { align-self: center; padding: 0 4px; color: var(--ink2); font: 600 15px/20px var(--text); font-variant-numeric: tabular-nums; }
   .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
   h3 { margin: 0; color: var(--ink2); font: 600 14px/20px var(--text); }

@@ -248,6 +248,6 @@
   .foot p { width: 100%; margin: 0; color: var(--ink2); font: 500 14px/20px var(--text); text-wrap: pretty; }
   .foot button { height: 44px; padding: 0 18px; border-radius: 22px; }
   .foot button:not(.go) { background: var(--wash2); }
-  .foot .go { background: var(--ink); color: var(--paper); }
-  .foot .go:disabled { opacity: var(--off); }
+  .foot .go { background: var(--ink); color: var(--paper); transition: background-color var(--glide) var(--ease), color var(--glide) var(--ease); }
+  .foot .go:disabled { background: var(--wash2); color: var(--ink-off); }
 </style>

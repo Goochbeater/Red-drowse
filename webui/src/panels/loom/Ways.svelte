@@ -53,10 +53,10 @@
   .many input { position: absolute; left: 0; top: 0; width: 104px; height: 100%; margin: 0; opacity: 0; cursor: pointer; touch-action: pan-y; }
   .many:has(input:focus-visible) .dots { border-radius: 10px; outline: 2px solid var(--tint); }
   .end { display: flex; gap: 6px; margin-left: auto; }
-  .end button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--wash2); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .end button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--wash2); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: background-color var(--glide) var(--ease), color var(--glide) var(--ease), scale var(--fast) var(--ease); }
   .end button:active:not(:disabled) { scale: 0.97; }
   .end .go { background: var(--ink); color: var(--paper); }
-  .end button:disabled { opacity: var(--off); cursor: default; }
+  .end button:disabled { background: var(--wash2); color: var(--ink-off); cursor: default; }
   .eye { display: flex; gap: 4px; margin-left: auto; }
   .narrow { flex-wrap: wrap; padding-left: 8px; }
   .narrow :global(.seg) { margin-left: -4px; }
