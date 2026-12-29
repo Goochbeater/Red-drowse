@@ -5,7 +5,7 @@ import { createServer } from "vite";
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 
 try {
-  const { around, lit, reach, told } = await server.ssrLoadModule("/src/lib/river/shed.ts");
+  const { FAR, around, lit, reach, shown, told } = await server.ssrLoadModule("/src/lib/river/shed.ts");
   const button = { x: 400, y: 300, w: 120, h: 40, round: 20 }, bar = { x: 100, y: 500, w: 900, h: 60, round: 28 }, cell = 16;
   /** Lights of one color, as `lit` gives them. */
   const lights = (list, color = [0.2, 0.5, 1]) => Float32Array.from(list.flatMap(([x, y, much = 1]) => [x, y, ...color.map((c) => c * much), much]));
@@ -44,9 +44,9 @@ try {
 
   // Told to the style sheet: once around and closed, nothing where there is nothing, brighter for more light, in its color.
   const stops = (text) => [...text.matchAll(/rgb\((\d+) (\d+) (\d+)\/([\d.]+)\) (-?[\d.]+)deg/g)].map((m) => m.slice(1).map(Number)), most = (text) => Math.max(...stops(text).map((s) => s[3]));
-  assert.equal(told(new Float32Array(4 * rim.length), rim, true), "");
+  assert.equal(told(shown(new Float32Array(4 * rim.length), true), rim), "");
   for (const dark of [true, false]) {
-    const said = told(from([[mx, my - 60, 20]]), rim, dark), more = told(from([[mx, my - 60, 60]]), rim, dark), all = stops(said);
+    const said = told(shown(from([[mx, my - 60, 20]]), dark), rim), more = told(shown(from([[mx, my - 60, 60]]), dark), rim), all = stops(said);
     assert.ok(said.startsWith("conic-gradient(") && all[0][4] < 0 && all.at(-1)[4] >= 360 && all.every((s, k) => k === 0 || s[4] >= all[k - 1][4]));
     assert.ok(most(more) > most(said) && most(more) <= 1);
     const [r, g, b] = all.reduce((best, s) => (s[3] > best[3] ? s : best));

@@ -283,7 +283,7 @@ export class Stage {
     const window_ = () => { this.window = [innerWidth, innerHeight]; this.sized = performance.now(); };
     const theme = () => { this.river?.night(night()); this.wake(scene); };
     const touch = () => { this.touched = performance.now(); this.wake(scene); };
-    const sized = new ResizeObserver(size), themed = onNight(theme), sight = new IntersectionObserver(([one]) => { this.hidden = !one.isIntersecting; if (this.hidden) dim(this); else this.wake(scene); }, { rootMargin: "40px 0px" });
+    const sized = new ResizeObserver(size), themed = onNight(theme), sight = new IntersectionObserver(([one]) => { this.hidden = !one.isIntersecting; if (this.hidden) { dim(this); this.dull(); } else this.wake(scene); }, { rootMargin: "40px 0px" });
     sized.observe(scene.host);
     sight.observe(scene.host);
     // (Zooming a page changes how fine it is, and not always how large anything on it.)
@@ -425,8 +425,7 @@ export class Stage {
     this.owed = false;
     if (!bodies.length) { dim(this); return; }
     this.told = now;
-    const { left, top } = canvas.getBoundingClientRect();
-    river.ask(Math.max(12, Math.min(24, Math.ceil(Math.max(this.box.w, this.box.h) / 60))), (glow) => { if (this.river === river && this.top) shed(this, glow, left, top, bodies); });
+    river.ask(Math.max(12, Math.min(24, Math.ceil(Math.max(this.box.w, this.box.h) / 60))), (glow) => { if (this.river === river && this.top && !this.hidden) shed(this, glow, bodies); });
   }
   private told = -1e4;
   /** The picture has changed since that was told last. */

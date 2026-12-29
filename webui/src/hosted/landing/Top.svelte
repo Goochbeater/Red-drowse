@@ -53,7 +53,7 @@
     };
     // (Behind Daughter's page it rests.)
     const app = host.closest("#app"), away = () => app?.hasAttribute("data-under") === true;
-    const back = new MutationObserver(() => wake()); if (app) back.observe(app, { attributes: true, attributeFilter: ["data-under"] });
+    const back = new MutationObserver(() => { if (away()) dull(lamp); else wake(); }); if (app) back.observe(app, { attributes: true, attributeFilter: ["data-under"] });
     const step = (now: number) => {
       frame = 0; if (stop || !sea || !seen || document.hidden || away()) return;
       if (last && now - last < SEEN) { frame = requestAnimationFrame(step); return; }
@@ -61,8 +61,9 @@
       // (By the time that has been drawn: a frame that took long doesn't cut it short.)
       if (risen < DAWN) { risen += 1000 * dt; const u = Math.min(1, risen / DAWN); sea.dawn = u * (2 - u); }
       if (goes) { const gone = Math.min(1, (now - left) / goes); sea.shown = 1 - gone; sea.mirrors = [1 - gone, 1 - gone]; }
-      if (panes.size) { const all = canvas_.getBoundingClientRect(); sea.slabs = standsOver(lamp, sea, all, all.top + (eye.horizon + box.h) / 2, now, dt).slabs; if (sea.slabs.length) sea.ground = ground(); } else sea.slabs = [];
-      sea.draw(clock, { ...eye, along }, fade()); if (sea.shown > 0) frame = requestAnimationFrame(step);
+      // (What stood in it goes with it, as it was: whatever comes next takes it from there.)
+      if (!goes) { if (panes.size) { const all = canvas_.getBoundingClientRect(); sea.slabs = standsOver(lamp, sea, all, all.top + (eye.horizon + box.h) / 2, now, dt).slabs; if (sea.slabs.length) sea.ground = ground(); } else sea.slabs = []; }
+      sea.draw(clock, { ...eye, along }, fade()); if (sea.shown > 0) frame = requestAnimationFrame(step); else dull(lamp);
     };
     // (Glass that stands over it is drawn by it.)
     const lamp = { wake: () => wake(), stir: (x: number, y: number, much: number) => { const at = canvas_.getBoundingClientRect(); sea?.drop(x - at.left, y - at.top, 0.3 * much, { ...eye, along }, clock); } };
@@ -86,7 +87,7 @@
     const over = (event: PointerEvent) => { if (!sea || still) return; const own = host.getBoundingClientRect(), x = event.clientX - own.left, y = event.clientY - own.top, now = performance.now(); if (from && Math.hypot(x - from.x, y - from.y) < 46) return; if (from && now - from.at < 60) return; const fast = from ? Math.min(1, Math.hypot(x - from.x, y - from.y) / 160) : 0.3; from = { x, y, at: now }; if (event.pointerType === "mouse") sea.drop(x, y, 0.1 + 0.1 * fast, { ...eye, along }, clock); };
     const down = (event: PointerEvent) => { if (!sea || still) return; const own = host.getBoundingClientRect(); sea.drop(event.clientX - own.left, event.clientY - own.top, 0.42, { ...eye, along }, clock); };
     let ended = false; void document.fonts.ready.then(() => document.fonts.load(style().font, "drowse")).catch(() => undefined).then(() => { if (!ended) start(); });
-    const sized = new ResizeObserver(() => { if (sea || look.plain) lay(); if (sea && seen && !still && !away()) sea.draw(clock, { ...eye, along }, fade()); }), themed = onNight(() => { colours(); if (!sea) lay(); else wake(); }), view = new IntersectionObserver(([one]) => { seen = one.isIntersecting; if (seen) wake(); });
+    const sized = new ResizeObserver(() => { if (sea || look.plain) lay(); if (sea && seen && !still && !away()) sea.draw(clock, { ...eye, along }, fade()); }), themed = onNight(() => { colours(); if (!sea) lay(); else wake(); }), view = new IntersectionObserver(([one]) => { seen = one.isIntersecting; if (seen) wake(); else dull(lamp); });
     sized.observe(host); view.observe(canvas_); document.addEventListener("visibilitychange", wake); host.addEventListener("pointermove", over, { passive: true }); host.addEventListener("pointerdown", down, { passive: true });
     const come = (event: PageTransitionEvent) => { if (event.persisted) wake(); };
     addEventListener("pageshow", come);
