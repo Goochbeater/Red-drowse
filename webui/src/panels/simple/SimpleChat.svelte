@@ -178,7 +178,10 @@
     const box = replies[`${turnIdx}:${channel}`]?.element(token)?.getBoundingClientRect();
     if (!box || (box.top >= top && box.bottom <= bottom)) return;
     away = true;
-    scroller.scrollBy({ top: box.top - (top + (bottom - top) * 0.5), behavior: now || reducedMotion() ? "auto" : "smooth" });
+    const far = box.top - (top + (bottom - top) * 0.5);
+    // (The room under the last line grows as the sheet comes: a word near the end would have nowhere to go yet.)
+    if (scroller.scrollTop + far > end()) { column.style.transitionProperty = "translate"; void column.offsetHeight; column.style.transitionProperty = ""; }
+    scroller.scrollBy({ top: far, behavior: now || reducedMotion() ? "auto" : "smooth" });
   }
 
   // ---- what can be done with a reply ---------------------------------------------------------------

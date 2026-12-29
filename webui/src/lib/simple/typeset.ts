@@ -114,3 +114,10 @@ export function split(text: string): [string, string] {
   const lead = /^[ \t]+/.exec(text)?.[0] ?? "";
   return lead.length === text.length ? ["", text] : [lead, text.slice(lead.length)];
 }
+
+/** Pieces in runs of code and of what isn't, each with the place of its first piece. */
+export function runs(pieces: readonly Piece[]): { at: number; code: boolean; own: Piece[] }[] {
+  const out: { at: number; code: boolean; own: Piece[] }[] = [];
+  pieces.forEach((piece, i) => { const last = out.at(-1); if (last?.code === piece.code) last.own.push(piece); else out.push({ at: i, code: piece.code, own: [piece] }); });
+  return out;
+}

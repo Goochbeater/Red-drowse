@@ -7,7 +7,7 @@
   import type { TokenScore } from "../../lib/types";
   import { sheet, type Taken } from "../../lib/ink/change";
   import { shine } from "../../lib/river/panes";
-  import { split, typeset, type Piece } from "../../lib/simple/typeset";
+  import { runs, split, typeset, type Piece } from "../../lib/simple/typeset";
 
   let { tokens = null, text = "", node = null, writing = false, pressed = null, parts = null, quiet = false, onpress }: {
     tokens?: readonly TokenScore[] | null;
@@ -117,7 +117,9 @@
   export function element(token: number): HTMLElement | null { return host?.querySelector<HTMLElement>(`[data-w="${token}"]`) ?? null; }
 </script>
 
-{#snippet set(pieces: readonly Piece[])}{#each pieces as piece, i (`${piece.token}:${i}`)}{@const [lead, word] = split(piece.text)}{lead}{#if known && onpress && word.trim()}{@const u = /[\p{L}\p{N}]/u.test(word) ? doubt(piece.token) : 0}<span class="w" class:on={pressed === piece.token} class:parts={parts === piece.token} class:at={at === piece.token} class:b={piece.strong} class:i={piece.em} class:c={piece.code} class:doubt={u > 0.02} class:later={other && !other.cut && piece.token > other.token} style:--u={u > 0.02 ? u.toFixed(2) : undefined} data-w={piece.token} use:arrive={piece.token}>{word}</span>{:else}<span class:b={piece.strong} class:i={piece.em} class:c={piece.code && word.trim() !== ""} data-t={word.trim() ? "" : undefined}>{word}</span>{/if}{/each}{/snippet}
+<!-- (A run of code is one: its words share a ground, or every token would stand apart from the next.) -->
+{#snippet set(pieces: readonly Piece[])}{#each runs(pieces) as { at: from, code, own } (from)}{#if code}<code>{@render each(own, from)}</code>{:else}{@render each(own, from)}{/if}{/each}{/snippet}
+{#snippet each(pieces: readonly Piece[], from: number)}{#each pieces as piece, i (`${piece.token}:${from + i}`)}{@const [lead, word] = split(piece.text)}{lead}{#if known && onpress && word.trim()}{@const u = /[\p{L}\p{N}]/u.test(word) ? doubt(piece.token) : 0}<span class="w" class:on={pressed === piece.token} class:parts={parts === piece.token} class:at={at === piece.token} class:b={piece.strong} class:i={piece.em} class:doubt={u > 0.02} class:later={other && !other.cut && piece.token > other.token} style:--u={u > 0.02 ? u.toFixed(2) : undefined} data-w={piece.token} use:arrive={piece.token}>{word}</span>{:else}<span class:b={piece.strong} class:i={piece.em} data-t={word.trim() ? "" : undefined}>{word}</span>{/if}{/each}{/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div bind:this={host} class="reply" class:reads={known && onpress} role="group" aria-label={known && onpress ? "Reply. Arrow keys move between its words, Enter reads one." : "Reply"} tabindex={known && onpress ? 0 : undefined} onclick={press} onkeydown={key} onblur={() => { at = null; }}>
@@ -144,13 +146,13 @@
   .li + .li { margin-top: -6px; }
   .mark { position: relative; color: var(--ink3); font-variant-numeric: tabular-nums; }
   .mark:not(.num)::before { content: ""; position: absolute; left: 3px; top: 12px; width: 5px; height: 5px; border-radius: 50%; background: color-mix(in oklch, var(--deep), var(--late)); }
-  pre { padding: var(--s3) var(--s4); overflow-x: auto; border-radius: var(--r-box); background: color-mix(in oklab, var(--wash) 88%, transparent); font: 400 14.5px/23px var(--text); white-space: pre; overflow-wrap: normal; tab-size: 2; font-variant-numeric: tabular-nums; }
+  /* (Code breaks its lines as the rest does: in a box that is scrolled by itself the mark of a pressed word would stay behind.) */
+  pre { padding: var(--s3) var(--s4); border-radius: var(--r-box); background: color-mix(in oklab, var(--wash) 88%, transparent); font: 400 14.5px/23px var(--text); white-space: pre-wrap; tab-size: 2; font-variant-numeric: tabular-nums; }
   blockquote { padding-left: var(--s4); border-left: 3px solid var(--wash2); color: var(--ink2); }
   hr { width: 72px; height: 2px; border: 0; border-radius: 2px; background: var(--wash2); }
   .b { font-weight: 650; }
   .i { font-style: italic; }
-  .c { padding: 0.08em 0.28em; border-radius: var(--r-chip); background: var(--wash); font-size: 0.93em; }
-  pre .c { padding: 0; background: none; font-size: 1em; }
+  code { padding: 0.08em 0.28em; border-radius: var(--r-chip); background: var(--wash); font: inherit; font-size: 0.93em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 
   .w { position: relative; border-radius: 5px; cursor: pointer; transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease), color var(--fast) var(--ease); }
   .doubt { background-image: linear-gradient(color-mix(in oklab, var(--tint) calc(var(--u) * 72%), transparent), color-mix(in oklab, var(--tint) calc(var(--u) * 72%), transparent)); background-repeat: no-repeat; background-position: 0 94%; background-size: 100% 2px; }
