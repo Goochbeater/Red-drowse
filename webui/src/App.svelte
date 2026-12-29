@@ -753,7 +753,7 @@
     .views :global(.seg button) { height: 36px; padding: 0 clamp(8px, 3.8vw, 16px); }
     .mark { margin-right: auto; }
     .dw-top-end { margin-left: 0; min-width: 0; }
-    .dw-model { min-width: 0; padding: 0 clamp(12px, 4.4vw, 16px); }
+    .dw-model { min-width: 0; padding: 0 clamp(11px, 5.6vw - 6px, 16px); }
     .dialog, .dialog.narrow { inset: auto 0 0; box-sizing: border-box; width: 100%; max-height: calc(100dvh - var(--s4)); padding-inline: var(--shore); border-radius: var(--r-pane) var(--r-pane) 0 0; }
     .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { font-size: 24px; line-height: 32px; }
     .booting { inset: 80px var(--s4) auto; }
