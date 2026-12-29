@@ -62,7 +62,7 @@ export class WorkerRpcTransport {
   private eventsPaused = false;
   private sequenceBarrierActive = false;
   private closed = false;
-  /** Why it is closed, for whoever asks it for something afterwards. */
+  /** What whoever asks it for something afterwards is told. */
   private closedBy: Error = new Error("Runtime worker is closed");
   /** The worker has answered once: its own file is there. */
   private heard = false;
@@ -163,10 +163,11 @@ export class WorkerRpcTransport {
     this.worker.removeEventListener("error", this.onWorkerError);
     this.worker.removeEventListener("messageerror", this.onMessageError);
     this.worker.terminate();
-    this.closedBy = code ? Object.assign(new Error(reason), { code }) : new Error(reason);
+    const failure = code ? Object.assign(new Error(reason), { code }) : new Error(reason);
+    if (code) this.closedBy = failure;
     for (const pending of this.pending.values()) {
       if (pending.timeout) clearTimeout(pending.timeout);
-      pending.reject(this.closedBy);
+      pending.reject(failure);
     }
     this.pending.clear();
     for (const listener of this.failureListeners) listener(reason);
