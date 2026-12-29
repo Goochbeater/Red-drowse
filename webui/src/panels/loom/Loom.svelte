@@ -1005,7 +1005,8 @@
   .byway { position: absolute; left: 0; top: 0; z-index: 1; opacity: var(--near); color: var(--ink3); font: 400 16px/24px var(--text); white-space: pre; transition: color var(--fast) var(--ease); }
   .byway small { margin-left: 7px; color: var(--ink3); font: 500 12px/24px var(--text); font-variant-numeric: tabular-nums; }
   .byway.over { color: var(--ink); }
-  .caret { position: absolute; width: 6px; height: 19px; border-radius: 3px; background: var(--tint); }
+  /* (Between two words there are 4 px: any wider, and it stands on the next one's first letter.) */
+  .caret { position: absolute; width: 2px; height: 19px; border-radius: 1px; background: var(--tint); }
   .pressed { position: absolute; height: 26px; padding: 0 2px; border-radius: 6px; background: var(--tint); color: var(--paper); font: 400 16px/26px var(--text); white-space: pre; }
   .hit { position: absolute; z-index: -1; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 34%, transparent); opacity: var(--near); }
   .under { position: absolute; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 24%, transparent); }
