@@ -59,6 +59,8 @@
   let runtimeRecovery = $state<string | null>(null);
   let shellSnapshot = $state<HostedShellSnapshot | null>(null);
   let entryView: EntryView = $state("resolving");
+  // (How much of the window a scrollbar takes: where a page has none, its header stands as wide as where there is one.)
+  if (typeof document !== "undefined") document.documentElement.style.setProperty("--bar", `${Math.min(20, Math.max(0, innerWidth - document.documentElement.getBoundingClientRect().width))}px`);
   let loadingStatus = $state("One moment");
   let firstRun = $state(true);
   let runtimeDialog: HTMLElement | null = $state(null);

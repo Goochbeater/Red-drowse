@@ -183,7 +183,8 @@
 <div class="instruments">
   <ReplyView />
   <div class="lines" aria-label="Instruments">
-    {#if hovered}<p class="meta hover">at <span class="dw-ws">{hovered.lead ? "·" : ""}</span>{hovered.text}</p>{/if}
+    <!-- (Its line is kept, so that nothing under it moves as the pointer goes over the words.) -->
+    <p class="meta hover">{#if hovered}at <span class="dw-ws">{hovered.lead ? "·" : ""}</span>{hovered.text}{:else}&nbsp;{/if}</p>
     <Fold id="lens" title="Lens" value={values.lens}><JLensPanel /></Fold>
     {#if unitsOn}<Fold id="units" title="Unit probes" value={values.units}><ProbeRack family="units" /></Fold>{/if}
     <Fold id="probes" title={unitsOn ? "Concept probes" : "Probes"} value={values.probes}><ProbeRack family={unitsOn ? "geometry" : undefined} /></Fold>

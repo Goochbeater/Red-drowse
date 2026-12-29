@@ -38,6 +38,9 @@
 .dw-model .meta { color: var(--ink3); }
 .dw-model-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
+/* (A room that comes back shows what is chosen from its first frame: the thumb was only hidden along with it.) */
+.seg:has(> [aria-pressed="true"]) > .glide-thumb { opacity: 1 !important; }
+
 /* ---------- the light of a picture on what stands about it: what falls where on a rim is told by lib/river/shed */
 
 @property --shed { syntax: "*"; inherits: false; }

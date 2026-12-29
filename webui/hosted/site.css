@@ -86,3 +86,4 @@
 
 /* The app and the page that lets one in don't scroll: their light goes to the window's edge, and no room is kept there for a scrollbar that never comes. */
 html:has(.app-route:not(.under), .arrival, .entry-loading) { scrollbar-gutter: auto; }
+html:has(.app-route:not(.under), .arrival, .entry-loading) .dw-top { margin-right: var(--bar, 0px); }
