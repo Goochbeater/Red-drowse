@@ -110,7 +110,10 @@ vec3 day(vec4 point, vec3 near, vec3 veil){
   return seen;
 }
 void main(){
-  vec2 page = vec2(uv.x, 1. - uv.y)*frame.xy; vec4 l = texture(sharp, uv), b1 = texture(soft1, uv), b2 = texture(soft2, uv), b3 = texture(soft3, uv);
+  vec2 page = vec2(uv.x, 1. - uv.y)*frame.xy; float up = eye.y - page.y;
+  // (High over the water there is nothing but the night, and that is a good part of the picture.)
+  if(up > 200. && said <= 0.){ paint = vec4(paper + (hash(gl_FragCoord.xy + fract(clock)*61.) - .5)/255., 1.); return; }
+  vec4 l = texture(sharp, uv), b1 = texture(soft1, uv), b2 = texture(soft2, uv), b3 = texture(soft3, uv);
   // The light comes on at the horizon, and from there toward the shore: the strongest lights are seen first.
   float near = clamp((page.y - eye.y)/max(frame.y - eye.y, 1.), 0., 1.), on1 = smoothstep(0., 1., (dawn*1.7 - near*.7)); on1 *= on1; l *= on1; b1 *= on1; b2 *= on1; b3 *= on1;
   vec3 light = l.rgb*1.3 + (b1.rgb*.72 + b2.rgb*.6 + b3.rgb*.5)*glow;
@@ -174,6 +177,7 @@ export class Sea {
     this.half = gl.getExtension("EXT_color_buffer_float") !== null || gl.getExtension("EXT_color_buffer_half_float") !== null; gl.getExtension("OES_texture_float_linear");
     this.programs = { lights: this.program(LIGHTS_VS, LIGHTS_FS), soften: this.program(QUAD, SOFTEN), seen: this.program(QUAD, SEEN) };
     this.mask = gl.createTexture()!; this.letters = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.letters); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   }
 
   private program(vs: string, fs: string, kept?: string[]): Program {
@@ -202,8 +206,8 @@ export class Sea {
     set(); const all = pen.measureText(name.text), low = pen.measureText("o"), pad = (low.actualBoundingBoxAscent + low.actualBoundingBoxDescent) * 0.5, box = { x: name.x - pad, y: name.base - all.actualBoundingBoxAscent - pad, w: all.width + 2 * pad, h: 0 };
     box.h = Math.max(name.base + pad, name.button ? name.button.y + name.button.h + pad * 0.6 : 0) - box.y; this.stands = [box.x, box.y, box.w, box.h];
     const draw = (scale: number, colour: string) => { pen.canvas.width = Math.round(box.w * scale); pen.canvas.height = Math.round(box.h * scale); pen.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale); set(); pen.fillStyle = colour; pen.fillText(name.text, name.x, name.base); };
-    // The letters at the page's own fineness; and the same smaller, for the water to mirror, with the button.
-    draw(Math.min(this.dpr, 4096 / box.w), "#f00"); this.load(this.letters, pen.canvas, false);
+    // The letters at the page's own fineness, where they are drawn here; and the same smaller, for the water to mirror, with the button.
+    if (this.letter) { draw(Math.min(this.dpr, 4096 / box.w), "#f00"); this.load(this.letters, pen.canvas, false); }
     draw(Math.min(1, 1024 / box.w), "#f00"); if (name.button) { pen.globalCompositeOperation = "lighter"; pen.fillStyle = "#00f"; pen.beginPath(); pen.roundRect(name.button.x, name.button.y, name.button.w, name.button.h, name.button.r); pen.fill(); }
     this.load(this.mask, pen.canvas, true);
   }
@@ -278,8 +282,11 @@ export class Sea {
     gl.bindFramebuffer(gl.FRAMEBUFFER, whole.id); gl.viewport(0, 0, whole.w, whole.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const { lights, soften, seen } = this.programs;
     this.lay(lights, now, eye);
+    // (Its light is softened no higher over the water than it is looked at.)
+    const high = this.letter ? 1 : Math.min(1, (this.h - eye.horizon + 290) / this.h); gl.enable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND); gl.useProgram(soften.id); gl.uniform1i(soften.at("from"), 0); let from = whole;
-    for (let i = 0; i < soft.length; i += 2) for (const to of [soft[i], soft[i + 1]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.id); gl.viewport(0, 0, to.w, to.h); gl.bindTexture(gl.TEXTURE_2D, from.tex); gl.uniform2f(soften.at("step1"), 1.4 / from.w, 1.4 / from.h); gl.drawArrays(gl.TRIANGLES, 0, 3); from = to; }
+    for (let i = 0; i < soft.length; i += 2) for (const to of [soft[i], soft[i + 1]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.id); gl.viewport(0, 0, to.w, to.h); gl.scissor(0, 0, to.w, Math.ceil(to.h * high)); gl.bindTexture(gl.TEXTURE_2D, from.tex); gl.uniform2f(soften.at("step1"), 1.4 / from.w, 1.4 / from.h); gl.drawArrays(gl.TRIANGLES, 0, 3); from = to; }
+    gl.disable(gl.SCISSOR_TEST);
     this.tell(seen, now, eye); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     [whole.tex, soft[1].tex, soft[3].tex, soft[5].tex, this.letters].forEach((tex, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); }); ["sharp", "soft1", "soft2", "soft3", "letters"].forEach((name, i) => gl.uniform1i(seen.at(name), i));
     gl.uniform3fv(seen.at("paper"), c.paper); gl.uniform3fv(seen.at("ink"), c.ink); gl.uniform1f(seen.at("glow"), this.glow); gl.uniform1f(seen.at("shown"), this.shown); gl.uniform1f(seen.at("dawn"), this.dawn); gl.uniform1f(seen.at("said"), this.letter); gl.uniform4f(seen.at("ends"), 0, ends, 0, 0);
