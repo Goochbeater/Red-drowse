@@ -1637,6 +1637,8 @@
   .tucked .extras.folded { display: none; }
   .tucked .extras > * { flex: none; }
   .tucked .turn-plan-summary { max-width: none; }
+  /* (Stop comes beside Send: the sampling gives it its room, or the row would break and lift the box.) */
+  .tucked .dw-sampling { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   @container (max-width: 620px) { .long { display: none; } .brief { display: inline; } }
   .send { display: inline-flex; align-items: center; gap: var(--s2); margin-left: auto; }
   .stop.held { visibility: hidden; }
@@ -1654,7 +1656,7 @@
     /* (It stands on the window's edge, where a wide shadow would be cut.) */
     .dw-compose { --float: 0 1px 9px rgb(20 22 60 / 0.13); }
     .dw-compose-row { min-height: 44px; flex-wrap: wrap; gap: 0 4px; }
-    .dw-compose-row .dw-sampling { flex: 0 1 auto; min-height: 44px; }
+    .dw-compose-row .dw-sampling { min-height: 44px; }
     .more, .extras > * { flex: none; min-height: 44px; }
     .dw-compose .dw-button, .dw-compose .dw-quiet { height: 44px; }
   }
