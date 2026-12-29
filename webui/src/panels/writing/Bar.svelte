@@ -67,6 +67,8 @@
   @media (max-width: 720px), (max-height: 520px) { :global(form.writing-bar.pane-field) { --float: 0 1px 9px rgb(20 22 60 / 0.13); } }
   /* The words the model is writing over it light its upper edge (lib/river/panes, shine). */
   :global(form.writing-bar::after) { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: radial-gradient(230px 1.6px at var(--shine-x) 0.8px, color-mix(in oklab, var(--shine-c, var(--tint)) 92%, var(--ink)), transparent), radial-gradient(280px 60% at var(--shine-x) 0, color-mix(in oklab, var(--shine-c, var(--tint)) 40%, transparent), transparent); opacity: var(--shine, 0); pointer-events: none; transition: opacity 0.7s var(--ease), --shine-x 0.3s ease-out; }
+  /* (What steers it stands over the button it was set with, clear of it.) */
+  :global(form.writing-bar .chips) { padding: 0 0 8px; }
   .row { display: flex; align-items: center; gap: 6px; min-height: 40px; }
   .left { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
   .go { display: grid; place-items: center; flex: none; height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--ink); color: var(--paper); font: 600 15px/22px var(--text); cursor: pointer; transition: background-color var(--glide) var(--ease), color var(--glide) var(--ease), scale var(--fast) var(--ease); }
