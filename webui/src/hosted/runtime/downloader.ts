@@ -35,6 +35,14 @@ const MAX_PARALLEL_DOWNLOADS = 4;
 const RETAINED_PROBE_BYTES = 8 * 1024 * 1024;
 const ETA_TICK_MS = 1_000;
 const MAX_CURRENT_OBJECT_RESTARTS = 3;
+/** A line that drops for a moment, or a server that is asked too much, is waited out: 1, 2, 4, 8 and 16 seconds, or as long as the server says. */
+const PATIENCE = 5, LONGEST_WAIT_MS = 300_000;
+const BUSY = new Set([429, 502, 503, 504]);
+/** How long a busy server wants to be left alone, if it says so. */
+function askedToWait(headers: Headers): number | null {
+  const said = headers.get("Retry-After") ?? /(?:^|[;,\s])t=(\d+)/u.exec(headers.get("RateLimit") ?? "")?.[1], seconds = said === null || said === undefined ? Number.NaN : Number(said);
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.min(LONGEST_WAIT_MS, 1000 * seconds + 500) : null;
+}
 const RESERVATION_LEASE_MS = 2 * 60 * 1_000;
 const RESERVATION_HEARTBEAT_MS = 30_000;
 const DEFAULT_DURABLE_CHECKPOINT_BYTES = 64 * 1024 * 1024;
@@ -54,6 +62,7 @@ export type ArtifactDownloadErrorCode =
   | "DOWNLOAD_QUOTA_CHECK_FAILED"
   | "DOWNLOAD_NETWORK_ERROR"
   | "DOWNLOAD_REDIRECT_REJECTED"
+  | "DOWNLOAD_HOST_BUSY"
   | "DOWNLOAD_HTTP_REJECTED"
   | "DOWNLOAD_RANGE_INVALID"
   | "DOWNLOAD_BODY_MISSING"
@@ -169,6 +178,10 @@ export interface ArtifactDownloaderDependencies {
   wallNow?: () => number;
   isOnline?: () => boolean;
   waitUntilOnline?: (signal: AbortSignal) => Promise<void>;
+  /** Wait so many milliseconds. */
+  pause?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** How many setbacks in a row a file gets over by itself before the download stops and says so. */
+  patience?: number;
   scheduler?: DownloadScheduler;
   chunkBytes?: number;
   durableCheckpointBytes?: number;
@@ -401,6 +414,8 @@ export class VerifiedArtifactDownloader {
   private readonly wallNow: () => number;
   private readonly isOnline: () => boolean;
   private readonly waitUntilOnline: (signal: AbortSignal) => Promise<void>;
+  private readonly pause: (ms: number, signal: AbortSignal) => Promise<void>;
+  private readonly patience: number;
   private readonly scheduler: DownloadScheduler;
   private readonly chunkBytes: number;
   private readonly durableCheckpointBytes: number;
@@ -422,6 +437,8 @@ export class VerifiedArtifactDownloader {
       typeof navigator === "undefined" || navigator.onLine !== false
     );
     this.waitUntilOnline = dependencies.waitUntilOnline ?? defaultWaitUntilOnline;
+    this.pause = dependencies.pause ?? defaultPause;
+    this.patience = dependencies.patience ?? PATIENCE;
     this.scheduler = dependencies.scheduler ?? {
       setInterval: (callback, delayMs) => globalThis.setInterval(callback, delayMs),
       clearInterval: (handle) => globalThis.clearInterval(handle as number),
@@ -1041,6 +1058,17 @@ export class VerifiedArtifactDownloader {
 
     let probeAttempted = false;
     let restarts = 0;
+    let setbacks = 0;
+    let reached = offset;
+    /** Whether to try again, after a wait. As long as the file gets on in between, that is always so. */
+    const getOver = async (asked: number | null = null): Promise<boolean> => {
+      if (offset > reached) { reached = offset; setbacks = 0; }
+      if (setbacks >= this.patience) return false;
+      setbacks += 1;
+      await this.pause(asked ?? 500 * 2 ** setbacks, signal);
+      throwIfAborted(signal, modelVariantId);
+      return true;
+    };
     while (offset < file.bytes) {
       throwIfAborted(signal, modelVariantId);
       const useProbe = retainFirstRangeProbe && !probeAttempted && offset === 0 &&
@@ -1077,6 +1105,7 @@ export class VerifiedArtifactDownloader {
           throwIfAborted(signal, modelVariantId);
           continue;
         }
+        if (await getOver()) continue;
         throw downloadError(
           "DOWNLOAD_NETWORK_ERROR",
           errorMessage(error, `Downloading ${artifactLabel(file)} failed`),
@@ -1092,6 +1121,12 @@ export class VerifiedArtifactDownloader {
         tracker.setNetworkActive(false);
         await cancelBody(response);
         throw error;
+      }
+
+      if (BUSY.has(response.status) && setbacks < this.patience) {
+        tracker.setNetworkActive(false);
+        await cancelBody(response);
+        if (await getOver(askedToWait(response.headers))) continue;
       }
 
       const responseEtag = response.headers.get("ETag");
@@ -1131,7 +1166,7 @@ export class VerifiedArtifactDownloader {
         tracker.setNetworkActive(false);
         await cancelBody(response);
         throw downloadError(
-          "DOWNLOAD_HTTP_REJECTED",
+          BUSY.has(response.status) ? "DOWNLOAD_HOST_BUSY" : "DOWNLOAD_HTTP_REJECTED",
           validation.reason ?? `The server rejected ${artifactLabel(file)}`,
           502,
           true,
@@ -1192,6 +1227,7 @@ export class VerifiedArtifactDownloader {
       let responseBytes = 0;
       let responseComplete = false;
       let offlineStreamFailure: unknown = null;
+      let streamFailure: unknown = null;
       let durableOffset = offset;
       let durableAt = this.wallNow();
       tracker.setFile(index, offset, validation.resumable, "hashing");
@@ -1267,16 +1303,7 @@ export class VerifiedArtifactDownloader {
         if (signal.aborted || isAbortError(error)) throw cancelledError(modelVariantId, error);
         if (error instanceof ArtifactDownloadError) throw error;
         if (!this.isOnline()) offlineStreamFailure = error;
-        else {
-          throw downloadError(
-            "DOWNLOAD_NETWORK_ERROR",
-            errorMessage(error, `Downloading ${artifactLabel(file)} was interrupted`),
-            503,
-            true,
-            { path: file.path, offset },
-            error,
-          );
-        }
+        else streamFailure = error;
       } finally {
         tracker.setNetworkActive(false);
         if (!responseComplete) {
@@ -1301,6 +1328,20 @@ export class VerifiedArtifactDownloader {
       if (offlineStreamFailure !== null) {
         await this.waitUntilOnline(signal);
         throwIfAborted(signal, modelVariantId);
+        tracker.setFile(index, offset, validation.resumable, "hashing");
+        continue;
+      }
+      if (streamFailure !== null) {
+        if (!(await getOver())) {
+          throw downloadError(
+            "DOWNLOAD_NETWORK_ERROR",
+            errorMessage(streamFailure, `Downloading ${artifactLabel(file)} was interrupted`),
+            503,
+            true,
+            { path: file.path, offset },
+            streamFailure,
+          );
+        }
         tracker.setFile(index, offset, validation.resumable, "hashing");
         continue;
       }
@@ -1466,6 +1507,15 @@ export class VerifiedArtifactDownloader {
       return 0;
     }
   }
+}
+
+function defaultPause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = (): void => { clearTimeout(timer); reject(signal.reason ?? new DOMException("The download was cancelled", "AbortError")); };
+    const timer = setTimeout(() => { signal.removeEventListener("abort", stop); resolve(); }, ms);
+    signal.addEventListener("abort", stop, { once: true });
+    if (signal.aborted) stop();
+  });
 }
 
 function defaultWaitUntilOnline(signal: AbortSignal): Promise<void> {

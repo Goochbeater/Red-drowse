@@ -30,9 +30,10 @@ test("a stale lens pack is repaired without downloading the model or losing chat
   page.on("request", request => requests.push(request.url()));
   await page.reload();
   // The model is offered again for what it lacks, and is not opened without it.
-  await expect(downloadButton(page)).toBeVisible();
+  const rest = page.getByRole("main").getByRole("button", { name: /^Go on with the download \d/ });
+  await expect(rest).toBeVisible();
   await expect(composer).toHaveCount(0);
-  await downloadButton(page).click();
+  await rest.click();
   await arrived(page);
   await expect(page.locator(".msg").filter({ hasText: "Keep this chat during pack recovery" })).toBeVisible();
   expect(requests.some(url => /(?:model|core|sae)\.fixture\.bin/.test(url))).toBe(false);

@@ -5,7 +5,7 @@
   "engine": {
     "engine": "melatonin",
     "melatoninVersion": "0.5.5",
-    "melatoninWasmSha256": "87a4cf7194bc71f98eb85d141183a7fbde9116734bd6f6a0b6d3cffb6ea54b44",
+    "melatoninWasmSha256": "f5b1015edc18c2458e7e536a63d2b4ea2f3eb836f60ffe817aac0eb57ef6c34c",
     "drowseCoreVersion": "6.2.1",
     "drowseCoreWasmSha256": "e65b023a1a321136a5fa93150e433e639c56132d7e87bd12ff0644bf5856b455"
   },
@@ -179,7 +179,7 @@
       "sourceRepository": "Qwen/Qwen3.5-2B-Base",
       "sourceRevision": "b1485b2fa6dfa1287294f269f5fb618e03d52d7c",
       "convertedRepository": "stdlogits/drowse-web-qwen35-2b-base",
-      "convertedRevision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+      "convertedRevision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
       "weightsSha256": "10524e3294b81ea1e2b66980213f983068b169e6471d63b41226a48969a48bfc",
       "tokenizerSha256": "fe000e3ed39ed12b8d2481d527d44f93c65d37e87645d2dcc80d1bf9d50d2927",
       "tokenizerConfigSha256": "e611fbccc7c29ef3b1cafb1cb7ea548d189968632901d678fd62be68c47885de",

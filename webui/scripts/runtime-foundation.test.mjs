@@ -2469,12 +2469,43 @@ try {
     assert.equal(store.reservations.size, 0);
   });
 
+  test("artifact downloader waits out a busy server and a dropped line, and goes on where it was", async () => {
+    const fixture = downloadCatalogFixture(), store = new FakeContentStore(), waits = [], calls = [];
+    const refused = (status, headers) => { const response = new Response("busy", { status, headers }); Object.defineProperty(response, "url", { value: fixture.baseFile.url }); return response; };
+    const answers = [
+      () => refused(429, { "Retry-After": "6" }),
+      () => refused(429, { RateLimit: '"resolvers";r=0;t=41' }),
+      () => refused(503, {}),
+      () => { throw new TypeError("Load failed"); },
+      () => { let sent = false; const response = new Response(new ReadableStream({ pull(controller) { if (sent) controller.error(new TypeError("network error")); else { sent = true; controller.enqueue(fixture.base.slice(0, 2)); } } }), { status: 200, headers: { "Content-Length": "6" } }); Object.defineProperty(response, "url", { value: fixture.baseFile.url }); return response; },
+      () => partialResponse(fixture.base, 2),
+      () => fullResponse(fixture.core),
+    ];
+    const instance = new downloader.VerifiedArtifactDownloader(store, {
+      scheduler: noIntervalScheduler, maxParallelDownloads: 1, chunkBytes: 1,
+      pause: async (ms) => { waits.push(ms); },
+      fetch: async (url, init) => { calls.push(new Headers(init.headers).get("Range")); return answers.shift()(); },
+    });
+    await instance.download(fixture.catalog, fixture.variant.id, { checkQuota: () => true });
+    assert.deepEqual(waits, [6500, 41500, 4000, 8000, 1000], "as long as it was asked to, else longer each time, and anew once the file got on");
+    assert.deepEqual(calls, [null, null, null, null, null, "bytes=2-", null]);
+    assert.equal(store.installs.length, 1);
+
+    // A server that stays busy is given up on in the end, and a wait can be cut short.
+    const patient = new downloader.VerifiedArtifactDownloader(new FakeContentStore(), { scheduler: noIntervalScheduler, maxParallelDownloads: 1, pause: async () => {}, fetch: async () => refused(429, {}) });
+    await rejectsCode(() => patient.download(fixture.catalog, fixture.variant.id, { checkQuota: () => true }), "DOWNLOAD_HOST_BUSY");
+    assert.match(userErrors.userFacingError({ code: "DOWNLOAD_HOST_BUSY", message: "busy" }), /in a few minutes/u);
+    const stopped = new downloader.VerifiedArtifactDownloader(new FakeContentStore(), { scheduler: noIntervalScheduler, maxParallelDownloads: 1, fetch: async () => { setTimeout(() => stopped.cancel(), 5); return refused(429, { "Retry-After": "60" }); } });
+    await rejectsCode(() => stopped.download(fixture.catalog, fixture.variant.id, { checkQuota: () => true }), "DOWNLOAD_CANCELLED");
+  });
+
   test("artifact downloader checkpoints its contiguous prefix on stream failure", async () => {
     const fixture = downloadCatalogFixture();
     const store = new FakeContentStore();
     let pull = 0;
     const instance = new downloader.VerifiedArtifactDownloader(store, {
       scheduler: noIntervalScheduler,
+      patience: 0,
       maxParallelDownloads: 1,
       chunkBytes: 2,
       fetch: async () => {

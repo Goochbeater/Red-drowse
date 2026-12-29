@@ -29,5 +29,10 @@ try {
   assert.equal(brief("Carries numbers, the, A, we", 20), "Carries numbers");
   assert.equal(brief('The word "cache" and code-import context ("from django.core.cache import")', 60), 'The word "cache" and code-import context');
   assert.equal(brief('Says "one, two" and more, or less', 13), null);
+
+  // The map of all neurons names the loudest by itself, and not one for sex or insults. An ordinary word that only looks like one keeps its name.
+  const { unasked } = await server.ssrLoadModule("/src/lib/simple/field.ts");
+  for (const name of ["Sexual or addictive excess words", "Swear words and insults", "porn site names", "racist slurs"]) assert.equal(unasked(name), true, name);
+  for (const name of ["Rapid, rapidly, speed", "Essex, Sussex, Middlesex", "Grapes and wine", "The word 'frozen' or 'freeze'", "Unisex names", "Nudges and hints"]) assert.equal(unasked(name), false, name);
   console.log("names end where a phrase does");
 } finally { await server.close(); }

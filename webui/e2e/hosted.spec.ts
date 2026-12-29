@@ -387,13 +387,13 @@ test("autosave failures are visible and retry preserves the same chat", async ({
   }, libraryUrl);
   await page.getByRole("textbox", { name: /^Compose as / }).fill("Save this next reply too");
   await sendButton(page).click();
-  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Retry", exact: true }) });
+  const failure = page.getByRole("alert").filter({ has: page.getByRole("button", { name: "Try again", exact: true }) });
   await expect(failure).toBeVisible();
   const beforeRetry = await records();
   expect(beforeRetry).toHaveLength(1);
   expect(beforeRetry[0].snapshot.tree.nodes.length).toBe(original.snapshot.tree.nodes.length);
   await page.evaluate(() => (window as any).__restoreAutosave());
-  await failure.getByRole("button", { name: "Retry", exact: true }).click();
+  await failure.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(failure).toHaveCount(0);
   await expect.poll(async () => (await records())[0].snapshot.tree.nodes.length).toBeGreaterThan(original.snapshot.tree.nodes.length);
   const recovered = await records();

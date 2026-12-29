@@ -97,9 +97,8 @@ compares both engines with the installed packages. What drowse.ai asks of melato
 
 The units are read from the blocks core's `BlockSpec` describes and from the hybrid ones melatonin
 runs itself (Qwen3.5, Olmicro, Sprout), whose layers `blockSpec.ts` describes from the engine's own
-sites. Their firing is measured against the neutral statistics in the model's core pack. The
-published core pack for Qwen3.5 2B Base has none, so its units are refused (422
-`UnsupportedBlockError`) until a new pack is published. Fitting lenses and training SAEs is offline
+sites. Their firing is measured against the neutral statistics in the model's core pack, and a
+model whose core pack has none refuses them (422 `UnsupportedBlockError`). Fitting lenses and training SAEs is offline
 work (below).
 
 ## Hosted repository provisioning

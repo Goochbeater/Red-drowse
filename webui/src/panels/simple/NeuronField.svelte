@@ -11,7 +11,7 @@
   import type { Field as Cells } from "../../lib/river/engine";
   import type { Scene, Spot } from "../../lib/river/stage.svelte";
   import { MARK } from "../../lib/simple/explore";
-  import { beside, blockOf, brightness, cellAt, cellOf, layerField, loud, peakKey, unitAt, wholeField, type Block, type Bounds, type Peaks, type Side } from "../../lib/simple/field";
+  import { beside, blockOf, brightness, cellAt, cellOf, layerField, loud, peakKey, unasked, unitAt, wholeField, type Block, type Bounds, type Peaks, type Side } from "../../lib/simple/field";
   import { brief } from "../../lib/brief";
   import { textWidth } from "../../lib/ui/textWidth.svelte";
   import type { ModelArchitectureJSON } from "../../lib/types";
@@ -122,7 +122,7 @@
   /** Each band says once what its neurons are for. */
   const captions = $derived(side === "mlp" ? [] : [...new Map(blocks.toSorted((a, b) => a.y - b.y || a.x - b.x).map((one) => [one.kind, one])).values()].map(({ kind, y }) => ({ kind, y, told: CAPTIONS[kind]! })));
 
-  /** Names beside the loudest, as many as there is room for: none lies on another, or under the card. */
+  /** Names beside the loudest, as many as there is room for: none lies on another, on one of the lights that stand out, or under the card. */
   const SMALL = 13.5;
   const names = $derived.by(() => {
     const out: { id: string; text: string; x: number; y: number; wide: number; tint: string }[] = [], room = narrow ? (layer === null ? 5 : 6) : 15, widest = narrow ? 150 : 240;
@@ -133,16 +133,17 @@
       if (out.length >= room) break;
       if (one.id === at?.id) continue;
       const told = say(one.id, one.kind, one.pole);
-      if (!told.sure) continue;
+      if (!told.sure || unasked(told.text)) continue;
       // (Only a name that comes to an end where there is room for it: the whole of it is on the card.)
       const measure = (text: string) => Math.ceil(textWidth(text, SMALL, { weight: 500, family: "--text" })) + 17, text = brief(told.text, (some) => measure(some) <= widest);
       if (text === null) continue;
       const wide = measure(text), off = (fine ? 5 : cell * 0.5) + 4;
-      for (const x of [one.x + off, one.x - off - wide]) {
-        const own: [number, number, number, number] = [x, one.y - 11, x + wide, one.y + 11];
+      for (const [x, y] of [0, -8, 8].flatMap((by) => [[one.x + off, one.y + by], [one.x - off - wide, one.y + by]])) {
+        const own: [number, number, number, number] = [x, y - 11, x + wide, y + 11];
         if (own[0] < 4 || own[2] > w - 4 || own[1] < bar - 6 || own[3] > h - foot + 4 || taken.some(([a, b, c, d]) => own[0] < c + 4 && own[2] > a - 4 && own[1] < d + 3 && own[3] > b - 3)) continue;
+        if (loudest.some((other) => other !== one && other.x > own[0] - 6 && other.x < own[2] + 6 && other.y > own[1] - 5 && other.y < own[3] + 5)) continue;
         taken.push(own);
-        out.push({ id: one.id, text, x, y: one.y, wide, tint: tintOf(one.block) });
+        out.push({ id: one.id, text, x, y, wide, tint: tintOf(one.block) });
         break;
       }
     }
