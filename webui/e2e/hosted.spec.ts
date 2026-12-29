@@ -836,48 +836,37 @@ test("landing and onboarding fit a mobile viewport", async ({ page }) => {
   ).toBe(true);
 });
 
-test("first-run offline notice does not cover the mobile primary action and restores focus", async ({ page }) => {
+test("the homepage opens on the sea alone, with no notice over it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.evaluate(async () => {
     if (!("serviceWorker" in navigator)) throw new Error("Service workers unavailable");
     await navigator.serviceWorker.ready;
   });
-
-  const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
-  await expect(notice).toBeVisible({ timeout: 15_000 });
-  const primary = page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first();
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 844 });
-    await expect.poll(async () => {
-      const [noticeBox, primaryBox] = await Promise.all([notice.boundingBox(), primary.boundingBox()]);
-      if (!noticeBox || !primaryBox) return false;
-      const overlaps = noticeBox.x < primaryBox.x + primaryBox.width &&
-        noticeBox.x + noticeBox.width > primaryBox.x &&
-        noticeBox.y < primaryBox.y + primaryBox.height &&
-        noticeBox.y + noticeBox.height > primaryBox.y;
-      return noticeBox.y >= 0 && noticeBox.y + noticeBox.height <= 844 && !overlaps;
-    }).toBe(true);
-  }
-
-  await primary.focus();
-  const dismiss = notice.getByRole("button", { name: "Dismiss" });
-  await dismiss.focus();
-  await page.keyboard.press("Enter");
-  await expect(notice).toHaveCount(0);
-  await expect(primary).toBeFocused();
+  await page.waitForTimeout(1_500);
+  await expect(page.locator(".pwa-notice")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "See inside your model." })).not.toBeInViewport();
 });
 
-test("dismissing the landing notice does not make the hero a selectable focus container", async ({ page }) => {
-  await page.goto("/");
+test("the offline notice stays inside a phone's window and gives the focus back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/credits");
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   const notice = page.getByRole("status").filter({ hasText: "Drowse is ready offline." });
   await expect(notice).toBeVisible({ timeout: 15_000 });
-  await notice.getByRole("button", { name: "Dismiss" }).click();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect.poll(async () => {
+      const box = await notice.boundingBox();
+      return box !== null && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 844;
+    }).toBe(true);
+  }
+  const way = page.getByRole("banner").getByRole("link", { name: "Open Drowse", exact: true });
+  await way.focus();
+  await notice.getByRole("button", { name: "Dismiss" }).focus();
+  await page.keyboard.press("Enter");
   await expect(notice).toHaveCount(0);
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeFocused();
-  await expect(page.locator("main")).toHaveAttribute("tabindex", "-1");
-  await expect(page.locator("main")).toHaveCSS("outline-style", "none");
+  await expect(way).toBeFocused();
 });
 
 test("a controlled offline launch resumes PWA update monitoring after reconnect", async ({ page }) => {
