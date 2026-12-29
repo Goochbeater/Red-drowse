@@ -12,7 +12,7 @@
   const HIGH = 132, LEFT = 34, TOP = 9, MARKS = [1, 10, 100, 1000, 10000], id = $props.id();
   const deep = $derived(Math.max(4, ...tracks.flatMap(({ ranks }) => ranks.map((rank) => Math.log10(rank + 1)))));
   const pen = document.createElement("canvas").getContext("2d")!;
-  const name = (text: string) => { const said = tokenParts(text).text || "∅"; return said.length > 12 ? `${said.slice(0, 11)}…` : said; };
+  const name = (text: string) => tokenParts(text).text || "∅";
   const right = $derived.by(() => { pen.font = `600 12px "Wix Madefor Text", system-ui, sans-serif`; return 12 + Math.max(...tracks.map(({ text }) => pen.measureText(name(text)).width)); });
   const x = $derived((i: number) => LEFT + (i / Math.max(1, layers.length - 1)) * Math.max(1, width - LEFT - right));
   const y = $derived((rank: number) => TOP + (Math.log10(rank + 1) / deep) * (HIGH - TOP * 2));

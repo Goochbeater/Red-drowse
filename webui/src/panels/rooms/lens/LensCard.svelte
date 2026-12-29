@@ -106,5 +106,5 @@
   .use { display: flex; height: 4px; }
   .use > i { flex: 1 1 0; margin: 0 1px; border-radius: 1px; }
   .ends { display: flex; justify-content: space-between; gap: var(--s2); color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
-  .ends .mid { min-width: 0; overflow: hidden; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+  .ends .mid { min-width: 0; text-align: center; }
 </style>

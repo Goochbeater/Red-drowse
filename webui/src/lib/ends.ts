@@ -2,25 +2,35 @@
 // points at it.
 
 const TAIL = /[\s,;:([{–—-]+$/u;
+/** Words that only lead to what would come after them. */
+const LEADS = /(\s(a|an|the|of|or|and|to|in|on|for|with|by|as|at|from|that|than|because|is|are|was|be|its|their))+$/iu;
 
 /** As much of a text as fits: up to the end of a phrase if one ends late enough, else of a word. `more`: it always says that it goes on. */
 export function endsWell(text: string, fits: (part: string) => boolean, more = false): string {
   if (fits(text)) return text;
-  let last = 0, phrase = 0;
+  let last = 0, phrase = 0, sentence = 0;
   for (const { index } of text.matchAll(/\s+(?=\S)/gu)) {
     const part = text.slice(0, index);
     if (!index) continue;
     if (!fits(`${part.replace(TAIL, "")}…`)) break;
     last = index;
+    if (/\p{L}{2}[.!?]["'”’]?$/u.test(part)) sentence = index;
     if (/[.!?,;:)]["'”’]?$/u.test(part) || /^\s+[(–—]/u.test(text.slice(index, index + 9))) phrase = index;
   }
   if (!last) return text;
-  const well = phrase >= last * 0.55, part = text.slice(0, well ? phrase : last).replace(TAIL, "");
+  if (sentence >= last * 0.55) phrase = sentence;
+  const well = phrase >= last * 0.55, part = text.slice(0, well ? phrase : last).replace(TAIL, "").replace(LEADS, "");
   return !well || more ? `${part.replace(/[.]$/, "")}…` : part;
 }
 
 /** A piece of a text of so many letters at the most. */
 export const upTo = (text: string, most: number): string => (text.length <= most ? text : endsWell(text.slice(0, most + 40), (part) => part.length <= most, true));
+
+/** A text that comes cut already ("…" at its end), back to its last whole phrase. */
+export function mended(text: string): string {
+  const own = text.replace(/\s*(…|\.{3})$/u, "");
+  return own === text || !/\s/u.test(own) ? text : endsWell(`${own} …`, (part) => part.length <= own.length);
+}
 
 /** What stands around a place in a text, in whole words. */
 export function around(text: string, at: number, length: number, before: number, after: number): [string, string, string] {

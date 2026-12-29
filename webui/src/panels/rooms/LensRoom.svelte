@@ -223,10 +223,10 @@
   .ghost { display: grid; place-items: center; border-radius: var(--r-box); background: var(--wash); }
   .fault { display: flex; gap: 12px; margin: 8px 0 0; }
   .under { display: grid; gap: var(--s3); min-width: 0; }
-  .fold { display: flex; align-items: center; gap: 10px; justify-self: start; max-width: 100%; height: 40px; padding: 0 16px 0 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .fold { display: flex; align-items: center; gap: 10px; justify-self: start; max-width: 100%; min-height: 40px; padding: 4px 16px 4px 10px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .fold:hover, .fold[aria-expanded="true"] { background: var(--wash); }
   .fold b { color: var(--ink); font-weight: 600; white-space: nowrap; }
-  .fold .meta { overflow: hidden; color: var(--ink3); white-space: nowrap; text-overflow: ellipsis; }
+  .fold .meta { min-width: 0; color: var(--ink3); }
   .stale { opacity: var(--dim); transition: opacity var(--fast) var(--ease); }
   .rows { display: grid; gap: 2px; }
   .rows i { height: 36px; border-radius: var(--r-box); background: var(--wash); }

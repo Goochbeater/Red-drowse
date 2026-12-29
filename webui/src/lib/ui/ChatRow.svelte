@@ -6,6 +6,7 @@
   import { CONVERSATION_ACCENTS, type ConversationAccent, type SavedConversationSummary } from "../conversationLibrary";
   import HeaderMenu, { type MenuItem } from "./HeaderMenu.svelte";
   import { takes } from "./takes";
+  import { ends } from "../../lib/ends";
 
   let { chat, about, at, today = Date.now(), i = 0, now = false, busy = false, disabled = false, draft = $bindable(null), more = [], tag, onopen, onname, oncolor, ondelete }: {
     chat: SavedConversationSummary;
@@ -50,7 +51,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div use:takes class="ask colors" role="group" aria-label="A color for this chat" onkeydown={(event) => leave(event, () => { asks = null; })} in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => { asks = null; oncolor(accent); }}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { asks = null; }}>Done</button></div>
     {:else}
-      <button type="button" class="open" {disabled} aria-current={now ? "true" : undefined} onclick={onopen}><i class="mark" aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{#each facts as fact, n (n)}{n ? " " : ""}<span>{fact}</span>{/each}{@render tag?.()}</small><time datetime={new Date(at).toISOString()}>{time}</time></button>
+      <button type="button" class="open" {disabled} aria-current={now ? "true" : undefined} onclick={onopen}><i class="mark" aria-hidden="true"></i><b dir="auto" use:ends={chat.name}></b><small>{#each facts as fact, n (n)}{n ? " " : ""}<span>{fact}</span>{/each}{@render tag?.()}</small><time datetime={new Date(at).toISOString()}>{time}</time></button>
       <span class="ends"><HeaderMenu groups={[{ items }]} label="More for “{chat.name}”" icon="more" bare /></span>
     {/if}
   </div>
@@ -64,7 +65,7 @@
   .open:disabled { cursor: default; }
   .mark { grid-row: 1 / 3; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
   b { overflow: hidden; font: 600 16.5px/23px var(--text); white-space: nowrap; text-overflow: ellipsis; }
-  small { grid-column: 2; overflow: hidden; color: var(--ink2); font: 500 14px/20px var(--text); white-space: nowrap; text-overflow: ellipsis; }
+  small { grid-column: 2; overflow: hidden; color: var(--ink2); font: 500 14px/20px var(--text); }
   /* (A line breaks between two facts, and the dot between them goes with the break: it is cut off at the edge.) */
   small { --dot: 10px; margin-left: calc(-1 * var(--dot)); clip-path: inset(0 0 0 var(--dot)); }
   small span { position: relative; display: inline-block; margin-left: var(--dot); }
@@ -88,7 +89,6 @@
     .open { column-gap: 12px; padding-right: 48px; }
     .ends { right: 4px; }
     b { grid-column: 2 / 4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
-    small { white-space: normal; }
     time { grid-row: 2; align-self: start; }
     .ask > span { flex-basis: 100%; }
     .colors { flex-wrap: nowrap; gap: 0; }

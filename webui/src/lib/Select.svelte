@@ -398,9 +398,8 @@
   .sk-select-label {
     flex: 1 1 0;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    padding-block: 6px;
+    overflow-wrap: anywhere;
   }
   .sk-select-label.is-placeholder { color: var(--ink3); }
   .sk-select-caret {

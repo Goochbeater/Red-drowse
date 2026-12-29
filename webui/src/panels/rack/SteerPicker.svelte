@@ -394,10 +394,10 @@
 
   .picker > :is(.picks, .groups) { flex: 0 1 auto; grid-auto-rows: max-content; min-height: 104px; max-height: 336px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .picks { display: grid; gap: 2px; margin-inline: calc(-1 * var(--s2)); }
-  .pick { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; min-height: 40px; padding: 0 var(--s2) 0 var(--s3); border-radius: var(--r-box); transition: background-color var(--fast) var(--ease); }
+  .pick { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; min-height: 52px; padding: 6px var(--s2) 6px var(--s3); border-radius: var(--r-box); transition: background-color var(--fast) var(--ease); }
   .pick:hover { background: var(--wash2); }
   .pid { color: var(--ink); font: 600 14px/20px var(--display); letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .plabel { min-width: 0; overflow: hidden; color: var(--ink2); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
+  .plabel { min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: anywhere; }
   .pval { color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .acts { display: flex; gap: var(--s4); padding-left: var(--s2); }
   .acts .dw-text { height: 32px; color: var(--ink2); }

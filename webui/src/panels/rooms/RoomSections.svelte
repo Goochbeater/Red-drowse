@@ -104,7 +104,7 @@
   .list { position: sticky; top: var(--s4); display: grid; gap: 2px; margin-left: calc(-1 * var(--s3)); }
   .list button { display: grid; gap: 2px; padding: 10px var(--s3); border: 0; border-radius: var(--r-box); background: transparent; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .list b { color: var(--ink); font: var(--type-control); }
-  .list span { overflow: hidden; color: var(--ink3); font: var(--type-meta); white-space: nowrap; text-overflow: ellipsis; }
+  .list span { min-width: 0; color: var(--ink3); font: var(--type-meta); overflow-wrap: anywhere; }
   .list button[aria-current] { background: var(--wash); }
   @media (hover: hover) { .list button:hover { background: var(--wash); } }
   @media (max-width: 860px) {

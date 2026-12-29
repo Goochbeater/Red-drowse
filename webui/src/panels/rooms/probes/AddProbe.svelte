@@ -88,7 +88,7 @@
 <style>
   .add { justify-items: start; }
   .fits { display: flex; flex-wrap: wrap; gap: 6px; }
-  .fit { height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), opacity var(--fast) var(--ease); }
+  .fit { min-height: 32px; padding: 6px 12px; border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), opacity var(--fast) var(--ease); }
   .fit:disabled { cursor: default; color: var(--ink-off); }
   .fit[aria-busy="true"] { opacity: 1; background: var(--wash2); }
   @media (hover: hover) { .fit:not(:disabled):hover { background: var(--wash2); } }
@@ -99,7 +99,7 @@
   .field input::placeholder { color: var(--ink3); }
   .wrong { margin: 0; color: var(--ink2); }
   /* (With the room for it they stand in columns.) */
-  @media (min-width: 1200px) { .fits { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); justify-self: stretch; } .fit { overflow: hidden; text-align: start; white-space: nowrap; text-overflow: ellipsis; } }
-  @media (max-width: 720px), (pointer: coarse) { .fit, .field { height: 44px; } .field input { font-size: 16px; } }
+  @media (min-width: 1200px) { .fits { display: grid; grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); justify-self: stretch; } .fit { text-align: start; } }
+  @media (max-width: 720px), (pointer: coarse) { .fit { min-height: 44px; } .field { height: 44px; } .field input { font-size: 16px; } }
   @media (max-width: 720px) { .add { justify-items: stretch; } .field { flex: 1 1 100%; } .field input { flex: 1; width: auto; } .add > :global(.seg) { display: flex; } .add > :global(.seg button) { flex: 1; padding-inline: 6px; } }
 </style>

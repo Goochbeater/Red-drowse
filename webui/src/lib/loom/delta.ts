@@ -490,7 +490,7 @@ export function labels(all: readonly Passage[], { zoom: z, run, measure, first, 
     if (!own) continue;
     const text = flat(one), wide = own.wide - (one.role === "user" ? 20 : 0), key = `${Math.round(wide)}|${own.lines}|${text}`, fits = (part: string) => (own.lines === 1 ? measure(part) * SMALL <= wide : broken(part, wide / SMALL, measure).length <= own.lines);
     let said = told.get(key);
-    if (said === undefined) { said = endsWell(text, fits, one.text.length > 200); told.set(key, (said = fits(said) && (said === text || said.length > 7) ? said : "")); }
+    if (said === undefined) { said = endsWell(text, fits, true); told.set(key, (said = fits(said) && (said === text || said.length > 6) ? said : "")); }
     if (said) own.text = said; else out.delete(one.key);
   }
   return out;

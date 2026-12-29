@@ -79,12 +79,12 @@
   .unit .main { grid-template-columns: auto minmax(0, 1fr) 56px 44px; gap: var(--s3); }
   .action { display: flex; align-items: center; padding-right: var(--s1); }
 
-  .lead { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; overflow: hidden; white-space: nowrap; }
-  .lead :global(.n) { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); font: var(--type-control); }
+  .lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); min-width: 0; }
+  .lead :global(.n) { min-width: 0; overflow-wrap: anywhere; color: var(--ink); font: var(--type-control); }
   .lead :global(.n.is-id) { font: 600 14px/20px var(--display); letter-spacing: -0.01em; }
   .lead :global(.ws) { color: var(--ink3); }
   .lead :global(.meta) { flex: none; }
-  .sub { min-width: 0; overflow: hidden; color: var(--ink2); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
+  .sub { min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: anywhere; }
   .mark { display: grid; align-items: center; min-width: 0; }
   .mark :global(.bar) { width: 100%; }
   .value { color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }

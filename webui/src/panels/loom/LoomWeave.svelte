@@ -14,6 +14,7 @@
   } from "../../lib/stores.svelte";
   import type { LoomNodeJSON } from "../../lib/types";
   import { userFacingError } from "../../lib/runtime/userFacingError";
+  import { upTo } from "../../lib/ends";
 
   let { active, oninspect, onwrite }: {
     active: boolean;
@@ -163,7 +164,7 @@
     </header>
     {#if !empty && anchor}
       <div class="context">
-        <Expander label={`After ${role(anchor)} · ${anchor.text.slice(0, 70) || "Start of conversation"}${anchor.text.length > 70 ? "…" : ""}`}>
+        <Expander label={`After ${role(anchor)} · ${upTo(anchor.text.trim(), 70) || "Start of conversation"}`}>
           <div class="passage-text">{anchor.text}</div>
         </Expander>
       </div>

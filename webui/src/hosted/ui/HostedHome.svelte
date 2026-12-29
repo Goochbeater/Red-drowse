@@ -357,8 +357,8 @@
   .safe { margin-top: 36px; color: var(--ink3); font-size: 14.5px; line-height: 22px; }
   .safe button { color: var(--ink); }
   .undos { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 45; display: grid; gap: 8px; justify-items: center; width: max-content; max-width: calc(100vw - 32px); translate: -50% 0; }
-  .undo { display: flex; align-items: center; gap: 16px; height: 52px; padding: 0 10px 0 22px; color: var(--ink); font: 500 15px/22px var(--text); }
-  .undo > span { max-width: 52vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .undo { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 4px 10px 4px 22px; color: var(--ink); font: 500 15px/22px var(--text); }
+  .undo > span { max-width: 60vw; padding-block: 6px; overflow-wrap: anywhere; }
   .undo button { height: 40px; padding: 0 14px; font-weight: 600; color: var(--ink); }
   @media (hover: hover) { li:hover { background: var(--wash); } .send:hover { opacity: 0.88; } }
   @media (max-width: 345px) { .find :global(.sk-select-trigger) { gap: 4px; padding: 0 8px 0 12px; font-size: 14px; } }

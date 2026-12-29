@@ -61,5 +61,5 @@
 
 <style>
   .is-id { flex: none; }
-  .meta.label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .meta.label { flex: 0 1 auto; min-width: 0; }
 </style>

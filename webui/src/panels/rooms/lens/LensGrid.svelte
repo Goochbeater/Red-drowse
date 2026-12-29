@@ -196,7 +196,7 @@
               {@const room = rooms.get(cellKey(position, i)) ?? 0}
               <span class="cell" class:same={c?.same} class:strong={c !== null && c.a > 0.3} class:on={chosen?.position === position && chosen.layer === layers[l].layer} role="gridcell" id="{id}-{layers[l].layer}-{position}" aria-selected={chosen?.position === position && chosen.layer === layers[l].layer} aria-label="{flat(here.token)}, L{layers[l].layer}: {c?.text}"
                 style:background={c && c.a > 0.02 ? css(tints[l], +(c.a * cap * faint(layers[l].weight)).toFixed(3)) : undefined} style:padding-right={room ? `${room + 4}px` : undefined}>
-                {#if c && !small}<b style:font-size="{fit((c.lead ? "·" : "") + c.text, col - (density === "numbers" ? 44 : c.rank ? 18 : 8) - room)}px">{#if c.lead}<i>·</i>{/if}{c.text}</b>{#if c.rank}<sup>{c.rank + 1}</sup>{/if}{#if density === "numbers"}<em>{c.more}</em>{/if}{/if}
+                {#if c && !small}<b style:font-size="{fit((c.lead ? "·" : "") + c.text, (col - (density === "numbers" ? 44 : 8) - (c.rank ? 10 : 0) - room) / (c.same ? 1.06 : 1))}px">{#if c.lead}<i>·</i>{/if}{c.text}</b>{#if c.rank}<sup>{c.rank + 1}</sup>{/if}{#if density === "numbers"}<em>{c.more}</em>{/if}{/if}
               </span>
             {/each}
             <button type="button" role="gridcell" class="read" tabindex="-1" aria-label="Token: {here.token}" onclick={(event) => { event.stopPropagation(); onword(position, "read"); }}>{#if density !== "shades"}<span style:font-size="{fit(flat(here.token), col - 8)}px">{flat(here.token)}</span>{/if}</button>

@@ -120,8 +120,7 @@
   .on { min-width: 0; overflow: hidden; white-space: nowrap; }
   em { color: var(--ink); font: 600 13px/18px var(--text); font-style: normal; font-variant-numeric: tabular-nums; text-align: right; }
   .neg em { color: var(--ink3); }
-  .says { grid-column: 2 / span 2; overflow: hidden; min-height: 18px; color: var(--ink2); font: var(--type-meta); white-space: nowrap; text-overflow: ellipsis; }
-  .unit[aria-expanded="true"] .says { white-space: normal; }
+  .says { grid-column: 2 / span 2; min-height: 18px; color: var(--ink2); font: var(--type-meta); overflow-wrap: anywhere; }
   .share { height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
   .share i { display: block; height: 100%; margin-left: auto; border-radius: 2px; background: var(--own); }
   .neg .share i { background: var(--ink3); }
