@@ -69,6 +69,8 @@
     return pieces;
   }
   const text = $derived(textOf(spans));
+  /** Which way it runs, by its first letter. (Left to `dir="auto"`, WebKit looks for that letter again at every one of a thousand words that comes or goes.) */
+  const dir = $derived(/^\P{L}*[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u.test(text) ? "rtl" : "ltr");
   const stretches = $derived.by(() => { let before = ""; return spans.map((span) => { const pieces = set(span, before); before = last(span.text) || before; return { span, pieces }; }); });
   /** Whether the last line is an empty one, which only a field shows by itself. */
   const open = $derived(!text || text.endsWith("\n"));
@@ -103,7 +105,10 @@
   }
   $effect(() => { void text; if (!writing) untrack(same); });
 
-  function input(): void { ontype?.(field.value); }
+  /** A word is read: the arrows go from one to the next (panels/reading/WordReading), until something is typed. */
+  let steps = $state(false);
+  $effect.pre(() => { steps = pressed !== null; });
+  function input(): void { steps = false; ontype?.(field.value); }
   function selected(): void { if (document.activeElement === field && !writing) oncaret?.({ from: field.selectionStart, to: field.selectionEnd }); }
   onMount(() => {
     // (Its letters are set anew once their font is here, and wherever a line gets another width.)
@@ -215,8 +220,8 @@
 <div bind:this={host} class="text" class:touch class:typing class:writing onclick={click} onpointermove={moved} onpointerleave={() => { hover = null; }}>
   <Glows list={glows} {depth} />
   {#if chip}{#key leap}<i class="chip" class:goes style:left="{chip.x - 2}px" style:top="{chip.y - 1}px" style:width="{chip.w + 4}px" style:height="{chip.h + 2}px" in:fadeIn out:fadeOut></i>{/key}{/if}
-  <div bind:this={words} class="words" dir="auto" aria-hidden="true">{#each stretches as { span, pieces }, s (s)}{#each pieces as one, i (i)}{one.lead}{#if one.word}<span class:m={span.by === "model"} class:r={one.token !== null} class:on={is(pressed, span.turn, one.token)} class:at={is(hover, span.turn, one.token)} class:parts={is(parts, span.turn, one.token)} class:later={other !== null && (span.turn ?? 1e9) >= other.turn && !(span.turn === other.turn && i <= other.token)} style:--u={one.doubt > 0.02 ? one.doubt.toFixed(2) : undefined} style:margin-inline-start={one.kern ? `${one.kern}em` : undefined} data-w={one.token !== null ? `${span.turn}:${one.token}` : undefined} data-r={one.token !== null ? "" : undefined} data-t={one.token === null ? "" : undefined} use:arrive={[s, one]}>{one.word}</span>{/if}{one.trail}{/each}{/each}{#if open}{"\u200b"}{/if}<i bind:this={tail} class="tail"></i></div>
-  <textarea bind:this={field} rows="1" dir="auto" {placeholder} aria-label="Text" aria-busy={writing} spellcheck="false" autocomplete="off"
+  <div bind:this={words} class="words" {dir} aria-hidden="true">{#each stretches as { span, pieces }, s (s)}{#each pieces as one, i (i)}{one.lead}{#if one.word}<span class:m={span.by === "model"} class:r={one.token !== null} class:on={is(pressed, span.turn, one.token)} class:at={is(hover, span.turn, one.token)} class:parts={is(parts, span.turn, one.token)} class:later={other !== null && (span.turn ?? 1e9) >= other.turn && !(span.turn === other.turn && i <= other.token)} style:--u={one.doubt > 0.02 ? one.doubt.toFixed(2) : undefined} style:margin-inline-start={one.kern ? `${one.kern}em` : undefined} data-w={one.token !== null ? `${span.turn}:${one.token}` : undefined} data-r={one.token !== null ? "" : undefined} data-t={one.token === null ? "" : undefined} use:arrive={[s, one]}>{one.word}</span>{/if}{one.trail}{/each}{/each}{#if open}{"\u200b"}{/if}<i bind:this={tail} class="tail"></i></div>
+  <textarea bind:this={field} rows="1" {dir} {placeholder} aria-label="Text" data-steps={steps ? "" : undefined} aria-busy={writing} spellcheck="false" autocomplete="off"
     oninput={input} onfocus={focused} onblur={blurred} onpointerdown={same} onkeydown={(event) => { if (!event.isComposing) onkey?.(event); }} onscroll={() => { field.scrollTop = 0; }}></textarea>
 </div>
 

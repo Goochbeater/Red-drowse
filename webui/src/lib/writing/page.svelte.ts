@@ -44,10 +44,12 @@ class Page {
   /** What was taken back last, to be had again. */
   gone = $state<string | null>(null);
   /** Who changed the text last. What was typed is there as it is typed; anything else is turned into. */
-  last: "you" | "model" = "model";
+  last = $state<"you" | "model">("model");
   /** For what the model wrote, where the text was before it was asked. */
   private readonly before = new Map<string, string>();
   private left: string | null = null;
+  /** What stood behind the place it goes on from now. It is another way from there, also where it was only typed. */
+  private holds: string | null = null;
   private began = false;
   /** The way that stood here before all of them were looked at. */
   private seen: string | null = null;
@@ -104,7 +106,7 @@ class Page {
     if (at.do === "go" || at.do === "graft") {
       let gone: LoomNodeJSON | null = null;
       const stays = at.do === "go" ? at.to : at.under;
-      for (let i = was.length - 1; i >= 0 && was[i].id !== stays && loose(was[i]) && below(was[i].id).every(({ id }) => id === gone?.id); i -= 1) gone = was[i];
+      for (let i = was.length - 1; i >= 0 && was[i].id !== stays && was[i].id !== this.holds && loose(was[i]) && below(was[i].id).every(({ id }) => id === gone?.id); i -= 1) gone = was[i];
       if (gone) await apiTree.delete(gone.id);
     }
     await refreshLoomTree(true);
@@ -145,10 +147,12 @@ class Page {
     await this.settle();
     // (What stands after that place is had again by taking back what is written there now.)
     const was = this.fan ?? this.end?.nodeId;
+    if (at < cutFrom) this.holds = was ?? null;
     this.type(text);
     this.last = "model";
     this.fan = null;
     await this.settle();
+    this.holds = null;
     const end = this.own ? null : this.end?.nodeId;
     if (!end) return;
     await this.ask(end, at < cutFrom && was ? was : end);
