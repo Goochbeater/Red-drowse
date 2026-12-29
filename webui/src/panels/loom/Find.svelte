@@ -59,7 +59,7 @@
 </div>
 
 <style>
-  .find { position: absolute; z-index: 24; display: grid; width: 340px; padding: 6px; border-radius: 26px; background: var(--pane-bg); -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat)); backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat)); cursor: default; }
+  .find { position: absolute; z-index: 24; display: grid; width: 340px; padding: 6px; border-radius: 26px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat)); backdrop-filter: blur(var(--pane-blur)) saturate(var(--pane-sat)); cursor: default; }
   .whole { left: 12px; width: auto; }
   .field { display: flex; align-items: center; gap: 10px; padding-left: 14px; color: var(--ink3); }
   input { flex: 1; min-width: 0; height: 40px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 500 16px/24px var(--text); }
@@ -71,6 +71,6 @@
   li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .at { background: color-mix(in oklab, var(--tint) 11%, transparent); color: var(--ink); }
   @media (hover: hover) { li button:hover { background: color-mix(in oklab, var(--tint) 7%, transparent); color: var(--ink); } }
-  mark { background: none; color: var(--tint); font-weight: 600; }
+  mark { background: none; color: color-mix(in oklab, var(--tint) 80%, var(--ink)); font-weight: 600; }
   p { margin: 0; padding: 6px 14px 8px; color: var(--ink3); font: var(--type-small); }
 </style>

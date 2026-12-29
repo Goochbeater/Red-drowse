@@ -65,14 +65,14 @@
   li em { position: relative; color: var(--ink2); font: 500 13px/18px var(--text); font-style: normal; font-variant-numeric: tabular-nums; }
   li button :global(svg) { position: relative; color: var(--tint); }
   li button:disabled { cursor: default; }
-  li button:disabled:not(.own) { opacity: 0.5; }
+  li button:disabled:not(.own) { opacity: var(--off); }
   .own { font-weight: 650; }
   .own i { background: color-mix(in oklab, var(--tint) 30%, transparent); }
   @media (hover: hover) { li button:not(:disabled):hover { background: color-mix(in oklab, var(--tint) 10%, transparent); } }
   .acts { display: flex; flex: none; gap: 6px; }
   .acts button { flex: 1; height: 40px; padding: 0 12px; border: 0; border-radius: 20px; background: var(--wash2); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: scale var(--fast) var(--ease), opacity var(--fast) var(--ease); }
   .acts button:active:not(:disabled) { scale: 0.97; }
-  .acts button:disabled { opacity: 0.45; cursor: default; }
+  .acts button:disabled { opacity: var(--off); cursor: default; }
   .acts .go { background: var(--ink); color: var(--paper); }
   @media (pointer: coarse) { li button { height: 44px; } .acts button { height: 44px; } }
 </style>

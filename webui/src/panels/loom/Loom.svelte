@@ -468,14 +468,14 @@
   /** What of it is told on the ball: what is in hand in full, and about it as much as there is room for, the nearest first. */
   function tell(): void {
     const before = new Set(tags.map(({ one }) => one.key)), hand = inHand, taken: Bounds[] = [], next: Tag[] = [];
-    const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > 0.26 ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.role === "user" ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
+    const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > (before.has(one.key) || one === hand ? 0.36 : 0.42) ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.role === "user" ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
     for (const { one, at } of list) {
       const own = one === hand, asks = one.role === "user" && !own, wide = own ? CARD : Math.min(150, Math.ceil(measure(one.text.slice(0, 60).replace(/\n/g, " ")) * TAG) + (asks ? 22 : 14));
       if (!own && (!/[\p{L}\p{N}]{2}/u.test(one.text) || next.length > 44)) continue;
       const box = own ? { left: at.x - wide / 2 - 8, right: at.x + wide / 2 + 8, top: at.y - card - 24, bottom: at.y + 6 } : { left: at.x - wide / 2 - 5, right: at.x + wide / 2 + 5, top: at.y - (asks ? 13 : 27), bottom: at.y + (asks ? 13 : -5) };
       if (!own && taken.some((it) => it.left < box.right && it.right > box.left && it.top < box.bottom && it.bottom > box.top)) continue;
       taken.push(box);
-      next.push({ one, x: at.x, y: at.y, o: smooth((at.z - 0.26) / 0.34), wide });
+      next.push({ one, x: at.x, y: at.y, o: own ? smooth((at.z - 0.26) / 0.34) : 1, wide });
     }
     tags = next;
   }
@@ -946,7 +946,7 @@
   .thought.on { color: var(--ink2); }
   .told { z-index: 1; }
   .over:not(.on) { color: var(--ink2); }
-  .dim { opacity: 0.35; }
+  .dim { opacity: var(--dim); }
   .in { position: absolute; inset: 0; }
   /* (What the light beside it leaves on a bubble lies between its ground and its words.) */
   .question .in { isolation: isolate; border-radius: 20px; }
@@ -962,7 +962,7 @@
   .column > div { min-height: 24px; }
   .column { position: absolute; left: 0; top: 0; }
   .question .column { left: 16px; top: 10px; }
-  .more { color: var(--tint); font-weight: 500; }
+  .more { color: color-mix(in oklab, var(--tint) 80%, var(--ink)); font-weight: 500; }
   .head { position: absolute; left: 0; bottom: calc(100% + 3px); display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0; color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: var(--near); }
   .on .head { color: var(--ink2); }
   .head b { overflow: hidden; color: var(--tint); font-weight: 500; text-overflow: ellipsis; }
@@ -976,19 +976,20 @@
   /* (A label keeps its size on the screen, whatever the loom's is.) */
   .brief { position: absolute; left: calc(var(--inset) / var(--z)); bottom: calc(-10px + var(--over) / var(--z)); display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); line-clamp: var(--lines); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; opacity: var(--brief); font: 500 13px/17px var(--text); white-space: normal; overflow-wrap: anywhere; }
   .question .brief { left: 50%; top: 50%; bottom: auto; padding: 3.5px 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); transform: translate(-50%, -50%) scale(calc(1 / var(--z))); transform-origin: 50% 50%; text-align: center; text-wrap: balance; }
+  .question:not(.on) .brief { color: var(--ink2); }
   .question.on .brief { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
   .down .brief { top: 50%; bottom: auto; transform: translateY(-50%) scale(calc(1 / var(--z))); transform-origin: 0 50%; }
   .down .question .brief { left: 0; text-align: left; }
   .tag, .card { position: absolute; left: 0; top: 0; }
-  .tag { overflow: hidden; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 66%, transparent); color: var(--ink2); font: 500 13px/20px var(--text); text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: var(--o); }
+  .tag { overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 88%, transparent); color: var(--ink2); font: 500 13px/20px var(--text); text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: var(--o); }
   .tag.on, .tag.over { color: var(--ink); }
-  .tag.dim { opacity: calc(0.3 * var(--o)); }
+  .tag.dim { opacity: var(--dim); }
   .tag.asks { padding: 0 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); line-height: 24px; }
   .tag.asks.on { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
   .card { padding: 12px 16px 13px; border-radius: 20px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: var(--ink); }
   .card .head { position: static; margin-bottom: 4px; opacity: 1; }
   .said { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; font: 400 15px/23px var(--text); white-space: pre-line; }
-  .rest { opacity: 0.38; }
+  .rest { opacity: 0.6; }
   /* A word the model nearly wrote another in the place of, and the one a way differs by. */
   .undecided { position: absolute; height: 2px; border-radius: 1px; background: var(--tint); opacity: calc(var(--much) * 0.8); }
   .first { position: absolute; z-index: -1; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 17%, transparent); }
