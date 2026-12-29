@@ -32,7 +32,7 @@
   @media (hover: hover) { button:hover :is(.value, .chev) { color: var(--ink); } }
   button:focus-visible { outline-offset: -2px; }
   .value, .chev { transition: color var(--fast) var(--ease); }
-  .value { overflow: hidden; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; text-overflow: ellipsis; }
+  .value { min-width: 0; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
   .chev { display: grid; color: var(--ink3); transition: rotate var(--glide) var(--ease), color var(--fast) var(--ease); }
   .chev.open { rotate: 180deg; }
   /* (A little wider than its text: a row lights up past it.) */

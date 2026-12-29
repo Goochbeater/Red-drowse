@@ -130,7 +130,7 @@
       {:else}
         {#each cell.tokens as item, i (i)}
           {@const parts = tokenParts(item.token)}
-          <span class="chip" class:it={item.id === tokenId} class:agree={cell.agree && item.id !== tokenId} class:faint={item.faint} data-tip={item.tip}><span class="ws">{parts.lead ? "·" : ""}</span>{parts.empty ? "∅" : parts.text}</span>
+          <span class="chip" style:--long={[...parts.text].length + 1} class:it={item.id === tokenId} class:agree={cell.agree && item.id !== tokenId} class:faint={item.faint} data-tip={item.tip}><span class="ws">{parts.lead ? "·" : ""}</span>{parts.empty ? "∅" : parts.text}</span>
         {/each}
       {/if}
     {/if}
@@ -333,7 +333,7 @@
   .dot { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--tint); }
   .tag { margin-left: auto; padding-right: var(--s1); color: var(--ink2); white-space: nowrap; cursor: help; }
   /* (One line high: what has no room beside the first goes to a second line, which isn't seen.) */
-  .cell { display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; max-height: 24px; overflow: hidden; }
+  .cell { container-type: inline-size; display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; max-height: 24px; overflow: hidden; }
   .chip {
     flex: 0 0 auto;
     max-width: 100%;
@@ -344,6 +344,7 @@
     background: var(--token-fill);
     color: var(--ink);
     font: var(--type-small);
+    font-size: clamp(10px, calc((100cqw - 12px) / var(--long) / 0.56), 14px);
     white-space: pre;
     text-overflow: ellipsis;
   }
@@ -352,7 +353,7 @@
   .chip.agree, .lrow .chip.agree { background: color-mix(in oklch, var(--tint) 14%, var(--paper)); }
   /* The lighter read gives way first: it goes where there isn't room for both. */
   .chip.faint { order: 1; color: var(--ink3); }
-  .chip.none { min-width: 20px; color: var(--ink3); text-align: center; cursor: help; }
+  .chip.none { min-width: 20px; font-size: 14px; color: var(--ink3); text-align: center; cursor: help; }
   .chip.none:empty { visibility: hidden; }
   .ws { color: var(--ink3); }
   .ws:empty { display: none; }
@@ -410,7 +411,7 @@
   @media (hover: none) { .uacts { display: none; } }
   .uid { color: var(--ink); font: 600 14px/20px var(--display); letter-spacing: -0.01em; white-space: nowrap; }
   .uid small { margin-left: 3px; color: var(--ink3); font: var(--type-meta); }
-  .ulabel { overflow: hidden; color: var(--ink2); font: var(--type-small); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+  .ulabel { min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: anywhere; }
   .umeter { position: relative; height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
   .unit.bare .umeter { max-width: 160px; }
   .umeter > i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 2px; background: var(--tint); transition: width var(--glide) var(--ease); }
@@ -422,7 +423,6 @@
   .heat { display: grid; gap: 2px; }
   .hrow { position: relative; display: grid; gap: 2px; padding: var(--s2) var(--s3); border-radius: var(--r-box); transition: background-color var(--fast) var(--ease); }
   .hid { display: flex; align-items: baseline; gap: var(--s3); min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
-  .hid .ulabel { -webkit-line-clamp: 1; line-clamp: 1; }
   @media (hover: hover) { .hrow:hover { background: var(--token-fill); } }
   .hline { margin: 0; min-width: 0; color: var(--ink2); font: var(--type-small); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
   /* The highlight grows with a same-colour spread, not padding, so the token stays joined to its word. */

@@ -10,6 +10,7 @@
   // it was.
   import { onMount } from "svelte";
   import { fadeOut, rise } from "@stdlogits/logprob";
+  import { upTo } from "../ends";
 
   let { ask, onclose }: { ask: MenuAsk; onclose: () => void } = $props();
   let whole: HTMLElement, menu: HTMLElement, w = $state(0), h = $state(0), W = $state(globalThis.innerWidth ?? 1280), H = $state(globalThis.innerHeight ?? 800);
@@ -33,7 +34,7 @@
   <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={close} oncontextmenu={(event) => { event.preventDefault(); close(); }}></button>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div bind:this={menu} class="menu" data-catch role="menu" aria-label={ask.label} tabindex="-1" bind:offsetWidth={w} bind:offsetHeight={h} style:left="{left}px" style:top="{top}px" onkeydown={keys} in:rise out:fadeOut>
-    {#if ask.about}<p>{ask.about}</p>{/if}
+    {#if ask.about}<p>{upTo(ask.about.trim(), 140)}</p>{/if}
     {#each ask.groups as group, g (g)}
       {#if group.items.length}
         <div class="group" role="group" aria-label={group.label}>
@@ -50,7 +51,7 @@
   .scrim { position: fixed; inset: 0; z-index: 98; padding: 0; border: 0; background: transparent; cursor: default; }
   .menu { position: fixed; z-index: 99; display: grid; gap: var(--s2); width: min(264px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; padding: var(--s1); border-radius: 20px; background: var(--menu); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
   .menu:focus { outline: none; }
-  p { margin: 0; overflow: hidden; padding: var(--s2) var(--s3) 0; color: var(--ink); font: 500 14px/20px var(--text); text-overflow: ellipsis; white-space: nowrap; }
+  p { margin: 0; padding: var(--s2) var(--s3) 0; color: var(--ink); font: 500 14px/20px var(--text); overflow-wrap: anywhere; }
   .group { display: grid; }
   .item { display: flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: 16px; background: transparent; color: var(--ink2); font: var(--type-control); text-align: start; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .item:active:not(:disabled) { scale: 0.97; }

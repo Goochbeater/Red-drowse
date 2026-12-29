@@ -102,7 +102,7 @@
 </Pane>
 
 <style>
-  :global(form.composer) { display: grid; padding: 8px; }
+  :global(form.composer) { display: grid; grid-template-columns: minmax(0, 1fr); padding: 8px; }
   :global(form.composer.pane-field::before) { background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); transition: background-color 0.24s var(--ease), box-shadow 0.4s var(--ease); }
   /* (The picture behind it draws the glass: lib/river/panes.) */
   :global(form.composer.pane-field[data-lit]::before) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--lit-shadow), inset 0 0 0 1px var(--pane-edge); }

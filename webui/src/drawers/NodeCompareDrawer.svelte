@@ -21,6 +21,7 @@
   import type { RuntimeTreeReplayCapabilities } from "../lib/runtime/contracts";
   import { userFacingError } from "../lib/runtime/userFacingError";
   import { diffSideTokens } from "../panels/loom/loomDiff";
+  import { upTo } from "../lib/ends";
   import {
     clearNodeSelection,
     closeDrawer,
@@ -209,7 +210,7 @@
     const n = loomTree.nodes.get(id);
     const t = (n?.text ?? "").replace(/\s+/g, " ").trim();
     if (!t) return "(empty)";
-    return t.length > 80 ? t.slice(0, 80) + "…" : t;
+    return upTo(t, 240);
   }
 
   // ---------------------------------------- readings sort + top-N --
@@ -710,7 +711,7 @@
   .col.anchor-col { background: var(--wash2); }
   .col-header { display: flex; align-items: baseline; gap: var(--s2); }
   .col-tag, .pane-label, .tag { color: var(--ink); font: var(--type-control); }
-  .col-preview { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink2); overflow-wrap: anywhere; }
+  .col-preview { color: var(--ink2); overflow-wrap: anywhere; }
 
   .siblings-summary, .joint-table, .readings-table { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); min-width: 0; }
   .table-scroll { max-height: 360px; overflow: auto; }
@@ -725,8 +726,7 @@
   .table td:first-child, .table th:first-child { border-radius: var(--r-col) 0 0 var(--r-col); }
   .table td:last-child, .table th:last-child { border-radius: 0 var(--r-col) var(--r-col) 0; }
   .table .num { text-align: end; white-space: nowrap; }
-  /* max-width 0 lets the reply column take what the numbers leave, down to an ellipsis. */
-  .table .preview { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table .preview { width: 100%; min-width: 180px; overflow-wrap: anywhere; }
   .table .token { color: var(--ink); white-space: pre; }
   .table .pos { color: var(--ink3); }
   .table .flag { width: 24px; text-align: center; }
@@ -749,7 +749,7 @@
   .readings-grid { display: grid; gap: 2px; }
   .reading-row { display: grid; grid-template-columns: minmax(0, 1.4fr) auto 64px 64px; gap: var(--s3); align-items: center; min-height: 32px; padding: 0 var(--s2); border-radius: var(--r-col); transition: background-color var(--fast) var(--ease); }
   .reading-row:hover { background: var(--wash); }
-  .r-name { overflow: hidden; color: var(--ink2); text-overflow: ellipsis; white-space: nowrap; }
+  .r-name { min-width: 0; padding-block: 6px; color: var(--ink2); overflow-wrap: anywhere; }
   .top-delta .r-name { color: var(--ink); font-weight: 500; }
   .r-vals { display: inline-flex; gap: var(--s1); color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .r-bar-track { position: relative; height: 4px; overflow: hidden; border-radius: 2px; background: var(--wash2); }

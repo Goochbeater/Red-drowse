@@ -265,12 +265,12 @@
   .rows { display: grid; gap: 2px; }
   .row { display: grid; grid-template-columns: minmax(140px, 260px) minmax(0, 1fr) 64px 40px; gap: var(--s3); align-items: center; min-height: 48px; padding: 0 var(--s1) 0 var(--s3); border-radius: var(--r-box); transition: background-color var(--fast) var(--ease); }
   @media (hover: hover) { .row:hover { background: var(--wash); } }
-  .pname { display: flex; align-items: baseline; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .pname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; padding-block: 8px; overflow-wrap: anywhere; }
   .pname b { color: var(--ink); font: var(--type-control); }
-  .pname button { flex: none; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+  .pname button { flex: 0 1 auto; text-align: start; padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
   .row > :global(button.icon) { background: transparent; color: var(--ink3); }
   @media (hover: hover) { .row > :global(button.icon:hover) { background: var(--wash2); color: var(--ink); } }
-  .kind { overflow: hidden; color: var(--ink3); font: var(--type-small); text-overflow: ellipsis; }
+  .kind { min-width: 0; color: var(--ink3); font: var(--type-small); }
   .later { margin: 0; color: var(--ink3); }
   .end { margin-left: auto; }
   .about { max-width: 62ch; margin: 0; color: var(--ink2); font: var(--type-body); }
@@ -287,7 +287,7 @@
   .coords { display: grid; gap: var(--s2); }
   .coord { display: grid; grid-template-columns: 96px minmax(0, 1fr) 52px; gap: var(--s3); align-items: center; min-height: 28px; }
   .coord :global(.bar) { width: 100%; }
-  .cl { overflow: hidden; color: var(--ink2); font: var(--type-small); text-align: right; white-space: nowrap; text-overflow: ellipsis; }
+  .cl { min-width: 0; color: var(--ink2); font: var(--type-small); text-align: right; overflow-wrap: anywhere; }
   .cv { color: var(--ink); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; }
   .ghost { display: grid; gap: var(--s2); }
   .ghost > i { display: block; height: 28px; border-radius: var(--r-box); background: var(--wash); }

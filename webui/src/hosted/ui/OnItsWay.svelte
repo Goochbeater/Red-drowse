@@ -2,13 +2,14 @@
   // A model on its way while something else is looked at: how much of it has come, and the way back to it.
   import { Pane, fadeOut, fadeIn } from "@stdlogits/logprob";
   import LightBar from "../../lib/ui/LightBar.svelte";
+  import { ends } from "../../lib/ends";
 
   let { what, much, share, onpress }: { /** "Downloading Gemma 3 1B". */ what: string; much: string; /** From 0 to 1; null while nobody knows. */ share: number | null; onpress: () => void } = $props();
 </script>
 
 <div class="dock" in:fadeIn out:fadeOut>
   <Pane radius="28px" pad="0">
-    <button type="button" onclick={onpress}><span class="said"><b>{what}</b><span>{much}</span></span><LightBar {share} label={what} high={16} /></button>
+    <button type="button" onclick={onpress}><span class="said"><b use:ends={what}></b><span>{much}</span></span><LightBar {share} label={what} high={16} /></button>
   </Pane>
 </div>
 

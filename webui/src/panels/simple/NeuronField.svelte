@@ -147,11 +147,14 @@
   let high = $state(66);
   const card = $derived.by(() => {
     if (!at) return null;
-    const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
-    if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - high - 6)), wide, side: right ? "right" : "left" };
-    // (Over it, or else under it, and never on the layers' numbers. Where it fits nowhere it covers a little of the glass.)
-    const over = at.y - far - high > bar - 4, under = at.y + far + high < h - foot + 6, above = over || (!under && at.y > (bar + h - foot) / 2);
-    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: above ? Math.max(bar - 4, at.y - far - high) : Math.min(at.y + far, h - foot + 6 - high), wide, side: above ? "above" : "below" };
+    const far = (fine ? r : 13) + 12, top = bar - 4, end = h - foot + 6, room = Math.max(at.x, w - at.x) - far - 10;
+    const over = at.y - far - high > top, under = at.y + far + high < end;
+    // (In a low window there is no height over or under it, so what's beside it is used. A card never lies on the layers' numbers.)
+    const beside = !over && !under && room >= 190, wide = Math.min(336, beside ? room : w - 24), right = at.x + far + wide <= w - 10, left = at.x - far - wide >= 10;
+    if ((beside || w >= 560) && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - high - 6)), wide, side: right ? "right" : "left" };
+    // (Where it fits nowhere it covers a little of the glass.)
+    const above = over || (!under && at.y > (bar + h - foot) / 2);
+    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: above ? Math.max(top, at.y - far - high) : Math.min(at.y + far, end - high), wide, side: above ? "above" : "below" };
   });
   const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
   const NOUN: Record<UnitKind, string> = { mlp: "neuron", ov: "OV neuron", qk: "QK neuron", q: "query neuron", k: "key neuron", head: "head", expert: "expert" };

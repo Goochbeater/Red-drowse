@@ -251,9 +251,9 @@
   .row:active { scale: 0.99; }
   /* The name is the row's identity: it keeps its width and wraps at its pole separator when it
    * must, while the note beside it gives way first. */
-  .name { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
+  .name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); min-width: 0; }
   .n1 { flex: 0 1 auto; min-width: 0; color: var(--ink); font: var(--type-control); overflow-wrap: anywhere; }
-  .name .meta { flex: 0 1000 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .name .meta { min-width: 0; }
   .val { color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; }
 
   .trace { display: flex; align-items: flex-end; gap: 1px; height: 24px; min-width: 0; }
@@ -267,7 +267,7 @@
 
   .detail { display: grid; gap: var(--s2); padding: var(--s3) var(--s3) var(--s4); }
   .kv { display: grid; grid-template-columns: minmax(0, 1fr) 120px 56px; gap: var(--s4); align-items: center; color: var(--ink2); font: var(--type-small); }
-  .kv > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .kv > span:first-child { min-width: 0; overflow-wrap: anywhere; }
   .kv [data-tip] { cursor: help; }
   .v { color: var(--ink); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; }
   .signed, .share { position: relative; height: 4px; border-radius: 2px; background: var(--token-fill); overflow: hidden; }

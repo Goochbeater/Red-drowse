@@ -491,7 +491,7 @@
   .panel .mf-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); column-gap: var(--s5); }
   .catalog-count { margin-left: auto; }
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; }
-  .stage { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .stage { overflow-wrap: anywhere; }
   .file-action { position: relative; overflow: hidden; }
   .file-action.disabled { opacity: var(--off); cursor: default; }
   .file-action input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

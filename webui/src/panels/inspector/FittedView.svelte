@@ -143,7 +143,7 @@
   .num { color: var(--ink2); font: var(--type-meta); line-height: 24px; font-variant-numeric: tabular-nums; text-align: right; }
   .head.num { line-height: 16px; }
   .toks { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-  .tk { max-width: 100%; padding: 0 7px; overflow: hidden; border-radius: var(--r-chip); background: color-mix(in oklab, var(--tint) 15%, var(--paper)); color: var(--ink); font: var(--type-small); line-height: 24px; white-space: pre; text-overflow: ellipsis; }
+  .tk { max-width: 100%; padding: 0 7px; overflow-wrap: anywhere; border-radius: var(--r-chip); background: color-mix(in oklab, var(--tint) 15%, var(--paper)); color: var(--ink); font: var(--type-small); line-height: 24px; white-space: pre-wrap; }
   .lrow[aria-pressed="true"] .tk { background: color-mix(in oklab, var(--tint) 24%, var(--paper)); }
   .tk i { color: var(--ink3); font-style: normal; }
   .credit { max-width: 60em; padding: 8px var(--s3) 0; }

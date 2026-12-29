@@ -130,7 +130,7 @@
   }
   .token-logits-popover:focus { outline: none; }
   header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); width: 100%; min-width: 0; }
-  h2 { min-width: 0; margin: 0; color: var(--ink); font: var(--type-lead); font-family: var(--display); font-weight: 600; white-space: pre; overflow: hidden; text-overflow: ellipsis; cursor: help; }
+  h2 { min-width: 0; margin: 0; color: var(--ink); font: var(--type-lead); font-family: var(--display); font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; cursor: help; }
   h2.context-changed { text-decoration: underline dashed var(--ink3); text-underline-offset: 4px; }
   header :global(.icon) { background: var(--paper); }
   .ws { color: var(--ink3); }

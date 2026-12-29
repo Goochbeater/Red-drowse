@@ -114,11 +114,10 @@
   button.item:active:not(:disabled) { scale: 0.99; }
   button.item:disabled { cursor: default; }
   button.item:disabled:not([aria-pressed="true"]) { opacity: 0.5; }
-  .l1 { overflow: hidden; color: var(--ink); font: var(--type-control); white-space: nowrap; text-overflow: ellipsis; }
+  .l1 { min-width: 0; color: var(--ink); font: var(--type-control); overflow-wrap: anywhere; }
   .l1.todo { color: var(--ink2); }
-  .im { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .im { min-width: 0; overflow-wrap: anywhere; }
   /* A morphing fetch message ellipsizes inside the morph, as plain metadata does. */
-  .im :global(.morph-text) { display: block; overflow: hidden; text-overflow: ellipsis; }
   .act { font: var(--type-meta); }
   .err { color: var(--ink2); }
 
