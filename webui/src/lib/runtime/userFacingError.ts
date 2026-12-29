@@ -19,13 +19,15 @@ export const unreadable = (error: unknown): string | null => {
   return UNREADABLE.find(([pattern]) => pattern.test(raw))?.[1] ?? null;
 };
 
+/** A file of the app itself is gone, as the old ones are once a new version is out. */
+export const APP_FILES_MISSING = "Some app files could not load. Reconnect, reload Drowse, then reopen the model. Your downloaded models and saved chats are kept.";
+
 const MESSAGES: Array<[RegExp, ErrorMessage]> = [
   [/^CONTEXT_WINDOW_EXCEEDED$/u,
     "This is as much as the model can hold. Start a new chat, or press an earlier word to go another way from there."],
   [/MODEL_LOAD_TIMEOUT/u,
     "The model took too long to load. Reload this page and try a smaller model. Your saved chats and downloads have not been removed."],
-  [/APP_MODULE_UNAVAILABLE/u,
-    "Some app files could not load. Reconnect, reload Drowse, then reopen the model. Your downloaded models and saved chats are kept."],
+  [/APP_MODULE_UNAVAILABLE/u, APP_FILES_MISSING],
   [/WEBGPU_WINDOWS_INTEL_GEN9_BLOCKED/u, WINDOWS_INTEL_GEN9_BLOCK],
   [/REPEATED_DEVICE_LOSS/u,
     () => gpuRecoveryMessage("The graphics device stopped twice while a model was loading. Close other tabs and apps and try again in ten minutes. If it goes on, update your browser and operating system.")],

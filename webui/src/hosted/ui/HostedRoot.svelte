@@ -22,7 +22,7 @@
   import { conversationLibrary, flushConversationAutosave } from "../../lib/stores/savedConversations.svelte";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import type { HostedShellController, HostedShellSnapshot } from "../../lib/shell";
-  import { userFacingError } from "../../lib/runtime/userFacingError";
+  import { APP_FILES_MISSING, userFacingError } from "../../lib/runtime/userFacingError";
   import {
     chunkLoadFailureMessage,
     completeChunkRecovery,
@@ -546,6 +546,7 @@
       },
       retry: retryWorkbench, allowTakeover, denyTakeover,
     });
+    let mended = false;
     const unsubscribe = appController.subscribe((snapshot) => {
       shellSnapshot = snapshot;
       trackRemovedModels(snapshot);
@@ -563,6 +564,11 @@
         void mountWorkbench();
       } else if (Workbench && snapshot.runtime.phase === "failed") {
         runtimeRecovery = snapshot.runtime.reason;
+      } else if (!mended && snapshot.runtime.phase === "failed" && snapshot.runtime.reason === APP_FILES_MISSING) {
+        // (A page that was open while a new version came out asks for an engine that is gone, and would each time it is
+        // told to try again. Loaded anew it is the new version, with the model that has been downloaded.)
+        mended = true;
+        void recoverFromChunkLoadError(new Error("load failed for module"), "workbench", () => appController.prepareForReload());
       } else if (
         Workbench &&
         snapshot.runtime.phase === "unloaded" &&
