@@ -108,5 +108,5 @@
 {#key look.plain}<canvas bind:this={canvas} aria-hidden="true"></canvas>{/key}
 
 <style>
-  canvas { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% + var(--under, 0px)); pointer-events: none; }
+  canvas { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% + var(--under, 0px)); opacity: var(--light, 1); pointer-events: none; }
 </style>

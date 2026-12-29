@@ -1,7 +1,8 @@
 <script lang="ts">
   // How Drowse looks, and whatever else the place it stands in can set: one list, a row a setting.
   import type { Snippet } from "svelte";
-  import { Segmented } from "@stdlogits/logprob";
+  import { Segmented, expand } from "@stdlogits/logprob";
+  import Brightness from "./Brightness.svelte";
   import { LOOKS, look } from "../look.svelte";
   import { theme } from "../theme";
 
@@ -14,6 +15,7 @@
     <h3 id="settings-look">Look</h3>
     <div class="row"><span class="what"><b>Theme</b></span><Segmented label="Theme" options={THEMES} value={theme.mode} onchange={(next) => theme.set(next)} /></div>
     <div class="row"><span class="what"><b>Graphics</b><small>{look.plain ? "Plain lines. Nothing moves on its own." : "Drawn in light. Minimal uses plain lines instead."}</small></span><Segmented label="Graphics" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} /></div>
+    {#if !look.plain}<div in:expand out:expand><Brightness /></div>{/if}
   </section>
   {@render children?.()}
 </div>
@@ -22,7 +24,7 @@
   .settings { display: grid; gap: 30px; min-width: 0; }
   .settings :global(section) { display: grid; gap: 2px; min-width: 0; }
   .settings :global(h3) { margin: 0 0 4px; color: var(--ink3); font: 500 14.5px/20px var(--text); }
-  .settings :global(.row) { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; min-height: 56px; }
+  .settings :global(.row) { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; min-height: 56px; padding-block: 7px; }
   .settings :global(.what) { display: grid; gap: 1px; min-width: 0; }
   .settings :global(b) { color: var(--ink); font: 600 16px/23px var(--text); overflow-wrap: anywhere; }
   .settings :global(small) { color: var(--ink2); font: 500 14.5px/21px var(--text); text-wrap: pretty; font-variant-numeric: tabular-nums; }

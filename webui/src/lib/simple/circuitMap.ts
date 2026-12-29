@@ -3,6 +3,7 @@
 // one gave goes along with the stream from there on and is as wide, all the way, as its share: what the model worked out at
 // this word joins from the right, what attention brought from an earlier one from the left, along a thread from that word.
 // Free of stores and components, so that it can be tested by itself. Up is less, as on the page.
+import { brief } from "../brief";
 import type { Circuit, CircuitNode } from "../circuit";
 import { bezier, clamp, type Point } from "../river/courses";
 
@@ -102,7 +103,7 @@ export function layMap({ columns, asked, open, layers, row, measure, name, most 
       stand.dx = side * at;
       list[r] = at + half + 4;
       // (Its name lies over what has stepped back beside it: nothing has to make way.)
-      if (naming.has(stand)) { const text = brief(name(stand.node), (some) => measure.name(some) <= broad), w = Math.min(broad, measure.name(text)); stand.name = { dx: stand.dx + side * (half + 5 + (side < 0 ? w : 0)), w, text }; }
+      if (naming.has(stand)) { const text = brief(name(stand.node), (some) => measure.name(some) <= broad), w = text === null ? 0 : measure.name(text); stand.name = text === null ? null : { dx: stand.dx + side * (half + 5 + (side < 0 ? w : 0)), w, text }; }
     } }
   }
 
@@ -202,15 +203,6 @@ export function looksOf(node: Pick<CircuitNode, "looks">): { position: number; f
   const all = new Map<number, { position: number; flow: number; weight: number }>();
   for (const { position, flow, weight } of node.looks) { const own = all.get(position); if (own) { own.flow += flow; own.weight += weight; } else all.set(position, { position, flow, weight }); }
   return [...all.values()].sort((a, b) => b.flow - a.flow);
-}
-
-/** As much of a label as there is room for beside a mark: what it names, without its examples, and of several things in a row as many as fit. */
-export function brief(label: string, fits: (text: string) => boolean): string {
-  const whole = (text: string): boolean => text.length > 3 && (text.match(/["“”]/gu)?.length ?? 0) % 2 === 0, own = label.split(/\s*[(:;]|,? (?:e\.g\.|especially|such as|like|including)/u)[0].trim();
-  if (fits(label)) return label;
-  const told = whole(own) ? own : label;
-  for (const all = told.split(", "); all.length; all.pop()) { const some = all.join(", "); if (fits(some) && whole(some)) return some; }
-  return told;
 }
 
 /** The boxes of a word at which the lens came to another word and was sure of it: the first layer of each. The one it ends with isn't told again. */

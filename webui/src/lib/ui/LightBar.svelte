@@ -30,7 +30,7 @@
 
 <style>
   .light-bar { position: relative; width: 100%; min-width: 0; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: max(0.6, var(--light, 1)); }
   .track { position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; overflow: hidden; border-radius: 3px; background: color-mix(in oklab, var(--ink3) 26%, var(--ground, var(--paper))); }
   i { display: block; height: 100%; border-radius: 3px; background: var(--tint); transform-origin: left; transition: scale 400ms linear; }
   .unknown { opacity: 0.4; }

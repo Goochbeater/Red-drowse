@@ -250,12 +250,15 @@
   /** The room there is for it: what the header, the field and a reading leave. */
   const room = $derived({ left: Math.max(place.narrow ? 0 : 26, place.shore), top: place.top + 6, right: beside && !place.narrow ? place.read.left - 30 : place.w - place.shore, bottom: beside && place.narrow ? place.read.top - 16 : place.h - foot - 10 });
   const middle = $derived<Point>([(room.left + room.right) / 2, (room.top + room.bottom) / 2]);
+  /** How far up what stands at the foot hides the words. (Where there is room at its sides they go on under it, as the light does.) */
+  const covers = $derived(place.narrow || beside ? foot : 0);
   /** What stands at the foot leaves no room beside it for what the loom is looked at with. */
   const crowded = $derived((place.w - (bench ? 680 : place.own + 24)) / 2 < 74);
   let following = false, looked = false;
   /** Nobody has moved it since it was opened: it still fits itself to the room there is. (The field grows a line as the loom comes.) */
   let fresh = true;
-  $effect(() => { if (scene) { scene.ceiling = place.top + 4; scene.floor = foot ? place.h - foot - 14 : null; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
+  // (What stands at the foot stands over the light, which goes on under it and comes out on the other side.)
+  $effect(() => { if (scene) { scene.floor = null; scene.ceiling = place.top + 4; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
 
   /** Where to look for one column to stand at the window's left, at a zoom. */
   const column = (zoom: number): number => laid.box.left + (middle[0] - margin) / zoom;
@@ -838,7 +841,7 @@
   <p class="sr-only" aria-live="polite">{spoken}</p>
   <River bind:scene stage={exact ? lines : threads} />
   {#if round}
-    <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
+    <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{covers}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
       {#each tags as { one, x, y, o, wide } (one.key)}
         {#if one === inHand}
           <div class="card" data-catch class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {Math.max(place.top + 10, y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
@@ -851,7 +854,7 @@
       {/each}
     </div>
   {:else}
-  <div class="scene" class:down={run === "down"} class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
+  <div class="scene" class:down={run === "down"} class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{covers}px" style:--wall="{room.right + 14}px" in:fadeIn={{ duration: 420 }} out:fadeOut>
     <div bind:this={ground} class="ground" class:down={run === "down"} role="tree" aria-label="Passages">
       {#each seen as { one } (one.key)}
         {@const kin = siblings(one)}

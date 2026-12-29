@@ -242,7 +242,7 @@
   .mark { display: grid; place-items: center; }
   .what { display: grid; gap: 1px; min-width: 0; }
   .what small { color: var(--ink3); font: 500 13.5px/18px var(--text); }
-  .what b { overflow: hidden; font: 600 16px/22px var(--text); text-overflow: ellipsis; white-space: nowrap; }
+  .what b { overflow-wrap: anywhere; font: 600 16px/22px var(--text); text-wrap: pretty; }
   .what .quiet { color: var(--ink2); font-weight: 500; }
   .which { display: grid; justify-items: end; gap: 1px; color: var(--ink3); font: 500 13.5px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .which span + span { color: var(--ink2); line-height: 22px; }
@@ -251,5 +251,4 @@
   .wait { margin: 0; color: var(--ink3); font: var(--type-body); }
   .short { display: none; }
   @container (max-width: 320px) { .whole { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .short { display: inline; } }
-  @container (max-width: 380px) { .what b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; } }
 </style>
