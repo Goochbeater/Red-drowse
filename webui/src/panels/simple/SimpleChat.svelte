@@ -400,7 +400,7 @@
   .pager { display: inline-flex; align-items: center; margin-left: 2px; }
   .pager button { display: grid; place-items: center; width: 28px; padding: 0; }
   .pager span { padding: 0 2px; font-weight: 500; }
-  .acts .steered { max-width: 100%; margin-left: 6px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; background: color-mix(in oklab, var(--tint) 12%, transparent); color: var(--ink2); }
+  .acts .steered { max-width: 100%; height: auto; min-height: 32px; margin-left: 6px; padding: 5px 12px; white-space: normal; overflow-wrap: anywhere; text-align: start; line-height: 20px; background: color-mix(in oklab, var(--tint) 12%, transparent); color: var(--ink2); }
   .note { padding: 0 10px; }
   .more { position: relative; }
   .menu { position: absolute; z-index: 6; left: 0; bottom: calc(100% + 6px); display: grid; min-width: 232px; padding: 6px; border-radius: 20px; background: var(--menu); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }

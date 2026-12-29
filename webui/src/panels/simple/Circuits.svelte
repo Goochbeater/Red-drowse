@@ -731,7 +731,7 @@
   .asked.back span:not(.gave) { color: color-mix(in oklab, var(--ink3) 80%, var(--ink)); }
   .tip { position: absolute; z-index: 5; display: grid; justify-items: center; max-width: 280px; padding: 6px 12px 7px; translate: -50% -100%; border-radius: 13px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); text-align: center; pointer-events: none; }
   .tip.below { translate: -50% 34px; }
-  .tip b { max-width: 100%; overflow: hidden; color: var(--ink); font: 600 14px/19px var(--text); text-overflow: ellipsis; text-wrap: balance; }
+  .tip b { max-width: 100%; overflow-wrap: anywhere; color: var(--ink); font: 600 14px/19px var(--text); text-wrap: balance; }
   .tip span { color: var(--ink2); font: 500 13px/17px var(--text); font-variant-numeric: tabular-nums; }
   .wait { position: absolute; left: 50%; top: 46%; width: 268px; translate: -50% -50%; }
   .way { position: absolute; left: 0; right: 0; bottom: 0; display: grid; place-items: center; cursor: default; }
