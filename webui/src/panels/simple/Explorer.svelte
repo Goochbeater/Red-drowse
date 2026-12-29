@@ -32,6 +32,7 @@
   import WhyGold from "../../lib/ui/WhyGold.svelte";
   import { clamp } from "../../lib/river/courses";
   import { sheet } from "../../lib/ink/change";
+  import { hint } from "../../lib/ends";
   import Dial from "./Dial.svelte";
   import LayerList from "./LayerList.svelte";
   import NeuronField from "./NeuronField.svelte";
@@ -172,6 +173,7 @@
   /** What stands in the list beside it stands out in the field, too. */
   const listed = $derived(finder.word ? [...new Set(finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)))] : turned.map(({ id }) => id));
   $effect(() => { const id = over ?? simpleUi.unit?.id ?? null; if (!id) return; const timer = setTimeout(() => { late = id; }, 700); return () => clearTimeout(timer); });
+  const HINT = "A word, or a neuron like L14n392";
   const say = (id: string, kind: UnitKind, own: "+" | "-") => ({ ...named.of(id, kind, own), awaited: late !== id && named.awaited(id, kind, own) });
 
   // The layer that lies open goes along with the neuron that is chosen, and so does the half of the model that is shown.
@@ -216,7 +218,7 @@
 
   <div class="panel" style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{margin}px {outer}px">
     {#if canFind}
-      <label class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder="A word, or a neuron like L14n392" autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
+      <label class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder={HINT} use:hint={HINT} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
     {/if}
     <div class="body" bind:this={scroller}>
       {#if ref && inside}
