@@ -83,6 +83,7 @@
   .compact .footer-groups { gap: var(--s4) var(--s5); }
   @media (max-width: 720px) {
     .footer-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    a { min-height: 32px; }
+    ul { gap: 0; }
+    a { min-height: 44px; }
   }
 </style>
