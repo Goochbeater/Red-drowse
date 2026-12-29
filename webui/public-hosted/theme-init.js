@@ -2,7 +2,8 @@
 // It is Logprob's theme-preflight.js with the same attributes and semantics: the page opens in the look
 // the tag names (dark) unless a light or dark one is stored; createTheme (lib/theme.ts) owns the theme
 // after. It also points the browser's theme colour at a light paper (each page names its own dark one),
-// and keeps an aborted cross-document view transition out of the console.
+// keeps an aborted cross-document view transition out of the console, and asks again for a page whose
+// script is gone.
 (function () {
   function quiet(transition) {
     if (transition) transition.ready.catch(function () {});
@@ -10,6 +11,22 @@
   quiet(document.activeViewTransition);
   window.addEventListener("pageswap", function (event) { quiet(event.viewTransition); });
   window.addEventListener("pagereveal", function (event) { quiet(event.viewTransition); });
+  // For a few seconds a release can reach a visitor in parts: the page as it was before, and its script gone. The page is
+  // asked for again, a few times and each time a little later, and says so where that doesn't help.
+  window.addEventListener("error", function (event) {
+    var lost = event.target, url = new URL(location.href);
+    if (!lost || lost.tagName !== "SCRIPT" || lost.type !== "module" || lost.src.indexOf(url.origin + "/assets/") !== 0) return;
+    var turn = Number((/^entry:(\d)$/.exec(url.searchParams.get("app-recovery") || "") || [0, 0])[1]);
+    if (turn < 4 && navigator.onLine !== false) {
+      url.searchParams.set("app-recovery", "entry:" + (turn + 1));
+      setTimeout(function () { location.replace(url.href); }, 1500 * (turn + 1));
+      return;
+    }
+    var app = document.getElementById("app");
+    if (!app || app.firstElementChild) return;
+    app.textContent = "Drowse could not load. Check your connection, then reload this page.";
+    app.style.cssText = "padding:40vh 24px 0;text-align:center";
+  }, true);
   var script = document.currentScript;
   var mode = script && script.getAttribute("data-logprob-theme-home");
   try {

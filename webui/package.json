@@ -46,7 +46,7 @@
     "test:hosted": "npm run test:runtime && node ./scripts/drowse-archive-browser.test.mjs && npm run build:hosted && node ./scripts/check-hosted-build.mjs",
     "test:webmcp": "node ./scripts/webmcp-adapter.test.mjs && node ./scripts/webmcp-files.test.mjs && node ./scripts/webmcp-home.test.mjs && node ./scripts/workspace-revision.test.mjs && node ./scripts/webmcp-generation.test.mjs && node ./scripts/webmcp-queue.test.mjs && node ./scripts/webmcp-services.test.mjs && node ./scripts/webmcp-workspace.test.mjs && node ./scripts/webmcp-hosted.test.mjs && node ./scripts/webmcp-ui.test.mjs",
     "test:webmcp:native": "node ./scripts/webmcp-native.mjs",
-    "test:theme": "node ./scripts/theme-init.test.mjs"
+    "test:theme": "node ./scripts/theme-init.test.mjs && node ./scripts/entry-lost.test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
