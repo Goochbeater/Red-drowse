@@ -41,7 +41,7 @@ const PATIENCE = 75_000;
 /** What a device is given, best first: the share of the lights, and at most how many px of the canvas to one of the page's. (First it is drawn less finely, which is hardly seen. With fewer lights all of them have to be laid anew.) */
 const GRADES = [{ lights: 1, dpr: 2, rate: 60 }, { lights: 1, dpr: 1.5, rate: 60 }, { lights: 1, dpr: 1, rate: 60 }, { lights: 0.5, dpr: 1, rate: 40 }, { lights: 0.2, dpr: 1, rate: 30 }] as const;
 /** How many px a picture has at most, however large the window. */
-const MOST = 8_000_000;
+const MOST = 11_000_000;
 
 const outward = (u: number) => 1 - (1 - u) ** 3;
 /** A leap: it goes a little past its place and comes back to it. */
