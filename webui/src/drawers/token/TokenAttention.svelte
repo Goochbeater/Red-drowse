@@ -51,7 +51,7 @@
   <button type="button" class="part" style:--tint={tint(part)} onclick={() => select({ kind: "unit", id: part.unit })}>
     <UnitMark kind={part.kind} tint={tint(part)} fitted={part.fitted} unit={part.unit} size={11} />
     <span class="uid">{unitShort(part.unit)}<small>{part.pole === "+" ? "+" : "−"}</small></span>
-    <span class="says" class:words={told}>{#if told}{#each told.tokens.slice(0, 5) as token, i (i)}{@render piece(token)}{/each}{:else if label}{label.text}{/if}</span>
+    <span class="says" class:line={told}>{#if told}{#each told.tokens.slice(0, 5) as token, i (i)}{@render piece(token)}{/each}{:else if label}{label.text}{/if}</span>
     <span class="num" data-tip={part.fitted ? "How hard it fired, in spreads over ordinary text" : "Its activation"}>{signed(part.value)}{part.fitted ? "σ" : ""}</span>
     <span class="num" data-tip="Its part of this">{share(part.share)}</span>
     <span class="num wide" data-tip={part.without === null ? undefined : `The weight without it (${formatP(weight)} with it)`}>{part.without === null ? "" : `w/o ${formatP(part.without)}`}</span>
@@ -135,7 +135,7 @@
   .part .num { justify-self: end; }
   .says { width: 100%; min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: anywhere; }
   /* (As many as go into one line, each of them whole.) */
-  .words { display: flex; flex-wrap: wrap; gap: 3px; max-height: 22px; overflow: hidden; white-space: nowrap; }
+  .says.line { display: flex; flex-wrap: wrap; gap: 3px; max-height: 22px; overflow: hidden; white-space: nowrap; }
   .says .tk { flex: none; line-height: 22px; background: color-mix(in oklab, var(--tint) 15%, var(--paper)); }
   p { margin: var(--s2) 0 0; }
   a { color: var(--ink2); }
