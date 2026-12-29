@@ -420,8 +420,8 @@
     wake();
   }
   $effect(() => { void over; void unit; void all; void open; void looks.plain; untrack(wake); });
-  // The light has all of the page, so that what comes from another page or goes to one isn't cut off at the map's side. What is the map's own ends with the map.
-  $effect(() => { if (scene) { scene.wall = mw; scene.floor = narrow && !lying ? mh - 22 : null; scene.ceiling = 0; scene.rim = { left: 0, top: 44, right: lying ? 16 : narrow ? 0 : 26, bottom: 22 }; } });
+  // The light has all of the page, so that what comes from another page or goes to one isn't cut off at the map's side. What is the map's own goes out beside what is written next to it, as its words do: over a long way, or a bright neuron there would end in a line.
+  $effect(() => { if (scene) { const by = narrow && !lying ? 0 : 44; scene.wall = mw - by; scene.floor = narrow && !lying ? mh - 22 : null; scene.ceiling = 0; scene.rim = { left: 0, top: 44, right: by && by + (lying ? 16 : 26), bottom: 22 }; } });
   // The room changed.
   $effect(() => { const { x, y } = middle; void mh; untrack(() => { if (looked && laid) { cam.set({ fx: x, fy: y }); cam.set(kept({ x: cam.now.x })); if (spot) bring(spot.position); wake(); } }); });
   // What is opened is brought into view, and so is what comes of it and the names that are told of it; unless somebody has taken the map in hand since.
