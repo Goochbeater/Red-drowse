@@ -172,7 +172,7 @@ export function flat(on: ArrayLike<number>, rim: readonly Place[], shadow: strin
 }
 
 /** What light falls on: whatever has a ground of its own. What there is everywhere is named here, and all else says so itself (`data-catch`, or `data-catch="of"` for a layer that catches it for what it lies in). */
-const BODIES = "[data-catch], .seg, .glide-thumb, .icon, .dw-quiet, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current=\"true\"]";
+const ALWAYS = "[data-catch], .seg, .icon, .dw-quiet", BODIES = `${ALWAYS}, .glide-thumb, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current="true"]`;
 /** And what has a ground of its own only at times, or in some places: its style is asked. (A word in a text or a cell of a chart is not a thing that lies on the page.) */
 const MAYBE = ':is(button, a, label, pre, textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [role="alert"], [role="status"]):not(.tok, [role="gridcell"], [data-w], [data-shines])';
 /** What one of them holds, or a pane of glass or a sheet, is covered by it: no light comes there but from a picture that is in it too, and of the others less, from the side that it has it from itself. */
@@ -228,8 +228,8 @@ function look(now: number): void {
         body.gone = el.closest("[inert]") !== null;
         body.over = (el.dataset.catch === "of" ? el.parentElement : el)?.parentElement?.closest(HOLDS) ?? null;
       };
-      // (What has no ground of its own gets none, or it would be an outline.)
-      for (const el of document.querySelectorAll<HTMLElement>(`${BODIES}, ${MAYBE}`)) if (el.dataset.catch !== undefined || grounded(el, now)) list(el);
+      // (Of all else only what has a ground of its own.)
+      for (const el of document.querySelectorAll<HTMLElement>(`${BODIES}, ${MAYBE}`)) if (el.matches(ALWAYS) || grounded(el, now)) list(el);
     }
     for (const [el, body] of bodies) {
       if (body.gone || !(body.seen || film.exact)) continue;
