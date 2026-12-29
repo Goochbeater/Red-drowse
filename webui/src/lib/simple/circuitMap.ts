@@ -45,9 +45,9 @@ export const standKey = (node: { unit: string; position: number }): string => `$
 /** Up the side of a stream: from one place to another over it, upright at both ends. */
 export function rises(a: Point, b: Point, bend = 0.5): Point[] { const h = b[1] - a[1]; return bezier(a, [a[0], a[1] + h * bend], [b[0], b[1] - h * bend], b, 18); }
 
-export interface MapInput { columns: readonly Column[]; asked: Asked | null; open: Open | null; layers: number; /** How high a layer is, in px. */ row: number; measure: Measures; /** What a unit is called, where that is to be told. */ name: (node: CircuitNode) => string; /** Units told of beside a word, and named beside an open one. */ most?: number; named?: number; /** How wide a name may be, in px. */ wide?: number }
+export interface MapInput { columns: readonly Column[]; asked: Asked | null; open: Open | null; layers: number; /** How high a layer is, in px. */ row: number; measure: Measures; /** What a unit is called, where that is to be told. */ name: (node: CircuitNode) => string; /** Units told of beside a word, and named beside an open one. */ most?: number; named?: number; /** How wide a name may be, in px. */ wide?: number; /** How far the question stands from the first word, in px. */ apart?: number }
 
-export function layMap({ columns, asked, open, layers, row, measure, name, most = 5, named = 5, wide: broad = NAMED }: MapInput): Laid {
+export function layMap({ columns, asked, open, layers, row, measure, name, most = 5, named = 5, wide: broad = NAMED, apart = 40 }: MapInput): Laid {
   const top = -layers * row, y = (layer: number): number => -(layer + 0.5) * row, depth = (layer: number): number => layer / Math.max(1, layers - 1);
   // Rows: 0 is what is read, 1 to `layers` the layers, the last two the word.
   const rows = layers + 3, rowsOf = (from: number, to: number): [number, number] => [clamp(Math.floor(-from / row) + 1, 0, rows - 1), clamp(Math.floor(-to / row) + 1, 0, rows - 1)];
@@ -117,7 +117,7 @@ export function layMap({ columns, asked, open, layers, row, measure, name, most 
   const words = new Map<number, Point>(), over = new Map<number, number>();
   if (asked && drafts.length) {
     const bottom = FOOT + 8, [a, b] = rowsOf(bottom, bottom - asked.h), clear = Math.max(...drafts[0].left.slice(a, b + 1));
-    corner = { x: -clear - 40 - asked.w, y: bottom - asked.h };
+    corner = { x: -clear - apart - asked.w, y: bottom - asked.h };
     for (const own of asked.words) { words.set(own.position, [corner.x + own.x + own.w / 2, corner.y + own.y]); over.set(own.position, own.w); }
   }
 

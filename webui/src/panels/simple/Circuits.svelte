@@ -177,7 +177,7 @@
     asked = bubble ? { w: bubble.offsetWidth, h: bubble.offsetHeight, words: [...bubble.querySelectorAll<HTMLElement>("[data-p]")].map((el) => ({ position: Number(el.dataset.p), ...within(el, bubble!) })) } : null;
   });
 
-  const laid = $derived<Laid | null>(columns.length ? layMap({ columns, asked, open, layers, row, measure, name: (node) => called(node).text, most: narrow ? 4 : 5, named: narrow ? 3 : 5, wide: narrow ? clamp((mw / 0.94 - 112) / 2, 92, 152) : undefined }) : null);
+  const laid = $derived<Laid | null>(columns.length ? layMap({ columns, asked, open, layers, row, measure, name: (node) => called(node).text, most: narrow ? 4 : 5, named: narrow ? 3 : 5, wide: narrow ? clamp((mw / 0.94 - 112) / 2, 92, 152) : undefined, apart: narrow ? 72 : undefined }) : null);
 
   // ---- drawing it --------------------------------------------------------------------------------------------------------
 

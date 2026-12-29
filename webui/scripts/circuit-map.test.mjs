@@ -100,6 +100,8 @@ try {
     assert.ok(map.asked.x + asked.w < map.columns[0].x - measure.read(first.read) / 2);
     const from = map.threads.find(({ kind }) => kind === "look").points[0];
     assert.ok(Math.abs(from[0] - (map.asked.x + 40)) < 1e-6 && Math.abs(from[1] - (map.asked.y + 10)) < 1e-6, "from the word of the question");
+    const far = lay([first, column(101)], { asked, apart: 72 });
+    assert.ok(Math.abs(far.asked.x - (map.asked.x - 32)) < 1e-6 && far.columns[0].x === map.columns[0].x, "further off where both aren't seen at once");
   }
 
   // What a neuron read is told by word, all its looks at one word together.
