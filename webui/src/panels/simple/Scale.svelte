@@ -7,7 +7,7 @@
 </script>
 
 <div class="scale" aria-hidden="true">
-  {#each { length: n } as _, layer (layer)}<i class:on={layer === at} style:left="{x(layer)}px"></i>{#if layer % every === 0}<span style:left="{clamp(x(layer), pad + 5, w - pad - 9)}px" class:away={here !== null && Math.abs(here - x(layer)) < 42}>{layer}</span>{/if}{/each}
+  {#each { length: n } as _, layer (layer)}<i class:on={layer === at} style:left="{x(layer)}px"></i>{#if layer % every === 0}<span style:left="{clamp(x(layer), pad + 5, w - pad - 9)}px" class:away={here !== null && Math.abs(here - x(layer)) < 52}>{layer}</span>{/if}{/each}
   {#if here !== null}<b style:left="{here}px">Layer {at}</b>{/if}
 </div>
 

@@ -265,10 +265,10 @@
   .map { position: absolute; left: 0; top: 0; outline: 0; cursor: crosshair; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .map:focus-visible::after { content: ""; position: absolute; inset: 4px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
   .column { position: absolute; border-radius: 10px; background: color-mix(in oklab, var(--own) 12%, transparent); pointer-events: none; }
-  .caption { position: absolute; margin: 0; color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
+  .caption { position: absolute; margin: 0 0 0 -7px; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 86%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
   .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
-  .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 84%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: opacity var(--fast) var(--ease); }
-  .dim { opacity: 0.72; }
+  .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: color var(--fast) var(--ease); }
+  .dim { color: var(--ink2); }
   .ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
   .card { position: absolute; z-index: 3; display: flex; pointer-events: none; }
   .left { justify-content: flex-end; }

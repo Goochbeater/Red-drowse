@@ -144,7 +144,7 @@
   .name small { margin-left: 7px; color: var(--ink2); font: 500 13px/20px var(--text); font-variant-numeric: tabular-nums; }
   .name.own, .name.on { color: var(--ink); }
   .name.on { background: color-mix(in oklab, var(--own) 24%, color-mix(in oklab, var(--under) 80%, transparent)); }
-  .early { position: absolute; left: 6px; bottom: 6px; color: var(--ink3); font: 500 13.5px/18px var(--text); text-wrap: balance; pointer-events: none; }
+  .early { position: absolute; left: 6px; bottom: 6px; color: var(--ink2); font: 500 13.5px/18px var(--text); text-wrap: balance; pointer-events: none; }
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
   .under { position: absolute; right: 0; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 26px 36px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -10px; padding: 0 10px 24px; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
   .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
