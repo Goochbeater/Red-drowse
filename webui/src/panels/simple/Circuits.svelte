@@ -722,7 +722,7 @@
   .bead.open b { background: var(--own); color: var(--paper); }
   .name { color: var(--ink); font: 500 13.5px/19px var(--text); }
   /* (There are many of them, and each is a word to be read.) */
-  .bead b::after { opacity: 0.55; }
+  .bead b::after { opacity: var(--in-picture, 0.55); }
   .name b { box-sizing: border-box; overflow: hidden; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 86%, transparent); text-align: center; text-overflow: ellipsis; }
   .name.dim { opacity: 0.35; }
   .asked { box-sizing: border-box; width: max-content; max-width: 200px; padding: 9px 14px; border-radius: 18px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 15px/22px var(--text); white-space: pre-wrap !important; overflow-wrap: anywhere; }

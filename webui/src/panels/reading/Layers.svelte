@@ -141,7 +141,7 @@
   .way { position: relative; border-radius: var(--r-row); outline-offset: 4px; cursor: ew-resize; touch-action: pan-y; }
   .line { position: absolute; left: -0.75px; top: 0; bottom: -6px; width: 1.5px; border-radius: 1px; background: linear-gradient(transparent, color-mix(in oklab, var(--ink) 62%, transparent) 14%, color-mix(in oklab, var(--ink) 62%, transparent)); pointer-events: none; transition: translate 90ms linear; }
   .name { position: absolute; translate: 0 -50%; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--under) 80%, transparent)); color: var(--ink2); font: 600 16px/21px var(--text); white-space: pre; pointer-events: none; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
-  .name::after { opacity: 0.55; }
+  .name::after { opacity: var(--in-picture, 0.55); }
   .name small { margin-left: 7px; color: var(--ink2); font: 500 13px/20px var(--text); font-variant-numeric: tabular-nums; }
   .name.own, .name.on { color: var(--ink); }
   .name.on { background: color-mix(in oklab, var(--own) 24%, color-mix(in oklab, var(--under) 80%, transparent)); }

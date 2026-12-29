@@ -38,7 +38,7 @@
 /* (A field has no layer to lay it on, and that of something that scrolls would go with what is in it.) */
 [data-shed="flat"] { box-shadow: var(--shed); }
 /* (By day light is a deeper color, which can't be seen on ink.) */
-:root[data-theme="light"] { --on-ink: brightness(1.45); }
+:root[data-theme="light"] { --on-ink: brightness(1.45); --in-picture: 0.26; }
 :is(.dw-button, .glide-thumb, .send, .go, .primary, .primary-action)[data-shed=""]::after { filter: var(--on-ink, none); }
 @media (forced-colors: active) { [data-shed]::after { display: none; } [data-shed="flat"] { box-shadow: none; } }
 [data-shed=""]::after {

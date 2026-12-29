@@ -267,7 +267,7 @@
   .column { position: absolute; border-radius: 10px; background: color-mix(in oklab, var(--own) 12%, transparent); pointer-events: none; }
   .caption { position: absolute; margin: 0; color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
   .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
-  .name::after { opacity: 0.55; }
+  .name::after { opacity: var(--in-picture, 0.55); }
   .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 84%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: opacity var(--fast) var(--ease); }
   .dim { opacity: 0.72; }
   .ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
