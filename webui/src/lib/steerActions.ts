@@ -24,23 +24,18 @@ import {
 import { lensSourceState, type LensNamespace } from "./stores/instruments.svelte";
 import { sessionState } from "./stores/session.svelte";
 import { fitsAttention } from "./stores/units.svelte";
-import { measuredStrength } from "./simple/strengths";
+import { publishedStrength, wordStrength } from "./simple/strengths";
 import type { Variant } from "./types";
 import { parseUnit } from "./units";
 import { UNIT_ABLATE_ALPHA, UNIT_PUSH_ALPHA, canPush, canSilence } from "./unitTerms";
 
-/** What a lens token's strengths may add up to over its layers, to begin with. Measured on Qwen3 1.7B (2026-12-26, four
- *  words, two questions, greedy): at 1.2 (0.15 at the R lens's 8 layers, 0.04 at the S lens's 27) every reply kept its
- *  sense, and from 1.6 on some fell into repeating one word. */
-const LENS_TOTAL = 1.2;
-
-/** The strength a new atom takes. A push adds up over the layers it acts at, so a lens token's is shared out over its
- *  lens's. */
+/** The strength a new atom takes. A word that is to be said (R lens) starts where the model was measured to stand it well. A
+ *  push adds up over the layers it acts at, so one that is to have been read (S lens) shares the same out over its lens's. */
 export function atomStrength(mode: "jlens" | "slens" | "sae"): number {
   if (mode === "sae") return ATOM_DEFAULT_ALPHA;
-  const family = mode === "jlens" ? "R" : "S", { layers } = lensSourceState.sources.find((one) => one.family === family && one.active === true) ?? {};
-  const at = layers?.out?.length ?? 0;
-  return at === 0 ? ATOM_DEFAULT_ALPHA / 2 : Math.min(ATOM_DEFAULT_ALPHA, Math.max(0.01, Math.round((100 * LENS_TOTAL) / at) / 100));
+  const { first } = wordStrength(sessionState.info?.model_id), layersOf = (family: string) => lensSourceState.sources.find((one) => one.family === family && one.active === true)?.layers?.out?.length ?? 0;
+  if (mode === "jlens") return first;
+  return Math.max(0.01, Math.round((100 * first * (layersOf("R") || 8)) / (layersOf("S") || 24)) / 100);
 }
 
 /** Open a racked term's chip for its strength, keeping the selection the Inspector shows. */
@@ -119,9 +114,9 @@ export function pushConcept(key: string, variant: Variant, label: string | null 
   const fresh = !steerRack.entries.has(key);
   addSubspaceToRack(key, variant);
   if (label !== null) setSteerLabel(key, label);
-  // (Where the model has been measured, a new one starts at what it stands well.)
-  const measured = fresh && label !== null ? measuredStrength(sessionState.info?.model_id, key, label) : null;
-  if (measured) patchSteerEntry(key, { along: measured.first }, ["subspace"]);
+  // (A new one starts at what the model stands well.)
+  const stands = fresh ? publishedStrength(sessionState.info?.model_id, key, label ?? "") : null;
+  if (stands) patchSteerEntry(key, { along: stands.first }, ["subspace"]);
   openTerm(key);
   return key;
 }

@@ -122,11 +122,17 @@
     setSteerLabel(one.key, one.labels.length === 2 && value < 0 ? one.labels[1] : one.labels[0]);
     setSteerAlong(one.key, Number((one.labels.length === 2 ? Math.abs(value) : value).toFixed(2)));
   }
-  /** How much of what the model stands is used up by each trait that is on, and by all of them. */
-  const used = $derived(new Map(concepts.flatMap((one) => { const value = lean(one), end = value < 0 ? one.labels[1] ?? `-${one.labels[0]}` : one.labels[0]; return value ? [[one.key, load([{ value, most: strengthOf(model, one.key, end).most }])] as const] : []; })));
+  const alphaOf = (key: string) => { const entry = entryOf(key); return entry && "alpha" in entry && typeof entry.alpha === "number" && !("ablate" in entry && entry.ablate) ? entry.alpha : 0; };
+  const wordsOn = $derived([...steerRack.entries.keys()].filter((key) => key.startsWith("jlens/") && alphaOf(key)));
+  /** How much of what the model stands is used up by each trait and word that is on, and by all of them. */
+  const used = $derived(new Map([...concepts.flatMap((one) => { const value = lean(one), end = value < 0 ? one.labels[1] ?? `-${one.labels[0]}` : one.labels[0]; return value ? [[one.key, load([{ value, most: strengthOf(model, one.key, end).most }])] as const] : []; }), ...wordsOn.map((key) => [key, load([{ value: alphaOf(key), most: wordStrength(model).most }])] as const)]));
   const total = $derived([...used.values()].reduce((sum, own) => sum + own, 0)), heavy = $derived(used.size > 1 && total > 1.15);
   /** Bring all of them down together until the model stands it. */
-  function ease(): void { const by = 1 / total; for (const one of concepts) { const value = lean(one); if (value) turn(one, Math.sign(value) * Math.max(0.05, Math.abs(value) * by), one.labels.length > 2 ? undefined : one.labels[value < 0 ? 1 : 0]); } }
+  function ease(): void {
+    const by = 1 / total, less = (value: number) => Math.sign(value) * Math.max(0.01, Math.abs(value) * by);
+    for (const one of concepts) { const value = lean(one); if (value) turn(one, less(value), one.labels.length > 2 ? undefined : one.labels[value < 0 ? 1 : 0]); }
+    for (const key of wordsOn) patchSteerEntry(key, { alpha: Number(less(alphaOf(key)).toFixed(2)) } as never, ["jlens"]);
+  }
   /** A word is on as soon as it is turned, and taken off again if the model has no one piece for it. */
   async function keep(key: string, own: string, value: number): Promise<void> {
     if (value === 0) { removeSteerEntry(key); return; }
@@ -137,7 +143,6 @@
     try { await apiInstruments.validateLensToken?.(own); }
     catch (error) { if ((error as { code?: string }).code === "MULTI_TOKEN_WORD") { nothing = `To this model “${own}” is more than one piece. It can't be kept in mind as one word.`; removeSteerEntry(key); } /* (Anything else is said when the answer is asked for.) */ }
   }
-  const alphaOf = (key: string) => { const entry = entryOf(key); return entry && "alpha" in entry && typeof entry.alpha === "number" && !("ablate" in entry && entry.ablate) ? entry.alpha : 0; };
   const silenced = (key: string) => { const entry = entryOf(key); return entry?.mode === "unit" && entry.ablate; };
 
   const active = $derived([...steerRack.entries].filter(([, entry]) => entry.enabled));
@@ -184,7 +189,8 @@
                 <Dial value={lean(row) / (lean(row) < 0 ? left : right).most} step={0.01 / Math.min(left.most, right.most)} start={[pressed(left, others) / left.most, pressed(right, others) / right.most]} ends={[down ? capital(plain(down)) : "Less", capital(plain(up))]} name={down ? `${plain(down)} or ${plain(up)}` : plain(up)} amount={Math.abs(lean(row)).toFixed(2)} tint={tintOf(row.key)} onset={(value) => turn(row, value * (value < 0 ? left : right).most)} />
               {:else if row.kind === "word"}
                 {@const stands = wordStrength(model)}
-                <Dial value={alphaOf(row.key) / stands.most} min={0} step={0.01 / stands.most} start={stands.first / stands.most} ends={[null, `“${row.word}”`]} name="How much it keeps “{row.word}” in mind" amount={alphaOf(row.key).toFixed(2)} tint={tintOf(row.key)} onset={(value) => void keep(row.key, row.word, value * stands.most)} />
+                {@const others = total - (used.get(row.key) ?? 0)}
+                <Dial value={alphaOf(row.key) / stands.most} min={0} step={0.01 / stands.most} start={Math.min(stands.first / stands.most, Math.max(0.3, 1 - others))} ends={[null, `“${row.word}”`]} name="How much it keeps “{row.word}” in mind" amount={alphaOf(row.key).toFixed(2)} tint={tintOf(row.key)} onset={(value) => void keep(row.key, row.word, value * stands.most)} />
               {:else if row.kind === "unit"}
                 {@const unit = parseUnit(row.key)!}
                 {@const side = isPoled(unit.kind) ? row.pole : null}

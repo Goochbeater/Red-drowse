@@ -40,16 +40,18 @@ try {
   assert.equal(lensTokenText.get(282), " of", "a token named by id reads its text on the chip");
   assert.equal(opened(), "slens/#282");
   assert.equal(actions.pushLensToken({ word: "jlens/" }, "jlens"), null, "no word, no term");
-  // A lens term that removes its token turns into a push at the atom's default.
+  // A lens term that removes its token turns into a push, as strong as a word can be kept in mind on this model.
+  sessionState.info = { ...sessionState.info, model_id: "Qwen/Qwen3-1.7B" };
   patchSteerEntry("jlens/stars", { ablate: true, alpha: 1 }, ["jlens"]);
   actions.pushLensToken({ word: "stars" }, "jlens");
-  assert.deepEqual([steerRack.entries.get("jlens/stars").ablate, steerRack.entries.get("jlens/stars").alpha], [false, 0.15]);
-  // A push adds up over its layers: the more a lens is fitted at, the less at each.
+  assert.deepEqual([steerRack.entries.get("jlens/stars").ablate, steerRack.entries.get("jlens/stars").alpha], [false, 0.14]);
+  // A push adds up over its layers: a word that is to have been read gets the same in all, shared out over more of them.
   const { lensSourceState } = await server.ssrLoadModule("/src/lib/stores/instruments.svelte.ts"), before = lensSourceState.sources;
   lensSourceState.sources = [{ family: "R", active: true, layers: { out: [0, 4, 7, 11, 15, 19, 22, 26] } }, { family: "S", active: true, layers: { out: Array.from({ length: 27 }, (_, i) => i) } }, { family: "S", active: false, layers: { out: [3] } }];
-  assert.deepEqual(["jlens", "slens", "sae"].map(actions.atomStrength), [0.15, 0.04, 0.3]);
-  lensSourceState.sources = [{ family: "R", active: true, layers: { out: [20] } }];
-  assert.equal(actions.atomStrength("jlens"), 0.3);
+  assert.deepEqual(["jlens", "slens", "sae"].map(actions.atomStrength), [0.14, 0.04, 0.3]);
+  sessionState.info = { ...sessionState.info, model_id: "gemma3-270m-instruct" };
+  assert.equal(actions.atomStrength("jlens"), 0.03, "a small model stands less");
+  sessionState.info = { ...sessionState.info, model_id: "Qwen/Qwen3-1.7B" };
   lensSourceState.sources = before;
   assert.equal(actions.pushFeature(17), "sae/17");
   assert.equal(opened(), "sae/17");
@@ -67,6 +69,7 @@ try {
   }];
   assert.equal(actions.pushConcept("default/formal.casual", "raw", "casual"), "default/formal.casual");
   assert.equal(steerRack.entries.get("default/formal.casual").label, "casual", "a concept's pole");
+  assert.equal(steerRack.entries.get("default/formal.casual").along, 0.23, "a new trait starts at what this model stands well");
   assert.equal(opened(), "default/formal.casual");
   assert.equal(actions.pushPosition("default/emotions", "raw", "glad"), "default/emotions");
   assert.deepEqual([steerRack.entries.get("default/emotions").label, steerRack.entries.get("default/emotions").coords], ["glad", [0, 1]]);
@@ -75,7 +78,7 @@ try {
   assert.equal(actions.pushUnit("L3/n7", "-"), "L3/n7");
   assert.equal(actions.silenceUnit("L2Q1"), "L2/Q1");
   assert.equal(currentSteeringExpression(),
-    "0.5 default/formal.casual%casual + 0.15 jlens/stars + 0.15 slens/#282 + 0.3 sae/17 - 3 L3/n7 + !L2/Q1 + 0.5 default/emotions%angry",
+    "0.23 default/formal.casual%casual + 0.14 jlens/stars + 0.02 slens/#282 + 0.3 sae/17 - 3 L3/n7 + !L2/Q1 + 0.5 default/emotions%angry",
     "the expression keeps its canonical order (the chips sort by priority)");
 
   // ---- a Push or Silence from the Inspector's token or unit view opens the chip and keeps the view
