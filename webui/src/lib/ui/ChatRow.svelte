@@ -86,7 +86,8 @@
   @media (hover: hover) { li:not(.now, .busy):hover { background: color-mix(in oklab, var(--tint) 9%, transparent); } }
   /* (Where it is narrow, a name has the whole line, two if it needs them, and the time stands under it.) */
   @container (max-width: 560px) {
-    .open { column-gap: 10px; padding-right: 54px; }
+    .open { column-gap: 10px; padding-right: 48px; }
+    .ends { right: 4px; }
     b { grid-column: 2 / 4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
     small { white-space: normal; }
     time { grid-row: 2; align-self: start; }
