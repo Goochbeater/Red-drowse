@@ -51,7 +51,7 @@
 .mf-depth { display: inline-flex; flex: none; gap: 2px; }
 .mf-depth > i { width: 6px; height: 4px; border-radius: 1px; background: var(--wash2); transition: background-color var(--glide) var(--ease), opacity var(--glide) var(--ease); }
 .mf-depth.is-fitted > i { background: color-mix(in oklch, var(--deep) var(--p), var(--late)); }
-.mf-depth.is-stale > i { opacity: 0.45; }
+.mf-depth.is-stale > i { opacity: var(--off)5; }
 
 /* What went wrong, or what to check: ink on a wash, never a colour. */
 .mf-error { margin: 0; color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
@@ -133,9 +133,9 @@
 /* Held while a job runs: a disabled field, number, choice, switch or segmented control dims as a
  * disabled button does (the Select dims itself). */
 .mb-form :is(.input, .sk-number), .mb-form fieldset [role="group"] { transition: opacity var(--fast) var(--ease); }
-.mb-form .input:disabled, .mb-form .sk-number:has(input:disabled) { opacity: 0.4; }
-.mb-form fieldset:disabled :is(.choice, [role="switch"]) { cursor: default; opacity: 0.4; }
-.mb-form fieldset:disabled [role="group"] { opacity: 0.4; pointer-events: none; }
+.mb-form .input:disabled, .mb-form .sk-number:has(input:disabled) { opacity: var(--off); }
+.mb-form fieldset:disabled :is(.choice, [role="switch"]) { cursor: default; opacity: var(--off); }
+.mb-form fieldset:disabled [role="group"] { opacity: var(--off); pointer-events: none; }
 
 .mb-form .check-stack { display: grid; justify-items: start; gap: var(--s1); }
 

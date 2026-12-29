@@ -89,7 +89,7 @@
   .add { justify-items: start; }
   .fits { display: flex; flex-wrap: wrap; gap: 6px; }
   .fit { height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), opacity var(--fast) var(--ease); }
-  .fit:disabled { cursor: default; opacity: 0.6; }
+  .fit:disabled { cursor: default; color: var(--ink-off); }
   .fit[aria-busy="true"] { opacity: 1; background: var(--wash2); }
   @media (hover: hover) { .fit:not(:disabled):hover { background: var(--wash2); } }
   form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }

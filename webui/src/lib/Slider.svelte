@@ -133,18 +133,18 @@
     user-select: none;
     cursor: ew-resize;
   }
-  .sk-slider:disabled { opacity: 0.4; cursor: default; }
+  .sk-slider:disabled { opacity: var(--off); cursor: default; }
   .sk-slider::-webkit-slider-runnable-track {
     height: 4px;
     border: 0;
     border-radius: 2px;
-    background: var(--wash2);
+    background: var(--way);
   }
   .sk-slider::-moz-range-track {
     height: 4px;
     border: 0;
     border-radius: 2px;
-    background: var(--wash2);
+    background: var(--way);
   }
   .sk-slider::-webkit-slider-thumb {
     -webkit-appearance: none;

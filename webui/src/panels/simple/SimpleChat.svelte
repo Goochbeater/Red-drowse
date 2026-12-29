@@ -395,7 +395,7 @@
   .acts.end { justify-content: flex-end; margin: 0 -10px 0 0; }
   .acts button { height: 32px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink3); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease), opacity var(--in) var(--ease); }
   .acts button:active:not(:disabled) { scale: 0.96; }
-  .acts button:disabled { opacity: 0.4; cursor: default; }
+  .acts button:disabled { color: var(--ink-off); cursor: default; }
   .acts .go { background: var(--ink); color: var(--paper); padding: 0 16px; }
   .pager { display: inline-flex; align-items: center; margin-left: 2px; }
   .pager button { display: grid; place-items: center; width: 28px; padding: 0; }
@@ -429,5 +429,5 @@
   .edit textarea { width: 100%; padding: 12px 18px; border: 0; border-radius: 22px; background: var(--wash); color: var(--ink); font: 400 16.5px/25px var(--text); resize: none; outline: 2px solid color-mix(in oklab, var(--tint) 60%, transparent); outline-offset: 0; }
   @media (max-width: 859px) { .column { padding-top: 32px; } .acts button { padding: 0 9px; } }
   /* (A finger needs more to press than a pointer.) */
-  @media (hover: none) { .acts { min-height: 42px; } .acts button { height: 42px; padding: 0 10px; } .pager button { width: 38px; padding: 0; } }
+  @media (hover: none) { .acts { min-height: 44px; } .acts button { height: 44px; padding: 0 10px; } .acts .menu button { height: 44px; } .pager button { width: 38px; padding: 0; } }
 </style>

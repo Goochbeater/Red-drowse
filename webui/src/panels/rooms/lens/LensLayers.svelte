@@ -2,7 +2,7 @@
   // One token, layer by layer, through both lenses (the token anatomy's ``reads_as``, the residual
   // each block wrote): what the S lens reads there (input: the words the residual takes in, a
   // footprint z) and what the R lens says (output: the words it pushes the model to say, a
-  // probability). Each half fades by its weight in the depth rule, the crossover band (both
+  // probability). Each half quiets by its weight in the depth rule, the crossover band (both
   // weighted) sits on a wash, and the cursor's own token is marked wherever it shows.
   import { Token } from "@stdlogits/logprob";
   import { depthTint } from "../../../lib/charts/depth";
@@ -15,8 +15,8 @@
   const n = $derived(layers.length);
   const tint = (layer: number) => depthTint(n > 1 ? layer / (n - 1) : 0);
   const both = (layer: LensLayerRead) => layer.reads_as.s.weight > 0 && layer.reads_as.r.weight > 0;
-  /** A half's opacity: its weight, never fainter than a read can be made out. */
-  const fade = (half: FamilyReadDict) => (half.weight > 0 ? 0.45 + 0.55 * half.weight : 0.3);
+  /** A half's ink: by its weight, never fainter than the quietest ink. */
+  const inkOf = (half: FamilyReadDict) => `color-mix(in oklab, var(--ink) ${Math.round(100 * half.weight)}%, var(--ink3))`;
 </script>
 
 <div class="layers" role="table" aria-label="Each layer through both lenses">
@@ -32,7 +32,7 @@
         <span class="w" aria-hidden="true"><i style:width="{(layer.reads_as.s.weight * 100).toFixed(0)}%"></i><i class="r" style:width="{(layer.reads_as.r.weight * 100).toFixed(0)}%"></i></span>
       </span>
       {#each [layer.reads_as.s, layer.reads_as.r] as half (half.family)}
-        <span role="cell" class="cell" style:opacity={fade(half)}>
+        <span role="cell" class="cell" style:--said={inkOf(half)}>
           {#if half.absent !== null}
             <span class="absent meta" data-tip={half.absent}>–</span>
           {:else}
@@ -57,7 +57,8 @@
   .w { display: flex; flex-direction: column; gap: 2px; width: 28px; }
   .w > i { display: block; height: 3px; border-radius: 2px; background: var(--tint); opacity: 0.5; }
   .w > i.r { opacity: 1; }
-  .cell { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s1); min-width: 0; overflow: hidden; transition: opacity var(--fast) var(--ease); }
+  .cell { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s1); min-width: 0; overflow: hidden; }
+  .cell :global(.tok) { color: var(--said); }
   .tok { flex: none; max-width: 100%; }
   /* A phone's row holds two words a lens, whole, rather than clipping a third. */
   @media (max-width: 720px) {

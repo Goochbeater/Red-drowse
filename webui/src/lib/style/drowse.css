@@ -15,6 +15,13 @@
   --tint2: var(--deep2);
   /* What was made for a model, where no depth is told: the middle of the gold ramp. */
   --made: color-mix(in oklch, var(--deep2) 45%, var(--late2));
+  /* What can't be pressed now: words in the quiet inks take --ink-off, a thing with ink of its own fades to --off. What
+   * steps back while another is looked at fades to --dim. All of it can still be read (3:1 at the least). */
+  --ink-off: color-mix(in oklab, var(--ink3) 78%, var(--paper));
+  --off: 0.55;
+  --dim: 0.76;
+  /* The line a thumb runs along. */
+  --way: color-mix(in oklab, var(--ink3) 70%, var(--paper));
 }
 /* The wash surfaces that hold fields: the composer, an empty state, the phone's inspector sheet
  * (Workbench) and the composer's role plan (Chat). */
@@ -148,7 +155,7 @@
 .dw-term { display: inline-flex; align-items: center; gap: var(--s2); max-width: 100%; height: 36px; padding: 0 var(--s3) 0 var(--s1); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease), opacity var(--fast) var(--ease); }
 .dw-term:hover, .dw-term[aria-pressed="true"] { background: var(--wash2); }
 .dw-term:active { scale: 0.97; }
-.dw-term.is-off { opacity: 0.45; }
+.dw-term.is-off { opacity: var(--dim); }
 .dw-term .meta { color: var(--ink3); }
 .dw-term-name { overflow: hidden; text-overflow: ellipsis; }
 .dw-alpha { display: grid; flex: none; place-items: center; min-width: 44px; height: 28px; padding: 0 var(--s2); border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-meta); font-variant-numeric: tabular-nums; }
@@ -203,7 +210,8 @@
 .dw-quiet:disabled { color: var(--ink3); cursor: default; }
 .dw-text { padding: 0; border: 0; background: transparent; color: var(--ink3); font: var(--type-control); cursor: pointer; transition: color var(--fast) var(--ease); }
 .dw-text:hover:not(:disabled), .dw-text[aria-pressed="true"] { color: var(--ink); }
-.dw-text:disabled { opacity: 0.4; cursor: default; }
+.dw-text:disabled { color: var(--ink-off); cursor: default; }
+button.icon.icon:disabled { opacity: 1; color: var(--ink-off); }
 
 /* ---------- a room: its sections as tabs, then the section */
 
@@ -260,6 +268,14 @@
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
   }
+  /* (A row that scrolls would cut the targets of its tabs.) */
+  .tabs.scroll { padding-block: 6px; margin-block: -6px; }
+  /* (On these the light lies in ::after.) */
+  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again, .where, .back, .theme), :is(.does, .gold, .heads, .acts, .end, .hand, .words, .find, .instead .row, .tabs.scroll) > button) { position: relative; }
+  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again, .where, .back, .theme), :is(.does, .gold, .heads, .acts, .end, .hand, .words, .find, .instead .row, .tabs.scroll) > button)::before {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
+  }
 }
 
 /* ---------- by day. The dark theme's surfaces have a little of the night sky in them; these have a little of the day's,
@@ -292,8 +308,8 @@
 }
 @media (max-width: 720px), (max-height: 520px) { :root { --dlg: 20px; --dlg-top: 16px; } }
 /* (The night's quieter inks, a little lighter than Logprob's: they stand beside light here.) */
-:root[data-theme="dark"] { --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
+:root[data-theme="dark"] { --dim: 0.62; --ink-off: color-mix(in oklab, var(--ink3) 72%, var(--paper)); --way: color-mix(in oklab, var(--ink3) 62%, var(--paper)); --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dim: 0.62; --ink-off: color-mix(in oklab, var(--ink3) 72%, var(--paper)); --way: color-mix(in oklab, var(--ink3) 62%, var(--paper)); --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
 /* (A field one writes in has the page's light for an edge, and hardly a line of its own.) */
 :root:not([data-look="plain"]) :is(form.pane-field, .notice) { --pane-edge: color-mix(in oklab, #5a60c8 6%, transparent); }
 :root[data-theme="dark"]:not([data-look="plain"]) :is(form.pane-field, .notice) { --pane-edge: color-mix(in oklab, var(--ink) 4%, transparent); }

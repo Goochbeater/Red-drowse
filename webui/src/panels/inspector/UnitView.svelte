@@ -349,13 +349,13 @@
   .dw-sec-head { align-items: center; min-height: 28px; flex-wrap: wrap; }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5); min-width: 0; transition: opacity var(--fast) var(--ease); }
   .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .grid.stale { opacity: 0.6; }
+  .grid.stale { opacity: var(--dim); }
   .col { display: grid; gap: var(--s5); align-content: start; min-width: 0; }
   .group { display: grid; gap: var(--s2); align-content: start; min-width: 0; }
   .gh { display: flex; align-items: baseline; gap: var(--s2); min-height: 16px; }
   .gh .head { color: var(--ink); }
-  .other { display: grid; gap: var(--s1); margin-top: var(--s1); opacity: 0.62; transition: opacity var(--fast) var(--ease); }
-  .other:hover { opacity: 1; }
+  .other { display: grid; gap: var(--s1); margin-top: var(--s1); }
+  .other:not(:hover) { --ink: var(--ink3); --ink2: var(--ink3); }
 
   .real { display: grid; gap: 4px; margin: 0 calc(-1 * var(--s3)); padding: 0; list-style: none; }
   .real li { padding: 9px var(--s3); border-radius: var(--r-box); background: var(--wash); color: var(--ink2); font: 400 14px/22px var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }

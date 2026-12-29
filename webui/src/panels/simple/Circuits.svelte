@@ -145,7 +145,7 @@
   /** What the way through the answer takes at the foot, and what is left above it. */
   const foot = $derived(narrow ? 26 : 40), high = $derived(mh - foot), pad = $derived(narrow ? 4 : 8), row = $derived(clamp((high - 2 * pad - HEAD - 16 - FOOT - 14) / layers, lying ? 6 : 9.5, 30));
   const WORD = 16.5, SMALL = 13;
-  const measure = { word: (text: string) => textWidth(text, WORD, { weight: 500, family: "--text" }), read: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }), box: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }) + 16, name: (text: string) => textWidth(text, 13.5, { weight: 500, family: "--text" }) + 13 };
+  const measure = { word: (text: string) => textWidth(text, WORD, { weight: 500, family: "--text" }), read: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }), box: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }) + 20, name: (text: string) => textWidth(text, 13.5, { weight: 500, family: "--text" }) + 17 };
 
   function columnsOf(): Column[] { return words.map(({ position, id, text, read }) => ({ position, read, word: text, id, trace: circuits.words.get(position) ?? null, boxes: [] })); }
   const columns = $derived<Column[]>(columnsOf().map((one) => { const own = spot?.position === one.position, list = cells(one.position); return { ...one, boxes: turns(list.slice(0, -1), one.id, own ? { sure: 0.12, most: 9, least: 0.12 } : { most: spot ? 0 : narrow ? 2 : 3 }) }; }));
@@ -716,19 +716,19 @@
   .word.open b { background: var(--tint); color: var(--paper); }
   .read { color: var(--ink2); font: 500 13px/18px var(--text); }
   .read.back { color: var(--ink3); }
-  .bead b { box-sizing: border-box; border-radius: 10px; background: color-mix(in oklab, var(--own) 10%, color-mix(in oklab, var(--paper) 88%, transparent)); color: color-mix(in oklab, var(--own) 34%, var(--ink)); font: 500 13px/20px var(--text); text-align: center; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
-  .bead.back { opacity: 0.4; }
+  .bead b { box-sizing: border-box; border-radius: 10px; background: color-mix(in oklab, var(--own) 10%, color-mix(in oklab, var(--paper) 92%, transparent)); color: color-mix(in oklab, var(--own) 34%, var(--ink)); font: 500 13px/20px var(--text); text-align: center; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+  .bead.back b { background: color-mix(in oklab, var(--paper) 90%, transparent); color: var(--ink3); }
   .bead.over b { background: color-mix(in oklab, var(--own) 30%, var(--paper)); color: var(--ink); }
-  .bead.open b { background: var(--own); color: var(--paper); }
+  .bead.open b { background: color-mix(in oklab, var(--own) 88%, var(--ink)); color: var(--paper); }
   .name { color: var(--ink); font: 500 13.5px/19px var(--text); }
   /* (There are many of them, and each is a word to be read.) */
   .bead b::after { opacity: 0.55; }
-  .name b { box-sizing: border-box; overflow: hidden; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 86%, transparent); text-align: center; text-overflow: ellipsis; }
-  .name.dim { opacity: 0.35; }
+  .name b { box-sizing: border-box; overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 91%, transparent); text-align: center; text-overflow: ellipsis; }
+  .name.dim { color: var(--ink3); }
   .asked { box-sizing: border-box; width: max-content; max-width: 200px; padding: 9px 14px; border-radius: 18px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 15px/22px var(--text); white-space: pre-wrap !important; overflow-wrap: anywhere; }
   .asked.plain { padding: 0; background: none; }
   .asked span { transition: color var(--glide) var(--ease); }
-  .asked.back span:not(.gave) { color: var(--ink3); }
+  .asked.back span:not(.gave) { color: color-mix(in oklab, var(--ink3) 80%, var(--ink)); }
   .tip { position: absolute; z-index: 5; display: grid; justify-items: center; max-width: 280px; padding: 6px 12px 7px; translate: -50% -100%; border-radius: 13px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); text-align: center; pointer-events: none; }
   .tip.below { translate: -50% 34px; }
   .tip b { max-width: 100%; overflow: hidden; color: var(--ink); font: 600 14px/19px var(--text); text-overflow: ellipsis; text-wrap: balance; }
@@ -761,7 +761,8 @@
   .so-far { color: var(--ink3); font-weight: 500; font-variant-numeric: tabular-nums; }
   .rows :global(.unit) { width: calc(100% + 20px); margin: 0 -10px; }
   .row { transition: opacity var(--glide) var(--ease); }
-  .dim { opacity: 0.45; }
+  .row.dim { --ink: var(--ink3); --ink2: var(--ink3); }
+  .row.dim :global(:is(.mark, .bar)) { opacity: 0.5; }
   .hand { display: grid; gap: 10px; padding: 2px 0 18px 28px; }
   .hand p { margin: 0; color: var(--ink2); font: 400 15px/23px var(--text); text-wrap: pretty; }
   .does { display: flex; flex-wrap: wrap; gap: 8px; }

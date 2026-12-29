@@ -132,8 +132,8 @@
     const zero = at(Math.min(dial.max, Math.max(dial.min, 0)));
     const thumb = at(dial.value);
     return dial.value >= 0
-      ? `linear-gradient(90deg, var(--wash2) 0 ${zero}, var(--tint) ${zero} ${thumb}, var(--wash2) ${thumb} 100%)`
-      : `linear-gradient(90deg, var(--wash2) 0 ${thumb}, color-mix(in oklab, var(--ink3) 45%, var(--wash2)) ${thumb} ${zero}, var(--wash2) ${zero} 100%)`;
+      ? `linear-gradient(90deg, var(--way) 0 ${zero}, var(--tint) ${zero} ${thumb}, var(--way) ${thumb} 100%)`
+      : `linear-gradient(90deg, var(--way) 0 ${thumb}, var(--ink2) ${thumb} ${zero}, var(--way) ${zero} 100%)`;
   });
 
   /** The readout scrubs: drag it sideways and the whole range passes under 240 px. (The range

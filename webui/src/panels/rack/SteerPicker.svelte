@@ -409,7 +409,7 @@
   .node { height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-small); white-space: pre; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .node:hover:not(:disabled) { background: var(--wash2); }
   .node:active:not(:disabled) { scale: 0.97; }
-  .node:disabled { opacity: 0.4; cursor: default; }
+  .node:disabled { opacity: var(--off); cursor: default; }
   .ws { color: var(--ink3); }
   .more { height: 32px; font: var(--type-meta); }
   .foot { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }

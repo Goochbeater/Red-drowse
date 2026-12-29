@@ -148,6 +148,7 @@
   .options { --glide-bg: var(--wash2); --glide-radius: var(--r-col); display: grid; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--s1) var(--s1); }
   .option { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); min-height: 40px; padding: 10px var(--s3); border: 0; border-radius: var(--r-col); background: transparent; color: var(--ink2); font: var(--type-small); text-align: left; cursor: pointer; transition: color var(--fast) var(--ease); }
   .option[aria-selected="true"] { color: var(--ink); }
+  @media (max-width: 720px), (pointer: coarse) { .option { min-height: 44px; padding-block: 12px; } }
   .label { min-width: 0; overflow: hidden; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
   .option .meta { flex: none; }
   .none { margin: 0; padding: var(--s2) var(--s3) var(--s3); }

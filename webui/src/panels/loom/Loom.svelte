@@ -314,7 +314,7 @@
     fresh = false;
     if (round) { ball.go(one.key); wake(); return; }
     const aim = cam.aim, z = aim.zoom < READS - 0.05 ? 0.94 : aim.zoom, pad = place.narrow ? 24 : 56, half = [(room.right - room.left) / 2 / z, (room.bottom - room.top) / 2 / z];
-    if (run === "down") { const y = one.y + one.h / 2, tall = one.h * z > 2 * half[1] * z - 120; cam.go({ zoom: 1, x: column(1), y: tall ? one.y + half[1] - 60 : clamp(aim.y, y - half[1] + one.h / 2 + 70, y + half[1] - one.h / 2 - 90), fx: middle[0], fy: middle[1] }); wake(); return; }
+    if (run === "down") { const y = one.y + one.h / 2, tall = one.h * z > 2 * half[1] * z - 120; cam.go({ zoom: 1, x: Math.max(column(1), one.x + one.w + 14 - half[0]), y: tall ? one.y + half[1] - 60 : clamp(aim.y, y - half[1] + one.h / 2 + 70, y + half[1] - one.h / 2 - 90), fx: middle[0], fy: middle[1] }); wake(); return; }
     const near = (lo: number, hi: number, at: number, room_: number) => (hi - lo > 2 * (room_ - pad / z) ? lo + room_ - pad / z : clamp(at, hi - room_ + pad / z, lo + room_ - pad / z));
     n ??= one.rides === null ? null : Math.min(one.rides, one.words.length - 1);
     const word = n === null ? null : boxAt(one, n), beside = one.live ? one.columns.at(-1)! : word ? columnAt(one, word.x) : null, part = beside && one.w > 2 * (half[0] - pad / z) ? [one.x + beside.x, one.x + Math.min(one.w, beside.x + wide)] : [one.x, one.x + one.w];
@@ -468,14 +468,14 @@
   /** What of it is told on the ball: what is in hand in full, and about it as much as there is room for, the nearest first. */
   function tell(): void {
     const before = new Set(tags.map(({ one }) => one.key)), hand = inHand, taken: Bounds[] = [], next: Tag[] = [];
-    const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > 0.26 ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.role === "user" ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
+    const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > (before.has(one.key) || one === hand ? 0.36 : 0.42) ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.role === "user" ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
     for (const { one, at } of list) {
-      const own = one === hand, asks = one.role === "user" && !own, wide = own ? CARD : Math.min(150, Math.ceil(measure(one.text.slice(0, 60).replace(/\n/g, " ")) * TAG) + (asks ? 22 : 14));
+      const own = one === hand, asks = one.role === "user" && !own, wide = own ? CARD : Math.min(150, Math.ceil(measure(one.text.slice(0, 60).replace(/\n/g, " ")) * TAG) + (asks ? 22 : 18));
       if (!own && (!/[\p{L}\p{N}]{2}/u.test(one.text) || next.length > 44)) continue;
       const box = own ? { left: at.x - wide / 2 - 8, right: at.x + wide / 2 + 8, top: at.y - card - 24, bottom: at.y + 6 } : { left: at.x - wide / 2 - 5, right: at.x + wide / 2 + 5, top: at.y - (asks ? 13 : 27), bottom: at.y + (asks ? 13 : -5) };
       if (!own && taken.some((it) => it.left < box.right && it.right > box.left && it.top < box.bottom && it.bottom > box.top)) continue;
       taken.push(box);
-      next.push({ one, x: at.x, y: at.y, o: smooth((at.z - 0.26) / 0.34), wide });
+      next.push({ one, x: at.x, y: at.y, o: own ? smooth((at.z - 0.26) / 0.34) : 1, wide });
     }
     tags = next;
   }
@@ -820,7 +820,7 @@
     const eye = run === "down" ? place.h : place.h - (beside || crowded ? foot + 14 : 28) - 36 * (place.h - foot > 380 ? 6 : 4) - 18;
     return { x: clamp(Math.max(right, left + 150), 172, room.right - (top > eye ? 82 : 12)), y: Math.max(place.top + 40, top - 8 - (headed(one) ? 24 * cam.now.zoom : 0)) };
   });
-  const preview = $derived.by(() => { void moved; const one = over && !round && near < 0.4 ? laid.keys.get(over.key) : null; if (!one) return null; const [x, y] = spot(one), [sx, sy] = cam.screen(x + one.w / 2, y); return { x: clamp(sx, 170, place.w - 170), y: sy, under: sy < place.top + 150, text: one.text.length > 900 ? `${one.text.slice(0, 898)}…` : one.text, role: one.role }; });
+  const preview = $derived.by(() => { void moved; const one = over && !round && near < 0.4 ? laid.keys.get(over.key) : null; if (!one) return null; const [x, y] = spot(one), [sx, sy] = cam.screen(x + one.w / 2, y); const half = Math.min(190, place.w / 2 - 12); return { x: clamp(sx, half + 12, place.w - half - 12), y: sy, under: sy < place.top + 150, text: one.text.length > 900 ? `${one.text.slice(0, 898)}…` : one.text, role: one.role }; });
   const siblings = (one: Passage) => (one.up ? one.up.kids : tree.first);
 
   onMount(() => { void document.fonts?.ready.then(() => { face += 1; }); void tick().then(() => host?.focus({ preventScroll: true })); });
@@ -841,7 +841,7 @@
     <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
       {#each tags as { one, x, y, o, wide } (one.key)}
         {#if one === inHand}
-          <div class="card" data-catch class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
+          <div class="card" data-catch class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {Math.max(place.top + 10, y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
             {#if headed(one)}<p class="head">{@render head(one)}</p>{/if}
             <p class="said">{one.text}</p>
           </div>
@@ -921,7 +921,7 @@
     </div>
   {/if}
 
-  {#if finding}<Find {place} right={room.right} passages={tree.all} onfound={(found, words) => { wanted = found; said = words; }} ongo={(one, at) => choose(one, true, at < 0 ? null : wordAt(one, at))} onsee={(one, at) => { if (run === "down" && !one.on) return; chosen = one.key; from = null; bring(one, at < 0 ? null : wordAt(one, at)); }} onclose={() => { finding = false; wanted = null; said = ""; host.focus({ preventScroll: true }); }} />{/if}
+  {#if finding}<Find {place} {foot} right={room.right} passages={tree.all} onfound={(found, words) => { wanted = found; said = words; }} ongo={(one, at) => choose(one, true, at < 0 ? null : wordAt(one, at))} onsee={(one, at) => { if (run === "down" && !one.on) return; chosen = one.key; from = null; bring(one, at < 0 ? null : wordAt(one, at)); }} onclose={() => { finding = false; wanted = null; said = ""; host.focus({ preventScroll: true }); }} />{/if}
 
   {#if cut}<div class="cut keep" data-catch style:left="{middle[0]}px" style:bottom="{foot + 18}px" in:rise out:fadeOut><span>{cut.n === 1 ? "One passage cut" : `${cut.n} passages cut`}</span><button type="button" onclick={undo}>Undo</button></div>{/if}
 </div>
@@ -946,7 +946,7 @@
   .thought.on { color: var(--ink2); }
   .told { z-index: 1; }
   .over:not(.on) { color: var(--ink2); }
-  .dim { opacity: 0.35; }
+  .dim { opacity: var(--dim); }
   .in { position: absolute; inset: 0; }
   /* (What the light beside it leaves on a bubble lies between its ground and its words.) */
   .question .in { isolation: isolate; border-radius: 20px; }
@@ -962,7 +962,7 @@
   .column > div { min-height: 24px; }
   .column { position: absolute; left: 0; top: 0; }
   .question .column { left: 16px; top: 10px; }
-  .more { color: var(--tint); font-weight: 500; }
+  .more { color: color-mix(in oklab, var(--tint) 80%, var(--ink)); font-weight: 500; }
   .head { position: absolute; left: 0; bottom: calc(100% + 3px); display: flex; align-items: center; gap: 8px; max-width: 420px; margin: 0; color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; opacity: var(--near); }
   .on .head { color: var(--ink2); }
   .head b { overflow: hidden; color: var(--tint); font-weight: 500; text-overflow: ellipsis; }
@@ -976,19 +976,20 @@
   /* (A label keeps its size on the screen, whatever the loom's is.) */
   .brief { position: absolute; left: calc(var(--inset) / var(--z)); bottom: calc(-10px + var(--over) / var(--z)); display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); line-clamp: var(--lines); transform: scale(calc(1 / var(--z))); transform-origin: 0 100%; opacity: var(--brief); font: 500 13px/17px var(--text); white-space: normal; overflow-wrap: anywhere; }
   .question .brief { left: 50%; top: 50%; bottom: auto; padding: 3.5px 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); transform: translate(-50%, -50%) scale(calc(1 / var(--z))); transform-origin: 50% 50%; text-align: center; text-wrap: balance; }
+  .question:not(.on) .brief { color: var(--ink2); }
   .question.on .brief { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
   .down .brief { top: 50%; bottom: auto; transform: translateY(-50%) scale(calc(1 / var(--z))); transform-origin: 0 50%; }
   .down .question .brief { left: 0; text-align: left; }
   .tag, .card { position: absolute; left: 0; top: 0; }
-  .tag { overflow: hidden; padding: 0 6px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 66%, transparent); color: var(--ink2); font: 500 13px/20px var(--text); text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: var(--o); }
+  .tag { overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 88%, transparent); color: var(--ink2); font: 500 13px/20px var(--text); text-align: center; text-overflow: ellipsis; white-space: nowrap; opacity: var(--o); }
   .tag.on, .tag.over { color: var(--ink); }
-  .tag.dim { opacity: calc(0.3 * var(--o)); }
+  .tag.dim { opacity: var(--dim); }
   .tag.asks { padding: 0 10px; border-radius: 12px; background: color-mix(in oklab, var(--tint) 9%, var(--wash)); line-height: 24px; }
   .tag.asks.on { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
   .card { padding: 12px 16px 13px; border-radius: 20px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: var(--ink); }
   .card .head { position: static; margin-bottom: 4px; opacity: 1; }
   .said { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; font: 400 15px/23px var(--text); white-space: pre-line; }
-  .rest { opacity: 0.38; }
+  .rest { opacity: 0.6; }
   /* A word the model nearly wrote another in the place of, and the one a way differs by. */
   .undecided { position: absolute; height: 2px; border-radius: 1px; background: var(--tint); opacity: calc(var(--much) * 0.8); }
   .first { position: absolute; z-index: -1; height: 24px; border-radius: 7px; background: color-mix(in oklab, var(--tint) 17%, transparent); }
@@ -1011,6 +1012,6 @@
   .eye { flex-direction: column; }
   .cut { gap: 12px; padding: 6px 6px 6px 18px; translate: -50% 0; color: var(--ink); font: var(--type-control); }
   .cut button { height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--ink); color: var(--paper); font: inherit; cursor: pointer; }
-  .preview { position: absolute; z-index: 21; width: max-content; max-width: 380px; margin-top: -12px; padding: 12px 16px; translate: -50% -100%; border-radius: 16px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); font: 400 14.5px/21px var(--text); white-space: pre-wrap; pointer-events: none; }
+  .preview { position: absolute; z-index: 21; box-sizing: border-box; width: max-content; max-width: min(380px, 100% - 24px); margin-top: -12px; padding: 12px 16px; translate: -50% -100%; border-radius: 16px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); font: 400 14.5px/21px var(--text); white-space: pre-wrap; pointer-events: none; }
   .preview.below { translate: -50% 0; margin-top: 18px; }
 </style>

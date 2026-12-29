@@ -125,7 +125,8 @@
   .list { container-type: inline-size; position: absolute; left: -10px; right: -10px; bottom: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); padding-bottom: 28px; }
   h4 { margin: 22px 10px 6px; color: var(--ink3); font: var(--type-control); }
   .row { transition: opacity var(--glide) var(--ease); }
-  .dim { opacity: 0.45; }
+  .dim { --ink: var(--ink3); --ink2: var(--ink3); }
+  .dim :global(:is(.mark, .bar)) { opacity: 0.5; }
   .hand { display: grid; gap: 10px; padding: 6px 10px 20px 38px; }
   .does { display: flex; flex-wrap: wrap; gap: 8px; }
   .does button { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }

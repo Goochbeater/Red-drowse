@@ -203,7 +203,7 @@
   }
   .chip:first-child { flex: 0 1 auto; color: var(--ink); }
   .chip.it { background: color-mix(in oklch, var(--tint) 22%, var(--paper)); color: var(--ink); }
-  .chip.faint { opacity: 0.55; }
+  .chip.faint { color: var(--ink3); }
   .ws { color: var(--ink3); }
   .ws:empty { display: none; }
   .more { padding: var(--s1) var(--s2) var(--s2) calc(56px + var(--s4)); }

@@ -178,9 +178,9 @@
   .two { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); gap: var(--s2); max-width: 264px; }
   .two .dw-quiet { justify-content: center; padding: 0 var(--s2); white-space: nowrap; }
   .chat .dw-pip { background: var(--accent); }
-  .dw-nodeRow:disabled { opacity: 0.4; cursor: default; }
-  /* The turns below the chosen one: ink at low alpha, until the pointer is on one. */
-  .after { color: color-mix(in oklab, var(--ink) 40%, transparent); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+  .dw-nodeRow:disabled { opacity: var(--dim); cursor: default; }
+  /* The turns below the chosen one: the quietest ink, until the pointer is on one. */
+  .after { color: var(--ink3); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .after .meta { color: inherit; }
   .after .dw-pip { background: color-mix(in oklab, var(--ink) 28%, transparent); }
   @media (hover: hover) { .after:hover { color: var(--ink2); } }
