@@ -147,7 +147,7 @@
   .lrow[aria-pressed="true"] .tk { background: color-mix(in oklab, var(--tint) 24%, var(--paper)); }
   .tk i { color: var(--ink3); font-style: normal; }
   .credit { max-width: 60em; padding: 8px var(--s3) 0; }
-  .other { display: grid; gap: var(--s1); margin-top: var(--s3); opacity: 0.62; }
+  .other { display: grid; gap: var(--s1); margin-top: var(--s3); --ink: var(--ink3); --ink2: var(--ink3); }
   .here { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s4); font-variant-numeric: tabular-nums; }
   .here b { color: var(--ink); font-weight: 600; }
   .here .tok { padding: 2px 6px; border: 0; border-radius: var(--r-chip); background: var(--wash); color: var(--ink); font: inherit; cursor: pointer; }

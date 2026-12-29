@@ -237,11 +237,12 @@
   .cell b { min-width: 0; font-weight: inherit; line-height: 1.2; }
   .gives .cell { transition: padding var(--fast) var(--ease); }
   .gives .cell b { transition: font-size var(--fast) var(--ease); }
-  .cell i { color: var(--ink3); font-style: normal; opacity: 0.7; }
+  .cell i { color: var(--ink3); font-style: normal; }
   .cell.strong { color: var(--ink); }
   .cell.same { color: var(--ink); font-weight: 650; }
   .cell sup { margin-left: 2px; color: var(--ink3); font: 600 10.5px/1 var(--text); translate: 0 -4px; }
   .cell em { margin-left: auto; padding-left: 6px; color: var(--ink2); font: 500 11px/1 var(--text); font-variant-numeric: tabular-nums; }
+  .strong :is(i, sup, em) { color: inherit; }
   .cell.on { box-shadow: inset 0 0 0 2px var(--ink); }
   .wait { position: absolute; inset: 31px 1px 31px 0; border-radius: 6px; background: var(--wash); opacity: 0.6; }
   .first::before { content: ""; position: absolute; left: -2px; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--ink3); opacity: 0.5; }

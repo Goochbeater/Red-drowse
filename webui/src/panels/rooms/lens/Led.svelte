@@ -97,7 +97,7 @@
 <style>
   .led { display: grid; gap: 10px; min-width: 0; }
   .led > div { display: grid; gap: 10px; min-width: 0; transition: opacity var(--fast) var(--ease); }
-  .led > .stale { opacity: 0.45; }
+  .led > .stale { opacity: var(--dim); }
   h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; color: var(--ink2); font: var(--type-control); }
   .meta { margin: 0; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   h3 .meta { flex: 1 0 100%; }

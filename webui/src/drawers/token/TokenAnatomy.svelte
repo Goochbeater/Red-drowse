@@ -350,7 +350,7 @@
   .chip.it, .lrow .chip.it { background: color-mix(in oklch, var(--tint) 22%, var(--paper)); }
   .chip.agree, .lrow .chip.agree { background: color-mix(in oklch, var(--tint) 14%, var(--paper)); }
   /* The lighter read gives way first: it shrinks, the heavier keeps its width. */
-  .chip.faint { flex: 0 1 auto; color: var(--ink2); opacity: 0.6; }
+  .chip.faint { flex: 0 1 auto; color: var(--ink3); }
   .chip.none { min-width: 20px; color: var(--ink3); text-align: center; cursor: help; }
   .chip.none:empty { visibility: hidden; }
   .ws { color: var(--ink3); }
@@ -362,7 +362,7 @@
   .dname { color: var(--ink3); font: var(--type-head); }
   .dreads { display: grid; gap: var(--s1); min-width: 0; }
   .toks { display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; }
-  .toks.faint { opacity: 0.6; }
+  .toks.faint { --ink: var(--ink3); --ink2: var(--ink3); }
   .it-wrap { display: contents; }
   .it-wrap.it > :global(.tok) { background: color-mix(in oklch, var(--tint) 22%, var(--paper)); }
   .detail .units { margin: 0 calc(-1 * var(--s3)); }

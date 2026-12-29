@@ -22,7 +22,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<p class="shaded" bind:this={box} class:press={onpick !== undefined} onclick={press} aria-label={label}>{#each tokens as token, i (i)}{@const s = share(values[i])}{#if token === ""}<span data-i={i} class="gap">∅</span>{:else}<span data-i={i} class:on={i === at} style:--a={s > 0.04 ? `${Math.round(8 + 52 * s ** 0.8)}%` : undefined} class:lit={s > 0.04} data-tip={s > 0.04 && named ? named(values[i] ?? 0) : undefined}>{token}</span>{/if}{/each}</p>
+<p class="shaded" bind:this={box} class:press={onpick !== undefined} onclick={press} aria-label={label}>{#each tokens as token, i (i)}{@const s = share(values[i])}{#if token === ""}<span data-i={i} class="gap">∅</span>{:else}<span data-i={i} class:on={i === at} style:--a={s > 0.04 ? `${Math.round(8 + 38 * s ** 0.8)}%` : undefined} class:lit={s > 0.04} data-tip={s > 0.04 && named ? named(values[i] ?? 0) : undefined}>{token}</span>{/if}{/each}</p>
 
 <style>
   .shaded { max-height: 252px; margin: 0; overflow: auto; color: var(--ink2); font: 400 15px/28px var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
