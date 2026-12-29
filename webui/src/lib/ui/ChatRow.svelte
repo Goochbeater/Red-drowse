@@ -28,6 +28,7 @@
 
   let asks = $state<"color" | "delete" | null>(null);
   const time = $derived.by(() => { const then = new Date(at); return then.toDateString() === new Date(today).toDateString() ? then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : then.toLocaleDateString([], { month: "short", day: "numeric" }); });
+  const facts = $derived(about.split(" · "));
   const items = $derived<MenuItem[]>([{ label: "Rename", run: () => { draft = { id: chat.id, name: chat.name }; } }, { label: "Color", run: () => { asks = "color"; } }, ...more, { label: "Delete", run: () => { asks = "delete"; } }]);
   function named(): void {
     if (draft?.id !== chat.id) return;
@@ -50,7 +51,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div use:takes class="ask colors" role="group" aria-label="A color for this chat" onkeydown={(event) => leave(event, () => { asks = null; })} in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => { asks = null; oncolor(accent); }}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { asks = null; }}>Done</button></div>
     {:else}
-      <button type="button" class="open" {disabled} aria-current={now ? "true" : undefined} onclick={onopen}><span class="mark"><ChatStrand said={chat.messageCount} ways={chat.threadCount} /></span><b dir="auto">{chat.name}</b><small>{about}{@render tag?.()}</small><time datetime={new Date(at).toISOString()}>{time}</time></button>
+      <button type="button" class="open" {disabled} aria-current={now ? "true" : undefined} onclick={onopen}><span class="mark"><ChatStrand said={chat.messageCount} ways={chat.threadCount} /></span><b dir="auto">{chat.name}</b><small>{#each facts as fact, n (n)}{n ? " " : ""}<span>{fact}</span>{/each}{@render tag?.()}</small><time datetime={new Date(at).toISOString()}>{time}</time></button>
       <span class="ends"><HeaderMenu groups={[{ items }]} label="More for “{chat.name}”" icon="more" bare /></span>
     {/if}
   </div>
@@ -65,8 +66,12 @@
   .mark { grid-row: 1 / 3; }
   b { overflow: hidden; font: 600 16.5px/23px var(--text); white-space: nowrap; text-overflow: ellipsis; }
   small { grid-column: 2; overflow: hidden; color: var(--ink2); font: 500 14px/20px var(--text); white-space: nowrap; text-overflow: ellipsis; }
+  /* (A line breaks between two facts, and the dot between them goes with the break: it is cut off at the edge.) */
+  small { --dot: 10px; margin-left: calc(-1 * var(--dot)); clip-path: inset(0 0 0 var(--dot)); }
+  small span { position: relative; display: inline-block; margin-left: var(--dot); }
+  small span::before { content: "·"; position: absolute; right: calc(100% + 5px); }
   time { grid-column: 3; grid-row: 1 / 3; color: var(--ink3); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
-  .ends { position: absolute; top: 0; right: 10px; display: flex; align-items: center; height: 60px; }
+  .ends { position: absolute; inset-block: 0; right: 10px; display: flex; align-items: center; }
   .name, .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 60px; padding: 8px 14px; box-sizing: border-box; }
   .name input { width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; outline: 0; background: var(--wash2); color: var(--ink); font: 500 16.5px/24px var(--text); }
   .now .name input { background: var(--paper); }
@@ -79,11 +84,12 @@
   .now .colors [aria-pressed="true"] { background: var(--paper); }
   .colors .dw-quiet { margin-left: auto; }
   @media (hover: hover) { li:not(.now, .busy):hover { background: color-mix(in oklab, var(--tint) 9%, transparent); } }
-  /* (Where it is narrow, a name has the whole line and the time stands under it.) */
+  /* (Where it is narrow, a name has the whole line, two if it needs them, and the time stands under it.) */
   @container (max-width: 560px) {
     .open { column-gap: 10px; padding-right: 54px; }
-    b { grid-column: 2 / 4; }
-    time { grid-row: 2; }
+    b { grid-column: 2 / 4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
+    small { white-space: normal; }
+    time { grid-row: 2; align-self: start; }
     .ask > span { flex-basis: 100%; }
     .colors { flex-wrap: nowrap; gap: 0; }
     .colors button:not(.dw-quiet) { flex: 0 1 44px; min-width: 0; }

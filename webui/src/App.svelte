@@ -669,6 +669,8 @@
   .views :global(.seg), .simple .mode-switch :global(.seg) { background: color-mix(in oklab, var(--wash2) 72%, transparent); }
   .views :global(.seg button) { padding: 0 20px; }
   @media (max-width: 799px) { .views :global(.seg button) { padding: 0 16px; } }
+  /* (Four of them and the switch beside them have just room on the smallest tablet.) */
+  @media (min-width: 721px) and (max-width: 799px) { .views.four :global(.seg button) { padding: 0 12px; } .dw-top.simple { column-gap: var(--s4); } }
   /* (A phone has room for four of them between its two buttons.) */
   @media (max-width: 479px) { .views.four :global(.seg button) { padding: 0 clamp(3px, 6.6vw - 16px, 14px); font-size: clamp(12.5px, 3.85vw, 15.5px); } .dw-top.simple { column-gap: clamp(2px, 6vw - 16px, 8px); } }
   .mode-switch { flex: none; }
@@ -751,7 +753,7 @@
     .views :global(.seg button) { height: 36px; padding: 0 clamp(8px, 3.8vw, 16px); }
     .mark { margin-right: auto; }
     .dw-top-end { margin-left: 0; min-width: 0; }
-    .dw-model { min-width: 0; }
+    .dw-model { min-width: 0; padding: 0 clamp(12px, 4.4vw, 16px); }
     .dialog, .dialog.narrow { inset: auto 0 0; box-sizing: border-box; width: 100%; max-height: calc(100dvh - var(--s4)); padding-inline: var(--shore); border-radius: var(--r-pane) var(--r-pane) 0 0; }
     .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { font-size: 24px; line-height: 32px; }
     .booting { inset: 80px var(--s4) auto; }
