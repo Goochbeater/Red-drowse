@@ -14,13 +14,14 @@
   import Chips from "../simple/Chips.svelte";
   import Bar from "./Bar.svelte";
 
-  let { narrow, tight = false, over: loom, ongo, onstop, onwrite }: {
+  let { narrow, tight = false, over: loom, ongo, onways, onstop, onwrite }: {
     /** A phone has no room for all of it. */
     narrow: boolean;
     tight?: boolean;
     /** In the loom: what ways are written with there. From there one goes to the page (`onwrite`). */
     over?: Snippet;
     ongo: (at?: number) => void;
+    onways: (event: MouseEvent) => void;
     onstop: () => void;
     onwrite?: () => void;
   } = $props();
@@ -33,12 +34,13 @@
   function steer(): void { simpleUi.steerOpen = !simpleUi.steerOpen; if (simpleUi.steerOpen) simpleUi.chatsOpen = false; }
   /** (A tip over a finger would stay where the finger was, over what has come up there.) */
   const told = (text: string) => (typeof matchMedia === "function" && matchMedia("(hover: hover)").matches ? text : undefined);
-  const keep = (event: PointerEvent) => { if (event.pointerType === "mouse") event.preventDefault(); };
+  /** The caret stays where it is, by a finger too: what is pressed here goes on from it. */
+  const keep = (event: MouseEvent) => event.preventDefault();
 </script>
 
 {#snippet back()}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="It goes on with your text and answers nothing. Press to chat again" onclick={async () => { await page.settle(); setGenUiMode("chat"); await tick(); }}><span>Raw text</span></button>{/snippet}
-{#snippet from()}<button type="button" class="tool" data-tip={told("Go on from the caret. What stands after it stays in the Loom")} onpointerdown={keep} onclick={() => { if (here !== null) ongo(here); }}>From here</button>{/snippet}
-{#snippet ways()}<button type="button" class="tool" disabled={!some || page.busy} data-tip={told("Write three short ways on, to choose from")} onpointerdown={keep} onclick={() => void page.several(3)}>{#if tight}<Icon name="branch" size={16} /><span class="sr">3 ways</span>{:else}{page.fan ? "3 more" : "3 ways"}{/if}</button>{/snippet}
+{#snippet from()}<button type="button" class="tool" data-tip={told("Go on from the caret. What stands after it stays in the Loom")} onmousedown={keep} onclick={() => { if (here !== null) ongo(here); }}>From here</button>{/snippet}
+{#snippet ways()}<button type="button" class="tool" disabled={!some || page.busy} data-tip={told("Write three short ways on, to choose from")} onmousedown={keep} onclick={onways}>{#if tight}<Icon name="branch" size={16} /><span class="sr">3 ways</span>{:else}{page.fan ? "3 more" : "3 ways"}{/if}</button>{/snippet}
 
 <Bar able={onwrite ? !genStatus.active : some} going={!onwrite && page.busy} label={onwrite ? "Write here" : undefined} quiet={onwrite !== undefined} tip={onwrite ? "Go on with this passage on its page" : undefined} keys={onwrite ? null : [mac ? "⌘↵" : "Ctrl ↵", "Esc"]} onsubmit={() => (onwrite ? onwrite() : page.busy ? onstop() : ongo())}>
   {#snippet over()}

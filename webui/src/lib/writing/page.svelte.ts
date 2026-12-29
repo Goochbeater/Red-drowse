@@ -81,6 +81,8 @@ class Page {
   type(now: string): void {
     const was = this.text;
     if (now === was || genStatus.active) return;
+    // (What was typed while it was being stopped comes first.)
+    if (this.keys && now.startsWith(was)) { now = was + this.keys + now.slice(was.length); this.keys = ""; }
     this.fan = null;
     this.trying = null;
     this.gone = null;
@@ -210,19 +212,21 @@ class Page {
     this.fan = node.parent_id;
   }
 
-  /** Several short ways on, one after another, to choose from. */
-  async several(count: number): Promise<void> {
-    if (this.busy || !this.text.trim()) return;
+  /** Several short ways on, one after another, to choose from. Whether they stand there in the end. */
+  async several(count: number): Promise<boolean> {
+    if (this.busy || !this.text.trim()) return false;
     if (this.spans.at(-1)?.by === "you") this.type(ready(this.text));
     simpleUi.versus = null;
     await this.settle();
     const end = this.fan ?? this.end?.nodeId;
-    if (this.own || !end) return;
+    if (this.own || !end) return false;
     this.last = "model";
     this.gone = null;
     this.seen = null;
     this.fan = end;
     write([{ kind: "answer", parent: end }], count, "short");
+    do await new Promise((next) => setTimeout(next, 60)); while (this.fan === end && this.busy);
+    return this.fan === end;
   }
   /** Take one of them. */
   async choose(way: string): Promise<void> {
@@ -279,7 +283,7 @@ class Page {
     if (this.keys) { this.keys += typed; return; }
     this.keys = typed;
     this.stop();
-    void rested().then(() => { const { keys } = this; this.keys = ""; this.taken = null; this.type(this.text + keys); });
+    void rested().then(() => { const { keys } = this; this.keys = ""; this.taken = null; if (keys) this.type(this.text + keys); });
   }
   stop(): void { if (this.fan && progress()) stop(true); else sendStop(); }
 }

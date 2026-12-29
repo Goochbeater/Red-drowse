@@ -28,7 +28,8 @@
     placeholder?: string;
     glows?: readonly Glow[];
     depth?: number;
-    ontype?: (text: string) => void;
+    /** What it says now, and what of it was just typed. (While the model writes, only that is new.) */
+    ontype?: (text: string, typed: string) => void;
     onread?: (word: Word, twice: boolean) => void;
     onkey?: (event: KeyboardEvent) => void;
     /** Where the caret is, or what is selected; null, when it isn't written in. */
@@ -100,7 +101,7 @@
   /** What it says is what stands there. (It isn't told each word while the model writes: that would only be work.) The caret goes to the end of what somebody else wrote. */
   function same(): void {
     if (!field || field.value === text) return;
-    field.value = text;
+    field.value = held = text;
     if (document.activeElement === field) { field.setSelectionRange(text.length, text.length); selected(); } else oncaret?.(null);
   }
   $effect(() => { void text; if (!writing) untrack(same); });
@@ -108,7 +109,18 @@
   /** A word is read: the arrows go from one to the next (panels/reading/WordReading), until something is typed. */
   let steps = $state(false);
   $effect.pre(() => { steps = pressed !== null; });
-  function input(): void { steps = false; ontype?.(field.value); }
+  /** What stood in the field before the last key. */
+  let held = "";
+  function input(): void {
+    const now = field.value, was = held;
+    steps = false;
+    held = now;
+    let from = 0, to = 0;
+    while (from < was.length && was[from] === now[from]) from += 1;
+    while (to < was.length - from && was[was.length - 1 - to] === now[now.length - 1 - to]) to += 1;
+    ontype?.(now, now.slice(from, Math.max(from, now.length - to)));
+    selected();
+  }
   function selected(): void { if (document.activeElement === field && !writing) oncaret?.({ from: field.selectionStart, to: field.selectionEnd }); }
   onMount(() => {
     // (Its letters are set anew once their font is here, and wherever a line gets another width.)

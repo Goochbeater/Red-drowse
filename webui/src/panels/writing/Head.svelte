@@ -33,10 +33,12 @@
   p { margin: 14px 0 0; color: var(--ink2); font: 500 17px/26px var(--text); text-wrap: pretty; }
   button { border: 0; font: 500 15px/22px var(--text); cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   button:active { scale: 0.98; }
-  .more { position: relative; display: inline; margin: -3px -8px; padding: 2px 6px 3px 8px; border-radius: 13px; background: none; color: var(--ink3); white-space: nowrap; }
+  .more { position: relative; display: inline; margin: -3px -8px -3px -3px; padding: 2px 6px 3px; border-radius: 13px; background: none; color: var(--ink3); white-space: nowrap; }
   .more::after { content: ""; position: absolute; inset: -9px 0; }
   .more i { display: inline-block; height: 15px; margin-left: 4px; vertical-align: -2px; line-height: 0; transition: rotate var(--glide) var(--ease); }
   .more .up { rotate: 180deg; }
+  /* (What is over its first line is inside of it, where it opens with it.) */
+  .facts { display: flow-root; }
   dl { display: flex; flex-wrap: wrap; gap: 6px 36px; margin: 18px 0 0; }
   dl div { display: flex; flex-direction: column-reverse; }
   dt { color: var(--ink2); font: 500 14px/20px var(--text); }

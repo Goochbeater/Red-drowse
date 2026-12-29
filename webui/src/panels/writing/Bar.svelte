@@ -2,7 +2,8 @@
   // What one has at hand while writing: a pane of glass at the foot of the page with one thing to press, which has the
   // model go on, and stops it.
   import type { Snippet } from "svelte";
-  import { Pane } from "@stdlogits/logprob";
+  import { tick } from "svelte";
+  import { Pane, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import { glazed, stir } from "../../lib/river/panes";
 
   let { able, going, tip, keys = null, over, children, end, label = "Continue", waits = false, quiet = false, onsubmit }: {
@@ -30,6 +31,12 @@
   const SLIP = 450;
   let ended = -SLIP, was = false;
   $effect(() => { if (was && !going) ended = performance.now(); was = going; });
+  // (Another word on it is wider or narrower: the button goes over to that with it, from its right edge.)
+  let said: string | undefined;
+  $effect.pre(() => {
+    if (said !== undefined && label !== said && go) { const from = go.offsetWidth; void tick().then(() => { const to = [...go.querySelectorAll<HTMLElement>("span:not(.gone)")].reduce((most, { offsetWidth }) => Math.max(most, offsetWidth), 0) + 2 * Number.parseFloat(getComputedStyle(go).paddingLeft); if (!reducedMotion()) go.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 260, easing: "cubic-bezier(.3,0,.1,1)" }); }); }
+    said = label;
+  });
   function submit(event: Event): void {
     event.preventDefault();
     if (!going && (!able || (!waits && performance.now() - ended < SLIP))) return;
@@ -46,7 +53,7 @@
     <div class="left">{@render children?.()}</div>
     {@render end?.()}
     <!-- (A press leaves the caret where it is.) -->
-    <button bind:this={go} type="submit" class="go" class:stop={going && !waits} class:waits={going && waits} class:quiet aria-pressed={waits ? true : undefined} disabled={!going && !able} data-tip={going && waits ? "Don't go on by itself" : tip} onpointerdown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}><span class:shown={!going} aria-hidden={going}>{label}{#if keys}<kbd aria-hidden="true">{keys[0]}</kbd>{/if}</span><span class:shown={going} aria-hidden={!going}>{waits ? "Waiting" : "Stop"}{#if keys}<kbd aria-hidden="true">{keys[1]}</kbd>{/if}</span></button>
+    <button bind:this={go} type="submit" class="go" class:stop={going && !waits} class:waits={going && waits} class:quiet aria-pressed={waits ? true : undefined} disabled={!going && !able} data-tip={going && waits ? "Don't go on by itself" : tip} onpointerdown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}>{#key label}<span class:shown={!going} aria-hidden={going} in:fadeIn={{ duration: 200, delay: 60 }} out:fadeOut={{ duration: 120 }} onoutrostart={(event) => event.currentTarget.classList.add("gone")}>{label}{#if keys}<kbd aria-hidden="true">{keys[0]}</kbd>{/if}</span>{/key}<span class:shown={going} aria-hidden={!going}>{waits ? "Waiting" : "Stop"}{#if keys}<kbd aria-hidden="true">{keys[1]}</kbd>{/if}</span></button>
   </div>
 </Pane>
 
@@ -68,7 +75,7 @@
   .go.waits { background: color-mix(in oklab, var(--tint) 24%, transparent); color: var(--ink); }
   .go.quiet:not(:disabled) { background: color-mix(in oklab, var(--tint) 14%, transparent); color: var(--ink); }
   @media (hover: hover) { .go.quiet:not(:disabled):hover { background: color-mix(in oklab, var(--tint) 24%, transparent); } }
-  .go span { grid-area: 1 / 1; opacity: 0; transition: opacity var(--glide) var(--ease); }
+  .go span { white-space: nowrap; grid-area: 1 / 1; opacity: 0; transition: opacity var(--glide) var(--ease); }
   .go .shown { opacity: 1; }
   kbd { display: none; margin-left: 9px; opacity: 0.56; font: 500 13px/22px var(--text); }
   @media (hover: hover) and (min-width: 860px) { kbd { display: inline; } }

@@ -281,7 +281,7 @@
 
   {#if viewMode.surface === "chat" || loomed}
     <div bind:this={dock} class="dock" class:settled={settled && !sizing} in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{wide + (place.narrow ? 0 : 24)}px" style:translate="{stands - (place.narrow ? 0 : 12)}px {-lift}px" class:lifted={lift > 0}>
-      {#if writes}<Tools narrow={wide < 560} tight={wide < 330} over={overField} onwrite={loomed ? () => void writeHere() : undefined} ongo={(at) => void paper?.go(at)} onstop={() => page.stop()} />
+      {#if writes}<Tools narrow={wide < 560} tight={wide < 330} over={overField} onwrite={loomed ? () => void writeHere() : undefined} ongo={(at) => void paper?.go(at)} onways={(event) => void paper?.ways(event)} onstop={() => page.stop()} />
       {:else}<SimpleComposer bind:this={composer} bind:value={draft} over={overField} ask={loomed && !empty ? "Ask from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => conversation?.editLast()} />{/if}
     </div>
   {/if}

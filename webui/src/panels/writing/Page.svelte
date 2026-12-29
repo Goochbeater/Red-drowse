@@ -70,8 +70,8 @@
   $effect(() => {
     void fresh;
     if (first) { first = false; return; }
-    const by = stood - text.box().top, el = column.querySelector<HTMLElement>(".page");
-    if (el && Math.abs(by) > 2 && Math.abs(by) < high) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 460, easing: "cubic-bezier(.3,0,.1,1)" });
+    const by = stood - text.box().top, el = sheetOf();
+    if ( Math.abs(by) > 2 && Math.abs(by) < high) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 460, easing: "cubic-bezier(.3,0,.1,1)" });
   });
 
   // ---- following what is written ----------------------------------------------------------------------------------------
@@ -85,15 +85,43 @@
   const under = $derived(place.narrow && simpleUi.reading ? Math.max(foot, place.h - place.read.top) : foot);
   /** (Another way is written over the room of the one it takes the place of, so the page doesn't jump up.) */
   let kept = $state(0), seen = 0, writing = false;
-  $effect.pre(() => { const now = page.text.length; untrack(() => { if (genStatus.active && now < seen && column) kept = Math.max(kept, column.querySelector<HTMLElement>(".page")!.offsetHeight); seen = now; }); });
+  const sheetOf = () => column.querySelector<HTMLElement>(".page")!;
+  $effect.pre(() => { const now = page.text.length; untrack(() => { if (genStatus.active && now < seen && column) kept = Math.max(kept, sheetOf().offsetHeight); seen = now; }); });
   $effect(() => {
     void genStatus.tokensSoFar; void page.end?.tokens?.length;
     if (genStatus.active && page.fan === null) follow.on();
     else if (writing) { kept = 0; if (page.fan === null) void tick().then(() => follow.on()); }
     writing = genStatus.active;
   });
-  // The ways to choose from come into sight as they are written.
-  $effect(() => { if (page.fan === null) return; void page.on.length; void page.end?.tokens?.length; void tick().then(() => { const list = column.querySelector(".others")?.getBoundingClientRect(); if (list && !away) { const by = list.bottom - (host.getBoundingClientRect().bottom - under - 12), room = text.end().top - host.getBoundingClientRect().top - 60; if (by > 2 && room > 0) follow.glide(scroller.scrollTop + Math.min(by, room)); } }); });
+  // What stands under the end goes along with it, where another way is shorter or longer.
+  let row: HTMLElement | undefined = $state(), stands: number | null = null;
+  $effect.pre(() => { void spans; const at = untrack(() => row); stands = at?.isConnected ? at.offsetTop : null; });
+  $effect(() => {
+    void spans;
+    const at = untrack(() => row), by = at && stands !== null ? stands - at.offsetTop : 0;
+    if (at && Math.abs(by) > 2 && Math.abs(by) < high) at.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 320, easing: "cubic-bezier(.3,0,.1,1)" });
+  });
+
+  // The ways to choose from come into sight as they are written, and what stands under them.
+  const lists = (node: HTMLElement) => {
+    const watch = new ResizeObserver(() => { const by = node.getBoundingClientRect().bottom - (host.getBoundingClientRect().bottom - under - 42); if (by > 2 && !away) follow.glide(scroller.scrollTop + by); });
+    watch.observe(node);
+    return { destroy: () => watch.disconnect() };
+  };
+  /** They go where they stand, while the text already goes on below its end with the one that was chosen. The page has its height until the end of the text has come to where it is to be read. */
+  let listed: { top: number; high: number } | null = null, room: ReturnType<typeof setTimeout> | undefined;
+  $effect.pre(() => { void page.fan; void page.spans; const list = column?.querySelector<HTMLElement>(".listed"); if (list) listed = { top: list.offsetTop, high: sheetOf().offsetHeight }; });
+  function leaves(node: HTMLElement): ReturnType<typeof fadeOut> {
+    if (listed) { Object.assign(node.style, { position: "absolute", inset: `${listed.top}px 0 auto`, margin: "0", pointerEvents: "none" }); kept = listed.high; }
+    clearTimeout(room);
+    room = setTimeout(() => {
+      const own = [...sheetOf().children].filter((el) => getComputedStyle(el).position !== "absolute").at(-1) as HTMLElement | undefined, over = own ? kept - own.offsetTop - own.offsetHeight : 0, ends = scroller.scrollHeight - scroller.clientHeight - Math.max(0, over), far = scroller.scrollTop > ends;
+      if (far) follow.glide(ends);
+      room = setTimeout(() => { if (!genStatus.active) kept = 0; }, far ? 700 : 0);
+    }, 200);
+    return fadeOut(node, { duration: 160 });
+  }
+  onDestroy(() => clearTimeout(room));
 
   // A text that is opened is opened at its end.
   let opened: string | null = null;
@@ -126,17 +154,23 @@
     // (Where the page moves over for it, a second press might still come, which selects the word.)
     if (beside || touch || place.narrow) act(); else click = setTimeout(() => { if (!text.selects()) act(); }, 200);
   }
-  function type(now: string): void {
+  function type(now: string, typed: string): void {
     clearTimeout(click);
+    // (While it writes, the first letter stops it.)
+    if (page.busy) { if (typed) page.over(typed); return; }
     page.type(now);
     void tick().then(() => { const at = page.caret, line = at && text.letters(Math.max(0, at.to - 1), at.to); if (line) stir(scroller.closest(".simple")?.querySelector<HTMLElement>(".dock form"), line.right, line.bottom, 0.4); });
   }
   function key(event: KeyboardEvent): void {
     const command = event.metaKey || event.ctrlKey;
-    if (page.busy && !command && !event.altKey && (event.key.length === 1 || event.key === "Enter")) { event.preventDefault(); page.over(event.key === "Enter" ? "\n" : event.key); return; }
     if (command && event.key === "Enter") { event.preventDefault(); if (!page.busy) void go(event.shiftKey ? page.here ?? undefined : undefined); }
     else if (command && event.key.toLowerCase() === "z" && !page.typed && page.last === "model") { const act = event.shiftKey ? page.gone : page.wrote; if (act) { event.preventDefault(); void (event.shiftKey ? page.forth() : page.back()); } }
     else if (event.altKey && event.key === "Enter") { const at = text.at(page.caret?.to ?? 0); if (at) { event.preventDefault(); read(at, false); } }
+  }
+  /** A letter that is typed with nothing else to go to goes into the text. */
+  function begun(event: KeyboardEvent): void {
+    if (event.key.length !== 1 || event.key === " " || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || document.activeElement !== document.body || document.querySelector("dialog[open], [aria-modal='true']")) return;
+    text.write();
   }
   function escape(event: KeyboardEvent): void {
     if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -153,7 +187,27 @@
     await page.go(at);
   }
   export function focus(): void { text?.write(); }
-  const act = (what: () => Promise<unknown>) => { menu = false; closeWordReading(); follow.away = away = false; void what(); };
+  /** (Pressed by a key, a button that goes hands the keys on to the text. There every one of these has a key of its own.) */
+  const act = (what: () => Promise<unknown>, event?: MouseEvent) => {
+    const keyed = event?.detail === 0;
+    menu = false; closeWordReading(); follow.away = away = false;
+    void what();
+    if (keyed) void tick().then(() => text?.write());
+  };
+  const turn = async (by: number, event: MouseEvent) => {
+    const button = event.currentTarget as HTMLButtonElement, all = page.beside, at = all.findIndex(({ id }) => id === wrote?.nodeId);
+    closeWordReading();
+    await page.turn(all[at + by]);
+    if (event.detail !== 0) return;
+    await tick();
+    (button.disabled ? button.parentElement!.querySelector<HTMLElement>("button:not(.of, :disabled)") : button)?.focus({ preventScroll: true });
+  };
+  /** Some ways on, to choose from. (Asked for by a key, the first of them has the keys once they stand there.) */
+  export async function ways(event: MouseEvent): Promise<void> {
+    if (event.detail === 0) text.write();
+    if (!(await page.several(3)) || event.detail !== 0 || !text.holds()) return;
+    column.querySelector<HTMLElement>(".way")?.focus({ preventScroll: true });
+  }
   async function copy(): Promise<void> {
     menu = false;
     try { await navigator.clipboard.writeText(page.text); copied = true; setTimeout(() => { copied = false; }, 1600); }
@@ -174,7 +228,7 @@
     simpleUi.versus = { plain: wrote.nodeId, steered: waits };
     waits = null;
   });
-  const keys = (node: HTMLElement) => inMenu(node, { column, top: place.top, bottom: place.h - foot, close: () => { menu = false; } });
+  const keys = (node: HTMLElement) => inMenu(node, { column, top: place.top, bottom: place.h - foot - 40, under: true, close: () => { menu = false; } });
   onMount(() => { const hides = () => { if (document.hidden) void page.settle(); }; const goes = () => page.hides(); document.addEventListener("visibilitychange", hides); addEventListener("pagehide", goes); return () => { document.removeEventListener("visibilitychange", hides); removeEventListener("pagehide", goes); }; });
 
   // ---- for what stands beside it -------------------------------------------------------------------------------------------
@@ -207,15 +261,15 @@
   }
 </script>
 
-<svelte:window onkeydown={escape} onpointerdowncapture={(event) => { by(event); if (menu && !(event.target as Element).closest?.(".more")) menu = false; }} />
+<svelte:window onkeydown={(event) => { begun(event); escape(event); }} onpointerdowncapture={(event) => { by(event); if (menu && !(event.target as Element).closest?.(".more")) menu = false; }} />
 
 <div bind:this={host} bind:clientHeight={high} class="writing" class:fresh in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
   {#if rests}<Rest top={bed} bottom={high - foot} {foot} beside={beside ? Math.max(0, place.w - place.read.left) + 90 : 0} />{/if}
   <!-- (A press beside the text or under it writes on at its end. By keys the text itself is where one writes.) -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <div bind:this={scroller} class="scroller" role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot * 0.3 + 13)}" style:--foot="{foot}px" onscroll={() => follow.scrolled()} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) follow.up(); }} ontouchmove={() => { if (genStatus.active && ends() > 28) follow.up(); }}
+  <div bind:this={scroller} class="scroller" role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => follow.scrolled()} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) follow.up(); }} ontouchmove={() => { if (genStatus.active && ends() > 28) follow.up(); }}
     onclick={(event) => { if ((event.target === scroller || event.target === column) && getSelection()?.isCollapsed) text.write(); }}>
-    <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 36}px">
+    <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 48}px">
       {#if fresh}<div class="head" bind:clientHeight={headHigh} out:fadeOut={{ duration: 180 }}><Head /></div>{/if}
       <div class="page" style:min-height={kept ? `${kept}px` : undefined} style:--size="{size.font}px" style:--line="{size.line}px">
         <div bind:clientHeight={long}>
@@ -223,37 +277,42 @@
             ontype={type} onread={read} onkey={key} oncaret={(at) => { page.caret = at; }} onhold={(typing) => { if (!typing) void page.settle(); }} />
         </div>
         {#if page.fan}
-          <div class="under" in:fadeIn><Others list={page.on} onpick={(way) => act(() => page.choose(way))} onleave={() => act(() => page.leave())} /></div>
+          <div class="under listed" use:lists in:fadeIn out:leaves onintrostart={(event) => event.currentTarget.removeAttribute("style")}><Others list={page.on} onpick={(way, event) => act(() => page.choose(way), event)} onleave={(event) => act(() => page.leave(), event)} /></div>
         {:else if wrote}
           {@const all = page.beside}
           {@const at = all.findIndex(({ id }) => id === wrote.nodeId)}
-          <div class="acts under" class:open={menu} in:rise={{ y: 4 }}>
+          {@const few = close && (all.length > 1 || (page.gone !== null && place.own < 372))}
+          <div bind:this={row} class="acts under" class:open={menu} in:rise={{ y: 4, delay: 120 }}>
             {#if all.length > 1 && at >= 0}
               <span class="pager">
-                <button type="button" aria-label="The way before" disabled={at === 0} onclick={() => act(() => page.turn(all[at - 1]))}><Icon name="left" size={14} /></button>
-                <button type="button" class="of" data-tip="See all of them" onclick={() => act(() => page.see())}>{at + 1} of {all.length}</button>
-                <button type="button" aria-label="The way after" disabled={at === all.length - 1} onclick={() => act(() => page.turn(all[at + 1]))}><Icon name="right" size={14} /></button>
+                <button type="button" aria-label="The way before" disabled={at === 0} onclick={(event) => void turn(-1, event)}><Icon name="left" size={14} /></button>
+                <button type="button" class="of" data-tip="See all of them" onclick={(event) => act(() => page.see(), event)}>{at + 1} of {all.length}</button>
+                <button type="button" aria-label="The way after" disabled={at === all.length - 1} onclick={(event) => void turn(1, event)}><Icon name="right" size={14} /></button>
               </span>
             {/if}
-            <button type="button" onclick={() => act(() => page.another())}>Another way</button>
-            <button type="button" onclick={() => act(() => page.back())}>Take back</button>
-            {#if page.gone}<button type="button" in:fadeIn onclick={() => act(() => page.forth())}>Bring back</button>{/if}
+            {#if !(few && page.gone)}<button type="button" onclick={(event) => act(() => page.another(), event)}>Another way</button>{/if}
+            {#if !few}<button type="button" onclick={(event) => act(() => page.back(), event)}>Take back</button>{/if}
+            {#if page.gone}<button type="button" in:fadeIn onclick={(event) => act(() => page.forth(), event)}>Bring back</button>{/if}
             {#if !close}<button type="button" onclick={copy}>{copied ? "Copied" : "Copy"}</button>{/if}
             <div class="more">
               <button type="button" aria-haspopup="menu" aria-expanded={menu} onclick={() => { menu = !menu; }}>{close && copied ? "Copied" : "More"}</button>
               {#if menu}
-                <div class="menu" data-catch role="menu" aria-label="More for this text" use:keys in:rise={{ y: -4 }} out:fadeOut>
+                <div class="menu" data-catch role="menu" aria-label="More for this text" use:keys in:fadeIn out:fadeOut>
+                  {#if few}
+                    {#if page.gone}<button type="button" role="menuitem" onclick={(event) => act(() => page.another(), event)}>Another way</button>{/if}
+                    <button type="button" role="menuitem" onclick={(event) => act(() => page.back(), event)}>Take back</button>
+                  {/if}
                   {#if traces && wrote.tokens?.length}<button type="button" role="menuitem" onclick={() => openCircuit(wrote.nodeId ?? null)}>See what led to it</button>{/if}
                   {#if close}<button type="button" role="menuitem" onclick={copy}>Copy the text</button>{/if}
                   <button type="button" role="menuitem" onclick={() => { menu = false; simpleUi.shareTurnIdx = chatLog.turns.lastIndexOf(wrote); }}>Share as a picture</button>
-                  {#if wrote.appliedSteering?.trim()}<button type="button" role="menuitem" onclick={() => act(unsteered)}>Compare without steering</button>{/if}
+                  {#if wrote.appliedSteering?.trim()}<button type="button" role="menuitem" onclick={(event) => act(unsteered, event)}>Compare without steering</button>{/if}
                 </div>
               {/if}
             </div>
-            {#if steered && !pair}<button type="button" class="steered" onclick={() => act(unsteered)}>{steered}</button>{/if}
+            {#if steered && !pair}<button type="button" class="steered" onclick={(event) => act(unsteered, event)}>{steered}</button>{/if}
           </div>
         {:else if page.gone && !page.busy && !page.typed}
-          <div class="acts under" in:rise={{ y: 4 }}><button type="button" onclick={() => act(() => page.forth())}>Bring back</button></div>
+          <div class="acts under" in:rise={{ y: 4 }}><button type="button" onclick={(event) => act(() => page.forth(), event)}>Bring back</button></div>
         {/if}
       </div>
     </div>

@@ -1,12 +1,13 @@
 <script lang="ts">
   // The ways a text could go on from its end, one under the other, to choose from. The one that is chosen joins the text.
-  import { expand, fadeIn } from "@stdlogits/logprob";
+  import { expand } from "@stdlogits/logprob";
   import { writing } from "../../lib/loom/ways.svelte";
   import { split } from "../../lib/simple/typeset";
   import { sheet } from "../../lib/ink/change";
+  import { page } from "../../lib/writing/page.svelte";
   import type { LoomNodeJSON } from "../../lib/types";
 
-  let { list, onpick, onleave }: { list: readonly LoomNodeJSON[]; onpick: (way: string) => void; onleave: () => void } = $props();
+  let { list, onpick, onleave }: { list: readonly LoomNodeJSON[]; onpick: (way: string, event: MouseEvent) => void; onleave: (event: MouseEvent) => void } = $props();
   const now = $derived(writing());
   /** (What stands before its first word is seen once it is in the text.) */
   function words(node: LoomNodeJSON): string[] {
@@ -16,12 +17,12 @@
   function arrive(el: HTMLElement, id: string): void { if (now?.id === id) sheet.set(el, { host: el.closest<HTMLElement>("button")! }); }
 </script>
 
-<div class="others" role="group" aria-label="Ways on" transition:expand={{ duration: 220 }}>
+<div class="others" role="group" aria-label="Ways on">
   {#each list as node (node.id)}
     {@const own = words(node)}
-    <button type="button" class="way" data-catch aria-label={own.join("").trim() || "This one is being written"} aria-busy={now?.id === node.id} in:expand={{ duration: 220 }} onclick={() => onpick(node.id)}>{#each own as word, i (i)}{@const [lead, rest] = split(word)}{lead}{#if rest.trim()}<span data-t use:arrive={node.id}>{rest}</span>{:else}{rest}{/if}{/each}{"\u200b"}</button>
+    <button type="button" class="way" data-catch aria-label={own.join("").trim() || "This one is being written"} aria-busy={now?.id === node.id} in:expand={{ duration: 220 }} onclick={(event) => onpick(node.id, event)}>{#each own as word, i (i)}{@const [lead, rest] = split(word)}{lead}{#if rest.trim()}<span data-t use:arrive={node.id}>{rest}</span>{:else}{rest}{/if}{/each}{"\u200b"}</button>
   {/each}
-  <div class="none" in:fadeIn><button type="button" onclick={onleave}>None of these</button></div>
+  {#if !page.busy}<div class="none" in:expand={{ duration: 220 }}><button type="button" onclick={onleave}>None of these</button></div>{/if}
 </div>
 
 <style>
