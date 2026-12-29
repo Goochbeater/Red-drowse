@@ -16,7 +16,7 @@
   // (All: the cell under the pointer is), and choosing one chooses the unit and its layer; the rest
   // of a column chooses just the layer, and a wash thumb glides under it. The atlas is one keyboard
   // stop: the arrows move along a column and across the layers (lib/units.ts::atlasStep).
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { hideTip, showTip } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import {
@@ -34,6 +34,7 @@
   } from "../../lib/units";
 
   let {
+    from = 0,
     columns,
     rows,
     lit,
@@ -47,6 +48,8 @@
     gold = null,
     label,
   }: {
+    /** How wide its place is, so that it is as high as it stays from the first frame. */
+    from?: number;
     columns: AtlasBar[][];
     /** Bars a column holds at most (the plot's height). */
     rows: number;
@@ -72,7 +75,7 @@
 
   let plot: HTMLDivElement | null = $state(null);
   let canvas: HTMLCanvasElement | null = $state(null);
-  let width = $state(0);
+  let width = $state(untrack(() => from));
   let scheme = $state(0);
   const narrow = $derived(width > 0 && count > 0 && width / count < 14);
   const bar = $derived(narrow ? 2 : 3);

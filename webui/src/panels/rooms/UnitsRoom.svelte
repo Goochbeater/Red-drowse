@@ -318,6 +318,9 @@
       : peaks.filter(t => t.kind === "mlp" && (filter !== "labelled" || activeRows.some(r => r.id === t.unit && r.label)));
     return strongestColumns(source, nLayers, 40);
   });
+  /** What stands there until the atlas comes is as high as it: forty bars and the layers' numbers (UnitAtlas). */
+  let atlasWidth = $state(0);
+  const ghostHeight = $derived(atlasWidth > 0 && atlasWidth / (nLayers || sessionState.info?.architecture?.layers || 1) < 14 ? 194 : 234);
   const rowsPerColumn = $derived(kind === "head" ? Math.max(1, pop?.nHeads ?? Math.max(1, ...columns.map(col => col.length))) : every ? 40 : Math.max(8, ...columns.map(col => col.length)));
   const lit = $derived.by((): Set<string> | null => {
     if (q.mode === "id") return q.ref ? new Set([q.ref.id]) : new Set();
@@ -402,7 +405,7 @@
       </div>
     </div>
 
-    <section class="atlas-sec" aria-label="Atlas">
+    <section class="atlas-sec" aria-label="Atlas" bind:clientWidth={atlasWidth}>
       <div class="dw-sec-head">
         <span class="ah">
           {#if focusToken && (kind === "head" || every || !word)}<span class="head" data-tip={subset || undefined}>At <Token token={focusToken.token} /></span>{:else if word}<span class="head" data-tip={subset || undefined}>Writes <Token token={word.shown} /></span>{:else if whole && data}<span class="head" data-tip={subset || undefined}>This reply, at each unit's peak</span>{/if}
@@ -410,7 +413,7 @@
         <span class="meta"><MorphText text={layerFact} /></span>
       </div>
       {#if columns.length > 0}
-        <UnitAtlas {columns} rows={rowsPerColumn} {lit} selected={selected} layer={atLayer} onlayer={(L) => (layer = L)} onunit={pickInAtlas}
+        <UnitAtlas from={atlasWidth} {columns} rows={rowsPerColumn} {lit} selected={selected} layer={atLayer} onlayer={(L) => (layer = L)} onunit={pickInAtlas}
           {field} {hits} {pin} gold={kind === "attention" ? (L) => golden.has(L) : null} label="Layers" />
       {:else if (kind === "attention" ? heeding : loading)?.status === "error"}
         <div class="dw-row"><span class="meta">{(kind === "attention" ? heeding : loading)?.error}</span>{#if !(kind === "attention" ? heeding : loading)?.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
@@ -423,7 +426,7 @@
           <button type="button" class="dw-quiet" onclick={() => goto("workbench")}>Workbench<Icon name="right" /></button>
         </div>
       {:else}
-        <div class="ghost-atlas" aria-hidden="true"></div>
+        <div class="ghost-atlas" aria-hidden="true" style:height="{ghostHeight}px"></div>
       {/if}
     </section>
 
