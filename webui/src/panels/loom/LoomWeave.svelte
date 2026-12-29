@@ -47,8 +47,10 @@
       : current?.id ?? loomTree.root_id;
   });
 
+  /** (A base model continues a text. Nobody says anything in it.) */
+  const base = $derived(effectiveRawMode()), said = (node: LoomNodeJSON): string => (base ? node.text.trimStart() : node.text);
   function role(node: LoomNodeJSON): string {
-    return node.role_label || node.role;
+    return node.role_label || (base ? (node.role === "user" ? "Your text" : "Continuation") : node.role);
   }
 
   async function explore(node: LoomNodeJSON): Promise<void> {
@@ -126,7 +128,7 @@
   <section class="reading" aria-labelledby="weave-reading-title">
     <header class="section-heading">
       <h2 id="weave-reading-title" class="head">Path</h2>
-      <span class="meta">{path.length} {path.length === 1 ? "turn" : "turns"}</span>
+      <span class="meta">{path.length} {base ? "passage" : "turn"}{path.length === 1 ? "" : "s"}</span>
     </header>
     {#if empty}
       <p class="meta">Nothing yet</p>
@@ -137,9 +139,9 @@
             <header class="row-head">
               <span class="meta">{role(node)}{anchorId === node.id ? " · branch point" : ""}</span>
               <button type="button" class="dw-text" onclick={() => void explore(node)}
-                aria-label={`Explore here after turn ${index + 1}`} aria-pressed={anchorId === node.id}>Explore here</button>
+                aria-label={`Explore here after ${base ? "passage" : "turn"} ${index + 1}`} aria-pressed={anchorId === node.id}>Explore here</button>
             </header>
-            <div class="passage-text" dir="auto">{node.text}</div>
+            <div class="passage-text" dir="auto">{said(node)}</div>
             {#if node.tokens?.length}
               <Expander label="Tokens" bind:open={() => expandedTokens.has(node.id), (open) => { if (open) expandedTokens.add(node.id); else expandedTokens.delete(node.id); }}>
                 <div class="toks tokens">
@@ -164,7 +166,7 @@
     </header>
     {#if !empty && anchor}
       <div class="context">
-        <Expander label={`After ${role(anchor)} · ${upTo(anchor.text.trim(), 70) || "Start of conversation"}`}>
+        <Expander label={base ? `After “${upTo(anchor.text.trim(), 70)}”` : `After ${role(anchor)} · ${upTo(anchor.text.trim(), 70) || "Start of conversation"}`}>
           <div class="passage-text">{anchor.text}</div>
         </Expander>
       </div>
@@ -184,7 +186,7 @@
       <div class="generation-controls">
         <span class="count"><Select bind:value={count} disabled={busy} ariaLabel="Alternatives" options={[1, 2, 3, 4, 6, 8].map(value => ({ value, label: String(value) }))} /></span>
         <button type="submit" class="dw-button" disabled={busy || !loomTree.loaded}
-          {...{ "aria-description": "Create sibling turns using the current model and response controls" }}>Generate {count}</button>
+          {...{ "aria-description": base ? "Write other continuations using the current model and response controls" : "Create sibling turns using the current model and response controls" }}>Generate {count}</button>
         {#if genStatus.active}<button type="button" class="dw-text" onclick={sendStop}>Stop</button>{/if}
       </div>
     </form>
@@ -199,12 +201,12 @@
             <button type="button" class="dw-text star" aria-label={`${node.starred ? "Starred" : "Star"} option ${index + 1}`} aria-pressed={node.starred}
               onclick={() => void loomStar(node.id, !node.starred)}>{node.starred ? "Starred" : "Star"}</button>
           </header>
-          <div class="passage-text" dir="auto">{node.text || (genStatus.active ? "Generating…" : "Empty turn")}</div>
+          <div class="passage-text" dir="auto">{said(node) || (genStatus.active ? "Generating…" : base ? "Empty" : "Empty turn")}</div>
           <footer>
             <button type="button" class="dw-quiet" disabled={busy || chosen?.id === node.id}
               onclick={() => void choose(node)}>{chosen?.id === node.id ? "Chosen" : "Choose"}</button>
             <button type="button" class="dw-text" disabled={busy} onclick={async () => { await choose(node); if (loomTree.active_node_id === node.id) await explore(node); }}
-              {...{ "aria-description": "Choose this path and explore its next turns" }}>Explore next</button>
+              {...{ "aria-description": base ? "Choose this path and explore what can follow it" : "Choose this path and explore its next turns" }}>Explore next</button>
             <button type="button" class="dw-text" disabled={busy || lastBoundary(node) < 0}
               {...{ "aria-description": (lastBoundary(node) < 0
                 ? "This turn has no saved token boundary to continue from"

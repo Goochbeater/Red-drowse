@@ -3,7 +3,7 @@
   // was, and the least expected ones, which are the ones to read first. A bar or a token opens that token.
   import { Icon, tokenParts } from "@stdlogits/logprob";
   import UnitTrace from "./UnitTrace.svelte";
-  import { genStatus } from "../../lib/stores/chat.svelte";
+  import { chatOr, genStatus } from "../../lib/stores/chat.svelte";
   import { loomTree } from "../../lib/stores/loom.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
   import { moveCursor, tokenCursor } from "../../lib/stores/tokenCursor.svelte";
@@ -30,7 +30,7 @@
 
 {#if reply && tokens.length > 0}
   <section class="dw-sec reply" aria-labelledby="reply-head">
-    <h2 class="dw-title" id="reply-head">{seg === "response" ? "This reply" : "Its thinking"}</h2>
+    <h2 class="dw-title" id="reply-head">{seg === "response" ? chatOr("This reply", "This passage") : "Its thinking"}</h2>
     <div class="dw-facts">
       <span><b>{tokens.length.toLocaleString("en-US")}</b> {tokens.length === 1 ? "token" : "tokens"}</span>
       {#if mean !== null}<span data-tip="The mean surprise of its tokens; perplexity {(2 ** mean).toFixed(2)}"><b>{mean.toFixed(2)}</b> bits a token</span>{/if}

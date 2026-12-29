@@ -17,7 +17,7 @@
   import { held } from "../../lib/loom/ways.svelte";
   import type { Place } from "../../lib/simple/place";
   import {
-    applyTreeFilter, chatLog, clearChat, clearNodeSelection, clearTreeFilter, filterState, genStatus, highlightState,
+    applyTreeFilter, chatLog, chatOr, clearChat, effectiveRawMode, clearNodeSelection, clearTreeFilter, filterState, genStatus, highlightState,
     loomContinueFromCommitted, loomNavigate, loomNodeIntersectsGeneration, loomRegenerateActive, loomStar, loomSwapSeat,
     loomTree, loomUiState, nodeSelection, openDrawer, pinNodeForComparison, pinnedComparison, pushToast, refreshLoomTree,
     sendFork, sessionState, toggleNodeSelection,
@@ -69,7 +69,7 @@
     if (some.length > 1 && up) openDrawer("node_compare", { node_ids: some.map(({ id }) => id), parent_id: up });
   }
   const textOf = (node: LoomNodeJSON): string => loomNodeSnippet(node);
-  const roleOf = (node: LoomNodeJSON): string => node.role_label?.trim() || node.role;
+  const roleOf = (node: LoomNodeJSON): string => node.role_label?.trim() || chatOr(node.role, node.role === "user" ? "Your text" : "Continuation");
   const canCut = $derived(Boolean(loomTree.active_node_id) && loomTree.active_node_id !== loomTree.root_id && !loomNodeIntersectsGeneration(loomTree.active_node_id!));
 
   // ---- looking for something -----------------------------------------------------------------------------------
@@ -305,9 +305,9 @@
   {:else if view === "weave"}
     <div class="weave">{#key loomTree.root_id}<LoomWeave {active} oninspect={(node, i) => void inspect(node.id, i)} onwrite={(node, trigger) => form("branch", node.id, node.text, trigger)} />{/key}</div>
   {:else if view === "path"}
-    <div class="scroll" role="list" aria-label="Current conversation path">
+    <div class="scroll" role="list" aria-label={chatOr("Current conversation path", "Current path")}>
       {#each path as node (node.id)}
-        <article role="listitem" class="piece" class:asked={node.role === "user"}>
+        <article role="listitem" class="piece" class:asked={node.role === "user" && !effectiveRawMode()}>
           <p class="who">{roleOf(node)}<IconButton icon="menu" label="Actions for {roleOf(node)}" onclick={(event: MouseEvent) => openFrom(event, (spot) => asked(node.id, spot))} /></p>
           {#if node.thinking_tokens?.length}
             <Expander label="Thinking, {node.thinking_tokens.length} tokens"><p class="text thought">{#each node.thinking_tokens as token, i}{@render bit(node.id, i, i ? token.text : token.text.trimStart(), true)}{/each}</p></Expander>
@@ -318,7 +318,7 @@
             <p class="text">{node.text || textOf(node)}</p>
           {/if}
         </article>
-      {:else}<p class="none">Nothing has been said yet.</p>{/each}
+      {:else}<p class="none">{chatOr("Nothing has been said yet.", "Nothing has been written yet.")}</p>{/each}
     </div>
   {:else if view === "options"}
     <div class="scroll">
@@ -332,7 +332,7 @@
         {#each options as node, i (node.id)}
           <article role="listitem" class="card" data-catch class:chosen={loomTree.activePath.includes(node.id)}>
             <p class="who">{i + 1} · {roleOf(node)}{#if node.starred}<Icon name="star" size={13} />{/if}<span class="acts">{#if loomTree.activePath.includes(node.id)}<span>Current path</span>{:else}<button type="button" class="dw-quiet" onclick={() => void use(node)}>Use this path</button>{/if}<IconButton icon="menu" label="Actions for option {i + 1}" onclick={(event: MouseEvent) => openFrom(event, (spot) => asked(node.id, spot))} /></span></p>
-            <p class="text" dir="auto">{node.text || textOf(node)}</p>
+            <p class="text" dir="auto">{node.text.trimStart() || textOf(node)}</p>
           </article>
         {:else}<p class="none">No alternatives here yet.</p>{/each}
       </div>
