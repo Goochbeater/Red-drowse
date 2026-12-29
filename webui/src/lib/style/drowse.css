@@ -26,6 +26,11 @@
 /* (Where the page itself never scrolls no room is kept for a scrollbar: the light would end in a straight cut beside it. The header stands as wide as where there is one.) */
 :root:has(.shell.is-simple, .arrival, .entry-loading) { scrollbar-gutter: auto; }
 :root:has(.shell.is-simple, .arrival, .entry-loading) .dw-top { margin-right: var(--bar, 0px); }
+/* (Nothing on the page reaches into that room. Beside a veil it takes the veil's color, where it was a bright strip.) */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-transparency: no-preference) {
+  :root { transition: background-color var(--settle) var(--ease); }
+  :root:has(div.scrim, .loom-modal-backdrop, .runtime-dialog-backdrop) { background-color: var(--veiled); }
+}
 /* The wash surfaces that hold fields: the composer, an empty state, the phone's inspector sheet
  * (Workbench) and the composer's role plan (Chat). */
 .dw-compose, .dw-empty, .sheet, .turn-plan { --field: var(--wash2); --field-hover: var(--paper); }
@@ -311,14 +316,15 @@ button.icon.icon:disabled { opacity: 1; color: var(--ink-off); }
   --menu: var(--paper);
   /* What lies over the page while a dialog is open. */
   --veil: color-mix(in oklab, var(--wash2) 80%, transparent);
+  --veiled: color-mix(in oklab, var(--wash2) 80%, var(--paper));
   --much: 8%;
   --solid: #edf0fb;
   --solid2: #e0e4f6;
 }
 @media (max-width: 720px), (max-height: 520px) { :root { --dlg: 20px; --dlg-top: 16px; } }
 /* (The night's quieter inks, a little lighter than Logprob's: they stand beside light here.) */
-:root[data-theme="dark"] { --dim: 0.62; --ink-off: color-mix(in oklab, var(--ink3) 72%, var(--paper)); --way: color-mix(in oklab, var(--ink3) 62%, var(--paper)); --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dim: 0.62; --ink-off: color-mix(in oklab, var(--ink3) 72%, var(--paper)); --way: color-mix(in oklab, var(--ink3) 62%, var(--paper)); --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
+:root[data-theme="dark"] { --dim: 0.62; --ink-off: color-mix(in oklab, var(--ink3) 72%, var(--paper)); --way: color-mix(in oklab, var(--ink3) 62%, var(--paper)); --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --veiled: color-mix(in srgb, rgb(4 5 9) 66%, var(--paper)); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --dim: 0.62; --ink-off: color-mix(in oklab, var(--ink3) 72%, var(--paper)); --way: color-mix(in oklab, var(--ink3) 62%, var(--paper)); --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --veiled: color-mix(in srgb, rgb(4 5 9) 66%, var(--paper)); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }
 /* (A field one writes in has the page's light for an edge, and hardly a line of its own.) */
 :root:not([data-look="plain"]) :is(form.pane-field, .notice) { --pane-edge: color-mix(in oklab, #5a60c8 6%, transparent); }
 :root[data-theme="dark"]:not([data-look="plain"]) :is(form.pane-field, .notice) { --pane-edge: color-mix(in oklab, var(--ink) 4%, transparent); }

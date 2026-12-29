@@ -65,6 +65,17 @@ test("a tool dialog has one close action and also closes from the scrim and Esca
   await expect(help).toHaveCount(0);
 });
 
+test("the room of a scrollbar takes the color of the veil beside it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "A phone keeps no room for a scrollbar.");
+  await openLayoutWorkbench(page);
+  // Only the root's own color is seen there: whatever is on the page ends before it.
+  const ground = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), was = await ground();
+  await openMenuItem(page, "Help and shortcuts");
+  await expect.poll(ground).not.toBe(was);
+  await page.keyboard.press("Escape");
+  await expect.poll(ground).toBe(was);
+});
+
 test("the landing and workbench mirror without clipping in RTL", async ({ page }) => {
   const rtl = () => page.evaluate(() => document.documentElement.setAttribute("dir", "rtl"));
   const contained = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
