@@ -135,11 +135,11 @@
   .tool small { display: block; color: var(--ink2); font: 500 14px/19px var(--text); }
   .much { color: var(--ink3); font: var(--type-small); font-variant-numeric: tabular-nums; }
   .with { justify-self: center; display: grid; color: var(--ink2); }
-  .switch { position: relative; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: color-mix(in oklab, var(--ink3) 45%, var(--wash2)); cursor: pointer; transition: background-color var(--glide) var(--ease); }
+  .switch { position: relative; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: color-mix(in oklab, var(--ink3) 72%, var(--wash2)); cursor: pointer; transition: background-color var(--glide) var(--ease); }
   .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); transition: translate var(--glide) var(--ease); }
   .switch[aria-checked="true"] { background: var(--ink); }
   .switch[aria-checked="true"]::after { translate: 18px 0; }
-  .switch:disabled { opacity: 0.5; cursor: default; }
+  .switch:disabled { opacity: var(--off); cursor: default; }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; color: var(--ink); font: 500 15px/22px var(--text); }
   .foot span { flex: 1 1 100%; }
   .foot a { padding: 8px 10px; color: var(--ink2); font: var(--type-control); }
