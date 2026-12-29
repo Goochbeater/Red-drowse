@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import type { Component } from "svelte";
   import { Icon, tips } from "@stdlogits/logprob";
+  import { STANDARD_LOGITS } from "../../lib/standardLogits";
   import Sheet from "../../lib/ink/Sheet.svelte";
   import { sheet } from "../../lib/ink/change";
   import CapabilityDemo from "./CapabilityDemo.svelte";
@@ -165,10 +166,18 @@
       title: "Base models",
       description: "They go on with whatever you write.",
       models: [
+        { name: "Sprout 1.1 Micro", id: "sprout-1.1-btga-bgdn-micro-q4f32_1", provider: "Standard Logits" },
+        { name: "Sprout 1.1 Nano", id: "sprout-1.1-btga-bgdn-nano-q4f32_1", provider: "Standard Logits" },
+        { name: "Sprout 1.1 Pico", id: "sprout-1.1-btga-bgdn-pico-q4f32_1", provider: "Standard Logits" },
         { name: "Gemma 3 1B Base", id: "gemma3-1b-pt-q4f32_1", provider: "Google" },
-        { name: "GPT-2 Base (124M)", id: "gpt2-base-f16", provider: "OpenAI" },
-        { name: "Pythia 70M Base", id: "pythia-70m-base-f16", provider: "EleutherAI" },
         { name: "Qwen3.5 2B Base", id: "qwen35-2b-base-q4f32_1", provider: "Qwen" },
+        { name: "GPT-2 Base (124M)", id: "gpt2-base-f16", provider: "OpenAI" },
+        { name: "Olmicro 275M Base", id: "olmicro-275m-base-f16", provider: "Ai2" },
+        { name: "Olmicro 450M Base", id: "olmicro-450m-base-q4f32_1", provider: "Ai2" },
+        { name: "Olmicro 810M Base", id: "olmicro-810m-base-q4f32_1", provider: "Ai2" },
+        { name: "Olmicro 1.4B Base", id: "olmicro-1.4b-base-q4f32_1", provider: "Ai2" },
+        { name: "Olmicro 2.7B Base", id: "olmicro-2.7b-base-q4f32_1", provider: "Ai2" },
+        { name: "Pythia 70M Base", id: "pythia-70m-base-f16", provider: "EleutherAI" },
       ],
     },
   ];
@@ -267,7 +276,7 @@
         {#each capabilities as capability, i (capability.title)}
           <li>
             <div class="told"><h3>{capability.title}</h3><p>{capability.body}</p></div>
-            {#if i === 0}<Later load={() => import("../sample/Sample.svelte")} props={{ technical: view.mode === "technical" }} high="var(--{view.mode === 'technical' ? 'grid' : 'sample'})" />
+            {#if i === 0}<Later early load={() => import("../sample/Sample.svelte")} props={{ technical: view.mode === "technical" }} high="var(--{view.mode === 'technical' ? 'grid' : 'sample'})" />
             {:else if i === 1}<div class="demo-panel"><CapabilityDemo onready={demoReady} /></div>
             {:else}<Later load={() => import("../landing/Ways.svelte")} props={{}} high="var(--ways)" />{/if}
           </li>
@@ -282,10 +291,10 @@
       </div>
       <div class="model-groups">
         {#each modelGroups as group (group.id)}
-          <section class="model-group" aria-labelledby={`${group.id}-title`}>
+          <section class="model-group" class:wide={group.models.length > 6} aria-labelledby={`${group.id}-title`}>
             <h3 id={`${group.id}-title`}>{group.title}</h3>
             <p>{group.description}</p>
-            <ul class="model-list">
+            <ul class="model-list" style:--rows={Math.ceil(group.models.length / 2)}>
               {#each group.models as model (model.id)}
                 <li>
                   <a class="model-row" href={`/app?choose=1&model=${encodeURIComponent(model.id)}`} data-model={model.id}>
@@ -299,7 +308,7 @@
           </section>
         {/each}
       </div>
-      <p class="model-note">Gemma 3 270M keeps 16-bit weights where the larger models use 4-bit, so its download is nearly the size of Gemma 3 1B's.</p>
+      <p class="model-note">Gemma 3 270M and Olmicro 275M keep 16-bit weights where the larger models use 4-bit. Each download is nearly the size of Gemma 3 1B's.</p>
     </section>
 
     <section class="guide" id="requirements" aria-labelledby="requirements-title">
@@ -315,7 +324,10 @@
     </section>
 
     <section class="guide" id="glossary" aria-labelledby="glossary-title">
-      <h2 id="glossary-title">Words you'll see.</h2>
+      <div class="section-intro">
+        <h2 id="glossary-title">Words you'll see.</h2>
+        <p class="section-description">Standard Logits shows in pictures what they stand for and how a model works. <a href={`${STANDARD_LOGITS}/topics`} target="_blank" rel="noopener">Learn more <span aria-hidden="true">↗</span></a></p>
+      </div>
       <dl class="words">
         {#each glossary as entry (entry.term)}
           <div>
@@ -392,7 +404,7 @@
 
   main > .who { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 48px; margin-top: clamp(-96px, -8vh, -40px); }
   .audience, .trust-line { max-width: 34em; color: var(--ink2); font: 500 17px/26px var(--text); text-wrap: balance; }
-  .trust-line a, .faq a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .trust-line a, .faq a, .section-description a { white-space: nowrap; color: var(--ink); text-decoration: underline; text-decoration-color: var(--wash2); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 
   .section-intro { display: grid; gap: 16px; max-width: 820px; }
   .example .section-intro { box-sizing: border-box; max-width: calc(820px + 2 * var(--in)); }
@@ -405,10 +417,12 @@
   .told h3 { font: 600 clamp(24px, 2.3vw, 34px)/1.2 var(--display); letter-spacing: -0.015em; }
   .told p { max-width: 40em; color: var(--ink2); font: 500 17px/27px var(--text); text-wrap: pretty; }
 
-  .model-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px clamp(32px, 6vw, 88px); }
+  .model-groups { --between: clamp(28px, 3.4vw, 64px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px var(--between); }
   .model-group { display: grid; align-content: start; gap: 4px; }
   .model-group > p { color: var(--ink2); font: 500 16px/24px var(--text); }
-  .model-list { display: grid; gap: 2px; margin: 12px -16px 0; }
+  .model-group.wide { grid-column: span 2; }
+  .model-list { display: grid; gap: 2px calc(var(--between) - 32px); margin: 12px -16px 0; }
+  .wide .model-list { grid-template: repeat(var(--rows), auto) / repeat(2, minmax(0, 1fr)); grid-auto-flow: column; }
   .model-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 24px; min-height: 68px; padding: 6px 16px; border-radius: 18px; color: var(--ink); }
   .model-row > :global(svg:last-child) { color: var(--ink3); transition: translate var(--glide) var(--ease); }
   .glyph rect { fill: color-mix(in oklch, var(--deep), var(--late) calc(var(--i) * 100%)); }
@@ -438,13 +452,19 @@
   .closing-action p { color: var(--ink2); font: 500 16px/24px var(--text); }
 
   @media (hover: hover) {
-    .trust-line a:hover, .faq a:hover { text-decoration-color: var(--ink3); }
+    .trust-line a:hover, .faq a:hover, .section-description a:hover { text-decoration-color: var(--ink3); }
     .primary-action:hover { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
     .model-row:hover, summary:hover { background: var(--wash); }
     .model-row:hover > :global(svg:last-child) { translate: 4px 0; }
     .row:hover .word { translate: 5px 0; }
   }
   @media (max-width: 1000px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  /* Too narrow for three: the chat models over the base ones, each in two. */
+  @media (max-width: 1100px) {
+    .model-groups { grid-template-columns: minmax(0, 1fr); }
+    .model-group.wide { grid-column: auto; }
+    .model-list { grid-template: repeat(var(--rows), auto) / repeat(2, minmax(0, 1fr)); grid-auto-flow: column; }
+  }
 
   /* The room kept for the example (in Simple, in Technical) and for the ways: how tall each is at that width. */
   .capabilities { --sample: 916px; --grid: 1334px; --ways: 1047px; }
@@ -457,7 +477,7 @@
   @media (min-width: 936px) { .capabilities { --ways: 591px; } }
   @media (min-width: 964px) { .capabilities { --ways: 742px; } }
   @media (max-width: 900px) {
-    .told, .model-groups, .words { grid-template-columns: minmax(0, 1fr); }
+    .told, .words { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 720px) {
     main { gap: 88px; }
@@ -470,6 +490,7 @@
     main > .who { margin-top: -40px; }
     .model-row { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 16px; }
     .glyph { width: 92px; }
+    .model-list, .wide .model-list { grid-template: none / minmax(0, 1fr); grid-auto-flow: row; }
   }
   @media (max-width: 480px) { .facts { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
   /* A phone on its side: the name steps up, so there is a sea to look at. */

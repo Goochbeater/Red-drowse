@@ -240,16 +240,17 @@ try {
 
   const { default: Landing } = await server.ssrLoadModule("/src/hosted/ui/Landing.svelte");
   const landing = render(Landing).body;
-  for (const name of ["Gemma 3 270M", "Gemma 3 1B", "Gemma 3 4B", "Qwen3 1.7B", "Qwen3 4B", "Gemma 3 1B Base", "GPT-2 Base (124M)", "Pythia 70M Base", "Qwen3.5 2B Base"]) {
+  for (const name of ["Gemma 3 270M", "Gemma 3 1B", "Gemma 3 4B", "Qwen3 1.7B", "Qwen3 4B", "Gemma 3 1B Base", "GPT-2 Base (124M)", "Pythia 70M Base", "Qwen3.5 2B Base",
+    "Sprout 1.1 Micro", "Sprout 1.1 Nano", "Sprout 1.1 Pico", "Olmicro 275M Base", "Olmicro 450M Base", "Olmicro 810M Base", "Olmicro 1.4B Base", "Olmicro 2.7B Base"]) {
     assert.ok(landing.includes(name), `${name} remains represented on the landing page`);
   }
   assert.doesNotMatch(landing, /Under evaluation|\bbeta\b|Polythetic|Saklas/);
   assert.doesNotMatch(landing, /Install in Drowse|Download files|huggingface\.co/,
     "the model roster never exposes install or file links");
-  assert.equal((landing.match(/href="\/app\?choose=1&amp;model=[^"]+"/g) ?? []).length, 9,
+  assert.equal((landing.match(/href="\/app\?choose=1&amp;model=[^"]+"/g) ?? []).length, 17,
     "each listed model opens the app's model picker with that model selected");
   assert.equal((landing.match(/class="model-group /g) ?? []).length, 2, "both model types share one group layout");
-  assert.equal((landing.match(/class="model-row /g) ?? []).length, 9);
+  assert.equal((landing.match(/class="model-row /g) ?? []).length, 17);
   const landingMain = landing.match(/<main\b[\s\S]*<\/main>/)?.[0] ?? "";
   assert.equal((landingMain.match(/href="\/app"[^>]*>Open Drowse<\/a>/g) ?? []).length, 2,
     "both primary actions in the page body use the same label and app entry");
