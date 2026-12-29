@@ -332,7 +332,8 @@
   .lnum { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .dot { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--tint); }
   .tag { margin-left: auto; padding-right: var(--s1); color: var(--ink2); white-space: nowrap; cursor: help; }
-  .cell { display: flex; gap: var(--s1); min-width: 0; overflow: hidden; }
+  /* (One line high: what has no room beside the first goes to a second line, which isn't seen.) */
+  .cell { display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; max-height: 24px; overflow: hidden; }
   .chip {
     flex: 0 0 auto;
     max-width: 100%;
@@ -349,8 +350,8 @@
   .lrow.lead .chip, .lrow[aria-expanded="true"] .chip { background: var(--paper); }
   .chip.it, .lrow .chip.it { background: color-mix(in oklch, var(--tint) 22%, var(--paper)); }
   .chip.agree, .lrow .chip.agree { background: color-mix(in oklch, var(--tint) 14%, var(--paper)); }
-  /* The lighter read gives way first: it shrinks, the heavier keeps its width. */
-  .chip.faint { flex: 0 1 auto; color: var(--ink3); }
+  /* The lighter read gives way first: it goes where there isn't room for both. */
+  .chip.faint { order: 1; color: var(--ink3); }
   .chip.none { min-width: 20px; color: var(--ink3); text-align: center; cursor: help; }
   .chip.none:empty { visibility: hidden; }
   .ws { color: var(--ink3); }

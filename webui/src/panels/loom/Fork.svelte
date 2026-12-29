@@ -55,11 +55,11 @@
 </div>
 
 <style>
-  .fork { position: absolute; z-index: 23; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; width: 268px; padding: 6px; translate: -50% 0; border-radius: 22px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); cursor: default; }
+  .fork { position: absolute; z-index: 23; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; width: 268px; padding: 6px; translate: -50% 0; border-radius: 26px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); cursor: default; }
   .over { translate: -50% -100%; }
   .beside { translate: none; }
-  ul { display: grid; flex: 0 1 auto; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 16px; list-style: none; scrollbar-width: none; }
-  li button { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px; overflow: hidden; border: 0; border-radius: 16px; background: none; color: var(--ink); font: 500 15px/20px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  ul { display: grid; flex: 0 1 auto; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px; list-style: none; scrollbar-width: none; }
+  li button { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px; overflow: hidden; border: 0; border-radius: 20px; background: none; color: var(--ink); font: 500 15px/20px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   li i { position: absolute; inset: 0 auto 0 0; min-width: 5px; border-radius: 0 3px 3px 0; background: color-mix(in oklab, var(--tint) 15%, transparent); }
   li span { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
   li em { position: relative; color: var(--ink2); font: 500 13px/18px var(--text); font-style: normal; font-variant-numeric: tabular-nums; }
