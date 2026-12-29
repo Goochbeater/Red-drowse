@@ -8,8 +8,10 @@
 
   import { IconButton } from "@stdlogits/logprob";
   import {
+    chatOr,
     conversationLibrary,
     closeDrawer,
+    effectiveRawMode,
     genStatus,
     requestPersistentConversationStorage,
     savedConversationState,
@@ -92,7 +94,7 @@
   async function save(asNew = false): Promise<void> {
     error = null;
     if (genStatus.active) {
-      error = "Wait for the current reply to finish before saving.";
+      error = chatOr("Wait for the current reply to finish before saving.", "Wait until the model has written before saving.");
       return;
     }
     saving = true;
@@ -171,7 +173,7 @@
 
 <section class="drawer-shell" class:embedded aria-label={embedded ? "Save and name chat" : "Save conversation drawer"}>
   <header class="header">
-    <h2 class="dw-title"><MorphText text={embedded ? "Save and name chat" : current ? "Update saved chat" : "Save chat"} /></h2>
+    <h2 class="dw-title"><MorphText text={embedded ? chatOr("Save and name chat", "Save and name text") : current ? chatOr("Update saved chat", "Update saved text") : chatOr("Save chat", "Save text")} /></h2>
     {#if !embedded}<IconButton icon="close" label="Close" onclick={closeDrawer} />{/if}
   </header>
 
@@ -182,19 +184,19 @@
         bind:value={name}
         maxlength="120"
         autocomplete="off"
-        placeholder="Untitled conversation"
+        placeholder={chatOr("Untitled conversation", "Untitled text")}
         disabled={loading || saving}
       />
     </label>
 
     <div class="dw-facts" aria-label="Conversation summary">
       <span><b>{modelName}</b></span>
-      <span>{turnCount} {turnCount === 1 ? "turn" : "turns"}</span>
+      {#if !effectiveRawMode()}<span>{turnCount} {turnCount === 1 ? "turn" : "turns"}</span>{/if}
       <span>kept in this browser</span>
     </div>
 
     {#if genStatus.active}
-      <p class="tells">Saving waits for the reply to finish.</p>
+      <p class="tells">{chatOr("Saving waits for the reply to finish.", "It is saved once the model has written.")}</p>
     {/if}
     {#if error}
       <p class="error" role="alert">{error}</p>

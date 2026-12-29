@@ -9,7 +9,7 @@
   import SettingsOver from "./SettingsOver.svelte";
   import { APP_MODES, view } from "./door.svelte";
 
-  let { controller = null, current = null, places = true, onChats, onModels }: { /** Whose models Settings tells of. */ controller?: HostedShellController | null; current?: "chats" | "models" | null; /** There are chats and models to go between. */ places?: boolean; onChats?: () => void; onModels?: () => void } = $props();
+  let { controller = null, current = null, places = true, texts = false, onChats, onModels }: { /** Whose models Settings tells of. */ controller?: HostedShellController | null; current?: "chats" | "models" | null; /** There are chats and models to go between. */ places?: boolean; /** What is kept are texts, and no chats. */ texts?: boolean; onChats?: () => void; onModels?: () => void } = $props();
   let w = $state(1280), settings = $state(false);
   const phone = $derived(w < 720);
   // (These pages have no footer: what has to be said on every page of Drowse, whose it is and where its source is, stands here.)
@@ -25,7 +25,7 @@
   <a class="dw-mark" href="/" aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a>
   {#if places}
     <nav aria-label="Primary navigation">
-      <a href="/app" aria-current={current === "chats" ? "page" : undefined} onclick={(event) => go(event, onChats)}>Chats</a>
+      <a href="/app" aria-current={current === "chats" ? "page" : undefined} onclick={(event) => go(event, onChats)}>{texts ? "Saved" : "Chats"}</a>
       <a href="/app?choose=1" aria-current={current === "models" ? "page" : undefined} onclick={(event) => go(event, onModels)}>Models</a>
     </nav>
   {:else}<span></span>{/if}

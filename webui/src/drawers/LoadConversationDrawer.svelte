@@ -11,6 +11,7 @@
 
   import { Icon, IconButton } from "@stdlogits/logprob";
   import {
+    chatOr,
     conversationLibrary,
     closeDrawer,
     genStatus,
@@ -202,14 +203,14 @@
 
 <section class="drawer-shell" aria-label="Saved conversations drawer">
   <header class="header">
-    <h2 class="dw-title">Saved chats</h2>
+    <h2 class="dw-title">{chatOr("Saved chats", "Saved texts")}</h2>
     <IconButton icon="close" label="Close" onclick={closeDrawer} />
   </header>
 
   <div class="toolbar">
     <label class="search-field">
       <Icon name="search" size={16} />
-      <input aria-label="Search saved chats" bind:value={query} type="search" placeholder="Find a chat" />
+      <input aria-label={chatOr("Search saved chats", "Search saved texts")} bind:value={query} type="search" placeholder={chatOr("Find a chat", "Find a text")} />
     </label>
     <input
       bind:this={fileInput}
@@ -221,7 +222,7 @@
       tabindex="-1"
     />
     <div class="dw-row">
-      <button type="button" class="dw-button" disabled={genStatus.active} onclick={() => openDrawer("save_conversation")}>Save current chat</button>
+      <button type="button" class="dw-button" disabled={genStatus.active} onclick={() => openDrawer("save_conversation")}>{chatOr("Save current chat", "Save current text")}</button>
       <button type="button" class="dw-quiet" disabled={importing} aria-busy={importing} onclick={() => fileInput?.click()}>{importing ? "Importing…" : "Import file"}</button>
     </div>
   </div>
@@ -229,8 +230,8 @@
   {#if !loading && conversations.length > 0 && persistenceState === "unprotected"}
     <div class="storage-protection" data-catch role="status">
       <div>
-        <strong>Protect saved chats</strong>
-        {#if persistenceAttempted}<p class="meta">The browser declined; your chats are still saved here.</p>{/if}
+        <strong>{chatOr("Protect saved chats", "Protect saved texts")}</strong>
+        {#if persistenceAttempted}<p class="meta">{chatOr("The browser declined; your chats are still saved here.", "The browser declined; your texts are still saved here.")}</p>{/if}
       </div>
       <button
         type="button"
@@ -243,12 +244,12 @@
 
   <div class="body">
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if genStatus.active}<p class="tells">Opening another chat waits for the reply to finish.</p>{/if}
+    {#if genStatus.active}<p class="tells">{chatOr("Opening another chat waits for the reply to finish.", "Another text can be opened once the model has written.")}</p>{/if}
 
     {#if loading}
       <p class="meta">Loading…</p>
     {:else if filtered.length === 0 && issues.length === 0}
-      <p class="meta">{query.trim() ? "No matches" : "No saved chats yet"}</p>
+      <p class="meta">{query.trim() ? "No matches" : chatOr("No saved chats yet", "No saved texts yet")}</p>
     {:else}
       <div class="conversations">
         {#each days as day (day.name)}
@@ -256,7 +257,7 @@
           <ul aria-label="Saved conversations, {day.name}">
             {#each day.list as record, i (record.id)}
               {@const matchesModel = record.modelId === currentModelId}
-              <ChatRow chat={record} {i} bind:draft at={record.updatedAt} now={savedConversationState.activeId === record.id} busy={openingId === record.id}
+              <ChatRow chat={record} {i} noun={chatOr("chat", "text") as "chat" | "text"} bind:draft at={record.updatedAt} now={savedConversationState.activeId === record.id} busy={openingId === record.id}
                 disabled={!matchesModel || genStatus.active || openingId !== null}
                 about={[modelName(record.modelId), savedConversationState.activeId === record.id ? "open now" : matchesModel ? record.threadCount > 1 ? `${record.threadCount} ways` : null : "another model"].filter(Boolean).join(" · ")}
                 more={[{ label: "Make a copy", disabled: changing || importing, run: () => void duplicateConversation(record) }, { label: "Download", disabled: changing, run: () => void download(record) }]}

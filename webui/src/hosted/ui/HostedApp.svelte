@@ -18,7 +18,7 @@
   import ModelRows from "./ModelRows.svelte";
   import OnItsWay from "./OnItsWay.svelte";
   import Over from "./Over.svelte";
-  import { Door, view } from "./door.svelte";
+  import { Door, onlyTexts, view } from "./door.svelte";
   import { recoveryGuidance } from "./guidance";
 
   let { controller, firstRun = true, onBack, onChats, workbenchError = null, workbenchNeedsReload = false, workbenchReloading = false, onRetryWorkbench }: {
@@ -95,7 +95,7 @@
 <svelte:window onpopstate={() => { listed = location.hash === ALL; }} />
 <a class="skip-link" href="#models">Skip to the models</a>
 <div class="app-shell" inert={over} use:tips>
-  <DoorHeader {controller} current="models" places={!first} onChats={onChats ?? onBack} onModels={all} />
+  <DoorHeader {controller} current="models" places={!first} texts={onlyTexts(door.snapshot.models)} onChats={onChats ?? onBack} onModels={all} />
   <main id="models">
     <div class="sr-only" role="status" aria-live="polite">{heard}</div>
     <div class="sr-only" role="alert">{alarm}</div>

@@ -14,6 +14,8 @@ const read = (key: string): string => { try { return sessionStorage.getItem(key)
 /** A model whose download was broken off, by a closed page or a lost connection: one goes on with that before another is offered. */
 const begunHere = (models: readonly HostedModelOption[]): string | null => models.find((one) => !one.setupComplete && one.fit !== "blocked" && one.catalogAvailable !== false && (one.installed || (one.partialBytes ?? 0) > 0))?.id ?? null;
 /** How much of what was to come of a model is here from an earlier time, from 0 to 1. */
+/** Every model that is here goes on with a text: what is kept are texts then, and no chats. */
+export const onlyTexts = (models: readonly HostedModelOption[]): boolean => { const here = models.filter(({ setupComplete }) => setupComplete); return here.length > 0 && here.every(({ modelType }) => modelType === "base"); };
 export const cameBefore = (model: HostedModelOption): number => model.partialBytes ? Math.min(1, model.partialBytes / Math.max(1, model.remainingDownloadBytes)) : 0;
 export function keepMessage(text: string | null): void { try { if (text) sessionStorage.setItem(DRAFT, text); else sessionStorage.removeItem(DRAFT); } catch { /* (It is only not kept over a reload.) */ } }
 export { APP_MODES };

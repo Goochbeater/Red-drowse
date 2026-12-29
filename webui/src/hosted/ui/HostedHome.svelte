@@ -18,7 +18,7 @@
   import { formatBytes } from "../../lib/format/bytes";
   import { checkAgain } from "./checkAgain";
   import DoorHeader from "./DoorHeader.svelte";
-  import { keepMessage } from "./door.svelte";
+  import { keepMessage, onlyTexts } from "./door.svelte";
   import OnItsWay from "./OnItsWay.svelte";
   import ChatRow from "../../lib/ui/ChatRow.svelte";
   import { chatDays } from "../../lib/ui/chatDays";
@@ -60,6 +60,8 @@
   let text = $state(""), field: HTMLTextAreaElement | null = $state(null);
   /** The model at hand goes on with a text: what is written here is its beginning, and Return begins a new line of it. */
   const writes = $derived(model?.modelType === "base");
+  /** With nobody here to chat with, what is kept are texts. */
+  const texts = $derived(onlyTexts(snapshot.models)), or = (chat: string, text: string): string => (texts ? text : chat);
   function fit(): void { if (!field) return; field.style.height = "auto"; field.style.height = `${Math.min(176, field.scrollHeight)}px`; }
   $effect(() => { void text; void field; void tick().then(fit); });
   async function begin(event?: Event): Promise<void> {
@@ -97,7 +99,7 @@
 
   async function refresh(): Promise<void> {
     try { const all = await conversationLibrary.listSummaries(); chats = all.conversations; issues = all.issues; void refreshOld(); }
-    catch (cause) { error = userFacingError(cause, "Your chats could not be read. Nothing was changed."); }
+    catch (cause) { error = userFacingError(cause, or("Your chats could not be read. Nothing was changed.", "Your texts could not be read. Nothing was changed.")); }
     finally { loaded = true; }
   }
   /** A model that is being fetched meanwhile. */
@@ -109,7 +111,7 @@
   });
   onMount(() => { void refresh(); return onConversationLibraryChanged(refresh); });
   onMount(() => { const timer = setInterval(() => { if (!document.hidden) now = Date.now(); }, 30_000); return () => clearInterval(timer); });
-  $effect(() => { document.title = opening !== null && !workbenchError ? "Opening · Drowse" : "Chats · Drowse"; });
+  $effect(() => { document.title = opening !== null && !workbenchError ? "Opening · Drowse" : or("Chats · Drowse", "Saved · Drowse"); });
 
   async function open(chat: SavedConversationSummary): Promise<void> {
     if (checking || opening) return;
@@ -126,12 +128,12 @@
     try { await run(); } catch (cause) { error = userFacingError(cause, failed); } finally { changing = null; }
   }
   const swap = (updated: SavedConversationRecord) => { chats = chats.map((chat) => (chat.id === updated.id ? summarizeConversation(updated) : chat)); };
-  const rename = (chat: SavedConversationSummary, name: string) => change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { name })), "The chat could not be renamed.");
+  const rename = (chat: SavedConversationSummary, name: string) => change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { name })), or("The chat could not be renamed.", "The text could not be renamed."));
   const color = (chat: SavedConversationSummary, accent: ConversationAccent) => change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { accent })), "The color could not be kept.");
   const copy = (chat: SavedConversationSummary) => change(chat.id, async () => { await flushConversationAutosave(); const made = await conversationLibrary.duplicate(chat.id); chats = [summarizeConversation(made), ...chats]; notice = `“${made.name}” is a copy. The first one is as it was.`; }, "The chat could not be copied. It was not changed.");
-  const download = (chat: SavedConversationSummary) => change(chat.id, async () => { await flushConversationAutosave(); await downloadChatBackup(conversationLibrary, chat.id); marked(); }, "The chat could not be downloaded. It was not changed.");
+  const download = (chat: SavedConversationSummary) => change(chat.id, async () => { await flushConversationAutosave(); await downloadChatBackup(conversationLibrary, chat.id); marked(); }, or("The chat could not be downloaded. It was not changed.", "The text could not be downloaded. It was not changed."));
   function marked(): void { backedUp = Date.now(); keep(BACKED_UP, String(backedUp)); }
-  const backUp = () => change("all", async () => { await flushConversationAutosave(); const n = await downloadAllChatBackups(conversationLibrary, shown.map(({ id }) => id)); marked(); notice = `${n === 1 ? "One chat is" : `${n} chats are`} in the file that was downloaded. Import it to have them back.`; }, "Your chats could not be backed up. They were not changed.");
+  const backUp = () => change("all", async () => { await flushConversationAutosave(); const n = await downloadAllChatBackups(conversationLibrary, shown.map(({ id }) => id)); marked(); notice = `${n === 1 ? or("One chat is", "One text is") : `${n} ${or("chats", "texts")} are`} in the file that was downloaded. Import it to have them back.`; }, or("Your chats could not be backed up. They were not changed.", "Your texts could not be backed up. They were not changed."));
 
   // ---- letting go, with a moment to think again ---------------------------------------------------------------
 
@@ -147,7 +149,7 @@
     if (!undos.some((one) => one.id === id)) return;
     undos = undos.filter((one) => { if (one.id === id) clearTimeout(one.timer); return one.id !== id; });
     try { if (!(await conversationLibrary.delete(id))) throw new ConversationLibraryError("NOT_FOUND", "This chat is no longer there"); chats = chats.filter((chat) => chat.id !== id); }
-    catch (cause) { if (!destroyed) error = userFacingError(cause, "The chat could not be deleted."); }
+    catch (cause) { if (!destroyed) error = userFacingError(cause, or("The chat could not be deleted.", "The text could not be deleted.")); }
     finally { leaving.delete(id); }
   }
   function back(id: string): void { undos = undos.filter((one) => { if (one.id === id) clearTimeout(one.timer); return one.id !== id; }); leaving.delete(id); }
@@ -182,7 +184,7 @@
       }
       if (got.length) { await refresh(); void requestPersistentConversationStorage(); }
       twice = again;
-      notice = got.length === 1 ? `“${got[0].name}” is here.` : got.length ? `${got.length} chats are here.` : "";
+      notice = got.length === 1 ? `“${got[0].name}” is here.` : got.length ? `${got.length} ${or("chats", "texts")} are here.` : "";
       if (failed.length) error = `${failed.length === 1 ? "One could" : `${failed.length} could`} not be imported. ${failed.join(" ")}`;
     } finally { importing = false; }
   }
@@ -217,28 +219,28 @@
   }));
 
   const pageGroups = $derived<MenuGroup[]>([{ items: [
-    { label: "Back up all chats", disabled: !shown.length || changing !== null, run: () => void backUp() },
-    { label: "Import chats", disabled: importing || changing !== null, run: () => file.click() },
+    { label: or("Back up all chats", "Back up all texts"), disabled: !shown.length || changing !== null, run: () => void backUp() },
+    { label: or("Import chats", "Import texts"), disabled: importing || changing !== null, run: () => file.click() },
     ...(loose && asks && !refused ? [{ label: "Protect storage", disabled: changing !== null, run: () => void protect() }] : []),
   ] }]);
 </script>
 
 {#snippet line(role: "status" | "alert", say: string, more?: string)}<div class="say" data-catch {role} transition:expand><span>{say}{#if more}<small>{more}</small>{/if}</span></div>{/snippet}
 
-<a class="skip-link" href="#saved-chats">Skip to your chats</a>
+<a class="skip-link" href="#saved-chats">{or("Skip to your chats", "Skip to your texts")}</a>
 <div class="home-shell" use:tips>
-  <DoorHeader {controller} current="chats" onChats={onChats ?? (() => document.getElementById("home-title")?.focus())} onModels={() => onChooseModels()} />
+  <DoorHeader {controller} current="chats" {texts} onChats={onChats ?? (() => document.getElementById("home-title")?.focus())} onModels={() => onChooseModels()} />
   <main>
     <div class="top">
-      <h1 id="home-title" tabindex="-1">{opening !== null && !workbenchError ? `Opening ${opening === "new" ? model?.name ?? "it" : "your chat"}` : "Chats"}</h1>
-      {#if shown.length || unreadable.length}<HeaderMenu groups={pageGroups} label="More for all chats" icon="more" />{/if}
+      <h1 id="home-title" tabindex="-1">{opening !== null && !workbenchError ? `Opening ${opening === "new" ? model?.name ?? "it" : or("your chat", "your text")}` : or("Chats", "Saved")}</h1>
+      {#if shown.length || unreadable.length}<HeaderMenu groups={pageGroups} label={or("More for all chats", "More for all texts")} icon="more" />{/if}
     </div>
 
     {#if workbenchError}
       <div class="say" data-catch role="alert" in:fadeIn><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
     {/if}
     {#if snapshot.phase === "unsupported" || snapshot.phase === "failed"}
-      <div class="say" data-catch role="alert" in:fadeIn><span>{snapshot.phase === "failed" ? "Drowse could not check this device." : "This browser can't run a model."}<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void checkAgain(controller)}>Check again</button></div>
+      <div class="say" data-catch role="alert" in:fadeIn><span>{snapshot.phase === "failed" ? "Drowse could not check this device." : "This browser can't run a model."}<small>{snapshot.detail} {or("Your chats", "Your texts")} are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void checkAgain(controller)}>Check again</button></div>
     {:else if model || checking}
       <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
         <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? writes ? "Start writing" : "Ask something new" : "Checking this device"} aria-label={writes ? "The beginning of a new text" : "The first message of a new chat"} disabled={!model || opening !== null} onkeydown={key}></textarea>
@@ -271,20 +273,20 @@
       </div>
     {/if}
 
-    <section id="saved-chats" aria-label="Your chats">
+    <section id="saved-chats" aria-label={or("Your chats", "Your texts")}>
       {#if many}
         <div class="find" class:two={models.length > 1} transition:expand>
-          <label><Icon name="search" size={16} /><input type="search" bind:value={query} placeholder="Find a chat" aria-label="Find a chat by its name" autocomplete="off" spellcheck="false" />{#if query}<button type="button" class="clear" aria-label="Clear the search" onclick={(event) => { const field = event.currentTarget.parentElement?.querySelector("input"); query = ""; field?.focus(); }}><Icon name="close" size={16} /></button>{/if}</label>
+          <label><Icon name="search" size={16} /><input type="search" bind:value={query} placeholder={or("Find a chat", "Find a text")} aria-label={or("Find a chat by its name", "Find a text by its name")} autocomplete="off" spellcheck="false" />{#if query}<button type="button" class="clear" aria-label="Clear the search" onclick={(event) => { const field = event.currentTarget.parentElement?.querySelector("input"); query = ""; field?.focus(); }}><Icon name="close" size={16} /></button>{/if}</label>
           <Select value={sort} ariaLabel="Order" options={[{ value: "recent", label: "Latest" }, { value: "name", label: "By name" }, { value: "created", label: "Newest" }]} onchange={(next: Sort) => { sort = next; keep(SORT, next); }} />
-          {#if models.length > 1}<Select bind:value={only} ariaLabel="Which model's chats" options={[{ value: "all", label: "Every model" }, ...models]} />{/if}
+          {#if models.length > 1}<Select bind:value={only} ariaLabel={or("Which model's chats", "Which model's texts")} options={[{ value: "all", label: "Every model" }, ...models]} />{/if}
         </div>
       {/if}
       <input bind:this={file} type="file" multiple accept=".drowsechat,.json,.zip,application/json,application/zip" hidden aria-label="Chat files to import" onchange={bring} />
 
       {#if loaded && !shown.length && !unreadable.length}
-        <div class="none"><p>What you talk about is kept on this device and nowhere else. It will be here.</p><button type="button" class="dw-quiet" disabled={importing} onclick={() => file.click()}>Import chats</button></div>
+        <div class="none"><p>{or("What you talk about is kept on this device and nowhere else. It will be here.", "What you write is kept on this device and nowhere else. It will be here.")}</p><button type="button" class="dw-quiet" disabled={importing} onclick={() => file.click()}>{or("Import chats", "Import texts")}</button></div>
       {:else if loaded && !found.length && shown.length}
-        <div class="none" role="status"><p>No chat by that name.</p><button type="button" class="dw-quiet" onclick={() => { query = ""; only = "all"; }}>Show all</button></div>
+        <div class="none" role="status"><p>{or("No chat by that name.", "No text by that name.")}</p><button type="button" class="dw-quiet" onclick={() => { query = ""; only = "all"; }}>Show all</button></div>
       {/if}
       {#each days as day (day.name)}
         {#if day.name}<h2>{day.name}</h2>{/if}
@@ -300,10 +302,10 @@
       {/each}
       {#if unreadable.length}
         <h2>Can't be read</h2>
-        <ul>{#each unreadable as issue (issue.id)}<li><div class="ask"><span>{issue.name || "A chat"}<small>{asked === issue.id ? "Delete what is stored of it?" : "What is stored of it was left as it is."}</small></span>{#if asked === issue.id}<button type="button" class="dw-button" onclick={() => void drop(issue.id)}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button>{:else}<button type="button" class="dw-quiet" onclick={() => { asked = issue.id; }}>Delete</button>{/if}</div></li>{/each}</ul>
+        <ul>{#each unreadable as issue (issue.id)}<li><div class="ask"><span>{issue.name || or("A chat", "A text")}<small>{asked === issue.id ? "Delete what is stored of it?" : "What is stored of it was left as it is."}</small></span>{#if asked === issue.id}<button type="button" class="dw-button" onclick={() => void drop(issue.id)}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button>{:else}<button type="button" class="dw-quiet" onclick={() => { asked = issue.id; }}>Delete</button>{/if}</div></li>{/each}</ul>
       {/if}
       {#if shown.length && loose}
-        <p class="safe">Your chats are only in this browser. It may clear them when it runs low on room{refused ? " and said no to protecting them for now" : ""}. {ago ? `You last backed them up on ${ago}.` : "You haven't backed them up yet."} <button type="button" class="dw-text" disabled={changing !== null} onclick={() => void backUp()}>Back up now</button></p>
+        <p class="safe">{or("Your chats", "Your texts")} are only in this browser. It may clear them when it runs low on room{refused ? " and said no to protecting them for now" : ""}. {ago ? `You last backed them up on ${ago}.` : "You haven't backed them up yet."} <button type="button" class="dw-text" disabled={changing !== null} onclick={() => void backUp()}>Back up now</button></p>
       {/if}
     </section>
   </main>

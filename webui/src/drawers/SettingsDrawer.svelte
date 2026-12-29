@@ -3,6 +3,7 @@
   import { Icon, IconButton } from "@stdlogits/logprob";
   import DeviceSettings from "@runtime-device-settings";
   import Settings from "../lib/ui/Settings.svelte";
+  import { chatOr, effectiveRawMode } from "../lib/stores/chat.svelte";
   import { sessionState } from "../lib/stores/session.svelte";
   import { samplingState } from "../lib/stores/sampling.svelte";
   import { closeDrawer, openDrawer } from "../lib/stores/drawers.svelte";
@@ -16,8 +17,9 @@
   <div class="body">
     <Settings>
       <section aria-labelledby="settings-answers">
-        <h3 id="settings-answers">Answers</h3>
-        <button type="button" class="row" onclick={() => openDrawer("system_prompt")}><span class="what"><b>Instructions for the model</b><small class="told">{upTo(told, 180)}</small></span><Icon name="right" size={17} /></button>
+        <h3 id="settings-answers">{chatOr("Answers", "Writing")}</h3>
+        <!-- (A model that only goes on with a text is told nothing beforehand.) -->
+        {#if !effectiveRawMode()}<button type="button" class="row" onclick={() => openDrawer("system_prompt")}><span class="what"><b>Instructions for the model</b><small class="told">{upTo(told, 180)}</small></span><Icon name="right" size={17} /></button>{/if}
         <button type="button" class="row" onclick={() => openDrawer("advanced_sampling")}><span class="what"><b>How it picks words</b><small>Temperature {samplingState.temperature}</small></span><Icon name="right" size={17} /></button>
       </section>
       <DeviceSettings />

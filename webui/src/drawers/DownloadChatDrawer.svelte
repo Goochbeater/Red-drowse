@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { IconButton } from "@stdlogits/logprob";
-  import { closeDrawer, genStatus } from "../lib/stores.svelte";
+  import { chatOr, closeDrawer, genStatus } from "../lib/stores.svelte";
   import { conversationLibrary, savedConversationState } from "../lib/stores/savedConversations.svelte";
   import { captureConversationSnapshot } from "../lib/conversationWorkspace";
   import { ConversationLibraryError, defaultConversationName, randomAvatarSeed, SAVED_CONVERSATION_SCHEMA_VERSION } from "../lib/conversationLibrary";
@@ -23,7 +23,7 @@
     error = null;
     blob = null;
     try {
-      if (genStatus.active) throw new Error("Wait for the reply to finish and try again.");
+      if (genStatus.active) throw new Error(chatOr("Wait for the reply to finish and try again.", "Wait until it has written and try again."));
       const snapshot = captureConversationSnapshot();
       const activeId = savedConversationState.activeId;
       let saved = null;
@@ -49,7 +49,7 @@
       name = record.name;
       blob = new Blob([await encodeChatBackup(record)], { type: "application/json" });
     } catch (cause) {
-      error = userFacingError(cause, "This chat could not be prepared for download.");
+      error = userFacingError(cause, chatOr("This chat could not be prepared for download.", "This text could not be prepared for download."));
     } finally { loading = false; }
   }
 
@@ -69,10 +69,10 @@
 
 <form class="download-chat" onsubmit={download}>
   <header>
-    <h2 class="dw-title">Download chat</h2>
+    <h2 class="dw-title">{chatOr("Download chat", "Download text")}</h2>
     <IconButton icon="close" label="Close" onclick={closeDrawer} />
   </header>
-  <p class="meta">It holds every message and branch with the settings and the readings. Model files are left out.</p>
+  <p class="meta">{chatOr("It holds every message and branch with the settings and the readings. Model files are left out.", "It holds every way the text has gone with the settings and the readings. Model files are left out.")}</p>
   {#if loading}
     <p class="meta" role="status">Preparing…</p>
   {:else if blob}
