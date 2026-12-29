@@ -234,7 +234,7 @@
   .hand :global(.dial) { flex: 1; min-width: 0; }
   .hand > :global(.dial button) { width: auto; }
   .other { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 2px; }
-  b { overflow: hidden; color: var(--ink); font: 600 16px/22px var(--text); white-space: nowrap; text-overflow: ellipsis; }
+  b { overflow-wrap: anywhere; color: var(--ink); font: 600 16px/22px var(--text); text-wrap: pretty; }
   .hand button, .other button, .foot button { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: color-mix(in oklab, var(--own, var(--ink)) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
   .hand > button[aria-pressed="true"] { background: color-mix(in oklab, var(--tint) 28%, transparent); }
   .many { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; }

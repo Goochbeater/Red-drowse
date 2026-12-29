@@ -14,6 +14,7 @@
   import type { Scene } from "../../lib/river/stage.svelte";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { night, onNight } from "../../lib/night";
+  import { brief } from "../../lib/brief";
   import { textWidth } from "../../lib/ui/textWidth.svelte";
   import { unitShort } from "../../drawers/token/anatomy";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
@@ -60,6 +61,9 @@
   $effect(() => { if (scene) { scene.floor = high; scene.mark([]); scene.fire(null); scene.glass(null); scene.lay(rungs.length ? courses : [], { seconds: 1.15 }); } });
 
   /** Each word is named where it comes up, over its light, with the most it came to. */
+  /** How wide a list under the picture is, whose names end where there is room for them. */
+  let across = $state(0);
+  const column = $derived((across - 20 - (!beside && w >= 500 ? 36 : 0)) / (!beside && w >= 500 ? 2 : 1));
   const NAME = $derived(narrow ? 14.5 : 16);
   const names = $derived(way.lanes.map((lane) => {
     const text = tidy(lane.text), much = percent(lane.p), wide = textWidth(text, NAME, { weight: 600, family: "--text" }) + textWidth(much, 13, { weight: 500, family: "--text" }) + 24, x = clamp(X(lane.from) - 8, 0, Math.max(0, pw - wide));
@@ -109,7 +113,7 @@
     </div>
     <div class="foot" style:top="{high + 4}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={seen} /></div>
     {#if rung}
-      <div class="under" class:two={!beside && w >= 500 && units.length > 0} style:top="{under}px" style:left="{beside ? pw + 24 : 0}px">
+      <div class="under" bind:clientWidth={across} class:two={!beside && w >= 500 && units.length > 0} style:top="{under}px" style:left="{beside ? pw + 24 : 0}px">
         <section>
           {#if guesses || !rung.read.length}
             <h3>{seen === n - 1 ? "The last layer says" : `Layer ${seen} would say`}</h3>
@@ -127,7 +131,8 @@
             <h3>What it did for “{tidy(word)}”</h3>
             {#each units as one (one.unit)}
               {@const name = named?.of(one.unit, one.kind, one.pole, true) ?? { text: unitShort(one.unit), sure: false }}{@const tint = (one.gold ? depthTint2 : depthTint)(rung.depth) ?? "var(--tint)"}
-              <button type="button" class="unit" disabled={!onunit || one.kind === "head"} data-tip="{name.text} · {unitShort(one.unit)}" onclick={() => onunit?.(one.unit, one.pole)}><UnitMark kind={one.kind} {tint} fitted={one.gold} unit={one.unit} size={11} /><b class:quiet={!name.sure}>{name.text}</b><span class:less={one.by < 0}>{signed(one.by)}</span></button>
+              {@const short = brief(name.text, (some) => textWidth(some, 16, { weight: 600, family: "--text" }) <= column - 92)}
+              <button type="button" class="unit" class:tall={short === null} disabled={!onunit || one.kind === "head"} data-tip="{name.text} · {unitShort(one.unit)}" onclick={() => onunit?.(one.unit, one.pole)}><UnitMark kind={one.kind} {tint} fitted={one.gold} unit={one.unit} size={11} /><b class:quiet={!name.sure} class:all={short === null}>{short ?? name.text}</b><span class:less={one.by < 0}>{signed(one.by)}</span></button>
             {/each}
           </section>
         {/if}
@@ -155,6 +160,9 @@
   button { display: flex; align-items: center; gap: 12px; width: calc(100% + 20px); height: 36px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   button:disabled { cursor: default; }
   b { flex: 1; min-width: 0; overflow: hidden; font: 600 16px/24px var(--text); white-space: pre; text-overflow: ellipsis; }
+  /* (A name that comes to no end on one line has two.) */
+  .all { overflow: visible; white-space: normal; overflow-wrap: anywhere; line-height: 20px; }
+  .tall { height: auto; min-height: 36px; padding-block: 4px; }
   ol b { color: var(--ink2); }
   ol li:first-child b, .own b { color: var(--ink); }
   ol i { flex: none; width: clamp(56px, 30%, 110px); height: 6px; }

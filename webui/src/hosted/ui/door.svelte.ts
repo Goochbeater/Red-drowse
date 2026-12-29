@@ -13,8 +13,8 @@ const read = (key: string): string => { try { return sessionStorage.getItem(key)
 /** A first message for the app to send as soon as it is open; none, to have nothing sent. */
 /** A model whose download was broken off, by a closed page or a lost connection: one goes on with that before another is offered. */
 const begunHere = (models: readonly HostedModelOption[]): string | null => models.find((one) => !one.setupComplete && one.fit !== "blocked" && one.catalogAvailable !== false && (one.installed || (one.partialBytes ?? 0) > 0))?.id ?? null;
-/** How much of a model is here from an earlier time, from 0 to 1. */
-export const cameBefore = (model: HostedModelOption): number => model.partialBytes ? Math.min(1, model.partialBytes / Math.max(1, model.remainingDownloadBytes)) : model.installed ? Math.max(0, 1 - model.remainingDownloadBytes / Math.max(1, model.firstRunBytes)) : 0;
+/** How much of what was to come of a model is here from an earlier time, from 0 to 1. */
+export const cameBefore = (model: HostedModelOption): number => model.partialBytes ? Math.min(1, model.partialBytes / Math.max(1, model.remainingDownloadBytes)) : 0;
 export function keepMessage(text: string | null): void { try { if (text) sessionStorage.setItem(DRAFT, text); else sessionStorage.removeItem(DRAFT); } catch { /* (It is only not kept over a reload.) */ } }
 export { APP_MODES };
 /** What has been written to a model that isn't here yet and wasn't sent: the app goes on with it. */

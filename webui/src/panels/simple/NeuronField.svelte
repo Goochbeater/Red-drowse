@@ -12,6 +12,7 @@
   import type { Scene, Spot } from "../../lib/river/stage.svelte";
   import { MARK } from "../../lib/simple/explore";
   import { beside, blockOf, brightness, cellAt, cellOf, layerField, loud, peakKey, unitAt, wholeField, type Block, type Bounds, type Peaks, type Side } from "../../lib/simple/field";
+  import { brief } from "../../lib/brief";
   import { textWidth } from "../../lib/ui/textWidth.svelte";
   import type { ModelArchitectureJSON } from "../../lib/types";
   import type { UnitKind } from "../../lib/unitTerms";
@@ -107,7 +108,9 @@
     return [...out.values()];
   });
   $effect(() => { scene?.mark(spots); });
-  $effect(() => { scene?.glass(at && fine ? { x: at.x, y: at.y, r, strength, gold: at.block.gold } : null, picked ? 0.5 : at && fine ? 0.16 : 0); });
+  /** All of them together are a quiet ground for the ones that fired. (The smaller the cells the more light there is in the same room.) */
+  const quiet = $derived(clamp(0.42 - cell * 0.045, 0.1, 0.34));
+  $effect(() => { scene?.glass(at && fine ? { x: at.x, y: at.y, r, strength, gold: at.block.gold } : null, picked ? 0.5 : quiet + (at && fine ? 0.14 : 0)); });
 
   const CAPTIONS: Partial<Record<UnitKind, [string, string]>> = { ov: ["OV", "what is carried to a word"], q: ["Q", "what a word looks for"], k: ["K", "what a word is found by"], qk: ["QK", "what a word looks for and finds"] };
   /** Each band says once what its neurons are for. */
@@ -116,8 +119,8 @@
   /** Names beside the loudest, as many as there is room for: none lies on another, or under the card. */
   const SMALL = 13.5;
   const names = $derived.by(() => {
-    const out: { id: string; text: string; x: number; y: number; wide: number; tint: string }[] = [], room = narrow ? (layer === null ? 5 : 6) : 15, widest = narrow ? 128 : layer === null ? 200 : 240;
-    const taken: [number, number, number, number][] = card ? [[card.left, card.top, card.left + card.wide, card.top + 66]] : [];
+    const out: { id: string; text: string; x: number; y: number; wide: number; tint: string }[] = [], room = narrow ? (layer === null ? 5 : 6) : 15, widest = narrow ? 150 : 240;
+    const taken: [number, number, number, number][] = card ? [[card.left, card.top, card.left + card.wide, card.top + high]] : [];
     for (const { y, kind } of captions) taken.push([box.left, y - caption, box.left + Math.ceil(textWidth(CAPTIONS[kind]!.join("  "), 13.5, { weight: 600, family: "--text" })) + 8, y - 4]);
     if (at) taken.push([at.x - (fine ? r : 12), at.y - (fine ? r : 12), at.x + (fine ? r : 12), at.y + (fine ? r : 12)]);
     for (const one of loudest) {
@@ -125,12 +128,15 @@
       if (one.id === at?.id) continue;
       const told = say(one.id, one.kind, one.pole);
       if (!told.sure) continue;
-      const wide = Math.min(widest, Math.ceil(textWidth(told.text, SMALL, { weight: 500, family: "--text" })) + 15), off = (fine ? 5 : cell * 0.5) + 4;
+      // (Only a name that comes to an end where there is room for it: the whole of it is on the card.)
+      const measure = (text: string) => Math.ceil(textWidth(text, SMALL, { weight: 500, family: "--text" })) + 17, text = brief(told.text, (some) => measure(some) <= widest);
+      if (text === null) continue;
+      const wide = measure(text), off = (fine ? 5 : cell * 0.5) + 4;
       for (const x of [one.x + off, one.x - off - wide]) {
         const own: [number, number, number, number] = [x, one.y - 11, x + wide, one.y + 11];
         if (own[0] < 4 || own[2] > w - 4 || own[1] < bar - 6 || own[3] > h - foot + 4 || taken.some(([a, b, c, d]) => own[0] < c + 4 && own[2] > a - 4 && own[1] < d + 3 && own[3] > b - 3)) continue;
         taken.push(own);
-        out.push({ id: one.id, text: told.text, x, y: one.y, wide, tint: tintOf(one.block) });
+        out.push({ id: one.id, text, x, y: one.y, wide, tint: tintOf(one.block) });
         break;
       }
     }
@@ -138,12 +144,13 @@
   });
 
   /** What is said of the one that is pointed at, or else of the one that was chosen: beside the glass where there is room. */
+  let high = $state(66);
   const card = $derived.by(() => {
     if (!at) return null;
     const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
-    if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - 72)), wide, side: right ? "right" : "left" };
-    const over = at.y - far - 66 > bar - 4;
-    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: over ? at.y - far - 66 : at.y + far, wide, side: over ? "above" : "below" };
+    if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - high - 6)), wide, side: right ? "right" : "left" };
+    const over = at.y - far - high > bar - 4 || at.y + far + high > h - 4;
+    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: over ? Math.max(bar - 4, at.y - far - high) : at.y + far, wide, side: over ? "above" : "below" };
   });
   const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
   const NOUN: Record<UnitKind, string> = { mlp: "neuron", ov: "OV neuron", qk: "QK neuron", q: "query neuron", k: "key neuron", head: "head", expert: "expert" };
@@ -226,7 +233,7 @@
 <div bind:this={map} class="map" class:narrow style:width="{w}px" style:height="{h}px" role="application" tabindex="0"
   aria-label={layer === null ? "All neurons, layer by layer. Left and right go from layer to layer, up and down from neuron to neuron. Enter opens the layer." : `The neurons of layer ${layer}. The arrow keys go from neuron to neuron, Page Up and Page Down from layer to layer. Escape goes back.`}
   onkeydown={keys} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onpointerleave={() => { if (!press) over = null; }} oncontextmenu={(event) => { if (press?.touch) event.preventDefault(); }}>
-  <River bind:scene edge={{ left: 0, top: 0, right: narrow ? 0 : 20, bottom: 0 }} />
+  <River bind:scene edge={{ left: 0, top: narrow ? 30 : 12, right: 20, bottom: narrow ? 44 : 0 }} />
 
   {#if layer === null && hovered !== null}<div class="column" style:left="{box.left + hovered * step}px" style:width="{step}px" style:top="{bar - 4}px" style:bottom="{foot - 4}px" style:--own={depthTint(depth(hovered))} transition:fadeIn={{ duration: 120 }}></div>{/if}
   {#each captions as { kind, y, told } (kind)}<p class="caption" style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
@@ -234,7 +241,7 @@
   {#if chosen && !fine}<i class="ring" style:left="{chosen.x}px" style:top="{chosen.y}px" style:--size="{Math.max(20, cell * 1.9)}px" in:fadeIn></i>{/if}
   {#if at && card && about}
     <div class="card {card.side}" style:left="{card.left}px" style:top="{card.top}px" style:width="{card.wide}px" style:--own={tintOf(at.block)} aria-hidden="true" in:fadeIn={{ duration: 140 }} out:fadeOut={{ duration: 120 }}>
-      <span><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
+      <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
     </div>
   {/if}
 
@@ -268,15 +275,14 @@
   .caption { position: absolute; margin: 0 0 0 -7px; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 90%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
   .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
   .name::after { opacity: var(--in-picture, 0.55); }
-  .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: color var(--fast) var(--ease); }
+  .name { position: absolute; box-sizing: border-box; translate: 0 -50%; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; pointer-events: none; transition: color var(--fast) var(--ease); }
   .dim { color: var(--ink2); }
   .ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
   .card { position: absolute; z-index: 3; display: flex; pointer-events: none; }
   .left { justify-content: flex-end; }
   .above, .below { justify-content: center; text-align: center; }
-  .above { height: 66px; align-items: flex-end; }
   .card span { display: grid; gap: 1px; max-width: 100%; padding: 9px 14px 10px; border-radius: 16px; background: color-mix(in oklab, var(--own) 7%, color-mix(in oklab, var(--paper) 93%, transparent)); box-shadow: 0 0 0 1px var(--pane-edge); }
-  .card b { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; color: var(--ink); font: 600 15.5px/20px var(--text); }
+  .card b { overflow-wrap: anywhere; text-wrap: pretty; color: var(--ink); font: 600 15.5px/20px var(--text); }
   .card .quiet { font-weight: 500; }
   .card small { color: var(--ink2); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; }
   .bar { position: absolute; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; pointer-events: none; }
