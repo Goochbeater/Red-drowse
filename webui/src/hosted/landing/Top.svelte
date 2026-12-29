@@ -10,10 +10,12 @@
   import type { Hand } from "./crossing";
   import { Sea, type Eye } from "./sea";
 
-  let { host, name, base, button, onready, onhand }: { /** What it fills. */ host: HTMLElement; /** The name, the foot of its letters, and the button. */ name: HTMLElement; base: HTMLElement; button: HTMLElement; /** It draws the name's letters itself from now on. */ onready: (own: boolean) => void; /** For whoever goes on from this picture. */ onhand: (hand: Hand | null) => void } = $props();
+  let { host, name, base, button, onhand }: { /** What it fills. */ host: HTMLElement; /** The name, the foot of its letters, and the button. */ name: HTMLElement; base: HTMLElement; button: HTMLElement; /** For whoever goes on from this picture. */ onhand: (hand: Hand | null) => void } = $props();
   let canvas: HTMLCanvasElement | null = $state(null);
   /** What a device is given, best first: how many lights, and px of the canvas to one of the page's. */
   const GRADES = [{ lights: 1, dpr: 2 }, { lights: 0.6, dpr: 1.5 }, { lights: 0.4, dpr: 1.25 }, { lights: 0.25, dpr: 1 }];
+  /** How many px its picture has at most, however large the window; and how long one is seen at least, in ms: the water is slow, and what a fast screen has over is for scrolling. */
+  const MOST = 4_000_000, SEEN = 11;
   /** How fast the water comes on. */
   const SPEED = 1.15;
   /** How long its light takes to come on, in ms. */
@@ -44,17 +46,16 @@
       eye = { horizon: b.bottom - from.top + Math.max(22, from.height * (small ? 0.075 : 0.05)), lens: Math.max(box.w * 0.8, from.height * 0.95), high: 4, along };
       if (!sea) { lines(canvas_, box.w, box.h, eye.horizon); return; }
       const give = GRADES[grade]; sea.count = Math.round((small ? SMALL : LARGE) * give.lights);
-      sea.resize(box.w, box.h, Math.min(give.dpr, devicePixelRatio || 1));
+      sea.resize(box.w, box.h, Math.min(give.dpr, devicePixelRatio || 1, Math.max(1, Math.sqrt(MOST / (box.w * box.h)))));
       sea.stand({ text: name.textContent!.trim(), ...style(), x: n.left - from.left, base: foot, button: { x: b.left - from.left, y: b.top - from.top, w: b.width, h: b.height, r: b.height / 2 } });
       wake();
     };
-    // (Behind Daughter's page it rests; and while the presses that lead there redden the name, the page draws the letters.)
+    // (Behind Daughter's page it rests.)
     const app = host.closest("#app"), away = () => app?.hasAttribute("data-under") === true;
-    const reddens = new MutationObserver(() => { const red = name.style.backgroundImage !== ""; if (sea && !goes) sea.letter = red ? 0 : 1; });
-    reddens.observe(name, { attributes: true, attributeFilter: ["style"] });
     const back = new MutationObserver(() => wake()); if (app) back.observe(app, { attributes: true, attributeFilter: ["data-under"] });
     const step = (now: number) => {
       frame = 0; if (stop || !sea || !seen || document.hidden || away()) return;
+      if (last && now - last < SEEN) { frame = requestAnimationFrame(step); return; }
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; if (last) weigh(now - last); last = now; clock += dt; along += dt * SPEED;
       // (By the time that has been drawn: a frame that took long doesn't cut it short.)
       if (risen < DAWN) { risen += 1000 * dt; const u = Math.min(1, risen / DAWN); sea.dawn = u * (2 - u); }
@@ -65,17 +66,15 @@
     const wake = () => { if (!sea || stop) return; if (still) { sea.draw(clock, eye, fade()); return; } if (!frame && seen && !document.hidden && !away()) { last = 0; frame = requestAnimationFrame(step); } };
     const weigh = (ms: number) => { late.push(ms); if (late.length < 45) return; const middle = late.sort((a, b) => a - b)[22], often = late[33] > 24 && late[33] > middle * 1.5; late = []; uneven = often ? uneven + 1 : 0; if ((middle > 25 || uneven > 1) && grade < GRADES.length - 1) { grade += 1; uneven = 0; lay(); } };
     const start = () => {
-      if (!look.plain) try { sea = new Sea(canvas_); if (!sea.able) sea = null; } catch (error) { console.warn("[sea] could not start", error); sea = null; }
+      if (!look.plain) try { sea = new Sea(canvas_); if (sea.able) sea.letter = 0; else sea = null; } catch (error) { console.warn("[sea] could not start", error); sea = null; }
       if (sea && !still) { risen = 0; sea.dawn = 0; } else if (!sea && !still) canvas_.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
-      colours(); lay(); onready(sea !== null);
+      colours(); lay();
     };
     // Rings where it is touched, and along the way of a pointer over it.
     let from: { x: number; y: number; at: number } | null = null, left = 0, goes = 0;
     onhand({
       ready() { sea?.ready(clock, { ...eye, along }); },
       lights() { if (!sea) return null; const at = canvas_.getBoundingClientRect(), lights = sea.lights(clock, { ...eye, along }); for (let i = 0; i < lights.length; i += 8) { lights[i] += at.left; lights[i + 1] += at.top; } return { lights, flow: { x: at.left + box.w / 2, y: at.top + eye.horizon, much: SPEED / (eye.lens * eye.high) } }; },
-      // (The page's letters come over these, and then these go: at no moment is there less than all of a letter.)
-      letters(much) { if (!sea) return; sea.letter = Math.min(1, 2 * much); name.style.color = much > 0.5 ? `color-mix(in srgb, var(--ink) ${200 * (1 - much)}%, transparent)` : "var(--ink)"; },
       out(ms) { if (sea) { left = performance.now(); goes = ms; wake(); } else canvas_.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }); },
     });
     const over = (event: PointerEvent) => { if (!sea || still) return; const own = host.getBoundingClientRect(), x = event.clientX - own.left, y = event.clientY - own.top, now = performance.now(); if (from && Math.hypot(x - from.x, y - from.y) < 46) return; if (from && now - from.at < 60) return; const fast = from ? Math.min(1, Math.hypot(x - from.x, y - from.y) / 160) : 0.3; from = { x, y, at: now }; if (event.pointerType === "mouse") sea.drop(x, y, 0.1 + 0.1 * fast, { ...eye, along }, clock); };
@@ -83,12 +82,11 @@
     let ended = false; void document.fonts.ready.then(() => document.fonts.load(style().font, "drowse")).catch(() => undefined).then(() => { if (!ended) start(); });
     const sized = new ResizeObserver(() => { if (sea || look.plain) lay(); if (sea && seen && !still && !away()) sea.draw(clock, { ...eye, along }, fade()); }), themed = onNight(() => { colours(); if (!sea) lay(); else wake(); }), view = new IntersectionObserver(([one]) => { seen = one.isIntersecting; if (seen) wake(); });
     sized.observe(host); view.observe(canvas_); document.addEventListener("visibilitychange", wake); host.addEventListener("pointermove", over, { passive: true }); host.addEventListener("pointerdown", down, { passive: true });
-    // To another page the name goes as text, and shrinks into its header's mark.
-    const leave = () => { if (!sea || away()) return; name.style.color = "var(--ink)"; sea.letter = 0; sea.draw(clock, { ...eye, along }, fade()); }, come = (event: PageTransitionEvent) => { if (event.persisted && sea) { name.style.color = ""; sea.letter = 1; wake(); } };
-    addEventListener("pageswap", leave); addEventListener("pageshow", come);
+    const come = (event: PageTransitionEvent) => { if (event.persisted) wake(); };
+    addEventListener("pageshow", come);
     // (A phone takes away what a page draws with while it sleeps, and gives it back.)
-    const lost = (event: Event) => { event.preventDefault(); if (stop) return; sea = null; onready(false); }, found = () => { if (!stop) start(); }; canvas_.addEventListener("webglcontextlost", lost); canvas_.addEventListener("webglcontextrestored", found);
-    return () => { onhand(null); ended = true; stop = true; onready(false); removeEventListener("pageswap", leave); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); reddens.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
+    const lost = (event: Event) => { event.preventDefault(); if (stop) return; sea = null; }, found = () => { if (!stop) start(); }; canvas_.addEventListener("webglcontextlost", lost); canvas_.addEventListener("webglcontextrestored", found);
+    return () => { onhand(null); ended = true; stop = true; removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
   }
 </script>
 

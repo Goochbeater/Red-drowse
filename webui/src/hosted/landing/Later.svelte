@@ -3,15 +3,16 @@
   // so nothing under it moves when it comes.
   import { onMount, type Component } from "svelte";
   import { fadeIn } from "@stdlogits/logprob";
+  import { comes } from "./comes";
 
-  let { load, props, high = "0px", near = "700px", early = false }: { load: () => Promise<{ default: Component<Props> }>; props: Props; /** How tall it is. */ high?: string; /** How far off the page it is fetched. */ near?: string; /** It is the first that is scrolled to, and comes before anyone does, once the page above it is there. */ early?: boolean } = $props();
+  let { load, props, high = "0px", near = "700px", early = 0 }: { load: () => Promise<{ default: Component<Props> }>; props: Props; /** How tall it is. */ high?: string; /** How far off the page it is fetched. */ near?: string; /** In ms: it is fetched so long after the page is there, before anyone scrolls to it. */ early?: number } = $props();
   let host: HTMLElement, Part = $state.raw<Component<Props> | null>(null);
   onMount(() => {
     const come = () => { watch.disconnect(); clearTimeout(own); void load().then((module) => { Part = module.default; }).catch(() => { /* (The page says all of it without its pictures.) */ }); };
-    const watch = new IntersectionObserver(([one]) => { if (one.isIntersecting) come(); }, { rootMargin: near }), own = early ? setTimeout(come, 1500) : undefined;
+    const watch = new IntersectionObserver(([one]) => { if (one.isIntersecting) come(); }, { rootMargin: near }), own = early ? setTimeout(come, early) : undefined;
     watch.observe(host);
     return () => { watch.disconnect(); clearTimeout(own); };
   });
 </script>
 
-<div bind:this={host} style:min-height={high}>{#if Part}<div in:fadeIn={{ duration: 320 }}><Part {...props} /></div>{/if}</div>
+<div bind:this={host} style:min-height={high} use:comes>{#if Part}<div in:fadeIn={{ duration: 320 }}><Part {...props} /></div>{/if}</div>

@@ -5,6 +5,7 @@
   import { theme } from "../../lib/theme";
   import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
   import type { HostedShellController } from "../../lib/shell";
+  import { homeward } from "./name";
   import SettingsOver from "./SettingsOver.svelte";
   import { APP_MODES, view } from "./door.svelte";
 
@@ -13,7 +14,7 @@
   const phone = $derived(w < 720);
   // (These pages have no footer: what has to be said on every page of Drowse, whose it is and where its source is, stands here.)
   const source = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : "https://github.com/stdlogits/drowse.ai";
-  const groups: MenuGroup[] = [{ items: [{ label: "Settings", run: () => { settings = true; } }] }, { items: [{ label: "About Drowse", run: () => location.assign("/") }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }, { label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
+  const groups: MenuGroup[] = [{ items: [{ label: "Settings", run: () => { settings = true; } }] }, { items: [{ label: "About Drowse", run: () => homeward() }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }, { label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
   /** A plain click goes there in the page; any other opens the link as the browser would. */
   function go(event: MouseEvent, run?: () => void): void { if (!run || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); run(); }
 </script>
@@ -21,7 +22,7 @@
 {#snippet extra()}<span>View</span><Segmented label="View" options={APP_MODES} value={view.mode} onchange={view.set} /><span>Theme</span><ThemeButton {theme} />{/snippet}
 
 <header bind:clientWidth={w} class="dw-top door-top">
-  <a class="dw-mark" href="/" aria-label="Drowse home" translate="no">drowse</a>
+  <a class="dw-mark" href="/" aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a>
   {#if places}
     <nav aria-label="Primary navigation">
       <a href="/app" aria-current={current === "chats" ? "page" : undefined} onclick={(event) => go(event, onChats)}>Chats</a>
@@ -37,9 +38,7 @@
 
 <style>
   .door-top { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); gap: var(--s5); height: 72px; box-sizing: border-box; }
-  .dw-mark { justify-self: start; view-transition-name: drowse-mark; }
-  /* (The page that leaves is still there while the next one comes: two of a name and the browser skips the change.) */
-  :global([inert]) .dw-mark { view-transition-name: none; }
+  .dw-mark { justify-self: start; }
   nav { display: flex; padding: 4px; border-radius: var(--r-pill); background: color-mix(in oklab, var(--wash2) 72%, transparent); }
   nav a { display: grid; place-items: center; height: 32px; padding: 0 20px; border-radius: var(--r-pill); color: var(--ink2); font: var(--type-control); transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
   nav a[aria-current="page"] { background: var(--ink); color: var(--paper); }
