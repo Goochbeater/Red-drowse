@@ -1091,9 +1091,10 @@ test("first run includes the R lens and SAE while additional model tools remain 
   ]);
 
   // The model's page asks for what is missing, and fetching it opens the app.
-  await expect(page.getByText("It's already on this device. Its tools are missing.")).toBeVisible();
-  await expect(downloadButton(page)).toContainText("54 B");
-  await downloadButton(page).click();
+  await expect(page.getByText("Part of it is already on this device.")).toBeVisible();
+  const rest = page.getByRole("button", { name: /Go on with the download/ });
+  await expect(rest).toContainText("54 B to go");
+  await rest.click();
   await expect(page.locator(".shell")).toBeVisible();
   await expect.poll(() => fixtureInstallIds(page)).toEqual([
     "fixture-jlens",

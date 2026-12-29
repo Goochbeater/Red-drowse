@@ -48,7 +48,6 @@
     : step === "here" ? "It's already on this device."
     : step === "opening" ? (door.queued ? "Opening it. Your message is the first thing it reads." : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
-    : step === "get" && model?.installed ? "It's already on this device. Its tools are missing."
     : writes ? (door.queued ? "It answers as soon as it's here." : base ? "Write the beginning of something. It goes on from there as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
     : "A language model that runs in this browser. What you write stays on this device.",
   );
