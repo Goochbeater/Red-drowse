@@ -57,6 +57,18 @@ try {
   assert.equal(open, true, "bootstrap leaves the channel open for the first send");
   assert.equal(loomTree.root_id, tree.root_id, "the rehydrate's tree is the page's tree");
 
+  // The app is opened again in the same page, over another model. Its own conversation has to be read
+  // then: joining the channel that was still open left the one before on the screen, and nothing
+  // that was typed or asked for found its place in the new one.
+  calls.clear();
+  const first = structuredClone(tree), root = { ...first.nodes.find((node) => node.id === first.root_id), id: "another-root" };
+  info.model_id = tree.model_id = "fixture/another";
+  Object.assign(tree, { root_id: root.id, active_node_id: root.id, rev: 0, nodes: [root], children_of: { [root.id]: [] } });
+  await bootstrap();
+  assert.deepEqual(Object.fromEntries(calls), once, "another model's conversation is read anew");
+  assert.equal(loomTree.modelId, "fixture/another");
+  assert.deepEqual([...loomTree.nodes.keys()], [root.id], "nothing of the conversation before is left");
+
   // The channel fails: the page still opens, reading each once itself.
   disconnectRuntimeChannel();
   calls.clear();

@@ -9,12 +9,15 @@ import { loadPersistedPreferences } from "./persistence.svelte";
 import { refreshProbeList } from "./probes.svelte";
 import { refreshSession, sessionState } from "./session.svelte";
 import { applyRecipe, refreshManifoldList, refreshVectorList, steerRack } from "./steering.svelte";
-import { ensureRuntimeChannel } from "./ws.svelte";
+import { disconnectRuntimeChannel, ensureRuntimeChannel } from "./ws.svelte";
 
 /** Bootstrap the dashboard — call once on App mount.  Resolves only once
  * every parallel fetch settles so the UI's first paint has a real session
  * shape. */
 export async function bootstrap(): Promise<void> {
+  // The app is opened again in the same page once another model is chosen. The channel of the one
+  // before is still open then, and joining it would leave its conversation on the screen.
+  disconnectRuntimeChannel();
   // Session info has to land before the localStorage key is known
   // (it's scoped by model_id), so we serialize that step.  The other
   // refreshes parallelize as before.
