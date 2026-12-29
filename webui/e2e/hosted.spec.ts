@@ -421,11 +421,13 @@ test("saved chats persist, rename in the library, and delete only after confirma
 
   await openMenuItem(page, "Saved chats");
   let libraryDrawer = toolDialog(page, "Saved chats");
-  let card = libraryDrawer.getByRole("list", { name: "Saved conversations" }).locator("[data-saved-conversation]").first();
+  let card = libraryDrawer.getByRole("list", { name: /^Saved conversations/ }).locator("[data-saved-conversation]").first();
   await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Rename" }).click();
-  await card.getByRole("textbox", { name: "Conversation name" }).fill("Hibernation notes");
-  await card.getByRole("button", { name: "Save name" }).click();
+  // A chat has the same menu on every list of them.
+  const act = async (name: string) => { await card.getByRole("button", { name: /^More for / }).click(); await card.getByRole("menuitem", { name, exact: true }).click(); };
+  await act("Rename");
+  await card.getByRole("textbox", { name: "A name for this chat" }).fill("Hibernation notes");
+  await page.keyboard.press("Enter");
   await expect(card.getByText("Hibernation notes", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(libraryDrawer).not.toBeVisible();
@@ -433,12 +435,12 @@ test("saved chats persist, rename in the library, and delete only after confirma
   await openMenuItem(page, "Saved chats");
   libraryDrawer = toolDialog(page, "Saved chats");
   card = libraryDrawer.locator("[data-saved-conversation]").first();
-  await expect(card.getByText("open now", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(card.getByRole("group", { name: /^Confirm deletion of / })).toBeVisible();
-  await card.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(card.getByText(/open now$/)).toBeVisible();
+  await act("Delete");
+  await expect(card.getByRole("group", { name: "Delete this chat?" })).toBeVisible();
+  await card.getByRole("button", { name: "Keep it", exact: true }).click();
   await expect(card.getByText("Hibernation notes", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "Delete", exact: true }).click();
+  await act("Delete");
   await card.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(card).toHaveCount(0);
 });
@@ -490,14 +492,15 @@ test("saved chat cards keep summaries and open or export the latest stored trans
   await expect(card).toBeVisible();
   await changeStoredPrompt("Updated after opening the library");
   const downloading = page.waitForEvent("download");
-  await card.getByRole("button", { name: "Download", exact: true }).click();
+  await card.getByRole("button", { name: /^More for / }).click();
+  await card.getByRole("menuitem", { name: "Download", exact: true }).click();
   const download = await downloading;
   const exported = JSON.parse(await readStreamText(await download.createReadStream()));
   expect(exported.conversation.snapshot.tree.nodes.find((node: { role: string }) => node.role === "user").text)
     .toBe("Updated after opening the library");
 
   await changeStoredPrompt("Latest prompt when opening the chat");
-  await card.getByRole("button", { name: "Open", exact: true }).click();
+  await card.locator("button.open").click();
   await expect(drawer).not.toBeVisible();
   await expect(page.locator('.chat[aria-label="Chat"]')).toContainText("Latest prompt when opening the chat");
 });

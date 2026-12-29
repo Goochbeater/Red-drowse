@@ -62,7 +62,10 @@ try {
 
   // A chat's row: its name opens it, and its own menu stands at the end.
   const home = await readFile("src/hosted/ui/HostedHome.svelte", "utf8");
-  assert.match(home, /class="open"[\s\S]*?<b dir="auto">\{chat\.name\}<\/b>[\s\S]*?<span class="ends"><HeaderMenu/);
+  // One row for a chat, on every list of them.
+  const row = await readFile("src/lib/ui/ChatRow.svelte", "utf8");
+  assert.match(row, /class="open"[\s\S]*?<b dir="auto">\{chat\.name\}<\/b>[\s\S]*?<span class="ends"><HeaderMenu/);
+  for (const list of [home, await readFile("src/panels/simple/Chats.svelte", "utf8")]) assert.match(list, /<ChatRow \{chat\}/);
 
   // The name: the mark in a header is "drowse" set in type, as the 6.0 dashboard draws it; running
   // copy and metadata say "Drowse", as the README and standardlogits.com do.

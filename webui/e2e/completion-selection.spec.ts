@@ -153,10 +153,11 @@ test("a duplicate opens from saved chats and subsequent generation autosaves onl
     (await import(modules.stores)).openDrawer("load_conversation");
     return record;
   }, modules);
-  await page.getByRole("button", { name: "Duplicate Source chat", exact: true }).click();
-  const card = page.locator(".conversation-card").filter({ hasText: "Source chat (copy)" });
+  await page.getByRole("button", { name: "More for “Source chat”", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Make a copy", exact: true }).click();
+  const card = page.getByRole("dialog").locator("[data-saved-conversation]").filter({ hasText: "Source chat (copy)" });
   await expect(card).toBeVisible();
-  await card.getByRole("button", { name: "Open", exact: true }).click();
+  await card.locator("button.open").click();
   await expect(card).toHaveCount(0);
   const copied = await tree(page);
   expect(copied.root_id).not.toBe(original.snapshot.tree.root_id);

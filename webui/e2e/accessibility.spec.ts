@@ -115,7 +115,9 @@ test("a populated saved-chat library meets automated WCAG checks", async ({ page
   const library = toolDialog(page, "Saved chats");
   await expect(library.getByText("Accessible saved chat", { exact: true })).toBeVisible();
   await expectAccessible(page, '[role="dialog"]');
-  await library.getByRole("button", { name: "Delete", exact: true }).first().click();
+  await library.getByRole("button", { name: /^More for / }).first().click();
+  await expectAccessible(page, '[role="dialog"]');
+  await library.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expectAccessible(page, '[role="dialog"]');
 });
 

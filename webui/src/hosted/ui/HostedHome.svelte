@@ -4,12 +4,11 @@
   // again. Where its model isn't here any more, pressing it fetches the model first, and the chat opens after.
   import { onDestroy, onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { Icon, Pane, expand, fadeIn, fadeOut, rise, stagger, tips } from "@stdlogits/logprob";
+  import { Icon, Pane, expand, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import Select from "../../lib/Select.svelte";
-  import { takes } from "../../lib/ui/takes";
   import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
   import { registerHomeController } from "../../lib/homeController";
-  import { CONVERSATION_ACCENTS, ConversationLibraryError, displayModelName, summarizeConversation, type ConversationAccent, type SavedConversationIssue, type SavedConversationRecord, type SavedConversationSummary } from "../../lib/conversationLibrary";
+  import { ConversationLibraryError, displayModelName, summarizeConversation, type ConversationAccent, type SavedConversationIssue, type SavedConversationRecord, type SavedConversationSummary } from "../../lib/conversationLibrary";
   import { conversationLibrary, flushConversationAutosave, onConversationLibraryChanged, requestPersistentConversationStorage } from "../../lib/stores/savedConversations.svelte";
   import { downloadAllChatBackups, downloadChatBackup, findImportedChat, readChatBackupFiles, saveChatImport } from "../../lib/chatBackup";
   import { userFacingError } from "../../lib/runtime/userFacingError";
@@ -20,6 +19,8 @@
   import DoorHeader from "./DoorHeader.svelte";
   import { keepMessage } from "./door.svelte";
   import OnItsWay from "./OnItsWay.svelte";
+  import ChatRow from "../../lib/ui/ChatRow.svelte";
+  import { chatDays } from "../../lib/ui/chatDays";
   import { readEntryMemory } from "./entryMemory";
   import { NO_LEGACY_CHATS, deleteLegacyChats, dismissLegacyChats, downloadLegacyChats, findLegacyChats, legacyChatsTitle, legacyNoticeShown, readDismissedLegacyChats, type LegacyChats } from "./legacyChats";
 
@@ -37,7 +38,7 @@
 
   let chats = $state.raw<SavedConversationSummary[]>([]), issues = $state.raw<SavedConversationIssue[]>([]), loaded = $state(false);
   let error = $state<string | null>(null), notice = $state("");
-  let opening = $state<string | null>(null), changing = $state<string | null>(null), naming = $state<string | null>(null), name = $state(""), coloring = $state<string | null>(null), asked = $state<string | null>(null);
+  let opening = $state<string | null>(null), changing = $state<string | null>(null), draft = $state<{ id: string; name: string } | null>(null), asked = $state<string | null>(null);
   let destroyed = false;
   const memory = readEntryMemory();
 
@@ -86,19 +87,7 @@
     return sort === "created" ? rows.toSorted((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)) : rows.toSorted((a, b) => b.updatedAt - a.updatedAt);
   });
   /** Under the day they were last talked in, or begun; by name they are one list. */
-  const days = $derived.by(() => {
-    if (sort === "name") return found.length ? [{ name: "", list: found }] : [];
-    const today = new Date(now); today.setHours(0, 0, 0, 0);
-    const out: { name: string; list: SavedConversationSummary[] }[] = [];
-    for (const chat of found) {
-      const at = sort === "created" ? chat.createdAt : chat.updatedAt, ago = Math.ceil((today.getTime() - at) / 86_400_000), date = new Date(at);
-      const day = ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : ago < 7 ? "This week" : date.toLocaleDateString("en-US", { month: "long", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
-      if (out.at(-1)?.name !== day) out.push({ name: day, list: [] });
-      out.at(-1)!.list.push(chat);
-    }
-    return out;
-  });
-  const when = (at: number) => { const then = new Date(at), today = new Date(now); return then.toDateString() === today.toDateString() ? then.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : then.toLocaleDateString([], { month: "short", day: "numeric" }); };
+  const days = $derived(sort === "name" ? (found.length ? [{ name: "", list: found }] : []) : chatDays(found, (chat) => (sort === "created" ? chat.createdAt : chat.updatedAt), now));
   const ways = (chat: SavedConversationSummary) => (chat.threadCount > 1 ? `${chat.threadCount} ways it went` : null);
 
   async function refresh(): Promise<void> {
@@ -132,13 +121,8 @@
     try { await run(); } catch (cause) { error = userFacingError(cause, failed); } finally { changing = null; }
   }
   const swap = (updated: SavedConversationRecord) => { chats = chats.map((chat) => (chat.id === updated.id ? summarizeConversation(updated) : chat)); };
-  function rename(chat: SavedConversationSummary): Promise<void> {
-    const next = name.trim();
-    if (naming !== chat.id) return Promise.resolve();
-    naming = null;
-    return !next || next === chat.name ? Promise.resolve() : change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { name: next })), "The chat could not be renamed.");
-  }
-  const color = (chat: SavedConversationSummary, accent: ConversationAccent) => { coloring = null; return change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { accent })), "The color could not be kept."); };
+  const rename = (chat: SavedConversationSummary, name: string) => change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { name })), "The chat could not be renamed.");
+  const color = (chat: SavedConversationSummary, accent: ConversationAccent) => change(chat.id, async () => swap(await conversationLibrary.update(chat.id, { accent })), "The color could not be kept.");
   const copy = (chat: SavedConversationSummary) => change(chat.id, async () => { await flushConversationAutosave(); const made = await conversationLibrary.duplicate(chat.id); chats = [summarizeConversation(made), ...chats]; notice = `“${made.name}” is a copy. The first one is as it was.`; }, "The chat could not be copied. It was not changed.");
   const download = (chat: SavedConversationSummary) => change(chat.id, async () => { await flushConversationAutosave(); await downloadChatBackup(conversationLibrary, chat.id); marked(); }, "The chat could not be downloaded. It was not changed.");
   function marked(): void { backedUp = Date.now(); keep(BACKED_UP, String(backedUp)); }
@@ -213,7 +197,7 @@
   const ago = $derived(backedUp ? new Date(backedUp).toLocaleDateString("en-US", { month: "long", day: "numeric" }) : null);
 
   onMount(() => registerHomeController({
-    metadataDraft: () => (naming ? { id: naming, name, dirty: name !== chats.find(({ id }) => id === naming)?.name } : null),
+    metadataDraft: () => (draft ? { ...draft, dirty: draft.name !== chats.find(({ id }) => id === draft?.id)?.name } : null),
     metadataState: () => chats.map(({ id, metadataVersion }) => [id, metadataVersion]),
     busy: () => opening !== null || changing !== null || importing || fetching,
     open: async (id) => {
@@ -232,11 +216,6 @@
     { label: "Import chats", disabled: importing || changing !== null, run: () => file.click() },
     ...(loose && asks && !refused ? [{ label: "Protect storage", disabled: changing !== null, run: () => void protect() }] : []),
   ] }]);
-  const chatGroups = (chat: SavedConversationSummary): MenuGroup[] => [{ items: [
-    { label: "Rename", run: () => { naming = chat.id; name = chat.name; } }, { label: "Color", run: () => { coloring = chat.id; } },
-    { label: "Make a copy", run: () => void copy(chat) }, { label: "Download", run: () => void download(chat) }, { label: "Delete", run: () => { asked = chat.id; } },
-  ] }];
-  function held(node: HTMLInputElement): void { node.focus(); void tick().then(() => node.select()); }
 </script>
 
 {#snippet line(role: "status" | "alert", say: string, more?: string)}<div class="say" {role} transition:expand><span>{say}{#if more}<small>{more}</small>{/if}</span></div>{/snippet}
@@ -304,18 +283,10 @@
         <ul>
           {#each day.list as chat, i (chat.id)}
             {@const own = modelOf(chat)}{@const missing = !checking && !own?.setupComplete}
-            <li data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:busy={opening === chat.id} in:fadeIn={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
-              {#if naming === chat.id}
-                <form use:takes class="name" onsubmit={(event) => { event.preventDefault(); void rename(chat); }}><input use:held bind:value={name} maxlength="120" aria-label="A name for this chat" onblur={() => void rename(chat)} onkeydown={(event) => { if (event.key === "Escape") { event.preventDefault(); naming = null; } }} /></form>
-              {:else if asked === chat.id}
-                <div use:takes class="ask" in:fadeIn><span>Delete “{chat.name}”?</span><button type="button" class="dw-button" onclick={() => remove(chat)}>Delete</button><button type="button" data-safe class="dw-quiet" onclick={() => { asked = null; }}>Keep it</button></div>
-              {:else if coloring === chat.id}
-                <div use:takes class="ask colors" role="group" aria-label="A color for this chat" in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => void color(chat, accent)}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { coloring = null; }}>Done</button></div>
-              {:else}
-                <button type="button" class="open" disabled={checking || opening !== null} onclick={() => void open(chat)}><i aria-hidden="true"></i><b dir="auto">{chat.name}</b><small>{[nameOf(chat), ways(chat), missing ? way?.id === chat.modelId ? "downloading" : own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}</small><time datetime={new Date(chat.updatedAt).toISOString()}>{when(sort === "created" ? chat.createdAt : chat.updatedAt)}</time></button>
-                <span class="ends"><HeaderMenu groups={chatGroups(chat)} label="More for “{chat.name}”" icon="more" bare /></span>
-              {/if}
-            </li>
+            <ChatRow {chat} {i} bind:draft today={now} at={sort === "created" ? chat.createdAt : chat.updatedAt} busy={opening === chat.id} disabled={checking || opening !== null}
+              about={[nameOf(chat), ways(chat), missing ? way?.id === chat.modelId ? "downloading" : own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}
+              more={[{ label: "Make a copy", run: () => void copy(chat) }, { label: "Download", run: () => void download(chat) }]}
+              onopen={() => void open(chat)} onname={(name) => void rename(chat, name)} oncolor={(accent) => void color(chat, accent)} ondelete={() => remove(chat)} />
           {/each}
         </ul>
       {/each}
@@ -375,22 +346,8 @@
   h2 { margin: 30px 0 6px; color: var(--ink3); font: var(--type-control); }
   ul { display: grid; gap: 2px; margin: 0 -14px; padding: 0; list-style: none; }
   li { position: relative; min-height: 60px; border-radius: 18px; transition: background-color var(--fast) var(--ease); }
-  .open { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 14px; align-items: center; width: 100%; min-height: 60px; padding: 8px 60px 8px 14px; border: 0; border-radius: 18px; background: none; color: var(--ink); text-align: start; cursor: pointer; }
-  .open:disabled { cursor: default; }
-  .open i { grid-row: 1 / 3; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
-  b { overflow: hidden; font: 600 16.5px/23px var(--text); white-space: nowrap; text-overflow: ellipsis; }
-  .open small { grid-column: 2; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  time { grid-column: 3; grid-row: 1 / 3; color: var(--ink3); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
-  .busy { background: color-mix(in oklab, var(--tint) 12%, var(--paper)); }
-  .ends { position: absolute; top: 0; right: 10px; display: flex; align-items: center; height: 60px; }
-  .name, .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 60px; padding: 8px 14px; box-sizing: border-box; }
-  .name input { width: 100%; height: 44px; padding: 0 14px; border: 0; border-radius: 14px; outline: 0; background: var(--wash2); color: var(--ink); font: 500 16.5px/24px var(--text); }
+  .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 60px; padding: 8px 14px; box-sizing: border-box; }
   .ask > span { flex: 1; min-width: 200px; color: var(--ink); font: 500 15.5px/22px var(--text); }
-  .colors { gap: 4px; }
-  .colors button:not(.dw-quiet) { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-  .colors i { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); }
-  .colors [aria-pressed="true"] { background: var(--wash2); }
-  .colors .dw-quiet { margin-left: auto; }
   .none { display: grid; justify-items: start; gap: 14px; margin-top: 40px; }
   .none p, .safe { max-width: 36em; margin: 0; color: var(--ink2); font: 500 16px/25px var(--text); text-wrap: pretty; }
   .safe { margin-top: 36px; color: var(--ink3); font-size: 14.5px; line-height: 22px; }
@@ -406,7 +363,6 @@
     .find.two label { grid-column: 1 / 3; }
     .find label { height: 44px; border-radius: 22px; }
     .find :global(.sk-select-trigger) { min-height: 44px; border-radius: 22px; }
-    .open { column-gap: 12px; }
     .ask > span { flex-basis: 100%; }
   }
 </style>

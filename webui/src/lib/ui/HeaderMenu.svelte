@@ -25,6 +25,8 @@
   let open = $state(false);
   /** There is no room for it under its button, and there is above. */
   let up = $state(false);
+  /** In a row it lies over the whole page, or the list would cut it off at its own edge: where it hangs from then. */
+  let hung = $state({ top: 0, right: 0, bottom: 0 });
   let button: HTMLButtonElement | null = $state(null);
   let menu: HTMLElement | null = $state(null);
   const id = $props.id();
@@ -34,7 +36,7 @@
     if (!open) return;
     up = false;
     await tick();
-    if (menu && button) { const { top, bottom } = button.getBoundingClientRect(), high = menu.offsetHeight + 16; up = bottom + high > innerHeight && top > high; }
+    if (menu && button) { const { top, right, bottom } = button.getBoundingClientRect(), high = menu.offsetHeight + 16; up = bottom + high > innerHeight && top > high; hung = { top: bottom, right: document.documentElement.clientWidth - right, bottom: innerHeight - top }; }
     menu?.querySelector<HTMLElement>("[role='menuitem']:not(:disabled)")?.focus({ preventScroll: true });
   }
 
@@ -56,6 +58,15 @@
     node.addEventListener("scroll", see, { passive: true });
     see();
     return { destroy: () => size.disconnect() };
+  }
+
+  /** Above everything else on the page, for as long as it is there. The page moving under it closes it. */
+  function over(node: HTMLElement): { destroy: () => void } {
+    const moved = (event: Event) => { if (!menu?.contains(event.target as Node)) close(false); };
+    node.showPopover();
+    addEventListener("scroll", moved, { capture: true, passive: true });
+    addEventListener("resize", moved);
+    return { destroy: () => { removeEventListener("scroll", moved, true); removeEventListener("resize", moved); } };
   }
 
   function pick(item: MenuItem): void {
@@ -83,31 +94,35 @@
   }
 </script>
 
+{#snippet hanging()}
+  <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => close()}></button>
+  <!-- svelte-ignore a11y_interactive_supports_focus -->
+  <div bind:this={menu} class="menu" data-catch class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} use:more style:--hang={bare ? `${up ? hung.bottom : hung.top}px` : undefined} style:--side={bare ? `${hung.right}px` : undefined} in:rise|global out:fadeOut|global>
+    {#if extra && lead}<div class="extra">{@render extra()}</div>{/if}
+    {#each groups as group, g (g)}
+      {#if group.items.length}
+        <div class="group" role="group" aria-label={group.label}>
+          {#if group.label}<span class="head" aria-hidden="true">{group.label}</span>{/if}
+          {#each group.items as item (item.label)}
+            <button type="button" role="menuitem" class="item" aria-current={item.current ? "page" : undefined}
+              disabled={item.disabled} onclick={() => pick(item)}>
+              <span>{item.label}</span>{#if item.current}<Icon name="check" />{/if}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/each}
+    {#if extra && !lead}<div class="extra">{@render extra()}</div>{/if}
+  </div>
+{/snippet}
+
 <div class="menu-host">
   <button bind:this={button} type="button" class="menu-button" data-catch={bare ? undefined : ""} class:bare aria-label={label} data-tip={label}
     aria-haspopup="menu" aria-expanded={open} aria-controls={id} onclick={() => void toggle()}>
     <Icon name={icon} />
   </button>
   {#if open}
-    <button type="button" class="scrim" tabindex="-1" aria-label="Close the menu" onclick={() => close()}></button>
-    <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div bind:this={menu} class="menu" data-catch class:up id={id} role="menu" aria-label={label} tabindex="-1" onkeydown={onKey} use:more in:rise out:fadeOut>
-      {#if extra && lead}<div class="extra">{@render extra()}</div>{/if}
-      {#each groups as group, g (g)}
-        {#if group.items.length}
-          <div class="group" role="group" aria-label={group.label}>
-            {#if group.label}<span class="head" aria-hidden="true">{group.label}</span>{/if}
-            {#each group.items as item (item.label)}
-              <button type="button" role="menuitem" class="item" aria-current={item.current ? "page" : undefined}
-                disabled={item.disabled} onclick={() => pick(item)}>
-                <span>{item.label}</span>{#if item.current}<Icon name="check" />{/if}
-              </button>
-            {/each}
-          </div>
-        {/if}
-      {/each}
-      {#if extra && !lead}<div class="extra">{@render extra()}</div>{/if}
-    </div>
+    {#if bare}<div class="over" popover="manual" use:over>{@render hanging()}</div>{:else}{@render hanging()}{/if}
   {/if}
 </div>
 
@@ -149,6 +164,9 @@
     box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
   }
   .up { top: auto; bottom: calc(100% + var(--s2)); }
+  .over { position: fixed; inset: 0; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; border: 0; background: none; color: inherit; }
+  .over .menu { position: fixed; top: calc(var(--hang) + var(--s2)); right: var(--side); }
+  .over .up { top: auto; bottom: calc(var(--hang) + var(--s2)); }
   .menu::after { content: ""; position: sticky; bottom: calc(-1 * var(--s1)); height: 36px; margin: -36px calc(-1 * var(--s1)) calc(-1 * var(--s1)); background: linear-gradient(transparent, var(--menu)); opacity: 0; pointer-events: none; transition: opacity var(--fast) var(--ease); }
   .menu:global(.more)::after { opacity: 1; }
   .menu:focus { outline: none; }
