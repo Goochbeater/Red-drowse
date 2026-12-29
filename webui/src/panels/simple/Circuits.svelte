@@ -148,7 +148,7 @@
   const measure = { word: (text: string) => textWidth(text, WORD, { weight: 500, family: "--text" }), read: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }), box: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }) + 16, name: (text: string) => textWidth(text, 13.5, { weight: 500, family: "--text" }) + 13 };
 
   function columnsOf(): Column[] { return words.map(({ position, id, text, read }) => ({ position, read, word: text, id, trace: circuits.words.get(position) ?? null, boxes: [] })); }
-  const columns = $derived<Column[]>(columnsOf().map((one) => { const own = spot?.position === one.position, list = cells(one.position); return { ...one, boxes: turns(list.slice(0, -1), one.id, own ? { sure: 0.12, most: 9, least: 0.12 } : { most: spot ? 0 : narrow ? 1 : 2 }) }; }));
+  const columns = $derived<Column[]>(columnsOf().map((one) => { const own = spot?.position === one.position, list = cells(one.position); return { ...one, boxes: turns(list.slice(0, -1), one.id, own ? { sure: 0.12, most: 9, least: 0.12 } : { most: spot ? 0 : narrow ? 2 : 3 }) }; }));
   const open = $derived<Open | null>(spot ? { position: spot.position, layer: spot.layer, id: spot.id, text: titled, trace: got?.value ?? null } : null);
 
   /** The words of the question that something of it came from. */

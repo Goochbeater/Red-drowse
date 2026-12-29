@@ -8,7 +8,7 @@
   import { replayIndex } from "../../lib/tokenRows";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
-  import { closeWordReading, openCircuit, openWordReading, setAppMode, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
+  import { closeWordReading, openCircuit, openNeuron, openWordReading, setAppMode, simpleUi, type ReadingTab } from "../../lib/stores/mode.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
   import { runtimeClient } from "../../lib/runtime/client";
   import { replayCapabilities } from "../../lib/runtime/contracts";
@@ -152,7 +152,7 @@
     {:else if blind || (tab === "attention" && shallow)}
       <div class="view need" in:fadeIn={{ duration: 160 }}><div class="get"><p>{unfitted ? "A lens turns what a layer holds into words. Looking inside a word goes through one." : "It reads what each layer ends with. Attention is read halfway through a layer and only some lenses reach that."}</p>{#if runtimeClient.mode === "http"}<button type="button" class="dw-button" onclick={() => { closeWordReading(); setAppMode("technical"); goto("artifacts", "lenses"); }}>{unfitted ? "Get a lens" : "Choose a lens"}</button>{/if}</div></div>
     {:else if tab === "layers"}
-      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} onlayer={(text) => { guess = text; }} onfollow={follows ? follow : undefined} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
+      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} anatomy={own} labels={data.labels} onlayer={(text) => { guess = text; }} onfollow={follows ? follow : undefined} onunit={(unit, pole) => openNeuron(unit, pole)} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Neurons {w} {h} narrow={place.narrow} {scene} {data} anatomy={data.anatomy} layers={sessionState.info?.architecture?.layers ?? 24} word={word.trim()} onlit={() => { if (turn.nodeId && raw !== null) void data.light(turn.nodeId, raw); }} {ontry} onfollow={follows ? () => follow() : undefined} /></div>
     {:else if tab === "attention" && heeds}

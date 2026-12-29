@@ -8,7 +8,7 @@
   import { effectiveRawMode } from "../../lib/stores/chat.svelte";
   import { openNeuron } from "../../lib/stores/mode.svelte";
   import { unitsAvailable } from "../../lib/stores/units.svelte";
-  import { modelName, neuronCount } from "../../lib/simple/modelName";
+  import { attentionCount, modelName } from "../../lib/simple/modelName";
   import type { Place } from "../../lib/simple/place";
   import About from "../../lib/ui/About.svelte";
   import River from "../../lib/river/River.svelte";
@@ -26,7 +26,8 @@
 
   const base = $derived(effectiveRawMode()), shape = $derived(sessionState.info?.architecture ?? null), layers = $derived(shape?.layers ?? 24), each = $derived(shape?.neurons_per_layer ?? 4096);
   const here = runtimeClient.mode === "http" ? "It runs on your own machine." : "It runs in this browser. What you write stays on this device.";
-  const facts = $derived(shape?.neurons_per_layer ? [{ n: neuronCount(shape), what: "neurons" }, { n: shape.layers, what: "layers" }, ...(shape.heads_per_layer ? [{ n: shape.layers * shape.heads_per_layer, what: "attention heads" }] : [])] : []);
+  const attention = $derived(shape ? attentionCount(shape) : 0);
+  const facts = $derived(shape?.neurons_per_layer ? [{ n: shape.layers * shape.neurons_per_layer, what: "neurons" }, ...(attention ? [{ n: attention, what: "attention neurons" }] : []), { n: shape.layers, what: "layers" }] : []);
   let more = $state(false);
 
   let host: HTMLElement | null = $state(null), room: HTMLElement | null = $state(null), gap: HTMLElement | null = $state(null);

@@ -2,7 +2,8 @@
   // The Units room (the Units canvas): the model's neurons, its attention's and its heads on this conversation, read at
   // the token cursor (TokenStrip: a token of any turn, prompt tokens included, or the whole reply).
   // The atlas draws every layer as a column of its units (UnitAtlas): the strongest of each layer at
-  // the token (at their peak over the reply, whole), or every neuron of it at the token; the units
+  // the token (at their peak over the reply, whole), or every one of it, the attention's too, in the
+  // order of their numbers; a layer opens by itself, each of its units large enough to press; the units
   // most active there, the clearest writers of a word, or the units the catalog labels; a bar (All:
   // a cell) chooses its unit. The search names a word (the units that write it) or a unit's ID.
   // Below, the units as rows (ID, label, a meter, the value) and the chosen one whole, as the
@@ -11,12 +12,13 @@
   import { sessionState } from "../../lib/stores/session.svelte";
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { Icon, MorphText, Segmented, Token, tokenParts } from "@stdlogits/logprob";
+  import { Icon, IconButton, MorphText, Segmented, Token, tokenParts } from "@stdlogits/logprob";
   import UnitAtlas, { type AtlasField } from "./UnitAtlas.svelte";
   import TokenStrip from "./TokenStrip.svelte";
   import UnitView from "../inspector/UnitView.svelte";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
-  import type { AttentionActivity, AttentionKind } from "../../lib/attention";
+  import type { AttentionActivity, AttentionKind, WholePeaks } from "../../lib/attention";
+  import { hasAttention, kindsOf, peakKey, readPeaks, unitAt } from "../../lib/simple/field";
   import { ALIKE, known, telling } from "../../lib/simple/looks";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
@@ -38,7 +40,7 @@
     unitsState,
   } from "../../lib/stores/units.svelte";
   import {
-    decileCuts,
+    strongCuts,
     decodeFloat16,
     FIRES_AT,
     labelText,
@@ -63,7 +65,9 @@
   let kind = $state<Kind>("mlp");
   /** Which side of attention is read. */
   let side = $state<AttentionKind>("ov");
-  let every = $state(false);
+  let every = $state(true);
+  /** The layer that stands by itself in the atlas. */
+  let open = $state<number | null>(null);
   let filter = $state<Filter>("active");
   let query = $state("");
   let committed = $state("");
@@ -105,13 +109,13 @@
   const unreachable = $derived(cursorToken !== null && target === null);
   const focusRaw = $derived(target?.rawIndex ?? null);
 
-  const request = $derived(target ? (focusRaw !== null ? { top: 1024, rawIndex: focusRaw } : { top: 1024 }) : null);
+  const request = $derived(target ? (focusRaw !== null ? { top: 1024, rawIndex: focusRaw } : { top: 1024, whole: true }) : null);
   $effect(() => {
     if (target && request && !genStatus.active) requestNodeActivity(target.nodeId, request);
   });
   const loading = $derived(target && request ? nodeActivity(target.nodeId, request) : null);
   /** The last activity that arrived, held while the next token's loads. */
-  let held = $state<UnitActivityJSON | null>(null);
+  let held = $state.raw<(UnitActivityJSON & { peaks?: WholePeaks }) | null>(null);
   $effect(() => {
     const value = loading?.value;
     if (value) held = value;
@@ -126,7 +130,7 @@
 
   // ---------- the attention's neurons there, of the side chosen
   const attends = $derived(fitsAttention() && kind === "attention");
-  const heed = $derived(attends && target ? { top: 1, rawIndex: focusRaw, attention: side } : null);
+  const heed = $derived(attends && target ? { top: 1, rawIndex: focusRaw, attention: side, whole: true } : null);
   $effect(() => { if (target && heed && !genStatus.active) requestNodeActivity(target.nodeId, heed); });
   const heeding = $derived(target && heed ? nodeActivity(target.nodeId, heed) : null);
   /** The last that arrived, held while the next token's loads. */
@@ -145,15 +149,13 @@
     const sorted = [...p.layers].sort((a, b) => a.layer - b.layer);
     const neurons = sorted.map(l => decodeFloat16(l.neurons));
     const heads = sorted.map(l => decodeFloat16(l.heads));
-    const flat = new Float32Array(neurons.reduce((n, a) => n + a.length, 0));
-    let at = 0;
-    for (const a of neurons) { flat.set(a, at); at += a.length; }
     return {
-      neurons, heads, layers: sorted.map(l => l.layer), cuts: decileCuts(flat),
+      neurons, heads, layers: sorted.map(l => l.layer),
       nNeurons: sorted[0]?.n_neurons ?? 0, nHeads: sorted[0]?.n_heads ?? 0,
     };
   });
-  const nLayers = $derived(pop?.neurons.length ?? Math.max(0, ...(data?.top ?? []).map(t => t.layer + 1)));
+  const shape = $derived(sessionState.info?.architecture ?? null);
+  const nLayers = $derived(shape?.layers ?? pop?.neurons.length ?? Math.max(0, ...(data?.top ?? []).map(t => t.layer + 1)));
 
   /** The strongest ``perLayer`` units of each layer at the token, as peaks (each its value there). */
   function strongestAt(values: Float32Array[], layers: number[], unitKind: "mlp" | "head", perLayer: number): ActivityPeak[] {
@@ -207,7 +209,7 @@
 
   // ---------- the rows
   /** A unit as a row; ``pole`` is the side the row is about (a peak's sign, a writer's pole). */
-  interface Row { id: string; layer: number; kind: UnitKind; value: number | null; label: string | null; pole: "+" | "-"; /** It was fitted to its head; `loose`: the words it is told by have little in common. */ fitted?: boolean; loose?: boolean }
+  interface Row { id: string; layer: number; kind: UnitKind; value: number | null; label: string | null; pole: "+" | "-"; /** It was fitted to its head; `loose`: the words it is told by have little in common; `alike`: how much. */ fitted?: boolean; loose?: boolean; alike?: number }
   const labelOf = (id: string, pole: "+" | "-", label?: UnitLabelJSON | null) => labelText(label) ?? unitLabelFor(id, pole);
   const activeRows = $derived<Row[]>([...peaks].sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak)).map(t => {
     const pole = t.kind === "mlp" && t.peak < 0 ? "-" : "+";
@@ -222,7 +224,7 @@
   }));
   const attentionRows = $derived<Row[]>((attended?.top ?? []).map((one) => {
     const pole = one.peak < 0 ? "-" : "+", told = one.facts ? telling(one.kind, one.facts) : null;
-    return { id: one.unit, layer: one.layer, kind: one.kind, value: one.peak, label: told ? known(told.tokens, 5).join(", ") || null : unitLabelFor(one.unit, pole), pole, fitted: one.fitted, loose: told !== null && told.alike < ALIKE };
+    return { id: one.unit, layer: one.layer, kind: one.kind, value: one.peak, label: told ? known(told.tokens, 5).join(", ") || null : unitLabelFor(one.unit, pole), pole, fitted: one.fitted, loose: told !== null && told.alike < ALIKE, alike: told?.alike ?? 0 };
   }));
   const missing = $derived(q.mode === "id" && q.ref ? absentUnit(q.ref, sessionState.info?.architecture, fitsAttention()) : null);
   /** Two units this model has, as they are typed. */
@@ -234,15 +236,18 @@
       const hit = attentionRows.find(r => r.id === id) ?? activeRows.find(r => r.id === id);
       return [hit ?? { id, layer: q.ref.layer, kind: q.ref.kind, value: null, label: unitLabelFor(id), pole: "+", fitted: isFitted(q.ref, sessionState.info?.architecture) }];
     }
+    if (open !== null && q.mode !== "word") return opened;
     if (kind === "attention") {
       const said = q.mode === "word" ? q.word.trim().toLowerCase() : null;
-      return attentionRows.filter((r) => said ? r.label?.toLowerCase().includes(said) : filter !== "labelled" || (r.label !== null && !r.loose));
+      if (said) return attentionRows.filter((r) => r.label?.toLowerCase().includes(said));
+      if (filter === "labelled") return attentionRows.filter((r) => r.label !== null).sort((a, b) => (b.alike ?? 0) - (a.alike ?? 0));
+      return attentionRows;
     }
     if (word) return kind === "mlp" ? writerRows : [];
     const mine = activeRows.filter(r => r.kind === kind);
     return filter === "labelled" ? mine.filter(r => r.label) : mine;
   });
-  const rowsLoading = $derived(kind === "attention" ? !attended && heeding?.status !== "error" : word ? writers?.status === "loading" || writers === null : (loading === null || loading.status === "loading") && !data || filter === "labelled" && !rows.length && labelsComing());
+  const rowsLoading = $derived(target === null ? false : kind === "attention" ? !attended && heeding?.status !== "error" : word ? writers?.status === "loading" || writers === null : (loading === null || loading.status === "loading") && !data || filter === "labelled" && !rows.length && labelsComing());
   const rowsFrom = $derived(kind === "attention" ? heeding : word ? writers : loading);
   const rowsError = $derived(rowsFrom?.status === "error" ? rowsFrom.error : null);
   const top = $derived(Math.max(1e-9, ...rows.map(r => Math.abs(r.value ?? 0))));
@@ -250,7 +255,7 @@
   const labels = new UnitLabels();
   $effect(() => { if (visible.length > 0) labels.want(visible.filter((r) => !r.fitted).map((r) => ({ unit: r.id }))); });
   $effect(() => {
-    void committed; void filter;
+    void committed; void filter; void open;
     untrack(() => { shown = FEW(); });
   });
 
@@ -260,7 +265,8 @@
     const units = (n: number) => `${n.toLocaleString()} ${n === 1 ? "unit" : "units"}`;
     if (q.mode === "id") return { pre: "Matches", word: null, meta: units(rows.length) };
     if (kind === "attention" && q.mode === "word") return { pre: "Told by ", word: q.word, meta: units(rows.length) };
-    if (kind === "attention" && filter === "labelled") return { pre: whole ? "Named in this reply" : "Named here", word: null, meta: units(rows.length) };
+    if (open !== null && q.mode === "active") return { pre: `Layer ${open}`, word: null, meta: units(rows.length) };
+    if (kind === "attention" && filter === "labelled") return { pre: "Clearest words first", word: null, meta: units(rows.length) };
     if (word) return { pre: "Writes ", word: word.shown, meta: writers?.value ? units(rows.length) : "" };
     if (filter === "labelled") return { pre: whole ? "Labelled in this reply" : "Labelled here", word: null, meta: units(rows.length) };
     return { pre: whole ? "Most active in this reply" : "Most active here", word: null, meta: units(rows.length) };
@@ -298,6 +304,7 @@
   function pickInAtlas(id: string, L: number): void {
     sel = id;
     layer = L;
+    if (open !== null) open = L;
   }
   // A search by ID chooses its unit, as choosing its row does.
   $effect(() => {
@@ -307,9 +314,21 @@
   const atLayer = $derived(layer ?? selRef?.layer ?? 0);
 
   // ---------- the atlas
+  /** Every unit of the kind in view, layer by layer: what each came to, or nothing yet. */
+  const field = $derived.by<(AtlasField & { known: boolean }) | null>(() => {
+    if (!every || kind === "head" || !shape || (kind === "attention" && !hasAttention(shape))) return null;
+    const own = Array.from({ length: nLayers }, (_, L) => kind === "mlp" ? { kind: "mlp" as UnitKind, n: shape.neurons_per_layer ?? 0 } : kindsOf(shape, "attention", L).find((one) => one.kind === side || (one.kind === "qk" && side !== "ov")) ?? { kind: side as UnitKind, n: 0 });
+    const peaks = kind === "mlp" ? (whole ? readPeaks(data?.peaks) : new Map((pop?.neurons ?? []).map((values, i) => [peakKey(pop!.layers[i], "mlp"), values]))) : readPeaks(attended?.peaks);
+    const layers = own.map(({ kind: made, n }, L) => peaks.get(peakKey(L, made)) ?? new Float32Array(n)), flat = new Float32Array(layers.reduce((n, a) => n + a.length, 0));
+    let at = 0;
+    for (const a of layers) { flat.set(a, at); at += a.length; }
+    return { layers, cuts: peaks.size ? strongCuts(flat) : Array(9).fill(Infinity), name: (L, index) => unitAt(L, own[L].kind, index), known: peaks.size > 0 };
+  });
+  const showAll = $derived(field !== null);
   const columns = $derived.by((): AtlasBar[][] => {
     if (!nLayers) return [];
-    if (kind === "attention") return strongestColumns((attended?.top ?? []).filter((one) => filter !== "labelled" || q.mode !== "active" || rows.some(({ id }) => id === one.unit)), nLayers, attended?.each ?? 40);
+    if (showAll) return Array.from({ length: nLayers }, () => []);
+    if (kind === "attention") return strongestColumns(attended?.top ?? [], nLayers, attended?.each ?? 40);
     if (kind === "head") {
       return strongestColumns(peaks.filter(t => t.kind === "head"), nLayers, pop?.nHeads ?? Math.max(1, ...peaks.filter(t => t.kind === "head").map(t => t.index + 1)));
     }
@@ -321,35 +340,44 @@
   /** What stands there until the atlas comes is as high as it: forty bars and the layers' numbers (UnitAtlas). */
   let atlasWidth = $state(0);
   const ghostHeight = $derived(atlasWidth > 0 && atlasWidth / (nLayers || sessionState.info?.architecture?.layers || 1) < 14 ? 194 : 234);
-  const rowsPerColumn = $derived(kind === "head" ? Math.max(1, pop?.nHeads ?? Math.max(1, ...columns.map(col => col.length))) : every ? 40 : Math.max(8, ...columns.map(col => col.length)));
   const lit = $derived.by((): Set<string> | null => {
     if (q.mode === "id") return q.ref ? new Set([q.ref.id]) : new Set();
     if (q.mode === "word" && kind === "head") return new Set();
     if (q.mode === "word" && kind === "attention") return new Set(rows.map(({ id }) => id));
     return null;
   });
-  const showAll = $derived(every && kind === "mlp" && pop !== null && !whole);
-  const field = $derived<AtlasField | null>(showAll && pop ? { layers: pop.neurons, cuts: pop.cuts } : null);
+  const rowsPerColumn = $derived(kind === "head" ? Math.max(1, pop?.nHeads ?? Math.max(1, ...columns.map(col => col.length))) : showAll ? (phone.current ? 46 : 60) : Math.max(8, ...columns.map(col => col.length)));
+  $effect(() => { if (!showAll) untrack(() => { open = null; }); });
+  /** Every unit of the layer that stands by itself, the strongest first. */
+  const opened = $derived.by((): Row[] => {
+    if (open === null || !field) return [];
+    const L = open, values = field.layers[L] ?? new Float32Array(0), fitted = kind === "attention" && golden.has(L), told = new Map(attentionRows.filter((r) => r.layer === L).map((r) => [r.id, r]));
+    return Array.from(values.keys()).sort((a, b) => Math.abs(values[b]) - Math.abs(values[a]) || a - b).map((index) => {
+      const id = field.name(L, index), pole = values[index] < 0 ? "-" as const : "+" as const;
+      return told.get(id) ?? { id, layer: L, kind: parseUnit(id)!.kind, value: field.known ? values[index] : null, label: null, pole, fitted };
+    });
+  });
+  const oneLayer = $derived(open !== null && field ? { layers: [field.layers[open]], cuts: field.cuts, name: (_: number, index: number) => field.name(open!, index) } : null);
+  function step(by: number): void { if (open !== null) { open = Math.max(0, Math.min(nLayers - 1, open + by)); layer = open; } }
   const hits = $derived(showAll
-    ? q.mode === "id" ? (q.ref?.kind === "mlp" ? [{ layer: q.ref.layer, index: q.ref.index }] : [])
-      : q.mode === "word" ? writerRows.map(r => ({ layer: r.layer, index: parseUnit(r.id)?.index ?? 0 })) : []
+    ? (q.mode === "id" ? (q.ref ? [q.ref] : []) : q.mode === "word" ? rows.flatMap((r) => parseUnit(r.id) ?? []) : [])
+      .filter((one) => (open === null || one.layer === open) && field?.name(one.layer, one.index) === one.id).map(({ layer, index }) => ({ layer: layer - (open ?? 0), index }))
     : []);
-  const pin = $derived(showAll && selRef?.kind === "mlp" ? { layer: selRef.layer, index: selRef.index } : null);
+  const pin = $derived(showAll && selRef && (open === null || selRef.layer === open) && field?.name(selRef.layer, selRef.index) === selRef.id ? { layer: selRef.layer - (open ?? 0), index: selRef.index } : null);
 
   const subset = $derived.by(() => {
+    if (showAll) return open !== null ? `all ${field!.layers[open].length.toLocaleString()} in the order of their numbers` : `all ${Math.max(...field!.layers.map((values) => values.length)).toLocaleString()} a layer, in the order of their numbers`;
     if (!pop) return "";
     if (kind === "head") return `all ${pop.nHeads} heads a layer`;
     if (kind === "attention") return attended ? `the ${attended.each} most active of ${attended.channels.toLocaleString()} a layer` : "";
     const n = pop.nNeurons.toLocaleString();
-    if (showAll) return `all ${n} a layer, in neuron order`;
     if (word && q.mode !== "id") return `the clearest writers of ${n} a layer`;
     if (filter === "labelled") return `the labelled of ${n} a layer`;
     return `the 40 most active of ${n} a layer`;
   });
   const layerFact = $derived.by(() => {
-    if (kind === "attention") return attended ? `L${atLayer}` : "";
-    if (!pop) return "";
-    const values = kind === "head" ? pop.heads[atLayer] : pop.neurons[atLayer];
+    const values = kind === "head" ? pop?.heads[atLayer] : field?.known ? field.layers[atLayer] : kind === "mlp" ? pop?.neurons[atLayer] : undefined;
+    if (kind === "attention") return `L${atLayer}`;
     if (!values) return "";
     if (word && kind === "mlp" && q.mode !== "id") {
       // Until the search answers there is no count to state.
@@ -359,7 +387,7 @@
     }
     let n = 0;
     for (const v of values) if (Math.abs(v) >= FIRES_AT) n += 1;
-    return `L${atLayer} · ${n.toLocaleString()} of ${values.length.toLocaleString()} active here`;
+    return `L${atLayer} · ${n.toLocaleString()} of ${values.length.toLocaleString()} active ${whole ? "in this reply" : "here"}`;
   });
 
   function onKey(event: KeyboardEvent): void {
@@ -384,12 +412,6 @@
         <Segmented label="Which side of attention" value={side} onchange={(v) => { side = v; sel = null; }}
           options={[{ value: "ov", label: "Output", hint: "What was carried to it" }, { value: "q", label: "Query", hint: "What it looked for" }, { value: "k", label: "Key", hint: "What later tokens found it by" }]} />
       {/if}
-      {#if kind === "mlp" && !whole}
-        <Segmented label="Which neurons" value={every ? "all" : "strongest"} onchange={(v) => (every = v === "all")}
-          options={[{ value: "strongest", label: "Strongest" }, { value: "all", label: "All", hint: "Every neuron of every layer, in neuron order" }]} />
-      {/if}
-      <Segmented label="Units shown" value={filter} onchange={(v) => (filter = v)}
-        options={[{ value: "active", label: "Active here" }, ...(kind === "mlp" ? [{ value: "writes" as const, label: "Writes a word" }] : []), ...(kind === "attention" ? [{ value: "labelled" as const, label: "Named", hint: "Its words belong together" }] : bound ? [{ value: "labelled" as const, label: "Labelled" }] : [])]} />
       <div class="search">
         <Icon name="search" size={18} />
         <label class="sr-only" for="unit-q">Search units</label>
@@ -406,13 +428,28 @@
     </div>
 
     <section class="atlas-sec" aria-label="Atlas" bind:clientWidth={atlasWidth}>
-      <div class="dw-sec-head">
+      <div class="over">
         <span class="ah">
-          {#if focusToken && (kind === "head" || every || !word)}<span class="head" data-tip={subset || undefined}>At <Token token={focusToken.token} /></span>{:else if word}<span class="head" data-tip={subset || undefined}>Writes <Token token={word.shown} /></span>{:else if whole && data}<span class="head" data-tip={subset || undefined}>This reply, at each unit's peak</span>{/if}
+          {#if focusToken && (kind === "head" || every || !word)}<span class="head" data-tip={subset || undefined}>At <Token token={focusToken.token} /></span>{:else if word && !showAll}<span class="head" data-tip={subset || undefined}>Writes <Token token={word.shown} /></span>{:else if whole && data}<span class="head" data-tip={subset || undefined}>This reply, at each unit's peak</span>{:else if showAll}<span class="head" data-tip={subset || undefined}>{open !== null ? "Every unit of this layer" : "Every unit of the model"}</span>{/if}
+          <span class="meta"><MorphText text={layerFact} /></span>
         </span>
-        <span class="meta"><MorphText text={layerFact} /></span>
+        <span class="turn">
+          {#if open !== null}
+            <IconButton icon="left" label="The layer before" disabled={open === 0} onclick={() => step(-1)} /><IconButton icon="right" label="The layer after" disabled={open === nLayers - 1} onclick={() => step(1)} />
+            <button type="button" class="dw-quiet" onclick={() => { open = null; }}>All layers</button>
+          {:else}
+            {#if kind !== "head" && (target || showAll)}
+              <Segmented label="Which neurons" value={every ? "all" : "strongest"} onchange={(v) => (every = v === "all")}
+                options={[{ value: "all", label: "All", hint: "Every one of every layer, in the order of their numbers" }, { value: "strongest", label: "Strongest", hint: "The 40 strongest of each layer" }]} />
+            {/if}
+            {#if showAll && nLayers > 1}<button type="button" class="dw-quiet" onclick={() => { open = atLayer; layer = atLayer; }}>Open layer {atLayer}</button>{/if}
+          {/if}
+        </span>
       </div>
-      {#if columns.length > 0}
+      {#if oneLayer && open !== null}
+        <UnitAtlas from={atlasWidth} first={open} of={nLayers} columns={[[]]} rows={rowsPerColumn} {lit} selected={selected} layer={open} onlayer={() => {}} onunit={pickInAtlas}
+          field={oneLayer} {hits} {pin} gold={kind === "attention" ? (L) => golden.has(L) : null} label="Layer {open}" />
+      {:else if columns.length > 0 && (target || showAll)}
         <UnitAtlas from={atlasWidth} {columns} rows={rowsPerColumn} {lit} selected={selected} layer={atLayer} onlayer={(L) => (layer = L)} onunit={pickInAtlas}
           {field} {hits} {pin} gold={kind === "attention" ? (L) => golden.has(L) : null} label="Layers" />
       {:else if (kind === "attention" ? heeding : loading)?.status === "error"}
@@ -432,6 +469,10 @@
 
     <div class="below">
       <section class="list" aria-label="Results">
+        {#if target && open === null && q.mode === "active" && (kind !== "head" || bound)}
+          <Segmented label="Units shown" value={filter} onchange={(v) => (filter = v)}
+            options={[{ value: "active", label: kind === "attention" ? "Strongest first" : "Active here" }, ...(kind === "mlp" ? [{ value: "writes" as const, label: "Writes a word" }] : []), ...(kind === "attention" ? [{ value: "labelled" as const, label: "Clearest first", hint: "The ones whose words have the most in common" }] : bound ? [{ value: "labelled" as const, label: "Labelled", hint: "The ones Neuron Lens has a label for" }] : [])]} />
+        {/if}
         <div class="dw-sec-head">
           <span class="head">{heading.pre}{#if heading.word !== null}<Token token={heading.word} />{/if}</span>
           <span class="meta" data-tip={headingTip || undefined}>{heading.meta}</span>
@@ -453,6 +494,7 @@
           <!-- (The atlas says why.) -->
         {:else if rowsError}
           <div class="dw-row"><span class="meta">{rowsError}</span>{#if !rowsFrom?.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
+        {:else if !target && q.mode === "active"}<p class="meta none">Nothing has fired yet. Send a message to see which of them do, or press any of them.</p>
         {:else if rowsLoading}
           <div class="ghost-rows" aria-hidden="true">{#each [0, 1, 2, 3] as k (k)}<i></i>{/each}</div>
         {:else if q.mode === "id"}
@@ -460,12 +502,12 @@
         {:else if word}
           <p class="meta none">No unit writes <Token token={word.shown} /></p>
         {:else if kind === "attention"}
-          <p class="meta none">{attended?.read === 0 ? "Nothing has looked back at this token yet" : q.mode === "word" ? "None of the strongest here is told by that word" : filter === "labelled" ? "No neuron here has words that belong together" : "No neuron fired here"}</p>
+          <p class="meta none">{attended?.read === 0 ? "Nothing has looked back at this token yet" : q.mode === "word" ? "None of the strongest here is told by that word" : filter === "labelled" ? "None of these is told by words" : "No neuron fired here"}</p>
         {:else if data}
           <p class="meta none">{filter === "labelled" ? "No unit here has a label" : kind === "head" ? "No head wrote here" : "No neuron fired here"}</p>
         {/if}
         <div class="split">
-          {#if rows.length > shown}<button type="button" class="dw-text" onclick={() => (shown += 16)}>{rows.length - shown} more</button>{/if}
+          {#if rows.length > shown}<button type="button" class="dw-text" onclick={() => (shown += open !== null ? 100 : 16)}>{(rows.length - shown).toLocaleString()} more</button>{/if}
           {#if credit}<span class="meta credit">{credit}</span>{:else if catalogMissing}
             <button type="button" class="dw-text credit link" onclick={() => goto("artifacts", "units")}>Unit catalog<Icon name="right" /></button>
           {/if}
@@ -493,13 +535,16 @@
 
   .atlas-sec { display: grid; gap: var(--s3); min-width: 0; }
   .ah { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); min-width: 0; }
+  .over { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); min-height: 40px; }
+  .turn { display: flex; align-items: center; gap: var(--s2); }
   .ghost-atlas { display: grid; place-items: center; height: 214px; border-radius: var(--r-box); background: var(--wash); }
   .ghost-atlas.none { padding: var(--s4); }
 
   .below { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 8fr); align-items: start; gap: var(--s7); }
   /* The list stays beside the unit it opened, however long that is, so the next one is a press away. */
-  .list { container-type: inline-size; position: sticky; top: var(--s4); min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s3); max-height: calc(100dvh - 2 * var(--s4)); }
-  .rows { display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+  .list > :global(.seg) { align-self: start; }
+  .list { container-type: inline-size; position: sticky; top: var(--s4); min-width: 0; display: flex; flex-direction: column; gap: var(--s3); max-height: calc(100dvh - 2 * var(--s4)); }
+  .rows { flex: 0 1 auto; display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   .row { display: grid; grid-template-columns: 78px minmax(0, 1fr) 44px 40px; gap: var(--s3); align-items: center; height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .row:hover { background: var(--wash); }
   .row[aria-pressed="true"] { background: var(--wash2); }

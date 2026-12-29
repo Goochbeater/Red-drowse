@@ -1,8 +1,10 @@
 <script lang="ts" module>
   export interface AtlasField {
-    /** Every neuron's value per layer (``activation_over_scale`` at one token). */
+    /** Every unit's value per layer: at one token, or at its peak over a reply. */
     layers: Float32Array[];
-    /** Nine cut points: a cell's shade is its decile among every neuron of the model. */
+    /** What a unit is called, by its column and its number. */
+    name: (column: number, index: number) => string;
+    /** Nine cut points: how strong a cell is among all of them (`strongCuts`). */
     cuts: readonly number[];
   }
 </script>
@@ -15,7 +17,8 @@
   // sinks the rest (the bottom four); the selected unit is an ink bar. A bar is its unit's button
   // (All: the cell under the pointer is), and choosing one chooses the unit and its layer; the rest
   // of a column chooses just the layer, and a wash thumb glides under it. The atlas is one keyboard
-  // stop: the arrows move along a column and across the layers (lib/units.ts::atlasStep).
+  // stop: the arrows move along a column and across the layers (lib/units.ts::atlasStep), All from cell to cell. One layer can stand here by itself
+  // (`first`, one column): then its cells are large enough to be pressed one by one.
   import { tick, untrack } from "svelte";
   import { hideTip, showTip } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
@@ -28,13 +31,14 @@
     fieldLayout,
     shadeOf,
     signedValue,
-    unitRef,
     unitTitle,
     type AtlasBar,
   } from "../../lib/units";
 
   let {
     from = 0,
+    first = 0,
+    of = null,
     columns,
     rows,
     lit,
@@ -50,6 +54,9 @@
   }: {
     /** How wide its place is, so that it is as high as it stays from the first frame. */
     from?: number;
+    /** The layer of the first column, and how many layers the model has, where these are not all. */
+    first?: number;
+    of?: number | null;
     columns: AtlasBar[][];
     /** Bars a column holds at most (the plot's height). */
     rows: number;
@@ -61,7 +68,7 @@
     /** A unit chosen in the atlas: a bar, or (All) the cell under the pointer. */
     onunit: (id: string, layer: number) => void;
     field?: AtlasField | null;
-    /** All mode: the cells a search matched, as (layer, neuron). */
+    /** All mode: the cells a search matched, as (column, neuron). */
     hits?: readonly { layer: number; index: number }[];
     /** All mode: the selected neuron, pinned by an ink bar. */
     pin?: { layer: number; index: number } | null;
@@ -71,7 +78,7 @@
   } = $props();
 
   const count = $derived(columns.length);
-  const depth = (L: number) => (gold?.(L) ? depthTint2 : depthTint)(count > 1 ? L / (count - 1) : 0) ?? "var(--tint)";
+  const depth = (L: number) => (gold?.(first + L) ? depthTint2 : depthTint)((of ?? count) > 1 ? (first + L) / ((of ?? count) - 1) : 0) ?? "var(--tint)";
 
   let plot: HTMLDivElement | null = $state(null);
   let canvas: HTMLCanvasElement | null = $state(null);
@@ -157,10 +164,12 @@
         const a = Math.round(255 * (searching ? SHADES[Math.round((sh * 3) / 9)] : SHADES[sh]));
         const cx = i % g;
         const cy = (i - cx) / g;
+        // (Where there is room for it, they stand a little apart.)
+        const gap = Math.min(cw, ch) > 3 ? Math.max(1, Math.round(Math.min(cw, ch) * 0.16 * dpr)) : 0;
         const xa = Math.floor((x0 + cx * cw) * dpr);
-        const xb = Math.max(xa + 1, Math.floor((x0 + (cx + 1) * cw) * dpr));
+        const xb = Math.max(xa + 1, Math.floor((x0 + (cx + 1) * cw) * dpr) - gap);
         const ya = Math.floor((top + cy * ch) * dpr);
-        const yb = Math.max(ya + 1, Math.floor((top + (cy + 1) * ch) * dpr));
+        const yb = Math.max(ya + 1, Math.floor((top + (cy + 1) * ch) * dpr) - gap);
         fill(xa, ya, xb, yb, tones[L], a);
       }
     }
@@ -193,8 +202,10 @@
     const total = totals[pin.layer];
     if (!total) return null;
     const cell = fieldCell(layout, pin.layer, pin.index, total);
+    // (A cell that can be seen is ringed itself; else a bar across the column says where it is.)
+    if (Math.min(cell.w, cell.h) > 3) return { x: cell.x - 2, y: cell.y - 2, w: cell.w + 3, h: cell.h + 3, ring: true };
     const wide = narrow ? 1 : 0.86;
-    return { x: (pin.layer + (1 - wide) / 2) * layout.colW, y: cell.y + cell.h / 2 - bar / 2, w: layout.colW * wide };
+    return { x: (pin.layer + (1 - wide) / 2) * layout.colW, y: cell.y + cell.h / 2 - bar / 2, w: layout.colW * wide, h: bar, ring: false };
   });
 
   // ---------- the one keyboard stop: a column's button (row -1) or one of its bars
@@ -207,38 +218,29 @@
       const row = columns[L].findIndex(b => b.id === selected);
       if (row >= 0) return { layer: L, row };
     }
-    return { layer: Math.max(0, Math.min(count - 1, layer)), row: -1 };
+    return { layer: Math.max(0, Math.min(count - 1, layer - first)), row: -1 };
   });
   const isStop = (L: number, row: number) => stop.layer === L && stop.row === row;
 
   function onKey(event: KeyboardEvent, L: number, row: number): void {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (all && cellStep(event, L)) return;
     const next = atlasStep(lengths, { layer: L, row }, event.key);
     if (!next) return;
     event.preventDefault();
-    cursor = next;
+    if (next.layer !== L || !all) cursor = next;
     void tick().then(() => plot?.querySelector<HTMLElement>(`[data-at="${next.layer}:${next.row}"]`)?.focus());
   }
 
-  /** All: the cell a bar's neuron is drawn at, ringed while that bar has the keyboard. */
-  let focused = $state<{ layer: number; index: number } | null>(null);
-  const cursorBox = $derived.by(() => {
-    if (!all || !focused || width <= 0) return null;
-    const total = totals[focused.layer];
-    if (!total) return null;
-    const cell = fieldCell(layout, focused.layer, focused.index, total);
-    const side = Math.max(3, cell.w, cell.h);
-    return { x: cell.x + cell.w / 2 - side / 2, y: cell.y + cell.h / 2 - side / 2, side };
-  });
-  function focusBar(L: number, row: number, b: AtlasBar): void {
-    cursor = { layer: L, row };
-    focused = { layer: L, index: b.index };
-    if (!all || !plot) return;
-    const total = totals[L];
-    if (!total) return;
-    const cell = fieldCell(layout, L, b.index, total);
-    const box = plot.getBoundingClientRect();
-    showTip(new DOMRect(box.left + cell.x, box.top + cell.y, Math.max(1, cell.w), Math.max(1, cell.h)), { body: unitTitle(b.id), sub: signedValue(b.value) });
+  /** All: up and down go from cell to cell; where a layer stands by itself, left and right do too. */
+  function cellStep(event: KeyboardEvent, L: number): boolean {
+    const alone = count === 1, by = { ArrowUp: "up", ArrowDown: "down", ...(alone ? { ArrowLeft: "left", ArrowRight: "right" } : {}) }[event.key], total = totals[L];
+    if (!by || !field || !total) return false;
+    event.preventDefault();
+    const { g } = fieldGeometry(layout.colW * layout.share, layout.fh, total), now = pin?.layer === L ? pin.index : null;
+    const next = now === null ? 0 : Math.max(0, Math.min(total - 1, now + (by === "up" ? -g : by === "down" ? g : by === "left" ? -1 : 1)));
+    if (next !== now) onunit(field.name(L, next), first + L);
+    return true;
   }
 
   /** All: the neuron under a point of the page, from where it is in the plot. */
@@ -258,7 +260,7 @@
     const box = plot.getBoundingClientRect();
     // The first waits for the pointer to rest, as every tip does; once one shows, the rest follow the pointer at once.
     showTip(new DOMRect(box.left + cell.x, box.top + cell.y, Math.max(1, cell.w), Math.max(1, cell.h)),
-      { body: unitTitle(unitRef("mlp", hit.layer, hit.index)), sub: signedValue(field.layers[hit.layer][hit.index] ?? 0) },
+      { body: unitTitle(field.name(hit.layer, hit.index)), sub: signedValue(field.layers[hit.layer][hit.index] ?? 0) },
       { wait: true });
   }
   /** A column's own button: its layer, or (All, by pointer) the neuron in the cell under it. */
@@ -266,42 +268,43 @@
     const at = pressAt ?? { x: event.clientX, y: event.clientY };
     pressAt = null;
     const hit = event.detail > 0 ? cellAt(at.x, at.y) : null;
-    if (hit) onunit(unitRef("mlp", hit.layer, hit.index), hit.layer);
-    else onlayer(L);
+    if (hit && field) onunit(field.name(hit.layer, hit.index), first + hit.layer);
+    else onlayer(first + L);
   }
 
   // Every layer's number where a column has room for it, else every second, fourth or eighth; the chosen one's always, the
   // ones it would touch then left out.
   const ends = $derived.by(() => {
-    const each = width / Math.max(1, count), every = [1, 2, 4, 8].find((n) => each * n >= 20) ?? 16, clear = Math.ceil(26 / Math.max(1, each));
-    return Array.from({ length: count }, (_, L) => { const on = L === layer; return { on, text: on || (L % every === 0 && Math.abs(L - layer) >= Math.min(clear, every === 1 ? 1 : clear)) ? `${on && every > 1 ? "L" : ""}${L}` : "" }; });
+    const each = width / Math.max(1, count), every = [1, 2, 4, 8].find((n) => each * n >= 20) ?? 16, at = layer - first, clear = Math.ceil(26 / Math.max(1, each));
+    return Array.from({ length: count }, (_, L) => { const on = L === at; return { on, text: on || (L % every === 0 && Math.abs(L - at) >= Math.min(clear, every === 1 ? 1 : clear)) ? `${on && every > 1 ? "L" : ""}${first + L}` : "" }; });
   });
 </script>
 
 <div class="atlas" style:--count={count} role="group" aria-label={label}>
   <div class="plot" class:all class:narrow bind:this={plot} style:height="{plotH}px" style:--bar="{bar}px">
-    <span class="thumb" aria-hidden="true" style:transform="translateX({layer * 100}%)"></span>
+    <span class="thumb" aria-hidden="true" style:transform="translateX({(layer - first) * 100}%)"></span>
     {#each columns as col, L (L)}
       <div class="col" style:--c={depth(L)} style:--L={L}>
-        <button type="button" class="lay" aria-label={`Layer ${L}`} aria-pressed={L === layer} data-at="{L}:-1" tabindex={isStop(L, -1) ? 0 : -1}
-          onclick={(e) => chooseColumn(e, L)} onkeydown={(e) => onKey(e, L, -1)} onfocus={() => { cursor = { layer: L, row: -1 }; focused = null; }}
+        <button type="button" class="lay" aria-label={`Layer ${first + L}`} aria-pressed={first + L === layer} data-at="{L}:-1" tabindex={isStop(L, -1) ? 0 : -1}
+          onclick={(e) => chooseColumn(e, L)} onkeydown={(e) => onKey(e, L, -1)} onfocus={() => { cursor = { layer: L, row: -1 }; }}
           onpointerdown={(e) => (pressAt = { x: e.clientX, y: e.clientY })}
           onpointermove={all ? pointField : undefined} onpointerleave={all ? hideTip : undefined}></button>
         {#each col as b, row (b.id)}
           <button type="button" class="u" class:sel={b.id === selected} style:--o={opacity(b.shade, b.id)}
             aria-label={`${unitTitle(b.id)}, ${signedValue(b.value)}`} aria-pressed={b.id === selected} data-at="{L}:{row}" tabindex={isStop(L, row) ? 0 : -1}
-            data-tip={all ? undefined : unitTitle(b.id)} data-tip-sub={all ? undefined : signedValue(b.value)}
-            onclick={() => onunit(b.id, L)} onkeydown={(e) => onKey(e, L, row)} onfocus={() => focusBar(L, row, b)} onblur={() => { focused = null; if (all) hideTip(); }}><i></i></button>
+            data-tip={unitTitle(b.id)} data-tip-sub={signedValue(b.value)}
+            onclick={() => onunit(b.id, first + L)} onkeydown={(e) => onKey(e, L, row)} onfocus={() => { cursor = { layer: L, row }; }}><i></i></button>
         {/each}
       </div>
     {/each}
     <canvas class="field" bind:this={canvas} style:height="{plotH}px" aria-hidden="true"></canvas>
-    {#if pinBox}<span class="pin" aria-hidden="true" style:width="{pinBox.w}px" style:height="{bar}px" style:transform="translate({pinBox.x}px, {pinBox.y}px)"></span>{/if}
-    {#if cursorBox}<span class="cursor" aria-hidden="true" style:width="{cursorBox.side}px" style:height="{cursorBox.side}px" style:transform="translate({cursorBox.x}px, {cursorBox.y}px)"></span>{/if}
+    {#if pinBox}<span class="pin" class:ring={pinBox.ring} aria-hidden="true" style:width="{pinBox.w}px" style:height="{pinBox.h}px" style:transform="translate({pinBox.x}px, {pinBox.y}px)"></span>{/if}
   </div>
-  <div class="scale" class:narrow aria-hidden="true">
-    {#each ends as t, L (L)}<span class:on={t.on}><b>{t.text}</b></span>{/each}
-  </div>
+  {#if count > 1}
+    <div class="scale" class:narrow aria-hidden="true">
+      {#each ends as t, L (L)}<span class:on={t.on}><b>{t.text}</b></span>{/each}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -322,14 +325,8 @@
   @keyframes arrive { from { opacity: 0; transform: scaleX(0.2); } }
   .field { position: absolute; left: 0; top: 0; display: block; width: 100%; opacity: 0; pointer-events: none; transition: opacity var(--glide) var(--ease); }
   .all .field { opacity: 1; }
-  /* All: the cells answer the pointer (through the column's button); a bar keeps the keyboard and
-   * rings its neuron's cell instead of itself. */
-  .all .u { pointer-events: none; }
-  .all .u > i, .all .u.sel > i { opacity: 0; }
-  .all .u:focus-visible { outline: none; }
   .pin { position: absolute; left: 0; top: 0; border-radius: 2px; background: var(--ink); pointer-events: none; transition: transform var(--glide) var(--ease), width var(--glide) var(--ease); }
-  .cursor { position: absolute; left: 0; top: 0; display: none; border-radius: 2px; pointer-events: none; }
-  .plot:has(.u:focus-visible) .cursor { display: block; outline: 2px solid var(--ink); outline-offset: 2px; }
+  .ring { border-radius: 3px; background: none; box-shadow: 0 0 0 2px var(--ink); }
   .scale { display: grid; grid-template-columns: repeat(var(--count), minmax(0, 1fr)); height: 16px; }
   .scale > span { position: relative; }
   .scale b { position: absolute; left: 50%; top: 0; translate: -50% 0; color: var(--ink3); font: var(--type-meta); font-weight: 400; white-space: nowrap; transition: color var(--glide) var(--ease); }

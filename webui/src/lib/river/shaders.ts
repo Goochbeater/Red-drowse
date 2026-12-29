@@ -159,17 +159,19 @@ void main() {
     vec4 w; vec2 t;
     way(y, at, w, t);
     vec2 n = own ? vec2(0., t.x < 0. ? -1. : 1.) : vec2(-t.y, t.x); // (A unit stands straight over or under the middle of the river, however it bends there: spread at a right angle to it, so wide a stream would fold over itself.)
-    float across = mix(r4*2. - 1., bell(r4, r5)*(1. + 1.3*far), h0.w), off = across*w.z, mid = 0., side = h0.w > .5 ? 1e4 : max(w.z, .5);
+    float loose = 0., across = mix(r4*2. - 1., bell(r4, r5)*(1. + 1.3*far), h0.w), off = across*w.z, mid = 0., side = h0.w > .5 ? 1e4 : max(w.z, .5);
     float rise = 0.;
     if (braided) { // a braid: the lights are shared out among the words of each layer, and go over from one to the next between layers (those that are often loose take their time)
       float f = clamp(clamp(at, 0., 1.)*max(depths - 1., 1.) + (r8 - .5)*mix(4., .9, smoothstep(.06, .42, min(r4, 1. - r4))), 0., max(depths - 1., 1.)), i = min(floor(f), max(depths - 2., 0.)), m = smoothstep(0., 1., f - i), stray = clamp(bell(r5, r1)*.5, -1.1, 1.1);
       vec3 l0 = lane(int(i), r4, w.z, stray), l1 = lane(int(i) + 1, r4, w.z, stray), l = mix(l0, l1, m);
       rise = (l1.x - l0.x)*6.*(f - i)*(1. - f + i)*(depths - 1.)/len;
       off = l.x; mid = l.y; side = max(l.z, .6);
+      // (What no word has is a mist behind them, and no brighter than that.)
+      loose = smoothstep(40., 380., side);
     }
     deep = bell(r8, r9);
     // The light gathers as it does on the floor of a pool: every light slides a little down a slope that itself drifts, and where slopes meet the lights lie in bright lines. A stream has banks, and its lines are long and fine and run along them, so however the light gathers in it, it is as wide as it was told all the way.
-    float swirl = h3.z*(own ? min(1., w.z/26.) : 1.);
+    float swirl = h3.z*(own ? min(1., w.z/26.) : 1.)*(1. - .88*loose);
     if (swirl > 0.) {
       bool banks = side < 390.;
       float run = at*len, e = (off - mid)/side;
@@ -198,7 +200,7 @@ void main() {
       near = max(near, much*exp(-b*b/(9.*r.z*r.z)));
     }
     place_ = clamp(at, 0., 1.);
-    float q = k.y/255., star = step(.78, q)*step(r6, .15), lit = star > .5 ? .9 + 2.6*pow(r6/.15, 6.) : (.05 + .3*q*q)*(1. + .1*far);
+    float q = k.y/255., star = step(.78, q)*step(r6, .15*(1. - step(.5, loose))), lit = star > .5 ? .9 + 2.6*pow(r6/.15, 6.) : (.05 + .3*q*q)*(1. + .1*far);
     size = star > .5 ? 1. + 1.35*pow(r6/.15, 3.) : .55;
     if (own && lively > 0.) { // how strongly each unit fired at the word in hand
       float act = k.z/255.;
@@ -209,7 +211,7 @@ void main() {
     float share = clamp((w.w*1.06 - r2)/.06, 0., 1.);
     // So many lights in so little room run together: where there are more than there is room for, each is dimmer.
     float crowd = len*2.*max(w.z, .8)/max(h3.y, 1.), room = own ? clamp((paper > .5 ? 2. : 3.1)*crowd, .14, 1.) : min(1., .9*crowd);
-    light = lit*mix(room, 1., star*(own ? .12 : .7))*h1.z*share*seen*(1. + .2*sin(time*(1. + 2.*r1) + TAU*r0));
+    light = lit*mix(room, 1., star*(own ? .12 : .7))*h1.z*share*seen*(1. - .66*loose)*(1. + .2*sin(time*(1. + 2.*r1) + TAU*r0));
     size = .5 + (size - .5)*h1.w;
     // (A light that goes over to another word goes steeply. Its thread leans that way and no more: laid along its own path it would lie across all the others.)
     // (It is as long as its way is straight.)

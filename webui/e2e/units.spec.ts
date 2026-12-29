@@ -161,6 +161,7 @@ test("Labelled lists what the catalog names, though the reading brings no labels
   }, { url: registryUrl, units: sourceUrl("lib/stores/units.svelte.ts") });
   await selectRoom(page, "Units");
   const { atlas, results } = room(page);
+  await page.getByRole("group", { name: "Which neurons", exact: true }).getByRole("button", { name: "Strongest", exact: true }).click();
   await page.getByRole("group", { name: "Units shown", exact: true }).getByRole("button", { name: "Labelled", exact: true }).click();
   await expect(results).toContainText("Labelled in this reply");
   await expect(results.getByRole("button", { name: /the words of/ }).first()).toBeVisible();

@@ -293,9 +293,13 @@ export function decodeFloat16(text: string): Float32Array {
 /** The atlas's ten shades (alpha), faintest first: a unit's shade is its decile. */
 export const SHADES = [0.1, 0.16, 0.24, 0.32, 0.42, 0.52, 0.62, 0.74, 0.86, 1] as const;
 
-/** Nine cut points splitting ``values``' magnitudes into ten equal shares (from a strided sample of
- *  at most ``sample`` values, so a model's whole population costs one sort of the sample). */
-export function decileCuts(values: ArrayLike<number>, sample = 20000): number[] {
+/** Where the shades of a whole population change: half of it stays in the faintest and the brightest is one in five
+ *  hundred, so that what stands out is what is strong. */
+const STRONG = [0.5, 0.68, 0.8, 0.88, 0.93, 0.96, 0.98, 0.992, 0.998];
+
+/** The nine cut points of ``values``' magnitudes (from a strided sample of at most ``sample`` values, so a model's
+ *  whole population costs one sort of the sample). */
+export function strongCuts(values: ArrayLike<number>, sample = 20000): number[] {
   const n = values.length;
   if (n === 0) return new Array(9).fill(Infinity);
   const step = Math.max(1, Math.floor(n / sample));
@@ -306,10 +310,10 @@ export function decileCuts(values: ArrayLike<number>, sample = 20000): number[] 
   }
   picked.sort((a, b) => a - b);
   if (picked.length === 0) return new Array(9).fill(Infinity);
-  return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => picked[Math.min(picked.length - 1, Math.floor((d / 10) * picked.length))]);
+  return STRONG.map((share) => picked[Math.min(picked.length - 1, Math.floor(share * picked.length))]);
 }
 
-/** A magnitude's shade (0–9) against ``decileCuts``. */
+/** A magnitude's shade (0–9) against ``strongCuts``. */
 export function shadeOf(value: number, cuts: readonly number[]): number {
   const a = Math.abs(value);
   if (!Number.isFinite(a)) return 9;
@@ -360,12 +364,12 @@ export function fieldGeometry(fw: number, fh: number, count: number): { g: numbe
 }
 
 /** All's field in a plot ``width`` × ``height`` px over ``count`` columns: each column's cells fill
- *  its middle ``share`` (wider when the columns are narrow), 8 px in from the top and the bottom.
+ *  its middle ``share`` (wider when the columns are narrow, all of it where there is only one), 8 px in from the top and the bottom.
  *  The atlas paints, pins and hit-tests through this one layout. */
 export interface FieldLayout { colW: number; share: number; top: number; fh: number }
 
 export function fieldLayout(width: number, height: number, count: number, narrow: boolean): FieldLayout {
-  return { colW: count > 0 ? width / count : 0, share: narrow ? 0.7 : 0.62, top: 8, fh: height - 16 };
+  return { colW: count > 0 ? width / count : 0, share: count === 1 ? Math.max(0.5, 1 - 16 / width) : narrow ? 0.86 : 0.8, top: 8, fh: height - 16 };
 }
 
 /** Where neuron ``index`` of a ``total``-neuron layer sits in the field, in px from the plot's corner. */

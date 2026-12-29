@@ -79,6 +79,8 @@ export class Holding {
     // (Under a finger nobody sees anything: the glass stands above it.)
     const { x } = this.#place, y = this.#place.y - (this.touch ? this.r * 0.9 : 0), { layer, list } = near(this.#at, this.#layers, this.#each, x, y);
     const choose = () => {
+      // (One that has a name already is not given up for another that has one, too.)
+      if (this.on && this.found?.layer === layer && list.slice(0, 8).includes(this.found.index) && this.labels.label(this.found.unit, "mlp", "+")) return;
       const index = telling(this.labels, layer, list), place = stands(this.#at, this.#layers, layer, index);
       if (this.found?.layer === layer && this.found.index === index && this.found.x === place.x) return;
       this.found = { unit: `L${layer}/n${index}`, layer, index, pole: "+", ...place };

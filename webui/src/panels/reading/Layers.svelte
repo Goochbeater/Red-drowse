@@ -1,18 +1,26 @@
 <script lang="ts">
-  // When it settled on this word. The light runs from the first layer to the last, and gathers with the words each layer
-  // would have said, by how likely it held them. The glass stands over one layer; what that layer would have said is
-  // written under it, and in the place of the word itself. Each of those words can be followed back to what led to it.
+  // When it settled on this word, layer by layer. Every word that a layer would have said has a lane of its own, the light in
+  // it as wide as that layer was sure of it, and says what it is and how far it came. A line stands at one layer: under the
+  // picture is what that layer would have said, in numbers, and what in that layer pushed for the word that was written. Each
+  // word can be followed back to what led to it, and each neuron opened.
   import Waits from "../../lib/ui/Waits.svelte";
   import { untrack } from "svelte";
-  import { fadeIn, stagger } from "@stdlogits/logprob";
-  import { percent, type Rung } from "../../lib/simple/word";
+  import { fadeIn } from "@stdlogits/logprob";
+  import { percent, type Anatomy, type Rung } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
-  import { braid } from "../../lib/simple/braid";
+  import { steps } from "../../lib/simple/steps";
+  import { Named } from "../../lib/simple/named.svelte";
   import { clamp, told } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
+  import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { night, onNight } from "../../lib/night";
+  import { textWidth } from "../../lib/ui/textWidth.svelte";
+  import { unitShort } from "../../drawers/token/anatomy";
+  import { UnitLabels } from "../../drawers/token/labels.svelte";
+  import UnitMark from "../../lib/ui/UnitMark.svelte";
   import Scale from "../simple/Scale.svelte";
 
-  let { w, h, narrow, scene, rungs, word, settled, waiting, onlayer, onfollow }: {
+  let { w, h, narrow, scene, rungs, word, settled, waiting, anatomy = null, labels = undefined, onlayer, onfollow, onunit }: {
     w: number;
     h: number;
     narrow: boolean;
@@ -22,49 +30,64 @@
     /** The layer from which on it was this word. */
     settled: number | null;
     waiting: boolean;
+    /** What in each layer pushed for the word, and what those are called. */
+    anatomy?: Anatomy | null;
+    labels?: UnitLabels;
     /** The layer that is looked at, by its own best guess; null once nobody is looking. */
     onlayer?: (guess: string | null) => void;
     /** What led to a word at a layer; without a layer, to the word at the end. */
     onfollow?: (layer: number | null, word: { id: number | null; text: string }) => void;
+    onunit?: (unit: string, pole: "+" | "-" | null) => void;
   } = $props();
 
-  const n = $derived(Math.max(2, rungs.length)), pad = 14;
-  /** (On a phone on its side the words stand beside the picture: there is no room under it.) */
-  const beside = $derived(narrow && h < 300 && w > 520), pw = $derived(beside ? w - 218 : w);
-  const high = $derived(beside ? h - 40 : clamp(h * (narrow ? 0.46 : 0.5), 120, 330)), mid = $derived(high * 0.5), under = $derived(beside ? 0 : high + (narrow ? 56 : 76));
-  const X = (layer: number) => pad + ((pw - 2 * pad) * layer) / (n - 1);
-  const full = $derived(clamp(high * 0.1, 11, 30)), gap = $derived(clamp(high * 0.175, 24, 56));
-  const way = $derived(braid(rungs, word, { full, gap, most: narrow ? 5 : 7, step: (pw - 2 * pad) / (n - 1) }));
+  const n = $derived(Math.max(2, rungs.length)), pad = 10, tidy = (text: string): string => formatTokenDisplay(text).trim() || formatTokenDisplay(text);
+  /** (On a phone on its side what is told stands beside the picture: there is no room under it.) */
+  const beside = $derived(narrow && h < 300 && w > 520), pw = $derived(beside ? Math.round(w * 0.52) : w);
+  const high = $derived(beside ? h - 40 : clamp(h * (narrow ? 0.46 : 0.52), 130, 360)), mid = $derived(high / 2), under = $derived(beside ? 0 : high + (narrow ? 50 : 62));
+  const X = (layer: number) => pad + ((pw - 2 * pad) * layer) / (n - 1), step = $derived((pw - 2 * pad) / (n - 1));
+  const way = $derived(steps(rungs, word, { high, full: narrow ? 12 : 15, most: narrow ? 5 : 7 }));
 
   let at = $state<number | null>(null), held = $state(false);
-  const seen = $derived(clamp(at ?? settled ?? n - 1, 0, n - 1)), rung = $derived(rungs[seen] ?? null);
-  // (Over the last layer it still stands inside a phone's window.)
-  const r = $derived(clamp(high * 0.16, 24, narrow ? 26 : 46));
-  /** As large as it is likely, and no wider than its column. */
-  const size = (text: string, p: number) => Math.max(14, Math.min(clamp(16 + 13 * Math.sqrt(p), 16, 28), (beside ? w - pw - 74 : w - 60) / Math.max(1, text.trim().length * 0.56)));
+  const seen = $derived(clamp(at ?? settled ?? n - 1, 0, n - 1)), rung = $derived(rungs[seen] ?? null), guesses = $derived(rung !== null && rung.trust >= 0.5);
   // (Another word begins where that one was settled.)
   let of = untrack(() => rungs);
   $effect(() => { if (rungs !== of) { of = rungs; at = null; } });
-  $effect(() => { onlayer?.(at === null || !rung ? null : rung.trust >= 0.5 ? rung.top[0]?.text ?? null : null); return () => onlayer?.(null); });
+  $effect(() => { onlayer?.(at === null || !guesses ? null : rung?.top[0]?.text ?? null); return () => onlayer?.(null); });
 
-  const courses = $derived([{ key: "layers", braid: way.braid, lights: narrow ? 24_000 : 70_000, speed: 40, fade: 0.07, gather: 1, grain: 0.7, at: told((s) => [pad + (pw - 2 * pad) * s, mid, high * 0.4, 1] as const) }]);
-  $effect(() => { if (scene) { scene.floor = high; scene.mark([]); scene.fire(null); scene.lay(rungs.length ? courses : [], { seconds: 1.15 }); } });
-  $effect(() => { scene?.glass(rungs.length ? { x: X(seen), y: mid + way.off(seen), r, strength: 3.4 } : null); });
+  // (By day what is thin is hardly there: it is drawn fuller.)
+  let dark = $state(night());
+  $effect(() => onNight(() => { dark = night(); }));
+  const courses = $derived([{ key: "layers", braid: way.braid, lights: narrow ? 24_000 : 70_000, speed: 40, fade: 0.02, gather: 1, grain: 0.7, light: dark ? 1 : 1.7, at: told((s) => [pad + (pw - 2 * pad) * s, mid, high * 0.42, 1] as const) }]);
+  $effect(() => { if (scene) { scene.floor = high; scene.mark([]); scene.fire(null); scene.glass(null); scene.lay(rungs.length ? courses : [], { seconds: 1.15 }); } });
 
-  /** Names keep inside the picture, off the glass and off each other: one that would lie on a likelier one steps outward, or stays away. */
-  const labels = $derived.by(() => {
-    const set: { text: string; x: number; y: number; half: number }[] = [];
-    for (const one of way.labels.filter(({ final }) => !final).sort((a, b) => b.p - a.p)) {
-      const half = one.text.trim().length * 4 + 4, side = one.off <= 0 ? -1 : 1, x = clamp(X(one.layer), half, pw - half);
-      for (let y = clamp(mid + one.off + side * (full * one.p + 15), 9, high - 9), tries = 0; tries < 3; y += side * 18, tries += 1) {
-        if (y < 9 || y > high - 9) break;
-        if (set.some((other) => Math.abs(other.x - x) < other.half + half + 6 && Math.abs(other.y - y) < 18)) continue;
-        set.push({ ...one, x, y, half });
-        break;
-      }
-    }
-    return set;
+  /** Each word is named where it comes up, over its light, with the most it came to. */
+  const NAME = $derived(narrow ? 14.5 : 16);
+  const names = $derived(way.lanes.map((lane) => {
+    const text = tidy(lane.text), much = percent(lane.p), wide = textWidth(text, NAME, { weight: 600, family: "--text" }) + textWidth(much, 13, { weight: 500, family: "--text" }) + 24, x = clamp(X(lane.from) - 8, 0, Math.max(0, pw - wide));
+    return { ...lane, text, much, x, y: mid + lane.off - way.half(lane, lane.from, lane.from + wide / step) - 14, tint: depthTint(lane.from / Math.max(1, n - 1)) };
+  }));
+  /** What the layers before the first guess have taken in. */
+  function held_(read: Rung["read"], most: number): string[] {
+    const out: string[] = [], least = Math.max(3.5, 0.68 * Math.max(0, ...read.map(({ z }) => z)));
+    // (Pieces of a word that is there already say nothing new.)
+    for (const { text, z } of read) { const own = tidy(text).toLowerCase(); if (z >= least && /\p{L}{2}/u.test(own) && !out.some((one) => one.includes(own) || own.includes(one))) out.push(own); }
+    return out.slice(0, most);
+  }
+
+  /** The words a layer would have said, each once however it is written, and none that is hardly there. */
+  const said = $derived.by(() => {
+    const out: { text: string; p: number; id?: number; raw: string }[] = [];
+    for (const { text, p, id } of rung?.top ?? []) { const own = tidy(text), old = out.find((one) => one.text === own); if (old) old.p += p; else out.push({ text: own, p, id, raw: text }); }
+    return out.filter(({ p }, i) => p >= 0.001 || i < 1).slice(0, 5);
   });
+
+  const named = untrack(() => labels) ? new Named(() => labels!, () => units.map(({ unit, kind }) => ({ unit, kind }))) : null;
+  const pushed = $derived((anatomy?.layers ?? []).map((row) => [...row.neurons, ...(row.ov?.length ? row.ov : row.heads)].filter(({ contribution }) => Math.abs(contribution) >= 0.05).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, 5)
+    .map((one) => ({ unit: one.unit, kind: one.kind as "mlp" | "ov" | "head", layer: row.layer, by: one.contribution, gold: (one as { fitted?: boolean }).fitted === true, pole: (one.kind === "head" ? null : (one.activation ?? one.contribution) >= 0 ? "+" : "-") as "+" | "-" | null })).sort((a, b) => b.by - a.by)));
+  const units = $derived(pushed[seen] ?? []);
+  // (What every layer's are called is asked for at once: nobody waits for a name while the line moves.)
+  $effect(() => { if (labels && pushed.length) labels.want(pushed.flat()); });
+  const signed = (by: number) => `${by >= 0 ? "+" : "−"}${Math.abs(by).toFixed(Math.abs(by) < 0.95 ? 2 : 1)}`;
 
   function look(event: PointerEvent): void {
     if (event.type === "pointermove" && event.pointerType !== "mouse" && !held) return;
@@ -79,22 +102,38 @@
   }
 </script>
 
-<div class="layers">
+<div class="layers" class:narrow>
   {#if rungs.length}
-    <div class="way" role="slider" tabindex="0" aria-label="Layer" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={seen} aria-valuetext="Layer {seen}: {(rung?.trust ?? 0) >= 0.5 ? `${formatTokenDisplay(rung?.top[0]?.text ?? '').trim()}, ${percent(rung?.top[0]?.p ?? 0)}` : 'taking the words in'}" style:height="{high}px" style:width="{pw}px"
+    <div class="way" role="slider" tabindex="0" aria-label="Layer" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={seen} aria-valuetext="Layer {seen}: {guesses ? `${tidy(rung?.top[0]?.text ?? '')}, ${percent(rung?.top[0]?.p ?? 0)}` : 'taking the words in'}" style:height="{high}px" style:width="{pw}px"
       onpointermove={look} onpointerdown={(event) => { held = true; event.currentTarget.setPointerCapture(event.pointerId); look(event); }} onpointerup={() => { held = false; }} onpointercancel={() => { held = false; }} onkeydown={keys}>
-      {#each labels as one (one.text)}<span class="name" class:under={Math.abs(X(seen) - one.x) < r + one.text.length * 3 && Math.abs(mid + way.off(seen) - one.y) < r} style:left="{one.x}px" style:top="{one.y}px" in:fadeIn={{ delay: 500 }}>{formatTokenDisplay(one.text).trim() || formatTokenDisplay(one.text)}</span>{/each}
+      <i class="line" style:translate="{X(seen)}px 0"></i>
+      {#if way.early * step > 128}<p class="early" style:width="{way.early * step - 12}px">Still taking the words in</p>{/if}
+      {#each names as one (one.text)}<span class="name" class:own={one.final} class:on={guesses && rung?.top[0] && tidy(rung.top[0].text) === one.text} style:left="{one.x}px" style:top="{one.y}px" style:font-size="{NAME}px" style:--own={one.tint} in:fadeIn={{ delay: 420 }}>{one.text}<small>{one.much}</small></span>{/each}
     </div>
-    <div class="foot" style:top="{high + 6}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={seen} /></div>
+    <div class="foot" style:top="{high + 4}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={seen} /></div>
     {#if rung}
-      <div class="said" style:top="{under}px" style:left="{beside ? pw + 14 : 0}px">
-        {#if rung.trust >= 0.5 || !rung.read.length}
-          <ol class:led={onfollow}>{#each rung.top.slice(0, clamp(Math.floor((h - under - (onfollow ? 34 : 0)) / 36), 2, 6)) as { text, p, id }, i (i)}<li class:own={text === word}>
-            {#snippet told_()}<span class="p">{percent(p)}</span><span class="word" style:font-size="{size(text, p)}px">{formatTokenDisplay(text).trim() || formatTokenDisplay(text)}</span>{/snippet}
-            {#if onfollow}<button type="button" onclick={() => onfollow(seen === n - 1 && text === word ? null : rung.layer, { id: id ?? null, text })}>{@render told_()}</button>{:else}{@render told_()}{/if}
-          </li>{/each}</ol>
-          {#if onfollow}<p class="hint">Press a word to see what led to it.</p>{/if}
-        {:else}<p>Still taking the words in. It holds <i>{rung.read.slice(0, 5).map(({ text }) => text.trim()).join(", ")}</i>.</p>{/if}
+      <div class="under" class:two={!beside && w >= 500 && units.length > 0} style:top="{under}px" style:left="{beside ? pw + 24 : 0}px">
+        <section>
+          {#if guesses || !rung.read.length}
+            <h3>{seen === n - 1 ? "The last layer says" : `Layer ${seen} would say`}</h3>
+            <ol>{#each said as { text, p, id, raw } (text)}<li class:own={text === tidy(word)} style:--own={depthTint(rung.depth)}>
+              <button type="button" disabled={!onfollow} data-tip={onfollow ? "See what led to it" : undefined} onclick={() => onfollow?.(seen === n - 1 && raw === word ? null : rung.layer, { id: id ?? null, text: raw })}><b>{text}</b><i><em style:width="{Math.max(1.5, p * 100)}%"></em></i><span>{percent(p)}</span></button>
+            </li>{/each}</ol>
+          {:else}
+            {@const words = held_(rung.read, 6)}
+            <h3>Layer {seen} is still taking the words in</h3>
+            {#if words.length}<ul>{#each words as text (text)}<li>{text}</li>{/each}</ul>{:else}<p>No word stands out in it yet.</p>{/if}
+          {/if}
+        </section>
+        {#if units.length}
+          <section>
+            <h3>What it did for “{tidy(word)}”</h3>
+            {#each units as one (one.unit)}
+              {@const name = named?.of(one.unit, one.kind, one.pole, true) ?? { text: unitShort(one.unit), sure: false }}{@const tint = (one.gold ? depthTint2 : depthTint)(rung.depth) ?? "var(--tint)"}
+              <button type="button" class="unit" disabled={!onunit || one.kind === "head"} data-tip="{name.text} · {unitShort(one.unit)}" onclick={() => onunit?.(one.unit, one.pole)}><UnitMark kind={one.kind} {tint} fitted={one.gold} unit={one.unit} size={11} /><b class:quiet={!name.sure}>{name.text}</b><span class:less={one.by < 0}>{signed(one.by)}</span></button>
+            {/each}
+          </section>
+        {/if}
       </div>
     {/if}
   {:else if waiting}<Waits what="Reading its layers" />{/if}
@@ -103,22 +142,34 @@
 <style>
   .layers { position: absolute; inset: 0; }
   .way { position: relative; border-radius: var(--r-row); outline-offset: 4px; cursor: ew-resize; touch-action: pan-y; }
-  .name { position: absolute; isolation: isolate; translate: -50% -50%; color: var(--ink); font: 500 14px/18px var(--text); white-space: pre; text-shadow: 0 0 2px var(--under), 0 0 3px var(--under), 0 0 5px var(--under); pointer-events: none; transition: opacity var(--fast) var(--ease); }
-  /* (The light steps back behind it, however bright it is there.) */
-  .name::before { content: ""; position: absolute; z-index: -1; inset: -12px -22px; background: radial-gradient(closest-side, color-mix(in oklab, var(--under) 76%, transparent), color-mix(in oklab, var(--under) 52%, transparent) 45%, transparent); }
-  .under { opacity: 0; }
+  .line { position: absolute; left: -0.75px; top: 0; bottom: -6px; width: 1.5px; border-radius: 1px; background: linear-gradient(transparent, color-mix(in oklab, var(--ink) 62%, transparent) 14%, color-mix(in oklab, var(--ink) 62%, transparent)); pointer-events: none; transition: translate 90ms linear; }
+  .name { position: absolute; translate: 0 -50%; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--under) 80%, transparent)); color: var(--ink2); font: 600 16px/21px var(--text); white-space: pre; pointer-events: none; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+  .name small { margin-left: 7px; color: var(--ink2); font: 500 13px/20px var(--text); font-variant-numeric: tabular-nums; }
+  .name.own, .name.on { color: var(--ink); }
+  .name.on { background: color-mix(in oklab, var(--own) 24%, color-mix(in oklab, var(--under) 80%, transparent)); }
+  .early { position: absolute; left: 6px; bottom: 6px; color: var(--ink3); font: 500 13.5px/18px var(--text); text-wrap: balance; pointer-events: none; }
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
-  .said { position: absolute; left: 0; right: 0; }
-  ol { margin: 0; padding: 0; list-style: none; }
-  li, li button { display: flex; align-items: baseline; gap: 14px; height: 36px; }
-  li button { min-width: 0; margin-left: -8px; padding: 0 16px 0 8px; border: 0; border-radius: 12px; background: transparent; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
-  li button:active { background: var(--wash2); }
-  @media (hover: hover) { li button:hover { background: var(--wash); } li button:hover .word { color: var(--ink); } }
-  .p { flex: none; width: 46px; color: var(--ink3); font: 500 14px/34px var(--text); font-variant-numeric: tabular-nums; text-align: right; }
-  .word { overflow: hidden; color: var(--ink2); font-family: var(--display); font-weight: 600; line-height: 34px; white-space: pre; text-overflow: ellipsis; }
-  li:first-child .word { color: var(--ink); }
-  .own .word, .own:first-child .word { margin: 0 -8px; padding: 0 8px; border-radius: 9px; background: var(--tint); color: var(--paper); }
-  p { max-width: 34em; margin: 0; color: var(--ink2); font: 500 17px/28px var(--text); text-wrap: pretty; }
-  p i { color: var(--ink); font-style: normal; }
-  .hint { margin: 8px 0 0; color: var(--ink3); font: 400 14px/24px var(--text); }
+  .under { position: absolute; right: 0; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 26px 36px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -10px; padding: 0 10px 24px; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+  .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  section { min-width: 0; }
+  h3 { margin: 0 0 6px; color: var(--ink2); font: 600 14px/20px var(--text); font-variant-numeric: tabular-nums; }
+  ol, ul { margin: 0; padding: 0; list-style: none; }
+  button { display: flex; align-items: center; gap: 12px; width: calc(100% + 20px); height: 36px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  button:disabled { cursor: default; }
+  b { flex: 1; min-width: 0; overflow: hidden; font: 600 16px/24px var(--text); white-space: pre; text-overflow: ellipsis; }
+  ol b { color: var(--ink2); }
+  ol li:first-child b, .own b { color: var(--ink); }
+  ol i { flex: none; width: clamp(56px, 30%, 110px); height: 6px; }
+  em { display: block; height: 100%; border-radius: 3px; background: color-mix(in oklab, var(--own) 62%, transparent); transition: width var(--glide) var(--ease); }
+  .own em { background: var(--own); }
+  ol span, .unit span { flex: none; min-width: 44px; color: var(--ink2); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+  .unit { gap: 10px; }
+  .unit b { font-size: 15px; }
+  .unit .quiet { color: var(--ink2); font-weight: 500; }
+  .unit .less { color: var(--ink3); }
+  ul { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  ul li { padding: 0 10px; border-radius: 9px; background: var(--wash); color: var(--ink); font: 500 15px/32px var(--text); }
+  p { margin: 0; color: var(--ink2); font: 400 16px/26px var(--text); }
+  @media (pointer: coarse) { button { height: 44px; } }
+  @media (hover: hover) { button:not(:disabled):hover { background: var(--wash); } }
 </style>

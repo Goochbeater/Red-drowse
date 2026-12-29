@@ -1,5 +1,6 @@
 // What a model is called: "qwen3-1.7b" and "Qwen/Qwen3-1.7B" are both Qwen3 1.7B.
 import type { ModelArchitectureJSON } from "../types";
+import { kindsOf } from "./field";
 
 const NAMES: Record<string, string> = {
   gpt2: "GPT-2", gpt: "GPT", llama: "Llama", smollm: "SmolLM", smollm2: "SmolLM2", smollm3: "SmolLM3", olmo: "OLMo", olmo2: "OLMo 2", olmo3: "OLMo 3", olmoe: "OLMoE", olmicro: "Olmicro",
@@ -29,7 +30,7 @@ export function modelShape(shape: ModelArchitectureJSON | null | undefined): Sha
   const attention = shape.attention_neurons ? Math.max(0, ...shape.attention_neurons) : 0;
   return { layers: shape.layers, units: [shape.neurons_per_layer ?? 4 * shape.hidden_size, attention, 0], known: shape.neurons_per_layer !== null };
 }
-/** Every neuron in it: its MLPs', and its attention's where that is gated channel by channel. */
-export function neuronCount(shape: ModelArchitectureJSON): number {
-  return shape.layers * (shape.neurons_per_layer ?? 0) + (shape.attention_neurons ?? []).reduce((sum, n) => sum + n, 0);
+/** Every neuron its attention has, its own and those that were made for it. */
+export function attentionCount(shape: ModelArchitectureJSON): number {
+  return Array.from({ length: shape.layers }, (_, layer) => kindsOf(shape, "attention", layer)).flat().reduce((sum, { n }) => sum + n, 0);
 }
