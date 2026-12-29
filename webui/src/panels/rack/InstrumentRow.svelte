@@ -84,7 +84,7 @@
   .lead :global(.n.is-id) { font: 600 14px/20px var(--display); letter-spacing: -0.01em; }
   .lead :global(.ws) { color: var(--ink3); }
   .lead :global(.meta) { flex: none; }
-  .sub { min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: anywhere; }
+  .sub { min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: break-word; }
   .mark { display: grid; align-items: center; min-width: 0; }
   .mark :global(.bar) { width: 100%; }
   .value { color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
@@ -93,5 +93,12 @@
    * so a probe's name keeps its width. */
   @container (max-width: 360px) {
     .main { grid-template-columns: minmax(0, 1fr) 72px 40px; gap: var(--s2); }
+    /* (What a feature is called goes on under its ID, over the whole row: beside it, words would be broken in two.) */
+    .unit .main { grid-template: "lead mark value" auto "sub sub sub" auto / minmax(0, 1fr) 56px 44px; gap: 1px var(--s2); }
+    .unit .lead { grid-area: lead; }
+    .unit .mark { grid-area: mark; }
+    .unit .value { grid-area: value; }
+    .unit .sub { grid-area: sub; }
+    .unit .sub:empty { display: none; }
   }
 </style>
