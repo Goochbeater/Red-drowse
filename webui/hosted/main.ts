@@ -124,7 +124,7 @@ try {
     component = (await import("../src/hosted/ui/NotFound.svelte")).default;
   }
 } catch (error) {
-  if (!await recoverFromChunkLoadError(error, "bootstrap")) bootstrapError = error;
+  if (!await recoverFromChunkLoadError(error, "bootstrap")) { console.error(error); bootstrapError = error; }
 }
 
 function mountReplacingPrerender(component: Parameters<typeof mount>[0], props: Record<string, unknown>) {

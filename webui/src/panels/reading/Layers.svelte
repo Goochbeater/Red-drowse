@@ -9,18 +9,17 @@
   import { percent, type Anatomy, type Rung } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
   import { steps } from "../../lib/simple/steps";
-  import { Named } from "../../lib/simple/named.svelte";
+  import type { Named, Unnamed } from "../../lib/simple/named.svelte";
   import { clamp, told } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { night, onNight } from "../../lib/night";
   import { textWidth } from "../../lib/ui/textWidth.svelte";
   import { unitShort } from "../../drawers/token/anatomy";
-  import { UnitLabels } from "../../drawers/token/labels.svelte";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
   import Scale from "../simple/Scale.svelte";
 
-  let { w, h, narrow, scene, rungs, word, settled, waiting, anatomy = null, labels = undefined, onlayer, onfollow, onunit }: {
+  let { w, h, narrow, scene, rungs, word, settled, waiting, anatomy = null, called = undefined, onlayer, onfollow, onunit }: {
     w: number;
     h: number;
     narrow: boolean;
@@ -30,9 +29,9 @@
     /** The layer from which on it was this word. */
     settled: number | null;
     waiting: boolean;
-    /** What in each layer pushed for the word, and what those are called. */
     anatomy?: Anatomy | null;
-    labels?: UnitLabels;
+    /** What those that pushed in a layer are called: told what is on screen and what will be. (The homepage's example has none.) */
+    called?: (seen: () => readonly Unnamed[], all: () => readonly Unnamed[]) => Pick<Named, "of">;
     /** The layer that is looked at, by its own best guess; null once nobody is looking. */
     onlayer?: (guess: string | null) => void;
     /** What led to a word at a layer; without a layer, to the word at the end. */
@@ -81,12 +80,10 @@
     return out.filter(({ p }, i) => p >= 0.001 || i < 1).slice(0, 5);
   });
 
-  const named = untrack(() => labels) ? new Named(() => labels!, () => units.map(({ unit, kind }) => ({ unit, kind }))) : null;
+  const named = untrack(() => called)?.(() => units, () => pushed.flat()) ?? null;
   const pushed = $derived((anatomy?.layers ?? []).map((row) => [...row.neurons, ...(row.ov?.length ? row.ov : row.heads)].filter(({ contribution }) => Math.abs(contribution) >= 0.05).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, 5)
     .map((one) => ({ unit: one.unit, kind: one.kind as "mlp" | "ov" | "head", layer: row.layer, by: one.contribution, gold: (one as { fitted?: boolean }).fitted === true, pole: (one.kind === "head" ? null : (one.activation ?? one.contribution) >= 0 ? "+" : "-") as "+" | "-" | null })).sort((a, b) => b.by - a.by)));
   const units = $derived(pushed[seen] ?? []);
-  // (What every layer's are called is asked for at once: nobody waits for a name while the line moves.)
-  $effect(() => { if (labels && pushed.length) labels.want(pushed.flat()); });
   const signed = (by: number) => `${by >= 0 ? "+" : "−"}${Math.abs(by).toFixed(Math.abs(by) < 0.95 ? 2 : 1)}`;
 
   function look(event: PointerEvent): void {

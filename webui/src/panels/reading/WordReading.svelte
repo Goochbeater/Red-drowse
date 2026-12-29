@@ -26,6 +26,7 @@
   import Beside from "../simple/Beside.svelte";
   import Instead from "./Instead.svelte";
   import Layers from "./Layers.svelte";
+  import { Named, type Unnamed } from "../../lib/simple/named.svelte";
   import Neurons from "./Neurons.svelte";
   import Attention from "./Attention.svelte";
   import AttentionHeads from "./AttentionHeads.svelte";
@@ -49,6 +50,11 @@
 
   const TABS: { value: ReadingTab; label: string }[] = [{ value: "instead", label: "Instead" }, { value: "layers", label: "Layers" }, { value: "neurons", label: "Neurons" }, { value: "attention", label: "Attention" }];
   const data = new WordData();
+  /** What the neurons of every layer are called is asked for at once: nobody waits for a name while the line moves. */
+  const calledBy = (seen: () => readonly Unnamed[], all: () => readonly Unnamed[]): Named => {
+    $effect(() => { const list = all(); if (list.length) data.labels.want(list); });
+    return new Named(() => data.labels, seen);
+  };
 
   // (While another way is being written up to this place, what was read here stays.)
   let last: { tokens: readonly TokenScore[]; at: number; node: string | null } | null = null;
@@ -152,7 +158,7 @@
     {:else if blind || (tab === "attention" && shallow)}
       <div class="view need" in:fadeIn={{ duration: 160 }}><div class="get"><p>{unfitted ? "A lens turns what a layer holds into words. Looking inside a word goes through one." : "It reads what each layer ends with. Attention is read halfway through a layer and only some lenses reach that."}</p>{#if runtimeClient.mode === "http"}<button type="button" class="dw-button" onclick={() => { closeWordReading(); setAppMode("technical"); goto("artifacts", "lenses"); }}>{unfitted ? "Get a lens" : "Choose a lens"}</button>{/if}</div></div>
     {:else if tab === "layers"}
-      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} anatomy={own} labels={data.labels} onlayer={(text) => { guess = text; }} onfollow={follows ? follow : undefined} onunit={(unit, pole) => openNeuron(unit, pole)} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
+      <div class="view" in:fadeIn={{ duration: 160 }}><Layers {w} {h} narrow={place.narrow} {scene} rungs={lensless ? [] : data.rungs} word={token?.text ?? ""} {settled} waiting={data.loading} anatomy={own} called={calledBy} onlayer={(text) => { guess = text; }} onfollow={follows ? follow : undefined} onunit={(unit, pole) => openNeuron(unit, pole)} />{#if data.error && !data.rungs.length}<p class="error">{data.error}</p>{/if}</div>
     {:else if tab === "neurons"}
       <div class="view" in:fadeIn={{ duration: 160 }}><Neurons {w} {h} narrow={place.narrow} {scene} {data} anatomy={data.anatomy} layers={sessionState.info?.architecture?.layers ?? 24} word={word.trim()} onlit={() => { if (turn.nodeId && raw !== null) void data.light(turn.nodeId, raw); }} {ontry} onfollow={follows ? () => follow() : undefined} /></div>
     {:else if tab === "attention" && heeds}
