@@ -304,6 +304,15 @@ test("a word that was only pointed at doesn't stay in the answer once its readin
   await expect(reply(page).locator(".w.later")).toHaveCount(0);
 });
 
+test("in a window as low as a phone's on its side the field for a word of one's own is whole", async ({ page }) => {
+  await page.setViewportSize({ width: 874, height: 291 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  await reply(page).locator(".w").nth(2).click();
+  const field = (await reading(page).locator("form").boundingBox())!;
+  expect(field.y + field.height).toBeLessThanOrEqual(291 - 8);
+});
+
 test("the menu of an answer stays in a small window and clear of the header", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await openSimple(page);
