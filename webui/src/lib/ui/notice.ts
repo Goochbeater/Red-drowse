@@ -8,7 +8,7 @@ import { reducedMotion } from "@stdlogits/logprob";
 import { glazed } from "../river/panes";
 
 /** It comes to light where it stands. (Glass shows nothing of the page while what holds it is see-through: only its parts are.) */
-export const noticeIn = (_node: Element): TransitionConfig => reducedMotion() ? { duration: 0 } : { duration: 420, easing: cubicOut, css: (t, u) => `--here: ${t}; translate: 0 ${10 * u}px` };
+export const noticeIn = (_node: Element, { delay = 0 }: { delay?: number } = {}): TransitionConfig => reducedMotion() ? { duration: 0 } : { delay, duration: 420, easing: cubicOut, css: (t, u) => `--here: ${t}; translate: 0 ${10 * u}px` };
 export const noticeOut = (_node: Element): TransitionConfig => ({ duration: reducedMotion() ? 0 : 270, css: (t) => `--here: ${Math.max(0, 1.5 * t - 0.5)}` });
 
 /** The glass of it: it stays where it is while the page goes by. */

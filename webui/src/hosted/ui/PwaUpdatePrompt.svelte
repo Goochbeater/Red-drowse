@@ -321,7 +321,7 @@
       </div>
     </div>
   {:else if confirmation}
-    <div class="notice pwa-notice pwa-confirmation" data-catch role="status" aria-live="polite" aria-atomic="true" {@attach glass} in:noticeIn out:noticeOut>
+    <div class="notice pwa-notice pwa-confirmation" data-catch role="status" aria-live="polite" aria-atomic="true" {@attach glass} in:noticeIn={{ delay: 170 }} out:noticeOut>
       <div class="says"><span>{confirmation}</span></div>
     </div>
   {/if}
@@ -329,4 +329,6 @@
 
 <style>
   .pwa-notices { z-index: 45; }
+  /* (One that another takes the place of goes where it stands.) */
+  .pwa-notices > :global(.notice[inert]:not(:only-child)) { position: absolute; inset-inline: 0; bottom: 0; }
 </style>

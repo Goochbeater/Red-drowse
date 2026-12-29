@@ -66,8 +66,10 @@ export function standsOver(by: Lamp, scene: object, all: DOMRect, middle: number
     if (pane.by === by || !pane.by) { if (Math.hypot(at[0] - pane.at[0], at[1] - pane.at[1]) > 0.6) pane.rests = now; pane.at = at; }
     // (While the page is scrolled under a pane that stays, the picture would draw it a moment late: it is the page's own until then.)
     const still = !pane.stays || now - pane.rests > 140;
-    const mine = pane.not !== scene && still && box.width > 1 && box.left > all.left - 1 && box.right < all.right + 1 && box.top > all.top - 1 && box.bottom < all.bottom + 1 && uncovered(pane, box, now);
-    if (!still && pane.stays) on = true;
+    // (And one that is on its way out goes in the light it stood in.)
+    const goes = pane.stays && pane.scene === scene && pane.el.closest("[inert]") !== null;
+    const mine = goes || pane.not !== scene && still && box.width > 1 && box.left > all.left - 1 && box.right < all.right + 1 && box.top > all.top - 1 && box.bottom < all.bottom + 1 && uncovered(pane, box, now);
+    if (!still) on = true;
     if (mine && pane.scene !== scene) {
       // (Where another stood just here on the page before, this one goes on in its light.)
       let was: Glazed | null = null;
