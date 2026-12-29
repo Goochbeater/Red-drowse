@@ -6,7 +6,8 @@ import { createServer } from "vite";
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 
 try {
-  const { FOOT, FULL, HEAD, TOLD, brief, layMap, looksOf, mains, standKey, turns } = await server.ssrLoadModule("/src/lib/simple/circuitMap.ts");
+  const { FOOT, FULL, HEAD, TOLD, layMap, looksOf, mains, standKey, turns } = await server.ssrLoadModule("/src/lib/simple/circuitMap.ts");
+  const { brief } = await server.ssrLoadModule("/src/lib/brief.ts");
 
   let seed = 7;
   const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; }, pick = (n) => Math.floor(rnd() * n);
