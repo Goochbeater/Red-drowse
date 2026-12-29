@@ -140,9 +140,11 @@
   /** What is said of the one that is pointed at, or else of the one that was chosen: beside the glass where there is room. */
   const card = $derived.by(() => {
     if (!at) return null;
-    const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
-    if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - 72)), wide, side: right ? "right" : "left" };
-    const over = at.y - far - 66 > bar - 4;
+    const far = (fine ? r : 13) + 12, over = at.y - far - 66 > bar - 4, room = Math.max(at.x, w - at.x) - far - 10;
+    // (In a low window there is no height over or under it, so what's beside it is used.)
+    const beside = !over && at.y + far + 72 > h - foot && room >= 190;
+    const wide = Math.min(336, beside ? room : w - 24), right = at.x + far + wide <= w - 10, left = at.x - far - wide >= 10;
+    if ((beside || w >= 560) && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - 72)), wide, side: right ? "right" : "left" };
     return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: over ? at.y - far - 66 : at.y + far, wide, side: over ? "above" : "below" };
   });
   const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
