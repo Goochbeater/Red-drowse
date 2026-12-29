@@ -131,3 +131,7 @@ export function loud(peaks: Peaks, blocks: readonly Pick<Block, "layer" | "kind"
   }
   return out.sort((a, b) => b.share - a.share).slice(0, most);
 }
+
+/** What the map doesn't put up by itself: a neuron for sex, insults or harm keeps its light there and is told by its name to whoever presses it. */
+const COARSE = /\b(?:sex\w*|porn\w*|erotic\w*|genital\w*|nud(?:e|ity)|incest\w*|rap(?:e|ed|ist)\b|masturbat\w*|fetish\w*|obscen\w*|profan\w*|vulgar\w*|swear words?|curse words?|slurs?|racist|suicid\w*|self-harm)/iu;
+export const unasked = (name: string): boolean => COARSE.test(name);
