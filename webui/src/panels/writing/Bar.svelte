@@ -26,9 +26,13 @@
     onsubmit: () => void;
   } = $props();
   let go: HTMLButtonElement;
+  /** (Stop is pressed as it comes to its end by itself: that isn't meant to have it go on.) */
+  const SLIP = 450;
+  let ended = -SLIP, was = false;
+  $effect(() => { if (was && !going) ended = performance.now(); was = going; });
   function submit(event: Event): void {
     event.preventDefault();
-    if (!going && !able) return;
+    if (!going && (!able || (!waits && performance.now() - ended < SLIP))) return;
     const box = go.getBoundingClientRect();
     if (!going) stir(go, box.left + box.width / 2, box.top + box.height / 2, 1.5);
     onsubmit();
