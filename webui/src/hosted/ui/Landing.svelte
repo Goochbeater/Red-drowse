@@ -50,6 +50,10 @@
   let chosen = $state.raw(written);
   let pointed = $state.raw<Next | null>(null);
   const shown = $derived(pointed ?? chosen);
+  /** A row is pointed at by a pointer that moves, not by the page scrolled under one, and once it stands in its place. */
+  function point(event: PointerEvent, next: Next): void {
+    if ((event.movementX || event.movementY) && /^(?:none|0px)$/.test(getComputedStyle(event.currentTarget as HTMLElement).translate)) pointed = next;
+  }
   function leave(event: FocusEvent) {
     const into = event.relatedTarget;
     if (!(into instanceof Node) || !(event.currentTarget as HTMLElement).contains(into)) pointed = null;
@@ -255,7 +259,7 @@
         </div>
         <div class="next" role="group" aria-label={`What ${heroModel} expected after “${heroContext}”. Choose one to put it in the sentence.`} onpointerleave={() => (pointed = null)} onfocusout={leave}>
           {#each heroNext as next, i (next.token)}
-            <button type="button" class="row" use:comes={{ after: 420 + 70 * i }} bind:this={rows[i]} aria-pressed={next === chosen} class:on={next === shown} style:--p={next.p} style:--size={Math.sqrt(next.p / heroNext[0].p)} onclick={() => (chosen = next)} onpointerenter={() => (pointed = next)} onfocus={() => (pointed = next)}>
+            <button type="button" class="row" use:comes={{ after: 420 + 70 * i }} bind:this={rows[i]} aria-pressed={next === chosen} class:on={next === shown} style:--p={next.p} style:--size={Math.sqrt(next.p / heroNext[0].p)} onclick={() => (chosen = next)} onpointermove={(event) => point(event, next)} onfocus={() => (pointed = next)}>
               <span class="word">{next.token.trim()}</span>
               <span class="pct">{percent(next.p)}{next.wrote ? " · it wrote this" : ""}</span>
             </button>
