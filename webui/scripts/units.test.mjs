@@ -142,7 +142,7 @@ try {
   const units = await server.ssrLoadModule("/src/lib/units.ts");
   const {
     parseUnit, absentUnit, isFitted, unitTitle, lensText, orderedHalves, mergedTokens, withAgreement, unitFacts, labelText, scaleText,
-    firesOn, peakIndex, decodeFloat16, decileCuts, shadeOf, strongestColumns, fieldGeometry, parseQuery,
+    firesOn, peakIndex, decodeFloat16, strongCuts, shadeOf, strongestColumns, fieldGeometry, parseQuery,
     peakPole,
   } = units;
   const { unitTermProblem } = await server.ssrLoadModule("/src/lib/unitTerms.ts");
@@ -240,11 +240,13 @@ try {
 
   assert.deepEqual([...decodeFloat16(f16([1, -2, 0.5, 0, 65504, 3.5]))], [1, -2, 0.5, 0, 65504, 3.5]);
   assert.ok(Math.abs(decodeFloat16(f16([0.1]))[0] - 0.1) < 1e-3);
-  const cuts = decileCuts(Float32Array.from({ length: 100 }, (_, i) => i - 50));
+  const cuts = strongCuts(Float32Array.from({ length: 100 }, (_, i) => i - 50));
   assert.equal(cuts.length, 9);
   assert.equal(shadeOf(0, cuts), 0);
   assert.equal(shadeOf(-50, cuts), 9, "a shade is by magnitude");
-  assert.deepEqual(decileCuts([]), new Array(9).fill(Infinity));
+  const shades = Array.from({ length: 1000 }, (_, i) => shadeOf(i, strongCuts(Float32Array.from({ length: 1000 }, (_, i) => i))));
+  assert.ok(Math.abs(shades.filter((shade) => shade === 0).length - 500) < 3 && shades.filter((shade) => shade === 9).length <= 4, "half of them stay faint and few are at their brightest");
+  assert.deepEqual(strongCuts([]), new Array(9).fill(Infinity));
 
   // The strongest of each layer, sorted, shaded by rank among every bar shown.
   const cols = strongestColumns([
@@ -408,7 +410,7 @@ try {
   const { render } = await server.ssrLoadModule("svelte/server");
   const { chatLog } = await server.ssrLoadModule("/src/lib/stores/chat.svelte.ts");
   const { default: UnitView } = await server.ssrLoadModule("/src/panels/inspector/UnitView.svelte");
-  const { default: UnitsRoom } = await server.ssrLoadModule("/src/panels/rooms/UnitsRoom.svelte");
+  const { default: UnitsRoom, atlasOf } = await server.ssrLoadModule("/src/panels/rooms/UnitsRoom.svelte");
   const settle = () => new Promise(resolve => setTimeout(resolve, 0));
   // The Artifacts room draws a panel section (here the unit catalog) under its section tabs.
   const { default: ArtifactsRoom } = await server.ssrLoadModule("/src/panels/rooms/ArtifactsRoom.svelte");
@@ -505,7 +507,7 @@ try {
   // reply, each unit at its peak over it; at a token, the strongest units there (its population).
   const selectionStore = await server.ssrLoadModule("/src/lib/stores/selection.svelte.ts");
   const { default: TokenStrip } = await server.ssrLoadModule("/src/panels/rooms/TokenStrip.svelte");
-  store.requestNodeActivity("n1", { top: 1024 });
+  store.requestNodeActivity("n1", { top: 1024, whole: true });
   store.requestUnitRead("L3/n3", true);
   store.requestNodeActivity("n1", { units: ["L3/n3"], top: 1 });
   await settle();
@@ -527,6 +529,16 @@ try {
   assert.match(strip, /token 5 of 5/);
   store.requestNodeActivity("n1", { top: 1024, rawIndex: 4 });
   await settle();
+  // All: every neuron the model has, chosen in the picture itself. Its layers are the keyboard's stops.
+  html = render(UnitsRoom, {}).body;
+  {
+    const atlas = html.slice(html.indexOf('aria-label="Layers"'), html.indexOf('aria-label="Results"'));
+    assert.match(html, /data-tip="all 8 a layer, in the order of their numbers"/);
+    assert.equal((atlas.match(/<button[^>]*class="u\b/g) ?? []).length, 0);
+    assert.equal((atlas.match(/tabindex="0"/g) ?? []).length, 1, "one keyboard stop");
+    assert.match(html, />Open layer 3</);
+  }
+  atlasOf.every = false;
   html = render(UnitsRoom, {}).body;
   assert.match(html, /Most active here/);
   assert.match(html, /32 neurons/);
@@ -593,7 +605,7 @@ try {
   selectionStore.clearSelection();
   store.forgetUnits();
   await store.loadCatalog();
-  store.requestNodeActivity("n1", { top: 1024 });
+  store.requestNodeActivity("n1", { top: 1024, whole: true });
   store.requestUnitRead("L3/n3", true);
   store.requestNodeActivity("n1", { units: ["L3/n3"], top: 1 });
   await settle();

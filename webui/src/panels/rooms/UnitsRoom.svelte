@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** Whether the atlas has every unit of a layer or its strongest: as it was left. */
+  export const atlasOf = $state({ every: true });
+</script>
+
 <script lang="ts">
   // The Units room (the Units canvas): the model's neurons, its attention's and its heads on this conversation, read at
   // the token cursor (TokenStrip: a token of any turn, prompt tokens included, or the whole reply).
@@ -67,7 +72,6 @@
   let kind = $state<Kind>("mlp");
   /** Which side of attention is read. */
   let side = $state<AttentionKind>("ov");
-  let every = $state(true);
   /** The layer that stands by itself in the atlas. */
   let open = $state<number | null>(null);
   let filter = $state<Filter>("active");
@@ -321,8 +325,9 @@
   // ---------- the atlas
   /** Every unit of the kind in view, layer by layer: what each came to, or nothing yet. */
   const field = $derived.by<(AtlasField & { known: boolean }) | null>(() => {
-    if (!every || kind === "head" || !shape || (kind === "attention" && !hasAttention(shape))) return null;
-    const own = Array.from({ length: nLayers }, (_, L) => kind === "mlp" ? { kind: "mlp" as UnitKind, n: shape.neurons_per_layer ?? 0 } : kindsOf(shape, "attention", L).find((one) => one.kind === side || (one.kind === "qk" && side !== "ov")) ?? { kind: side as UnitKind, n: 0 });
+    const each = shape?.neurons_per_layer ?? pop?.nNeurons ?? 0;
+    if (!atlasOf.every || kind === "head" || !nLayers || (kind === "attention" ? !shape || !hasAttention(shape) : !each)) return null;
+    const own = Array.from({ length: nLayers }, (_, L) => kind === "mlp" ? { kind: "mlp" as UnitKind, n: each } : kindsOf(shape, "attention", L).find((one) => one.kind === side || (one.kind === "qk" && side !== "ov")) ?? { kind: side as UnitKind, n: 0 });
     const peaks = kind === "mlp" ? (whole ? readPeaks(data?.peaks) : new Map((pop?.neurons ?? []).map((values, i) => [peakKey(pop!.layers[i], "mlp"), values]))) : readPeaks(attended?.peaks);
     const layers = own.map(({ kind: made, n }, L) => peaks.get(peakKey(L, made)) ?? new Float32Array(n)), flat = new Float32Array(layers.reduce((n, a) => n + a.length, 0));
     let at = 0;
@@ -435,7 +440,7 @@
     <section class="atlas-sec" aria-label="Atlas" bind:clientWidth={atlasWidth}>
       <div class="over">
         <span class="ah">
-          {#if focusToken && (kind === "head" || every || !word)}<span class="head" data-tip={subset || undefined}>At <Token token={focusToken.token} /></span>{:else if word && !showAll}<span class="head" data-tip={subset || undefined}>Writes <Token token={word.shown} /></span>{:else if whole && data}<span class="head" data-tip={subset || undefined}>This reply, at each unit's peak</span>{:else if showAll}<span class="head" data-tip={subset || undefined}>{open !== null ? "Every unit of this layer" : "Every unit of the model"}</span>{/if}
+          {#if focusToken && (kind === "head" || atlasOf.every || !word)}<span class="head" data-tip={subset || undefined}>At <Token token={focusToken.token} /></span>{:else if word && !showAll}<span class="head" data-tip={subset || undefined}>Writes <Token token={word.shown} /></span>{:else if whole && data}<span class="head" data-tip={subset || undefined}>This reply, at each unit's peak</span>{:else if showAll}<span class="head" data-tip={subset || undefined}>{open !== null ? "Every unit of this layer" : "Every unit of the model"}</span>{/if}
           <span class="meta"><MorphText text={layerFact} /></span>
         </span>
         <span class="turn">
@@ -444,7 +449,7 @@
             <button type="button" class="dw-quiet" onclick={() => { open = null; }}>All layers</button>
           {:else}
             {#if kind !== "head" && (target || showAll)}
-              <Segmented label="Which neurons" value={every ? "all" : "strongest"} onchange={(v) => (every = v === "all")}
+              <Segmented label="Which neurons" value={atlasOf.every ? "all" : "strongest"} onchange={(v) => (atlasOf.every = v === "all")}
                 options={[{ value: "all", label: "All", hint: "Every one of every layer, in the order of their numbers" }, { value: "strongest", label: "Strongest", hint: "The 40 strongest of each layer" }]} />
             {/if}
             {#if showAll && nLayers > 1}<button type="button" class="dw-quiet" onclick={() => { open = atLayer; layer = atLayer; }}>Open layer {atLayer}</button>{/if}
