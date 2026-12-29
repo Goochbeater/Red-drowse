@@ -131,7 +131,7 @@
 
 <div class="dw-sec-head">
   <ChatName {name} lines={2} />
-  {#if branches > 0}<span class="meta">{branches} {branches === 1 ? "branch" : "branches"}</span>{/if}
+  {#if branches > 1}<span class="meta">{branches} branches</span>{/if}
 </div>
 {#if format}<ConversationFormat />{/if}
 
@@ -149,32 +149,35 @@
   <p class="meta empty">Nothing yet</p>
 {/if}
 
-<div class="dw-row">
-  <button type="button" class="dw-text" onclick={() => view("map")}>Map</button>
-  <button type="button" class="dw-text" onclick={() => view("weave")}>Weave</button>
+<div class="two">
+  <button type="button" class="dw-quiet" onclick={() => view("map")}>Map</button>
+  <button type="button" class="dw-quiet" onclick={() => view("weave")}>Weave</button>
 </div>
 
 <div class="dw-sec">
-  <span class="head">Earlier</span>
   {#if earlier.length}
+    <span class="head">Earlier</span>
     <div class="dw-nodes">
       {#each earlier as row (row.id)}
-        <button type="button" class="dw-nodeRow" aria-busy={opening === row.id} disabled={genStatus.active} onclick={() => void open(row)}>
+        <button type="button" class="dw-nodeRow chat" data-accent={row.accent ?? "purple"} aria-busy={opening === row.id} disabled={genStatus.active} onclick={() => void open(row)}>
           <span class="dw-pip"></span>
-          <span><span class="dw-snip">{row.name}</span><span class="meta">{row.threadCount} {row.threadCount === 1 ? "branch" : "branches"}</span></span>
+          <span><span class="dw-snip">{row.name}</span>{#if row.threadCount > 1}<span class="meta">{row.threadCount} branches</span>{/if}</span>
         </button>
       {/each}
     </div>
   {/if}
-  <div class="dw-row all">
-    <button type="button" class="dw-text" disabled={genStatus.active || loomTree.nodes.size <= 1} onclick={() => void begin()}>New chat</button>
-    <button type="button" class="dw-text" onclick={() => openDrawer("load_conversation")}>Saved chats</button>
+  <div class="two">
+    <button type="button" class="dw-quiet" disabled={genStatus.active || loomTree.nodes.size <= 1} onclick={() => void begin()}>New chat</button>
+    <button type="button" class="dw-quiet" onclick={() => openDrawer("load_conversation")}>Saved chats</button>
   </div>
 </div>
 
 <style>
   .empty { padding: 0 var(--s3); }
-  .all { justify-self: start; }
+  /* (Two and two, each as wide as the other.) */
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); max-width: 264px; }
+  .two .dw-quiet { justify-content: center; padding: 0 var(--s2); white-space: nowrap; }
+  .chat .dw-pip { background: var(--accent); }
   .dw-nodeRow:disabled { opacity: 0.4; cursor: default; }
   /* The turns below the chosen one: ink at low alpha, until the pointer is on one. */
   .after { color: color-mix(in oklab, var(--ink) 40%, transparent); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }

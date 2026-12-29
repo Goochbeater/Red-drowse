@@ -1362,7 +1362,7 @@
 
     <form
       id="conversation-composer"
-      class="dw-compose"
+      class="dw-compose pane-field"
       class:pointer-held={composerPointerHeld}
       onsubmit={(ev) => { ev.preventDefault(); doSend(); }}
     >
@@ -1377,22 +1377,22 @@
         aria-label={`Compose as ${authoredLabel}`}
       ></textarea>
       <div class="dw-compose-row">
-        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={phone || short.current ? samplingSummary : "Sampling settings"}>{phone || short.current ? samplingShort : samplingSummary}</button>
+        <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={samplingSummary}><span class="long">{samplingSummary}</span><span class="brief" aria-hidden="true">{samplingShort}</span></button>
         {#if phone}
-          <button type="button" class="dw-text small more" aria-expanded={extrasOpen} aria-controls="composer-extras"
+          <button type="button" class="dw-text more" aria-expanded={extrasOpen} aria-controls="composer-extras"
             onclick={() => (extrasOpen = !extrasOpen)}>More</button>
         {/if}
         <span class="extras" id="composer-extras" class:folded={phone && !extrasOpen}>
-        <button type="button" class="dw-text small turn-plan-summary" aria-expanded={rolePlanOpen} aria-controls="turn-role-controls"
+        <button type="button" class="dw-text turn-plan-summary" aria-expanded={rolePlanOpen} aria-controls="turn-role-controls"
           onclick={() => setRolePlanOpen(!rolePlanOpen)} data-tip="Who writes the next turn">{rolePlanSummary}</button>
         {#if thinkingInputSupported}
-          <button type="button" class="dw-text small" aria-pressed={thinkingOpen || thinkingDraft.trim() !== ""}
+          <button type="button" class="dw-text" aria-pressed={thinkingOpen || thinkingDraft.trim() !== ""}
             onclick={() => (thinkingOpen = !thinkingOpen)}>Reasoning</button>
         {/if}
-        <button type="button" class="dw-text small" aria-expanded={readingOpen} aria-controls="chat-reading-tools"
+        <button type="button" class="dw-text" aria-expanded={readingOpen} aria-controls="chat-reading-tools"
           onclick={() => (readingOpen = !readingOpen)}>Colors</button>
         {#if canClearConversation}
-          <button type="button" class="dw-text small clear-conversation" class:armed={clearConversationArmed}
+          <button type="button" class="dw-text clear-conversation" class:armed={clearConversationArmed}
             onmousedown={(event) => {
               if (event.button !== 0) return;
               event.preventDefault();
@@ -1621,12 +1621,14 @@
   .thinking-input { width: 100%; min-height: 40px; padding: 0; border: 0; outline: 0; resize: vertical; background: transparent; color: var(--ink); font: var(--type-small); font-style: italic; }
 
   .dw-compose .input { width: 100%; }
-  .dw-compose-row { gap: var(--s2) var(--s4); }
   .extras { display: contents; }
   .small { font: var(--type-meta); }
-  /* The sampling summary takes the row's free space, so Send keeps the right edge on one line and,
-   * when the row wraps, its own auto margin keeps it there instead of flush left. */
-  .dw-sampling { min-width: 0; flex: 1 1 auto; }
+  /* The tools stand together at the start and Send at the end, also where the row wraps. Without the room for it, the
+   * sampling is said in letters. */
+  .dw-sampling { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .dw-compose { container-type: inline-size; }
+  .brief { display: none; }
+  @container (max-width: 620px) { .long { display: none; } .brief { display: inline; } }
   .send { display: inline-flex; align-items: center; gap: var(--s2); margin-left: auto; }
   .stop.held { visibility: hidden; }
   .turn-plan-summary { max-width: 24ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1639,12 +1641,13 @@
     .dock { padding: var(--s2) var(--s4) var(--s4); }
     @media (max-height: 520px) { .dock { gap: 0; padding-top: 0; padding-bottom: var(--s3); } }
     .turn-plan { grid-template-columns: minmax(0, 1fr); }
-    .dw-compose { gap: var(--s1); padding: var(--s2) var(--s2) var(--s2) var(--s4); }
-    .dw-compose .input { min-height: 32px; }
-    .dw-compose-row { min-height: 44px; flex-wrap: wrap; gap: 0 var(--s3); }
-    .dw-compose-row .dw-sampling { flex: 1 1 0; min-width: 0; min-height: 44px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-right: 0; }
+    .dw-compose .input { min-height: 40px; }
+    /* (It stands on the window's edge, where a wide shadow would be cut.) */
+    .dw-compose { --float: 0 1px 9px rgb(20 22 60 / 0.13); }
+    .dw-compose-row { min-height: 44px; flex-wrap: wrap; gap: 0 4px; }
+    .dw-compose-row .dw-sampling { flex: 0 1 auto; min-height: 44px; }
     .more { flex: none; min-height: 44px; }
-    .extras { order: 3; display: flex; flex: 1 0 100%; gap: var(--s4); overflow-x: auto; scrollbar-width: none; }
+    .extras { order: 3; display: flex; flex: 1 0 100%; gap: 4px; overflow-x: auto; scrollbar-width: none; }
     .extras.folded { display: none; }
     .extras > * { flex: none; min-height: 44px; }
     .extras .turn-plan-summary { max-width: none; }
@@ -1652,10 +1655,9 @@
   }
   @media (min-width: 721px) and (min-height: 521px) and (max-height: 620px) {
     .dock { gap: 4px; padding-bottom: var(--s3); }
-    .dw-compose { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 6px 6px 6px var(--s4); }
-    .dw-compose .input { min-height: 32px; }
+    .dw-compose { grid-template-columns: minmax(0, 1fr); }
+    .dw-compose .input { min-height: 40px; }
     .dw-compose-row { flex-wrap: nowrap; }
-    .dw-compose-row .dw-sampling { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .turn-plan-summary { max-width: 16ch; }
   }
 </style>

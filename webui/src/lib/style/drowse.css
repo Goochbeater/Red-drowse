@@ -78,7 +78,7 @@
 
 .dw-turn { display: grid; gap: var(--s2); min-width: 0; }
 .dw-seat { color: var(--ink3); font: var(--type-meta); }
-.dw-user { justify-self: end; max-width: 88%; margin: 0; padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dw-user { justify-self: end; max-width: 88%; margin: 0; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dw-said { margin: 0; color: var(--ink); font: var(--type-body); line-height: 32px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dw-under { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); color: var(--ink3); font: var(--type-meta); }
 /* The tint key: the swatch and what the words are coloured by. */
@@ -102,14 +102,20 @@
 .dw-add { height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink3); font: var(--type-control); cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
 .dw-add:hover, .dw-add[aria-expanded="true"] { color: var(--ink); background: var(--wash); }
 
-.dw-compose { display: grid; gap: var(--s2); padding: var(--s3) var(--s3) var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); }
+/* The same box as in Simple: glass, with what is pressed in it as round as it is. */
+.dw-compose { display: grid; padding: 8px; }
+.dw-compose.pane-field::before { background: var(--pane-bg); }
 /* A field that is being written in is marked in the tint: it is where one is, as a chosen thing is. */
 :where(textarea, input:not([type="range"], [type="checkbox"], [type="radio"])):focus-visible { outline: 2px solid var(--tint); outline-offset: 0; }
 /* (Quietly where a press chose it: the caret is in it.) */
 :where(:root[data-input-modality="pointer"]:not([data-look="plain"]) :is(textarea, input:not([type="range"], [type="checkbox"], [type="radio"]))):focus-visible { outline: 1px solid color-mix(in oklab, var(--tint) 46%, transparent); }
-.dw-compose textarea { min-height: 48px; padding: var(--s1) 0 0; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink); font: var(--type-body); }
+.dw-compose textarea { min-height: 62px; padding: 9px 12px 5px 14px; border: 0; outline: 0; resize: none; background: transparent; color: var(--ink); font: var(--type-body); }
 .dw-compose textarea::placeholder { color: var(--ink3); }
-.dw-compose-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.dw-compose-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dw-compose-row :is(.dw-text, .dw-sampling) { height: 40px; padding: 0 12px; border-radius: 20px; color: var(--ink2); font: var(--type-control); transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+.dw-compose-row :is(.dw-text, .dw-sampling)[aria-expanded="true"], .dw-compose-row .dw-text[aria-pressed="true"] { background: color-mix(in oklab, var(--tint) 13%, transparent); color: var(--ink); }
+@media (hover: hover) { .dw-compose-row :is(.dw-text, .dw-sampling):hover { background: color-mix(in oklab, var(--tint) 10%, transparent); color: var(--ink); } }
+.dw-compose-row .dw-button, .dw-compose-row .dw-quiet { height: 40px; }
 .dw-sampling { margin-right: auto; padding: 0; border: 0; background: transparent; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; transition: color var(--fast) var(--ease); }
 .dw-sampling:hover { color: var(--ink); }
 
@@ -127,6 +133,7 @@
 .dw-sec { display: grid; gap: var(--s3); min-width: 0; }
 .dw-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s4); min-width: 0; }
 .dw-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.dw-row > .dw-text + .dw-text { margin-left: var(--s2); }
 
 /* ---------- the plain buttons: one filled, one quiet on a wash, one text only */
 
@@ -203,6 +210,15 @@
  * and their shadows too. Paper itself stays white. --much is how far a chip takes on the color of what it belongs to: a
  * neuron's layer, or (--tint) what you say yourself. */
 :root {
+  /* (Rounder than Logprob's own, to stand beside the message box and the pills.) */
+  --r-chip: 8px;
+  --r-col: 14px;
+  --r-box: 18px;
+  --r-row: 22px;
+  --r-pane: 28px;
+  /* What stands between a dialog's edge and what is in it. */
+  --dlg: 28px;
+  --dlg-top: 22px;
   --wash: #f2f4fc;
   --wash2: #e8eaf7;
   --ink3: #5d6577;
@@ -218,6 +234,7 @@
   --solid: #edf0fb;
   --solid2: #e0e4f6;
 }
+@media (max-width: 720px), (max-height: 520px) { :root { --dlg: 20px; --dlg-top: 16px; } }
 /* (The night's quieter inks, a little lighter than Logprob's: they stand beside light here.) */
 :root[data-theme="dark"] { --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ink2: #bac2d1; --ink3: #98a1b4; --menu: var(--wash); --veil: rgb(4 5 9 / 0.66); --solid: #212433; --solid2: #2e3346; --pane-bg: color-mix(in oklab, var(--wash) 97%, transparent); --pane-edge: color-mix(in oklab, var(--ink) 12%, transparent); } }

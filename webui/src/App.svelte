@@ -6,7 +6,7 @@
   // On a narrow screen the rooms are a row of their own under the header, which scrolls sideways.
   // Tools that are neither a room nor a selection open as a dialog over the page.
   import { onMount, tick } from "svelte";
-  import { Icon, IconButton, Segmented, Tabs, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
+  import { Icon, IconButton, Segmented, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
   import { checkReadingData } from "./lib/stores/readingData.svelte";
   import { APP_MODES } from "./lib/appMode";
@@ -556,11 +556,11 @@
         <button type="button" class="dw-mark mark" onclick={clickMark}>drowse</button>
         {#if lying}
           <nav class="rooms lying" aria-label="Rooms">
-            <Tabs scroll label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
+            <Segmented label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
           </nav>
         {:else if !narrow}
           <nav class="rooms" aria-label="Rooms">
-            <Tabs label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
+            <Segmented label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
           </nav>
         {/if}
         <div class="dw-top-end">
@@ -577,7 +577,7 @@
     </header>
     {#if narrow && !lying && !isSimple}
       <nav class="rooms strip" aria-label="Rooms" inert={dialogOpen || paletteState.open || returningHome}>
-        <Tabs scroll label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
+        <Segmented label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
       </nav>
     {/if}
 
@@ -694,10 +694,14 @@
     gap: var(--s3);
   }
   .rooms { min-width: 0; }
-  .lying { flex: 1; margin-right: var(--s2); }
+  .rooms :global(.seg) { max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; background: color-mix(in oklab, var(--wash2) 72%, transparent); }
+  .rooms :global(.seg button) { flex: none; padding: 0 14px; }
+  .lying :global(.seg button) { padding: 0 clamp(6px, 2.6vw - 10px, 14px); }
   .lying ~ .dw-top-end .dw-model-name { max-width: 15ch; }
   .strip { padding: 0 var(--s4) 6px; }
   @media (min-width: 721px) { .strip { padding: 0 var(--s6) var(--s2); } }
+  /* (On a phone they have the whole width, all six of them.) */
+  @media (max-width: 720px) { .strip :global(.seg) { display: flex; } .strip :global(.seg button) { flex: 1 0 auto; height: 36px; padding: 0 clamp(2px, 1.6vw, 14px); font-size: clamp(12px, 3.4vw, 14px); } }
   @media (max-width: 1200px) { .dw-model .meta { display: none; } }
   /* On a phone the loom has the screen to itself, and its own way back: without the rooms, and on one that lies on its
      side without the header either. */
@@ -719,21 +723,22 @@
   .scrim { position: fixed; inset: 0; z-index: 50; background: var(--veil); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .dialog {
     position: fixed;
-    inset: var(--s5) var(--s5) auto auto;
+    /* (By its top, so that it doesn't move while what is in it comes.) */
+    inset: max(24px, 7dvh) auto auto max(24px, 50% - 480px);
     z-index: 51;
     display: flex;
     flex-direction: column;
     width: min(960px, calc(100vw - var(--s5) * 2));
-    max-height: calc(100dvh - var(--s5) * 2);
+    max-height: calc(100dvh - max(var(--s5), 7dvh) - var(--s5));
     overflow: hidden;
-    border-radius: var(--r-row);
+    border-radius: var(--r-pane);
     background: var(--paper);
-    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
+    box-shadow: 0 0 0 1px var(--pane-edge), 0 40px 120px -40px rgb(0 0 0 / 0.5);
   }
-  .dialog.narrow { width: min(520px, calc(100vw - var(--s5) * 2)); }
+  .dialog.narrow { inset: max(24px, 7dvh) auto auto max(24px, 50% - 280px); width: min(560px, calc(100vw - var(--s5) * 2)); }
   .dialog:focus { outline: none; }
   /* Whatever tool is in it, its name is set one way. */
-  .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { color: var(--ink); font: 600 24px/32px var(--display); letter-spacing: -0.02em; }
+  .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { color: var(--ink); font: 600 28px/36px var(--display); letter-spacing: -0.012em; }
   .boot { display: grid; gap: var(--s4); justify-items: start; max-width: 640px; margin: 0 auto; padding: var(--s9) var(--s6); }
   .boot p { color: var(--ink2); overflow-wrap: anywhere; }
   @media (prefers-reduced-transparency: reduce) { .scrim { background: var(--paper); opacity: 0.9; } }
@@ -747,7 +752,8 @@
     .mark { margin-right: auto; }
     .dw-top-end { margin-left: 0; min-width: 0; }
     .dw-model { min-width: 0; }
-    .dialog, .dialog.narrow { inset: auto 0 0; box-sizing: border-box; width: 100%; max-height: calc(100dvh - var(--s4)); padding-inline: var(--shore); border-radius: var(--r-row) var(--r-row) 0 0; }
+    .dialog, .dialog.narrow { inset: auto 0 0; box-sizing: border-box; width: 100%; max-height: calc(100dvh - var(--s4)); padding-inline: var(--shore); border-radius: var(--r-pane) var(--r-pane) 0 0; }
+    .dialog :global(:is(.dw-title, .dlg-head h2, .header > .title)) { font-size: 24px; line-height: 32px; }
     .booting { inset: 80px var(--s4) auto; }
   }
 </style>
