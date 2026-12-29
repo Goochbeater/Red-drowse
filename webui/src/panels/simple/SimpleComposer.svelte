@@ -93,7 +93,7 @@
       {#if steerRack.readOnlyRecipe}<span class="chip" data-catch><button type="button" class="name" onclick={steer}>{steerRack.readOnlyRecipe}</button></span>{/if}
     </div>
   {/if}
-  <textarea bind:this={field} bind:value rows="1" placeholder={base ? (begun ? "Add to the text" : "Write the beginning of something") : ask ?? "Ask anything"} aria-label={base ? (begun ? "More of the text" : "The beginning of a text") : "Message"} onkeydown={key} oninput={typed}></textarea>
+  <textarea bind:this={field} bind:value rows="1" placeholder={base ? (begun ? "Add to the text" : "Start writing") : ask ?? "Ask anything"} aria-label={base ? (begun ? "More of the text" : "The beginning of a text") : "Message"} onkeydown={key} oninput={typed}></textarea>
   <div class="row">
     <button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} onclick={steer}><Icon name="sliders" size={16} /><span>Steer</span>{#if steering}<b>{steering}</b>{/if}</button>
     {#if thinks}<button type="button" class="tool" class:on={thinking} aria-pressed={thinking} data-tip={thinking ? undefined : "The model thinks before it answers"} onclick={think}><span>Think first</span></button>{/if}

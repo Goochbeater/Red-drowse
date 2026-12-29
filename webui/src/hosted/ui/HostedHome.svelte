@@ -239,7 +239,7 @@
       <div class="say" data-catch role="alert" in:fadeIn><span>{snapshot.phase === "failed" ? "Drowse could not check this device." : "This browser can't run a model."}<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void checkAgain(controller)}>Check again</button></div>
     {:else if model || checking}
       <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
-        <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? model.modelType === "base" ? "Write the beginning of something" : "Ask something new" : "Checking this device"} aria-label="The first message of a new chat" disabled={!model || opening !== null} onkeydown={key}></textarea>
+        <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? model.modelType === "base" ? "Start writing" : "Ask something new" : "Checking this device"} aria-label="The first message of a new chat" disabled={!model || opening !== null} onkeydown={key}></textarea>
         <div class="row">
           <div class="with">{#if here.length > 1}<Select value={model!.id} ariaLabel="Model" options={here.map(({ id: value, name: label }) => ({ value, label }))} onchange={(id: string) => { picked = id; }} />{:else if model}<span>{model.name}</span>{/if}</div>
           {#if text.trim()}<button type="submit" class="send" disabled={!model || opening !== null} aria-label="Send" in:fadeIn><Icon name="arrowUp" size={18} /></button>

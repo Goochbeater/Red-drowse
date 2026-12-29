@@ -79,7 +79,7 @@
   <River bind:scene edge={{ left: 0, top: 0, right: beside ? OUT : 0, bottom: 0 }} />
   <div class="who" bind:clientHeight={high} in:fadeIn={{ duration: 420 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>
-    <p>{base ? "Write the beginning of something and press any word it adds." : "Ask it something and press any word it writes."}</p>
+    <p>{base ? "Start writing and it keeps going. Press any word to see what else it could have said." : "Ask it anything. Press any word in the reply to see what else it could have said."}</p>
     {#if !middle}{@render about()}{/if}
   </div>
   {#snippet river()}

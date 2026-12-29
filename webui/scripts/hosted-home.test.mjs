@@ -33,7 +33,7 @@ try {
   assert.doesNotMatch(field(ready), /\sdisabled/);
   assert.match(ready, />New chat<\/button>/, "the primary action says New chat");
   assert.match(ready, /Gemma 3 1B/, "a new chat names the model it begins with");
-  assert.match(field(page(snapshot("supported", [{ ...model, modelType: "base" }]))), /placeholder="Write the beginning of something"/, "a base model isn't asked, it goes on");
+  assert.match(field(page(snapshot("supported", [{ ...model, modelType: "base" }]))), /placeholder="Start writing"/, "a base model isn't asked, it goes on");
 
   const [home, root, prompt] = await Promise.all([
     readFile("src/hosted/ui/HostedHome.svelte", "utf8"),

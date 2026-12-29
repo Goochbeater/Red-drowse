@@ -49,7 +49,7 @@
     : step === "here" ? "It's already on this device."
     : step === "opening" ? (door.queued ? "Opening it. Your message is the first thing it reads." : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
-    : writes ? (door.queued ? "It answers as soon as it's here." : base ? "Write the beginning of something. It goes on from there as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
+    : writes ? (door.queued ? "It answers as soon as it's here." : base ? "Start writing now. It keeps going as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
     : "A language model that runs in this browser. What you write stays on this device.",
   );
   const short = $derived(model ? door.short(model) : 0), asked = $derived(model && door.asking?.id === model.id ? door.asking.what : null);
@@ -153,7 +153,7 @@
       {:else}
         <div class="write" in:follows|global>
           <Pane as="form" field radius="28px" pad="8px" class="door-field" onsubmit={send} {@attach glazed(28)}>
-            <textarea bind:this={field} value={door.message} rows="1" placeholder={base ? "Write the beginning of something" : "Ask anything"} aria-label={base ? "The beginning of a text" : "First message"} oninput={(event) => { door.write(event.currentTarget.value); const at = caretAt(event.currentTarget); stir(event.currentTarget, at.x, at.y, 0.55); }} onkeydown={key}></textarea>
+            <textarea bind:this={field} value={door.message} rows="1" placeholder={base ? "Start writing" : "Ask anything"} aria-label={base ? "The beginning of a text" : "First message"} oninput={(event) => { door.write(event.currentTarget.value); const at = caretAt(event.currentTarget); stir(event.currentTarget, at.x, at.y, 0.55); }} onkeydown={key}></textarea>
             <button type="submit" class="send" disabled={!door.message.trim()} aria-label="Send it as soon as the model is here"><Icon name="arrowUp" size={18} /></button>
           </Pane>
         </div>
