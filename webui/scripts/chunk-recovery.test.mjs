@@ -54,6 +54,20 @@ try {
     assert.match(destination.searchParams.get("app-recovery"), /^bootstrap:\d+$/);
   }
   {
+    // A start that failed waits longer each time, and is left alone after five.
+    const env = await setup(), waits = [];
+    for (let i = 0; i < 6; i += 1) {
+      waits.push(env.againAfterMs());
+      const record = JSON.parse(env.values.get("drowse:chunk-recovery") ?? "{}");
+      env.values.set("drowse:chunk-recovery", JSON.stringify({ stage: "bootstrap", pathname: "/app", createdAt: Date.now(), tries: (record.tries ?? 0) + 1 }));
+    }
+    assert.deepEqual(waits, [4000, 6000, 10000, 20000, 40000, null]);
+    env.values.set("drowse:chunk-recovery", JSON.stringify({ stage: "bootstrap", pathname: "/app", createdAt: Date.now() - 200000, tries: 5 }));
+    assert.equal(env.againAfterMs(), 4000, "one from long ago doesn't count");
+    env.navigator.onLine = false;
+    assert.equal(env.againAfterMs(), null);
+  }
+  {
     const env = await setup();
     env.navigator.onLine = false;
     await assert.rejects(env.reloadHostedApp("bootstrap"), /offline/);

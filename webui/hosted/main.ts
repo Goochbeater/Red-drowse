@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { hydrate, mount } from "svelte";
 import {
+  againAfterMs,
   chunkLoadFailureMessage,
   completeChunkRecovery,
   isChunkLoadError,
@@ -175,7 +176,7 @@ if (component) {
     : "Reload the page and try again.";
   reload.type = "button";
   reload.textContent = "Reload Drowse";
-  reload.addEventListener("click", async () => {
+  const tryAgain = async (): Promise<void> => {
     reload.disabled = true;
     reload.textContent = "Refreshing app…";
     status.textContent = "Checking for current app files…";
@@ -186,7 +187,17 @@ if (component) {
       reload.disabled = false;
       reload.textContent = "Try reloading again";
     }
-  });
+  };
+  reload.addEventListener("click", () => void tryAgain());
+  // (Right after a release what is missing now is there a little later.)
+  let left = 6;
+  const byItself = (): void => {
+    const wait = againAfterMs();
+    if (wait === null || left-- <= 0) return;
+    status.textContent = "Drowse tries again by itself in a few seconds.";
+    setTimeout(() => { if (!reload.disabled) void tryAgain().then(byItself); }, wait);
+  };
+  if (isChunkLoadError(bootstrapError)) byItself();
   actions.className = "bootstrap-error-actions";
   guidance.className = "bootstrap-error-guidance";
   guidance.textContent = reloadInstructions();

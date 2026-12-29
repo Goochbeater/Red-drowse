@@ -11,6 +11,8 @@ interface ChunkRecoveryRecord {
   stage: ChunkRecoveryStage;
   pathname: string;
   createdAt: number;
+  /** How often in a row this start has been tried again. */
+  tries?: number;
 }
 
 let recoveryStarted = false;
@@ -46,12 +48,25 @@ function readRecovery(): ChunkRecoveryRecord | null {
   }
 }
 
+/** How long a start that failed waits before it is tried again by itself: a release takes a little until it is everywhere, and until then a page can get some of its files from the one before. */
+const AGAIN_MS = [4_000, 6_000, 10_000, 20_000, 40_000], IN_A_ROW_MS = 120_000;
+const triesSoFar = (stage: ChunkRecoveryStage): number => {
+  const record = readRecovery();
+  return record?.stage === stage && Date.now() - record.createdAt < IN_A_ROW_MS ? record.tries ?? 0 : 0;
+};
+/** When to try this start again, or null where that has been done often enough. */
+export function againAfterMs(): number | null {
+  return navigator.onLine === false ? null : AGAIN_MS[triesSoFar("bootstrap")] ?? null;
+}
+
 function writeRecovery(stage: ChunkRecoveryStage): void {
   try {
+    const tries = triesSoFar(stage) + 1;
     sessionStorage.setItem(RECOVERY_KEY, JSON.stringify({
       stage,
       pathname: window.location.pathname,
       createdAt: Date.now(),
+      tries,
     } satisfies ChunkRecoveryRecord));
   } catch {}
 }

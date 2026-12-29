@@ -21,12 +21,14 @@ const first = page("https://drowse.ai/app?model=gemma#x");
 first.lose("/assets/index-old.js");
 assert.deepEqual(first.went, ["https://drowse.ai/app?model=gemma&app-recovery=entry%3A1#x"]);
 assert.deepEqual(first.waits, [1500]);
+assert.equal(first.app.textContent, "", "nothing is said where the first time helps");
 
-const later = page("https://drowse.ai/app?app-recovery=entry%3A3");
+const later = page("https://drowse.ai/app?app-recovery=entry%3A5");
 later.lose("/assets/index-old.js");
-assert.deepEqual(later.went, ["https://drowse.ai/app?app-recovery=entry%3A4"]);
+assert.deepEqual(later.went, ["https://drowse.ai/app?app-recovery=entry%3A6"]);
+assert.match(later.app.textContent, /just been updated/);
 
-const given = page("https://drowse.ai/app?app-recovery=entry%3A4");
+const given = page("https://drowse.ai/app?app-recovery=entry%3A6");
 given.lose("/assets/index-old.js");
 assert.deepEqual(given.went, []);
 assert.match(given.app.textContent, /could not load/);
@@ -40,4 +42,4 @@ const others = page("https://drowse.ai/app");
 others.lose("https://static.cloudflareinsights.com/beacon.min.js");
 others.lose("/assets/picture.png", "IMG", "");
 assert.deepEqual(others.went, []);
-console.log("Entry: a page whose script is gone asks for itself again, four times at most, and then says so");
+console.log("Entry: a page whose script is gone asks for itself again, six times at most, and then says so");
