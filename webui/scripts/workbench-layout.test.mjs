@@ -91,7 +91,7 @@ assert.deepEqual(place(".phone:not(.loom-page) .dw-thread"), { column: "1", row:
 assert.deepEqual(place(".phone :global(.chat .dock)"), { column: "2", row: "1 / -1" },
   "the dock has the side column to itself: the Thread row does not push it down");
 assert.equal(decl(sideBySide, ".phone :global(.chat .dock)", "align-self"), "end", "at its foot");
-assert.deepEqual(place(".phone .sheet:not(.open)"), { column: "2", row: "1 / -1" }, "the inspector takes the side column");
+for (const sheet of [".phone .sheet:not(.open)", ".phone .sheet.open"]) assert.deepEqual(place(sheet), { column: "2", row: "1 / -1" }, "the inspector takes the side column");
 assert.equal(decl(sideBySide, ".phone.sheet-shown :global(.chat .dock)", "display"), "none",
   "while it shows, in place of the dock");
 assert.equal(decl(sideBySide, ".phone.sheet-shown :global(.chat .raw-host)", "grid-column"), "1",

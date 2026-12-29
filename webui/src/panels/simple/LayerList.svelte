@@ -19,7 +19,7 @@
     over?: string | null;
     /** What it is scrolled in. */
     scroller: HTMLElement | null;
-    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean };
+    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean; awaited: boolean };
     /** A value in words. */
     told: (value: number, kind: UnitKind) => string;
     /** The ones in sight: their names are needed. */
@@ -69,7 +69,7 @@
     <button type="button" class:over={over === id} class:on={selected === id} style:top="{at * HIGH}px" style:--own={tint} data-unit={id}
       onpointerenter={(event) => { if (event.pointerType !== "touch") over = id; }} onpointerleave={() => { if (over === id) over = null; }} onclick={() => onpick(id, value ? pole : null)}>
       <UnitMark {kind} {tint} fitted={gold} late={(index % 7) * 0.7} unit={id} size={11} />
-      <b class:quiet={!name.sure}>{shortly(name.text)}</b>
+      <b class:quiet={!name.sure} class:awaited={name.awaited}>{shortly(name.text)}</b>
       <span>{kind === "mlp" ? "" : `${kind.toUpperCase()} `}{index}</span>
       {#if value !== null}<i role="img" aria-label={told(value, kind)}><em style:width="{Math.max(3, (share / longest) * 100)}%"></em></i>{/if}
     </button>
@@ -81,7 +81,9 @@
   button { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .over { background: color-mix(in oklab, var(--own) 13%, transparent); }
   .on { background: color-mix(in oklab, var(--own) 20%, transparent); }
-  b { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; font: 600 15px/20px var(--text); }
+  b { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; font: 600 15px/20px var(--text); transition: opacity var(--glide) var(--ease); }
+  /* (Its name is on its way: it comes to light once it is here.) */
+  .awaited { opacity: 0; transition: none; }
   .quiet { color: var(--ink2); font-weight: 500; }
   span { color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; }
   i { flex: none; width: 52px; height: 6px; }

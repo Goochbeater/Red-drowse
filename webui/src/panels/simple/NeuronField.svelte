@@ -109,7 +109,7 @@
   });
   $effect(() => { scene?.mark(spots); });
   /** All of them together are a quiet ground for the ones that fired. (The smaller the cells the more light there is in the same room.) */
-  const quiet = $derived(clamp(0.42 - cell * 0.045, 0.1, 0.34));
+  const quiet = $derived(clamp(0.66 - cell * 0.1, 0.12, 0.5));
   $effect(() => { scene?.glass(at && fine ? { x: at.x, y: at.y, r, strength, gold: at.block.gold } : null, picked ? 0.5 : quiet + (at && fine ? 0.14 : 0)); });
 
   const CAPTIONS: Partial<Record<UnitKind, [string, string]>> = { ov: ["OV", "what is carried to a word"], q: ["Q", "what a word looks for"], k: ["K", "what a word is found by"], qk: ["QK", "what a word looks for and finds"] };
@@ -240,7 +240,7 @@
   <River bind:scene edge={{ left: 0, top: narrow ? 30 : 12, right: 20, bottom: narrow ? 44 : 0 }} />
 
   {#if layer === null && hovered !== null}<div class="column" style:left="{box.left + hovered * step}px" style:width="{step}px" style:top="{bar - 4}px" style:bottom="{foot - 4}px" style:--own={depthTint(depth(hovered))} transition:fadeIn={{ duration: 120 }}></div>{/if}
-  {#each captions as { kind, y, told } (kind)}<p class="caption" style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
+  {#each captions as { kind, y, told } (kind)}<p class="caption" class:under={at !== null && card !== null && about !== null && !about.awaited && card.top < y && card.top + high > y - caption && card.left < box.left + 200} style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
   {#each names as one (one.id)}<span class="name" data-catch class:dim={at !== null} style:left="{one.x}px" style:top="{one.y}px" style:width="{one.wide}px" style:--own={one.tint} in:fadeIn={{ duration: 240, delay: 260 }}>{one.text}</span>{/each}
   {#if chosen && !fine}<i class="ring" style:left="{chosen.x}px" style:top="{chosen.y}px" style:--size="{Math.max(20, cell * 1.9)}px" in:fadeIn></i>{/if}
   {#if at && card && about && !about.awaited}
@@ -254,7 +254,7 @@
     {#if layer !== null}
       <div class="turn" in:fadeIn>
         {#if !narrow}<IconButton icon="left" label="The layer before (Page Down)" disabled={layer === 0} onclick={() => onlayer(layer - 1)} /><b>Layer {layer}</b><IconButton icon="right" label="The layer after (Page Up)" disabled={layer === layers - 1} onclick={() => onlayer(layer + 1)} />{/if}
-        <button type="button" class="back" onclick={() => onlayer(null)}>{narrow ? `Layer ${layer}` : "All layers"}{#if narrow}<Icon name="close" size={14} />{/if}</button>
+        <button type="button" class="back" aria-label={narrow ? `Close layer ${layer}` : undefined} onclick={() => onlayer(null)}>{narrow ? (w < 330 ? `L${layer}` : `Layer ${layer}`) : "All layers"}{#if narrow}<Icon name="close" size={14} />{/if}</button>
       </div>
     {/if}
   </div>
@@ -277,6 +277,8 @@
   .map:focus-visible::after { content: ""; position: absolute; inset: 4px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
   .column { position: absolute; border-radius: 10px; background: color-mix(in oklab, var(--own) 12%, transparent); pointer-events: none; }
   .caption { position: absolute; margin: 0 0 0 -7px; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 90%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
+  /* (The card of the one that is pointed at lies over it.) */
+  .caption.under { opacity: 0; }
   .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
   .name::after { opacity: var(--in-picture, 0.55); }
   .name { position: absolute; box-sizing: border-box; translate: 0 -50%; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; pointer-events: none; transition: color var(--fast) var(--ease); }

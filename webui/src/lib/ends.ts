@@ -43,7 +43,8 @@ export function ends(node: HTMLElement, given: string | { text: string; /** It i
     node.textContent = whole;
     if (!node.clientWidth || fits(whole)) return;
     const part = endsWell(whole.slice(0, 600), fits);
-    node.textContent = part;
+    // (Where not even its first word has room there is none of it.)
+    node.textContent = part === whole && /\s/u.test(whole) ? "" : part;
     const key = node.closest<HTMLElement>("button, a, [tabindex]") ?? node;
     if (!quiet && !key.dataset.tip) { key.dataset.tip = whole; holder = key; }
   }

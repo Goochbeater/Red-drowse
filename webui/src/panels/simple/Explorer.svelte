@@ -32,6 +32,7 @@
   import WhyGold from "../../lib/ui/WhyGold.svelte";
   import { clamp } from "../../lib/river/courses";
   import { sheet } from "../../lib/ink/change";
+  import { hint } from "../../lib/ends";
   import Dial from "./Dial.svelte";
   import LayerList from "./LayerList.svelte";
   import NeuronField from "./NeuronField.svelte";
@@ -172,6 +173,7 @@
   /** What stands in the list beside it stands out in the field, too. */
   const listed = $derived(finder.word ? [...new Set(finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)))] : turned.map(({ id }) => id));
   $effect(() => { const id = over ?? simpleUi.unit?.id ?? null; if (!id) return; const timer = setTimeout(() => { late = id; }, 700); return () => clearTimeout(timer); });
+  const HINT = "A word, or a neuron like L14n392";
   const say = (id: string, kind: UnitKind, own: "+" | "-") => ({ ...named.of(id, kind, own), awaited: late !== id && named.awaited(id, kind, own) });
 
   // The layer that lies open goes along with the neuron that is chosen, and so does the half of the model that is shown.
@@ -202,7 +204,7 @@
   {@const unit = parseUnit(id)}
   {#if unit}
     {@const known = named.of(id, unit.kind, own, writes)}{@const name = !known.sure && on !== null && labels.without(id, unit.kind) ? { text: `Fired hardest on “${on}”`, sure: true } : known}
-    <UnitRow unit={id} kind={unit.kind} fitted={made(unit.kind, unit.layer)} late={(unit.index % 7) * 0.7} text={name.text} sure={name.sure} tint={tintOf(unit.kind, unit.layer)} {share} {told} amount={by} over={over === id} onover={(on) => { over = on ? id : over === id ? null : over; }} onclick={() => open(id, own)} />
+    <UnitRow unit={id} kind={unit.kind} fitted={made(unit.kind, unit.layer)} late={(unit.index % 7) * 0.7} text={name.text} sure={name.sure} awaited={named.awaited(id, unit.kind, own)} tint={tintOf(unit.kind, unit.layer)} {share} {told} amount={by} over={over === id} onover={(on) => { over = on ? id : over === id ? null : over; }} onclick={() => open(id, own)} />
   {/if}
 {/snippet}
 
@@ -216,7 +218,7 @@
 
   <div class="panel" style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{margin}px {outer}px">
     {#if canFind}
-      <label class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder="A word, or a neuron like L14n392" autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
+      <label class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={() => { simpleUi.unit = null; finder.search(canFind); }} aria-label="Find neurons" placeholder={HINT} use:hint={HINT} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.clear(); simpleUi.unit = null; }}><Icon name="close" size={14} /></button>{/if}</label>
     {/if}
     <div class="body" bind:this={scroller}>
       {#if ref && inside}
@@ -285,17 +287,17 @@
           {@const own = layer === null ? [] : kinds[layer]}{@const all = (layer === null ? kinds.flat() : own).reduce((sum, { n }) => sum + n, 0)}
           <header class="top">
             <h2>{layer === null ? (half === "mlp" ? "Every neuron" : "Every attention neuron") : `Layer ${layer}`}</h2>
-            <p class="lead">{all.toLocaleString("en-US")} {half === "mlp" ? "neurons" : "attention neurons"}{layer === null ? ` in ${layers} layers` : ""}. {peaks ? "The stronger its light, the harder it fired in the last answer." : loading ? "" : "Ask something and they light up as they fire."}{layer === null ? " Press a layer to open it." : ""}</p>
+            <p class="lead">{all.toLocaleString("en-US")} {half === "mlp" ? "neurons" : "attention neurons"}{layer === null ? ` in ${layers} layers` : ""}. {peaks || loading ? "The stronger its light, the harder it fired in the last answer." : "Ask something and they light up as they fire."}{layer === null ? " Press a layer to open it." : ""}</p>
           </header>
-          {#if half === "attention" && !peaks && fits && readingDataMissing()}<div class="note"><ReadingData /></div>{:else if loading && !peaks}<div class="note"><Waits what="Looking through the last answer" /></div>{/if}
+          {#if half === "attention" && !peaks && fits && readingDataMissing()}<div class="note"><ReadingData /></div>{:else if loading && !peaks && layer === null}<div class="note"><Waits what="Looking through the last answer" /></div>{/if}
           {#if turned.length && layer === null}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
           {#if layer !== null}
-            {#if peaks}<div class="order"><Segmented label="In which order" options={ORDERS} value={order} onchange={(to) => { order = to; }} /></div>{/if}
-            <LayerList {layer} {layers} kinds={own} {peaks} {bounds} order={peaks ? order : "number"} selected={null} bind:over {scroller} {say} told={strength} want={(units) => { labels.want(units); insight = units; }} onpick={open} />
+            {#if peaks || loading}<div class="order"><Segmented label="In which order" options={ORDERS} value={order} onchange={(to) => { order = to; }} /></div>{/if}
+            {#if peaks || !loading}<LayerList {layer} {layers} kinds={own} {peaks} {bounds} order={peaks ? order : "number"} selected={null} bind:over {scroller} {say} told={strength} want={(units) => { labels.want(units); insight = units; }} onpick={open} />{:else}<Waits what="Looking through the last answer" />{/if}
           {:else if loudest.length}
             <div class="rows" in:fadeIn><h3>Loudest in the last answer</h3>{#each loudest as one (one.unit)}{@render line(one.unit, one.value < 0 ? "-" : "+", one.share / loudest[0].share, strength(one.value, one.kind), null, heard(one.unit))}{/each}</div>
           {:else if !reply && canFind}<div class="rows"><h3>Look for</h3><div class="words">{#each ["ocean", "music", "doctor", "money", "winter", "Paris"] as word (word)}<button type="button" onclick={() => { finder.query = word; finder.search(canFind); }}>{word}</button>{/each}</div></div>{/if}
-          {#if half === "attention" && kinds.flat().some(({ gold }) => gold)}<WhyGold some={kinds.flat().some(({ gold }) => !gold)} />{/if}
+          {#if half === "attention" && (peaks || !loading) && kinds.flat().some(({ gold }) => gold)}<WhyGold some={kinds.flat().some(({ gold }) => !gold)} />{/if}
         {/if}
       {/if}
     </div>
