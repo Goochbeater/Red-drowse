@@ -146,8 +146,10 @@ export class Door {
 
   /** What this device is given first: the smallest of those that may run here, where none is known to. */
   private readonly suggested = $derived(defaultModelSelection(this.models.filter(({ fit }) => fit !== "blocked"), null));
-  /** Whether this device may not hold it, and nobody has said to try. (Nobody is asked about the one that is suggested, unless it ran out of memory here before.) */
-  risky(model: HostedModelOption): boolean { return model.requiresOomRetry === true || (model.fit === "uncertain" && model.id !== this.suggested); }
+  /** How large a model this device is trusted with: the largest that runs here, or the suggested one. */
+  private readonly trusted = $derived(Math.max(0, ...this.models.filter((one) => one.id === this.suggested || (one.setupComplete && (one.fit === "recommended" || one.fit === "eligible"))).map((one) => one.modelDownloadBytes)));
+  /** Whether this device may not hold it, and nobody has said to try. (Nobody is asked about the suggested one or a smaller one, unless it ran out of memory here before.) */
+  risky(model: HostedModelOption): boolean { return model.requiresOomRetry === true || (model.fit === "uncertain" && model.id !== this.suggested && model.modelDownloadBytes >= this.trusted); }
   /** (The model itself has to fit. Its neurons come afterwards, as far as there is room.) */
   short(model: HostedModelOption): number { return model.setupComplete || model.catalogAvailable === false ? 0 : storageShortfallBytes(model.remainingDownloadBytes, this.snapshot.storage?.availableBytes); }
 
