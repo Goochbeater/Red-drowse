@@ -248,7 +248,7 @@
   .shades .said, .shades .read { padding: 0; }
   .cell { position: relative; display: flex; align-items: center; height: calc(var(--row) - 1px); margin-bottom: 1px; padding: 0 4px; overflow: hidden; border-radius: 4px; color: var(--ink3); font: 500 var(--type)/1 var(--text); white-space: pre; cursor: pointer; animation: come 180ms var(--ease) both; }
   .shades .cell { padding: 0; border-radius: 1px; }
-  .cell b { min-width: 0; font-weight: inherit; line-height: 1.2; }
+  .cell b { min-width: 0; overflow-x: clip; font-weight: inherit; line-height: 1.2; }
   .gives .cell { transition: padding var(--fast) var(--ease); }
   .gives .cell b { transition: font-size var(--fast) var(--ease); }
   .cell i { color: var(--ink3); font-style: normal; }
