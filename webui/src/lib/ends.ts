@@ -55,3 +55,18 @@ export function ends(node: HTMLElement, given: string | { text: string; /** It i
   void document.fonts?.ready.then(() => { if (node.isConnected) set(); });
   return { update(next: typeof given) { if (take(next)) set(); }, destroy() { sized.disconnect(); if (holder) delete holder.dataset.tip; } };
 }
+
+/** What a field says while it is empty, as much of it as goes into it. */
+export function hint(node: HTMLInputElement, whole: string) {
+  const pen = document.createElement("canvas").getContext("2d")!;
+  function set(): void {
+    const { font, paddingLeft, paddingRight } = getComputedStyle(node), room = node.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - 2;
+    pen.font = font;
+    node.placeholder = room > 0 ? endsWell(whole, (part) => pen.measureText(part).width <= room) : whole;
+  }
+  const sized = new ResizeObserver(set);
+  sized.observe(node);
+  set();
+  void document.fonts?.ready.then(() => { if (node.isConnected) set(); });
+  return { update(next: string) { whole = next; set(); }, destroy() { sized.disconnect(); } };
+}
