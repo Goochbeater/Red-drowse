@@ -53,13 +53,13 @@
     : step === "blocked" ? model!.reason
     : step === "stuck" ? door.snapshot.runtime.reason
     : step === "here" ? "It's already on this device."
-    : step === "opening" ? (door.queued ? (base ? "Opening it. It goes on with your text right away." : "Opening it. Your message is the first thing it reads.") : "Opening it.")
+    : step === "opening" ? (door.queued ? (base ? "Opening it. It will continue your text right away." : "Opening it. Your message is the first thing it reads.") : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
-    : writes ? (base ? (door.queued ? "It goes on with your text as soon as it's here. What you write stays on this device." : "Start writing now. It goes on as soon as it's here. What you write stays on this device.") : door.queued ? "It answers as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
+    : writes ? (base ? (door.queued ? "It will continue your text once it has downloaded. What you write stays on this device." : "Start writing now. The model will continue your text once it has downloaded. What you write stays on this device.") : door.queued ? "It answers as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
     : "A language model that runs in this browser. What you write stays on this device.",
   );
   const short = $derived(model ? door.short(model) : 0), asked = $derived(model && door.asking?.id === model.id ? door.asking.what : null);
-  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. Nothing is lost." : step === "failed" ? "It stopped." : step === "opening" ? "" : door.queued && door.wait ? (base ? `It goes on in about ${door.wait}` : `It answers in about ${door.wait}`) : door.left);
+  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. Nothing is lost." : step === "failed" ? "It stopped." : step === "opening" ? "" : door.queued && door.wait ? (base ? `It continues in about ${door.wait}` : `It answers in about ${door.wait}`) : door.left);
 
   // ---- a page to write on ---------------------------------------------------------------------------------------
   // A model that goes on with a text is written to where the text will stand in the app, in the same letters.

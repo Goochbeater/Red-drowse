@@ -252,7 +252,7 @@
         </div>
       </Pane>
     {:else if way}
-      <div class="say" data-catch in:fadeIn><span>{way.name} is downloading.<small>{way.writes ? "Start writing now and it goes on as soon as it's here." : "Ask it something now and it answers as soon as it's here."}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>{way.writes ? "Start writing" : "Ask now"}</button></div>
+      <div class="say" data-catch in:fadeIn><span>{way.name} is downloading.<small>{way.writes ? "Start writing now. It will continue your text once it has downloaded." : "Ask it something now and it answers as soon as it's here."}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>{way.writes ? "Start writing" : "Ask now"}</button></div>
     {:else if resting}
       <div class="say" data-catch in:fadeIn><span>{resting.name} can't be opened right now.<small>{resting.reason}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(resting.id)}>See models</button></div>
     {:else}

@@ -39,7 +39,7 @@
   const keep = (event: MouseEvent) => event.preventDefault();
 </script>
 
-{#snippet back()}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="It goes on with your text and answers nothing. Press to chat again" onclick={onchat}><span>Raw text</span></button>{/snippet}
+{#snippet back()}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="The model continues your text without the chat format. Press to chat again" onclick={onchat}><span>Raw text</span></button>{/snippet}
 {#snippet from()}<button type="button" class="tool" data-tip={told("Go on from the cursor. What comes after it stays in the Loom")} onmousedown={keep} onclick={() => { if (here !== null) ongo(here); }}>From here</button>{/snippet}
 {#snippet ways()}<button type="button" class="tool" disabled={!some || page.busy} data-tip={page.busy || page.fan ? undefined : told("Write three short continuations to choose from")} onmousedown={keep} onclick={onways}>{#if tight}<Icon name="branch" size={16} /><span class="sr">3 ways</span>{:else}{page.fan ? "3 more" : "3 ways"}{/if}</button>{/snippet}
 

@@ -50,7 +50,7 @@ test("the Models page separates all model types without clipping and downloads i
   const base = page.getByRole("list", { name: "Base models", exact: true });
   await expect(chat.getByRole("listitem")).toHaveCount(4);
   await expect(base.getByRole("listitem")).toHaveCount(4);
-  await expect(page.getByRole("heading", { name: /^Base models/ })).toContainText("They go on with a text and don't answer questions.");
+  await expect(page.getByRole("heading", { name: /^Base models/ })).toContainText("They continue a text and aren't trained to chat.");
   for (const theme of ["dark", "light"]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     for (const width of [320, 390, 760, 960, 1440]) {

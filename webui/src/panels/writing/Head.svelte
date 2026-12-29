@@ -16,7 +16,7 @@
 
 <div class="who">
   <h2>{modelName(sessionState.info?.model_id)}</h2>
-  <p>It goes on from where you stop writing. Press any word it writes to see what else it could have said. <button type="button" class="more" aria-expanded={more} onclick={() => { more = !more; }}>{more ? "Hide details" : "Show details"}<i class:up={more}><Icon name="down" size={15} /></i></button></p>
+  <p>A base model predicts the next words of your text. It isn't trained to chat. Press any word it writes to see the alternatives. <button type="button" class="more" aria-expanded={more} onclick={() => { more = !more; }}>{more ? "Hide details" : "Show details"}<i class:up={more}><Icon name="down" size={15} /></i></button></p>
   {#if more}
     <div class="facts" transition:expand={{ duration: 260 }}>
       {#if facts.length}<dl>{#each facts as { n, what } (what)}<div><dt>{what}</dt><dd>{n.toLocaleString("en-US")}</dd></div>{/each}</dl>{/if}

@@ -61,7 +61,7 @@
     {#if wide}
       <div class="more" transition:expand={{ duration: 260 }}><div class="in">
         {#if model.fit === "uncertain" || model.fit === "blocked"}<p class="warn">{model.reason}</p>{/if}
-        {#if model.modelType === "base"}<p>A base model goes on with a text. It wasn't taught to answer questions and can write unpleasant things.</p>{/if}
+        {#if model.modelType === "base"}<p>A base model predicts the next words of a text. It isn't trained to chat or answer questions, and it can write offensive things.</p>{/if}
         <dl>{#each facts(model) as [what, value] (what)}<div><dt>{what}</dt><dd>{value}</dd></div>{/each}</dl>
         {#if model.reading || others(model).length}
           <div class="tools">
@@ -88,7 +88,7 @@
 {/snippet}
 
 <ul class="models" aria-label="Chat models">{#each chat as model (model.id)}{@render row(model)}{/each}</ul>
-{#if base.length}<svelte:element this={`h${under}`} class="kind">Base models<span>They go on with a text and don't answer questions.</span></svelte:element><ul class="models" aria-label="Base models">{#each base as model (model.id)}{@render row(model)}{/each}</ul>{/if}
+{#if base.length}<svelte:element this={`h${under}`} class="kind">Base models<span>They continue a text and aren't trained to chat.</span></svelte:element><ul class="models" aria-label="Base models">{#each base as model (model.id)}{@render row(model)}{/each}</ul>{/if}
 {#if technical && door.models.length > 1}
   <div class="compare"><Expander label="Compare them in a table">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

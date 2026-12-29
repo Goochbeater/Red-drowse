@@ -260,7 +260,7 @@ try {
     "the homepage has no eyebrow copy or added background wrappers");
   const landingSource = await readFile(new URL("../src/hosted/ui/Landing.svelte", import.meta.url), "utf8");
   assert.match(landing, /They answer questions and follow instructions\./);
-  assert.match(landing, /They go on with whatever you write\./);
+  assert.match(landing, /They continue the text you write and aren't trained to chat\./);
   const setupSource = await readFile(new URL("../src/hosted/ui/HostedApp.svelte", import.meta.url), "utf8");
   assert.doesNotMatch(setupSource, /Each download includes a precomputed J-lens and SAE/);
   console.log("Unified informational home, shared app entry, qualified model identities, and research copy passed");

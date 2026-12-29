@@ -166,7 +166,7 @@
 <Beside {place} label={chatOr("Steer the next answer", "Steer what it writes next")} foot={active.length || steerRack.readOnlyRecipe ? heavy ? 108 : 60 : 0} onclose={() => { simpleUi.steerOpen = false; }}>
   {#snippet head()}
     <div class="top"><h2>Steer</h2><div class="ends"><IconButton icon="close" label="Close (Esc)" onclick={() => { simpleUi.steerOpen = false; }} /></div></div>
-    <p>{chatOr("Turn something up and ask again.", "Turn something up and have it go on.")} <About topic="steering-vector" text="About steering" small={place.w < 420} /></p>
+    <p>{chatOr("Turn something up and ask again.", "Turn something up, then have the model continue your text.")} <About topic="steering-vector" text="About steering" small={place.w < 420} /></p>
     <div class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={search} aria-label="Find something to turn" placeholder={!hasUnits ? "Find a trait" : !hasWords ? "A trait or a neuron like L4n392" : place.w < 420 ? "A trait, a word, or a neuron" : "A trait, a word, or a neuron like L14n392"} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.query = ""; search(); }}><Icon name="close" size={14} /></button>{/if}</div>
   {/snippet}
   {#snippet picture()}

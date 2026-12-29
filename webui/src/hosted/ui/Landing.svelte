@@ -170,7 +170,7 @@
     {
       id: "base-models",
       title: "Base models",
-      description: "They go on with whatever you write.",
+      description: "They continue the text you write and aren't trained to chat.",
       models: [
         { name: "Sprout 1.1 Micro", id: "sprout-1.1-btga-bgdn-micro-q4f32_1", provider: "Standard Logits" },
         { name: "Sprout 1.1 Nano", id: "sprout-1.1-btga-bgdn-nano-q4f32_1", provider: "Standard Logits" },
@@ -225,7 +225,7 @@
     { question: "Why is the download large?", answer: [`A model is mostly its weights, which are hundreds of millions to billions of numbers. A model takes ${storageRange} and its neurons can take more than that again. Your browser keeps the files, so you only download them once.`] },
     { question: "Will it work on my phone?", answer: ["Phones with WebGPU can run the compact models as a preview, within the memory the browser allows. Use a computer for the larger ones."] },
     { question: "Is steering the same as fine-tuning?", answer: ["No. Fine-tuning trains the model further and changes its weights. Steering acts on the model's activity while it writes and leaves the weights alone. Set the strength to 0 and you have the unsteered model back."] },
-    { question: "What's a base model?", answer: ["A model trained to continue text, before any chat or instruction tuning. Ask it something and it may go on with your question instead of answering it. That makes it useful for studying raw next-token predictions."] },
+    { question: "What's a base model?", answer: ["A model trained to continue text, before any chat or instruction tuning. Ask it something and it may continue your question instead of answering it. That makes it useful for studying raw next-token predictions."] },
     { question: "Can I use it in a class?", answer: ["Yes. Drowse is free and open source and needs only a browser. Each student downloads models to their own device, so check the storage and memory needs above first. Each model's license still applies."] },
     { question: "How do I cite it?", answer: ["Cite the Drowse version, the exact model checkpoint you used and the methods Drowse builds on. The ", " page lists them."], link: { href: "/credits", label: "Credits" } },
     { question: "How is this different from TransformerLens or Neuronpedia?", answer: ["TransformerLens is a Python library for writing interpretability code against a model's internals. Neuronpedia is a hosted platform for exploring and sharing published features. Drowse runs a model on your device and lets you read it, steer it and branch from any word without code or a server."] },

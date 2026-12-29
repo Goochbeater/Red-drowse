@@ -650,7 +650,7 @@
 
   <div class="panel" class:alone={!answer || !lens} bind:this={panel_} style:top="{narrow && !lying && answer && lens ? mh : 0}px" style:width={answer && lens ? `${panel}px` : "100%"} style:padding-inline="{lying ? 24 : margin}px {outer}px">
     {#if !answer}
-      <div class="body"><h2>Nothing to follow yet</h2><p class="lead">{chatOr("Ask something. Every word of the answer then stands here with what led to it.", "Write a beginning and have the model go on. Every word it writes then stands here with what led to it.")}</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("chat")}>{chatOr("Ask something", "Start writing")}</button></div>
+      <div class="body"><h2>Nothing to follow yet</h2><p class="lead">{chatOr("Ask something. Each word of the answer appears here with the words and neurons that led to it.", "Write something and press Continue. Each word the model writes appears here with the words and neurons that led to it.")}</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("chat")}>{chatOr("Ask something", "Start writing")}</button></div>
     {:else if !lens}
       <div class="body"><h2>No lens yet</h2><p class="lead">What led to a word is followed back through a lens. There is none for this model here yet. How hard its neurons fired can be seen without one.</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("neurons")}>See its neurons</button></div>
     {:else if needs}

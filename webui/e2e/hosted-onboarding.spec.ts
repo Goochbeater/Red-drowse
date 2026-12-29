@@ -65,7 +65,7 @@ test("base models are listed apart and explain text completion before selection"
   });
   await everyModel(page);
   const heading = page.getByRole("heading", { name: /^Base models/ });
-  await expect(heading).toContainText("They go on with a text and don't answer questions.");
+  await expect(heading).toContainText("They continue a text and aren't trained to chat.");
   const list = page.getByRole("list", { name: "Base models", exact: true });
   await expect(list).toContainText("Base model fixture");
   await expect(page.getByRole("list", { name: "Chat models", exact: true })).not.toContainText("Base model fixture");
@@ -74,7 +74,7 @@ test("base models are listed apart and explain text completion before selection"
   await summary.focus();
   await page.keyboard.press("Enter");
   await expect(summary).toHaveAttribute("aria-expanded", "true");
-  await expect(list).toContainText("It wasn't taught to answer questions");
+  await expect(list).toContainText("It isn't trained to chat or answer questions");
   await expect(list).toContainText("Learned features to read and steer by");
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
