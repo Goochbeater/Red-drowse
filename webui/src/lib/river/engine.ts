@@ -941,11 +941,12 @@ export class River {
     this.copy = { pane, bytes, cell, then, done: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) };
     gl.flush();
   }
-  /** Whether the graphics card has what it was asked for by now: then it is told. */
-  answer(): void {
+  /** Whether the graphics card has what it was asked for by now: then it is told. (`wait`: it is waited for.) */
+  answer(wait = false): void {
     const { gl, copy } = this;
     if (!gl || !copy?.done || gl.isContextLost()) return;
-    const how = gl.clientWaitSync(copy.done, 0, 0);
+    // (Reading what it hasn't written yet waits until it has.)
+    const how = wait ? gl.CONDITION_SATISFIED : gl.clientWaitSync(copy.done, 0, 0);
     if (how === gl.TIMEOUT_EXPIRED) return;
     gl.deleteSync(copy.done);
     copy.done = null;

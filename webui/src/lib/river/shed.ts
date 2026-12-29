@@ -8,7 +8,7 @@
 import { reducedMotion } from "@stdlogits/logprob";
 import { look as looks } from "../look.svelte";
 import { night, onNight } from "../night";
-import { due, onPassing, onSign, passing, unsettled } from "./moves";
+import { due, film, onPassing, onSign, passing, unsettled } from "./moves";
 
 /** A small copy of a picture's light: red, green, blue and how dense it is on paper, cell by cell and row by row, the upper left one first. */
 export interface Glow { cell: number; cols: number; rows: number; light: Float32Array }
@@ -214,7 +214,7 @@ function turned(on: Float32Array, was: readonly Place[], rim: readonly Place[]):
 function look(now: number): void {
   if (due(now, placed)) {
     placed = now;
-    if (now - listed > 120) {
+    if (film.exact || now - listed > 120) {
       listed = now;
       for (const body of bodies.values()) body.gone = true;
       sight ??= new IntersectionObserver((all) => { for (const { target, isIntersecting } of all) { const body = bodies.get(target as HTMLElement); if (body) body.seen = isIntersecting; } wake(); });
@@ -232,7 +232,7 @@ function look(now: number): void {
       for (const el of document.querySelectorAll<HTMLElement>(`${BODIES}, ${MAYBE}`)) if (el.dataset.catch !== undefined || grounded(el, now)) list(el);
     }
     for (const [el, body] of bodies) {
-      if (body.gone || !body.seen) continue;
+      if (body.gone || !(body.seen || film.exact)) continue;
       const { left: x, top: y, width: w, height: h } = el.getBoundingClientRect(), old = body.box;
       if (Math.abs(old.w - w) < 0.5 && Math.abs(old.h - h) < 0.5) { old.x = x; old.y = y; continue; }
       const rim = body.rim, first = !rim.length;
@@ -248,7 +248,7 @@ function look(now: number): void {
   }
 }
 /** Whether a body is there for any light. */
-const there = ({ gone, seen, box: { x, y, w, h } }: Body): boolean => !gone && seen && w >= 8 && h >= 8 && x <= innerWidth && y <= innerHeight && x + w >= 0 && y + h >= 0;
+const there = ({ gone, seen, box: { x, y, w, h } }: Body): boolean => !gone && (seen || film.exact) && w >= 8 && h >= 8 && x <= innerWidth && y <= innerHeight && x + w >= 0 && y + h >= 0;
 /** The outermost thing that covers this one and not the picture: what lies in it is lit from the side it is lit from itself. */
 function cover(body: Body, picture: Element): Element | null { let own: Element | null = null; for (let at = body.over; at && !at.contains(picture); at = at.parentElement?.closest(HOLDS) ?? null) own = at; return own; }
 
@@ -282,11 +282,14 @@ if (typeof document !== "undefined") { onNight(anew); looks.heard((plain) => { i
 function wake(): void { looked = -1e9; if (!frame) frame = requestAnimationFrame(pulse); }
 /** How long light takes to come and to go, in ms, and what of it is too little to be told of: at rest a stream flickers a little all the time. */
 const SOFT = 75, LITTLE = 0.03, STEP = 0.03;
+/** For a film: everything as it is at this moment. */
+export function atOnce(now: number): void { if (typeof document !== "undefined") pulse(now); }
 function pulse(now: number): void {
+  cancelAnimationFrame(frame);
   frame = 0;
   // (Only the time that a frame is told counts, so that a film whose clock is moved by hand gets the same. Thirty times a second is plenty for light that is this soft, unless something goes by or it changes.)
-  if (!going && now - last < 28 && now >= last && !passing(now)) { frame = requestAnimationFrame(pulse); return; }
-  if (!going && now - looked < 100 && now >= looked) { if (unsettled(now)) frame = requestAnimationFrame(pulse); return; }
+  if (!film.exact && !going && now - last < 28 && now >= last && !passing(now)) { frame = requestAnimationFrame(pulse); return; }
+  if (!film.exact && !going && now - looked < 100 && now >= looked) { if (unsettled(now)) frame = requestAnimationFrame(pulse); return; }
   const still = reducedMotion(), since = now < last ? 16 : Math.min(34, now - last), goes = passing(now), said: [HTMLElement, Body][] = [];
   last = looked = now;
   dark = night();
@@ -341,7 +344,7 @@ function pulse(now: number): void {
       let most = 0, much = 0;
       for (let i = 0; i < size; i += 1) { most = Math.max(most, Math.abs(to[i] - was[i])); if (i % 4 === 3) much = Math.max(much, to[i]); }
       // (What goes out goes all the way: what is left of it would be seen.)
-      if (most > (much > 0.02 ? LITTLE : 0)) { for (let i = 0; i < size; i += 1) body.rest[i] += was[i] - to[i]; body.to = to; }
+      if (most > (much > 0.02 && !film.exact ? LITTLE : 0)) { for (let i = 0; i < size; i += 1) body.rest[i] += was[i] - to[i]; body.to = to; }
     }
     let rest = 0;
     // (It starts and ends softly.)
@@ -361,5 +364,5 @@ function pulse(now: number): void {
   }
   // (All that was asked of the page has been asked by now.)
   for (const [el, { said: say, flat }] of said) if (say) { el.style.setProperty("--shed", say); el.dataset.shed = flat === null ? "" : "flat"; } else { el.style.removeProperty("--shed"); delete el.dataset.shed; }
-  if (going || (pictures.size && unsettled(now))) frame = requestAnimationFrame(pulse);
+  if (going || (pictures.size && (film.exact || unsettled(now)))) frame = requestAnimationFrame(pulse);
 }
