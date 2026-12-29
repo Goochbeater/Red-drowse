@@ -30,7 +30,7 @@ export interface Course {
   second?: boolean;
   /** So many of its lights are gold where it begins and where it ends, and the others have its own color. (Beyond 0 and 1 it is all of one, and turns the sooner: from -1 to 2 in its middle third.) `come`: how far along it the gold has come by now. `deep`: which of the second ramp's colors it is about. */
   gold?: { from: number; to: number; come?: number; deep?: number };
-  /** How fast it runs, in px a second; for the model's river, how far each unit is carried (1 is as far as it goes). */
+  /** How fast it runs, in px a second; for the model's river and for a braid, how far each unit is carried (1 is as far as it goes). */
   speed?: number;
   /** 0: lights lie evenly from side to side. 1: thick in the middle, with a few far out. */
   loose?: number;
@@ -642,7 +642,7 @@ export class River {
         else one.now.set(c.at);
       }
       one.bed = one.bed0 + ((one.going ? 0 : c.bed ?? 0) - one.bed0) * (this.u < 1 ? smooth(one.going ? this.u * 2.2 : (this.u - 0.25) * 1.6) : 1);
-      table.set([one.len, c.field ? c.field.step : c.units ? c.speed ?? 1 : one.run, c.field ? 3 : c.units ? 1 : c.braid ? 2 : 0, c.loose ?? (c.units ? 1 : 0), c.field ? this.told * this.told * (3 - 2 * this.told) : (c.from ?? 0) + second, (c.to ?? 1) + second, c.light ?? 1, c.grain ?? 1, c.pale ?? 0, c.sway ?? 0, c.world ? 1 : 0, Math.max(0.0001, c.fade ?? 0.03), one.bed, one.count, c.gather ?? 0, c.tail ?? 0, gilt(c.gold?.from, this.dark), gilt(c.gold?.to, this.dark), (c.gold?.come ?? 1) * 1.14 - 0.02, c.gold?.deep ?? 0.5, one.ran, c.carried ? 1 : 0, 0, 0], o);
+      table.set([one.len, c.field ? c.field.step : c.units || c.braid ? c.speed ?? 1 : one.run, c.field ? 3 : c.units ? 1 : c.braid ? 2 : 0, c.loose ?? (c.units ? 1 : 0), c.field ? this.told * this.told * (3 - 2 * this.told) : (c.from ?? 0) + second, (c.to ?? 1) + second, c.light ?? 1, c.grain ?? 1, c.pale ?? 0, c.sway ?? 0, c.world ? 1 : 0, Math.max(0.0001, c.fade ?? 0.03), one.bed, one.count, c.gather ?? 0, c.tail ?? 0, gilt(c.gold?.from, this.dark), gilt(c.gold?.to, this.dark), (c.gold?.come ?? 1) * 1.14 - 0.02, c.gold?.deep ?? 0.5, one.ran, c.carried ? 1 : 0, 0, 0], o);
       table.set(one.now, o + 4 * HEAD);
     }
     gl.activeTexture(gl.TEXTURE0);
