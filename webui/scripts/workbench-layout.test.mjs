@@ -50,13 +50,15 @@ for (const [file, selector, prop] of [
   ["App.svelte", ".dw-top", "flex-wrap"],
   ["lib/style/drowse.css", ".dw-main", "padding-left"],
   ["panels/Chat.svelte", ".log", "padding"],
-  ["panels/Chat.svelte", ".extras.folded", "display"],
   ["panels/RawBuffer.svelte", ".raw-buffer", "padding"],
   ["panels/loom/LoomPage.svelte", ".row input", "font-size"],
 ]) {
   const rules = file.endsWith(".css") ? cssRules(read(file)) : styleRules(read(file));
   assert.equal(rule(rules, selector, prop).media, PHONE, `${file} styles the phone App lays out`);
 }
+// The message box puts its extras behind More by its own width, and always on that phone.
+assert.match(read("panels/Chat.svelte"), /const tucked = \$derived\(phone \|\| /, "a phone folds the message box's extras");
+assert.equal(rule(styleRules(read("panels/Chat.svelte")), ".tucked .extras.folded", "display").decls.display, "none");
 
 // ---- a phone on its side: the conversation and the dock side by side -----------------------------
 // Which screens are phones, and which of them put the dock beside the log. A short desktop window
