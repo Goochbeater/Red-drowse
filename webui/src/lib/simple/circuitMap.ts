@@ -21,6 +21,15 @@ const NAMED = 196;
 /** Two of the lens's words over each other are at least this far apart. */
 const APART = 25;
 
+/** What the shares of a word are taken of: how far it stands above an average word. An unlikely one stands hardly above it, or under it, and then it is all that raised it: no part of a word is more than the whole of it. */
+export function wholeOf(trace: Pick<Circuit, "box" | "nodes" | "links"> | null | undefined): number {
+  if (!trace) return 1;
+  let raised = 0, most = 1e-6;
+  for (const node of trace.nodes) { raised += Math.max(0, node.direct); most = Math.max(most, Math.abs(node.flow), ...looksOf(node).map(({ flow }) => flow)); }
+  for (const { flow } of trace.links) most = Math.max(most, Math.abs(flow));
+  return Math.max(most, raised, trace.box.above);
+}
+
 /** What the lens read at a layer: the first of those at which it was this word. */
 export interface Box { layer: number; id: number; text: string; p: number }
 export interface Column { /** Where in the text: what is read there, and the word that was written from it. */ position: number; read: string; word: string; id: number; trace: Circuit | null; boxes: readonly Box[] }
@@ -56,7 +65,7 @@ export function layMap({ columns, asked, open, layers, row, measure, name, most 
   interface Draft { column: Column; left: number[]; right: number[]; trunk: number; end: number; own: boolean; lanes: { node: CircuitNode; share: number; off: number; wide: number; side: -1 | 1 }[]; stands: { node: CircuitNode; share: number; side: -1 | 1; dx: number; y: number; against: boolean; name: { dx: number; w: number; text: string } | null }[]; beads: Box[] }
   const drafts = columns.map((column): Draft => {
     const own = open?.position === column.position, box = own ? open : null, trace = own ? deep ?? (open!.layer === null ? column.trace : null) : shut ? null : column.trace;
-    const above = Math.max(1e-6, trace?.box.above ?? 1), end = box && box.layer !== null ? y(box.layer) + 10 : top - HEAD + 15;
+    const above = wholeOf(trace), end = box && box.layer !== null ? y(box.layer) + 10 : top - HEAD + 15;
     const told = (trace?.nodes ?? []).filter(({ position, direct }) => position === column.position && direct / above >= TOLD).sort((a, b) => b.direct - a.direct).slice(0, own ? 14 : most);
     const lanes = told.map((node) => ({ node, share: node.direct / above, side: (node.kind === "mlp" ? 1 : -1) as -1 | 1, wide: Math.max(LEAST, (FULL * node.direct) / above), off: 0 }));
     const rest = trace ? clamp(1 - lanes.reduce((sum, { share }) => sum + share, 0), 0.1, 1) : 1, trunk = trace ? Math.max(LEAST, FULL * rest) : FULL * (shut && !own ? 0.2 : 0.5);
@@ -81,7 +90,7 @@ export function layMap({ columns, asked, open, layers, row, measure, name, most 
   const at = new Map(drafts.map((draft) => [draft.column.position, draft])), far: CircuitNode[] = [];
   for (const draft of drafts) for (const { node, share, side } of draft.lanes) draft.stands.push({ node, share, side, dx: 0, y: y(node.layer), against: false, name: null });
   if (open && deep) {
-    const above = Math.max(1e-6, deep.box.above), seen = new Set(drafts.flatMap(({ stands }) => stands.map(({ node }) => standKey(node))));
+    const above = wholeOf(deep), seen = new Set(drafts.flatMap(({ stands }) => stands.map(({ node }) => standKey(node))));
     for (const node of deep.nodes) {
       if (seen.has(standKey(node))) continue;
       const draft = at.get(node.position), against = node.flow < 0, share = Math.abs(node.flow) / above;
@@ -133,7 +142,7 @@ export function layMap({ columns, asked, open, layers, row, measure, name, most 
     for (const node of far) {
       const word = words.get(node.position);
       if (!word) continue;
-      const share = node.flow / Math.max(1e-6, deep.box.above), size = sizeOf(share), height = Math.min(y(node.layer), corner!.y - 14);
+      const share = node.flow / wholeOf(deep), size = sizeOf(share), height = Math.min(y(node.layer), corner!.y - 14);
       let own = word[0];
       while (taken.some(([tx, ty]) => Math.abs(tx - own) < 18 && Math.abs(ty - height) < 16)) own += 19;
       taken.push([own, height]);
@@ -153,7 +162,8 @@ export function layMap({ columns, asked, open, layers, row, measure, name, most 
   });
 
   // What an attention neuron carries comes from the word it read; and what made a neuron fire, from the ones before it.
-  const above = (stand: Stand): number => Math.max(1e-6, (deep ?? at.get(stand.node.position)?.column.trace)?.box.above ?? 1);
+  const wholes = new Map<number, number>(), all = deep ? wholeOf(deep) : 0;
+  const above = ({ node: { position } }: Stand): number => { let own = all || wholes.get(position); if (!own) wholes.set(position, (own = wholeOf(at.get(position)?.column.trace))); return own; };
   const across = (a: Point, stand: Stand): Point[] => {
     const b: Point = [stand.x, stand.y], d = b[0] - a[0], up = a[1] - b[1];
     // From far below it goes up first, as long as the word's own stream does, and then over; from beside it hangs a little on its way, the more the further that is.
@@ -166,7 +176,7 @@ export function layMap({ columns, asked, open, layers, row, measure, name, most 
   const told = new Map<string, number>();
   if (deep) for (const { from, to, flow } of deep.links) {
     if (to < 0) continue;
-    const a = placed.get(standKey(deep.nodes[from])), b = placed.get(standKey(deep.nodes[to])), share = Math.abs(flow) / Math.max(1e-6, deep.box.above);
+    const a = placed.get(standKey(deep.nodes[from])), b = placed.get(standKey(deep.nodes[to])), share = Math.abs(flow) / all;
     if (!a || !b || flow <= 0 || share < TOLD * 0.35) continue;
     const near = a.node.position === b.node.position;
     if (!near) told.set(`${b.key}<${a.node.position}`, (told.get(`${b.key}<${a.node.position}`) ?? 0) + flow);
@@ -223,8 +233,9 @@ export function mains(columns: readonly Column[], most = 12): Main[] {
   for (const { trace, position } of columns) {
     if (!trace) continue;
     traced += 1;
+    const above = wholeOf(trace);
     for (const node of trace.nodes) {
-      const share = node.direct / Math.max(1e-6, trace.box.above), key = `${node.unit}${node.pole ?? ""}`;
+      const share = node.direct / above, key = `${node.unit}${node.pole ?? ""}`;
       if (share < TOLD * 0.6) continue;
       const own = all.get(key) ?? { main: { unit: node.unit, kind: node.kind, layer: node.layer, index: node.index, pole: node.pole, fitted: node.fitted, facts: null, looks: [], share: 0, words: [] } };
       own.main.share += share;

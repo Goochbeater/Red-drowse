@@ -126,6 +126,15 @@ try {
     assert.ok(Math.abs(found[0].share - 0.3) < 1e-9);
     assert.deepEqual(found[0].words.map(({ position }) => position), [1, 2]);
   }
+
+  // A word that hardly stands above an average one, or stands under it: its streams are as wide as its share of all that raised it, and never wider than the whole.
+  for (const above of [0.0001, -3]) {
+    const few = trace(1, [node(1, 20, 1, "mlp", 0.5), node(1, 21, 2, "mlp", 0.25), node(1, 22, 3, "ov", 0.25)]);
+    few.box.above = above;
+    const { threads } = lay([{ ...column(1), trace: few }]);
+    assert.ok(threads.every(({ half }) => half <= FULL / 2 + 1e-9), "no stream is wider than a whole word");
+    assert.ok(Math.abs(mains([{ position: 1, trace: few }])[0].share - 0.5) < 1e-9);
+  }
   console.log("circuit map: ok");
 } finally {
   await server.close();
