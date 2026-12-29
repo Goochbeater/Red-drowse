@@ -8,7 +8,7 @@
 import { reducedMotion } from "@stdlogits/logprob";
 import { look as looks } from "../look.svelte";
 import { night, onNight } from "../night";
-import { due, film, onPassing, onSign, passing, unsettled } from "./moves";
+import { due, film, onPassing, onSign, passing, sizing, unsettled } from "./moves";
 
 /** A small copy of a picture's light: red, green, blue and how dense it is on paper, cell by cell and row by row, the upper left one first. */
 export interface Glow { cell: number; cols: number; rows: number; light: Float32Array }
@@ -51,6 +51,8 @@ export function lit({ cell, cols, rows, light }: Glow, left: number, top: number
 /** What shines in a picture and can be seen, in groups: for each its middle (where most of its light is), how much of each color and of all, and which of the cells are its own. */
 export interface Lights { cells: Float32Array; groups: Float32Array; cell: number }
 const GROUP = 8, SPAN = 128;
+/** How far beyond the window's edge light still counts, in px, the less the farther: a picture that comes in lights the edge of a thing that stands there before it is all there. */
+const OUT = 160;
 /** The cells of a picture that stands `at`, in the window's px, without what has been scrolled out of it and what lies under something. */
 export function gather(cells: Float32Array, cell: number, at: { x: number; y: number; wide?: number; high?: number }, window_: { w: number; h: number }, covers: readonly Pick<Box, "x" | "y" | "w" | "h">[] = []): Lights {
   // (`wide`, `high`: how much larger the picture is than when it was read, as while a window is resized.)
@@ -58,7 +60,7 @@ export function gather(cells: Float32Array, cell: number, at: { x: number; y: nu
   let n = 0;
   for (let i = 0; i < cells.length; i += 6) {
     const x = cells[i] * wide + at.x, y = cells[i + 1] * high + at.y;
-    if (Math.max(-x, x - window_.w, -y, y - window_.h) >= 60 || covers.some((one) => x > one.x && y > one.y && x < one.x + one.w && y < one.y + one.h)) continue;
+    if (Math.max(-x, x - window_.w, -y, y - window_.h) >= OUT || covers.some((one) => x > one.x && y > one.y && x < one.x + one.w && y < one.y + one.h)) continue;
     const key = Math.floor(cells[i] / SPAN) * 512 + Math.floor(cells[i + 1] / SPAN), own = by.get(key);
     if (own) own.push(i); else by.set(key, [i]);
     n += 6;
@@ -69,7 +71,7 @@ export function gather(cells: Float32Array, cell: number, at: { x: number; y: nu
     let sum = 0;
     groups[g + 6] = to;
     for (const i of own) {
-      const x = cells[i] * wide + at.x, y = cells[i + 1] * high + at.y, here = Math.min(1, 1 - Math.max(-x, x - window_.w, -y, y - window_.h) / 60);
+      const x = cells[i] * wide + at.x, y = cells[i + 1] * high + at.y, here = Math.min(1, 1 - Math.max(-x, x - window_.w, -y, y - window_.h) / OUT);
       all[to] = x; all[to + 1] = y;
       for (let c = 2; c < 6; c += 1) { all[to + c] = cells[i + c] * here; groups[g + c] += all[to + c]; }
       const much = Math.max(all[to + 2], all[to + 3], all[to + 4], all[to + 5]);
@@ -182,7 +184,7 @@ const HOLDS = '[data-catch], .pane-field, [role="dialog"], [role="menu"]', COVER
 interface Body { box: Box; rim: readonly Place[]; /** What it lies in, that covers it, from the inside out. */ over: Element | null; /** Nobody can use it, or it isn't on the page any more: no light falls on it. */ gone: boolean; /** It can be seen. */ seen: boolean;
   /** It takes the light off what lies under it. */ opaque: boolean; /** It is lit by a shadow, along with this one of its own. */ flat: string | null;
   /** What each picture sheds on it, and which of its copies that was reckoned from, and from where. */ from: Map<object, { nth: number; scene: number; x: number; y: number; light: Float32Array }>;
-  /** What its rim shows once every light has come or gone, and what is still missing to that: it is made up for by and by. A light that changes goes into the second, a body or a light that moves only into the first. */ to: Float32Array; rest: Float32Array; rate: Float32Array; /** What is to be seen has to be reckoned anew. */ stale: boolean; said: string }
+  /** What its rim shows once every light has come or gone, and what is still missing to that: it is made up for by and by. A light that changes goes into the second, a body or a light that moves only into the first. */ to: Float32Array; rest: Float32Array; rate: Float32Array; /** What is to be seen has to be reckoned anew. */ stale: boolean; said: string; /** What the style sheet was told last. */ shows: Float32Array }
 interface Picture { el: Element; box: DOMRect; cells: Float32Array; cell: number; nth: number; /** Which picture it is, of those that are drawn on one canvas after another. */ scene: number; host: Element | null; /** How large it was when it was read. */ w: number; h: number; /** What can be seen of it, where it stood when that was told, and what it was told from. */ lights: Lights; x: number; y: number; as: string }
 const bodies = new Map<HTMLElement, Body>(), pictures = new Map<object, Picture>(), NONE = new Float32Array(0);
 let listed = -1e9, placed = -1e9, copies = 0, sight: IntersectionObserver | null = null;
@@ -224,7 +226,7 @@ function look(now: number): void {
         let body = bodies.get(el);
         if (!body) {
           const own = getComputedStyle(el), still = FIELD.test(el.tagName) || el.dataset.catch === "flat" || /auto|scroll/.test(own.overflowY);
-          bodies.set(el, (body = { box: { x: 0, y: 0, w: 0, h: 0, round: 0 }, rim: [], over: null, gone: false, seen: true, opaque: el.matches(OPAQUE), flat: still ? own.boxShadow : null, from: new Map(), to: NONE, rest: NONE, rate: NONE, stale: true, said: "" }));
+          bodies.set(el, (body = { box: { x: 0, y: 0, w: 0, h: 0, round: 0 }, rim: [], over: null, gone: false, seen: true, opaque: el.matches(OPAQUE), flat: still ? own.boxShadow : null, from: new Map(), to: NONE, rest: NONE, rate: NONE, shows: NONE, stale: true, said: "" }));
           sight!.observe(el);
         }
         body.gone = el.closest("[inert]") !== null;
@@ -283,16 +285,16 @@ const anew = () => { for (const [el, body] of bodies) { body.stale = true; if (b
 if (typeof document !== "undefined") { onNight(anew); looks.heard((plain) => { if (plain) { pictures.clear(); anew(); } }); }
 function wake(): void { looked = -1e9; if (!frame) frame = requestAnimationFrame(pulse); }
 /** How long light takes to come and to go, in ms, and what of it is too little to be told of: at rest a stream flickers a little all the time. */
-const SOFT = 75, LITTLE = 0.03, STEP = 0.03;
+const SOFT = 75, LITTLE = 0.03, STEP = 0.03, SEEN = 0.025;
 /** For a film: everything as it is at this moment. */
 export function atOnce(now: number): void { if (typeof document !== "undefined") pulse(now); }
 function pulse(now: number): void {
   cancelAnimationFrame(frame);
   frame = 0;
-  // (Only the time that a frame is told counts, so that a film whose clock is moved by hand gets the same. Thirty times a second is plenty for light that is this soft, unless something goes by or it changes.)
-  if (!film.exact && !going && now - last < 28 && now >= last && !passing(now)) { frame = requestAnimationFrame(pulse); return; }
+  // (Only the time that a frame is told counts, so that a film whose clock is moved by hand gets the same. Thirty times a second is plenty for light that is this soft, unless what it lies on gets another size.)
+  if (!film.exact && now - last < 28 && now >= last && !sizing(now)) { frame = requestAnimationFrame(pulse); return; }
   if (!film.exact && !going && now - looked < 100 && now >= looked) { if (unsettled(now)) frame = requestAnimationFrame(pulse); return; }
-  const still = reducedMotion(), since = now < last ? 16 : Math.min(34, now - last), goes = passing(now), said: [HTMLElement, Body][] = [];
+  const still = reducedMotion(), since = now < last ? 16 : Math.min(34, now - last), step = sizing(now) ? 1 : passing(now) ? 0.08 : STEP, said: [HTMLElement, Body][] = [];
   last = looked = now;
   dark = night();
   look(now);
@@ -334,10 +336,10 @@ function pulse(now: number): void {
     if (moved) {
       const was = body.to;
       body.to = sum();
-      // (Not what is somewhere else all of a sudden, while nothing is scrolled or resized.)
+      // (Not what is somewhere else all of a sudden, but where a window is resized.)
       let most = 0;
-      if (!goes) for (let i = 0; i < size; i += 1) most = Math.max(most, Math.abs(body.to[i] - was[i]));
-      if (most > STEP) for (let i = 0; i < size; i += 1) body.rest[i] += (was[i] - body.to[i]) * (1 - STEP / most);
+      for (let i = 0; i < size; i += 1) most = Math.max(most, Math.abs(body.to[i] - was[i]));
+      if (most > step) for (let i = 0; i < size; i += 1) body.rest[i] += (was[i] - body.to[i]) * (1 - step / most);
     }
     if (other) {
       const was = body.to;
@@ -360,7 +362,10 @@ function pulse(now: number): void {
     if (rest < 0.008) { body.rest.fill(0); body.rate.fill(0); } else going = true;
     if (rest > 0 || body.to !== before || (body.gone && body.said)) {
       const on = rest < 0.008 ? body.to : body.to.map((v, i) => Math.max(0, v + body.rest[i])), say = body.flat === null ? told(on, body.rim) : flat(on, body.rim, body.flat);
-      if (say !== body.said) { body.said = say; said.push([el, body]); }
+      // (On its way it is told where it has changed enough to be seen: each time the page works out the style anew.)
+      let far = film.exact || rest < 0.008 || !say || body.shows.length !== size || sizing(now) ? 1 : 0;
+      for (let i = 0; !far && i < size; i += 1) if (Math.abs(on[i] - body.shows[i]) > SEEN) far = 1;
+      if (say !== body.said && far) { body.said = say; body.shows = on.slice(); said.push([el, body]); }
     }
     if (body.gone && rest < 0.008 && !body.said) { bodies.delete(el); sight?.unobserve(el); }
   }
