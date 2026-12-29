@@ -104,7 +104,7 @@
     <div class="way" role="slider" tabindex="0" aria-label="Layer" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={seen} aria-valuetext="Layer {seen}: {guesses ? `${tidy(rung?.top[0]?.text ?? '')}, ${percent(rung?.top[0]?.p ?? 0)}` : 'taking the words in'}" style:height="{high}px" style:width="{pw}px"
       onpointermove={look} onpointerdown={(event) => { held = true; event.currentTarget.setPointerCapture(event.pointerId); look(event); }} onpointerup={() => { held = false; }} onpointercancel={() => { held = false; }} onkeydown={keys}>
       <i class="line" style:translate="{X(seen)}px 0"></i>
-      {#if way.early * step > 128}<p class="early" style:width="{way.early * step - 12}px">Still taking the words in</p>{/if}
+      {#if way.early * step > 128}<p class="early">Still taking<br />the words in</p>{/if}
       {#each names as one (one.text)}<span class="name" class:own={one.final} class:on={guesses && rung?.top[0] && tidy(rung.top[0].text) === one.text} style:left="{one.x}px" style:top="{one.y}px" style:font-size="{NAME}px" style:--own={one.tint} in:fadeIn={{ delay: 420 }}>{one.text}<small>{one.much}</small></span>{/each}
     </div>
     <div class="foot" style:top="{high + 4}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={seen} /></div>
@@ -144,7 +144,7 @@
   .name small { margin-left: 7px; color: var(--ink2); font: 500 13px/20px var(--text); font-variant-numeric: tabular-nums; }
   .name.own, .name.on { color: var(--ink); }
   .name.on { background: color-mix(in oklab, var(--own) 24%, color-mix(in oklab, var(--under) 80%, transparent)); }
-  .early { position: absolute; left: 6px; bottom: 6px; color: var(--ink2); font: 500 13.5px/18px var(--text); text-wrap: balance; pointer-events: none; }
+  .early { position: absolute; left: 0; bottom: 4px; padding: 2px 8px; border-radius: 9px; background: color-mix(in oklab, var(--under) 80%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
   .foot { position: absolute; left: 0; right: 0; height: 30px; }
   .under { position: absolute; right: 0; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 26px 36px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; margin: 0 -10px; padding: 0 10px 24px; -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
   .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
