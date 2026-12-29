@@ -16,7 +16,7 @@
   <SiteHeader />
   <main id="not-found-main" tabindex="-1">
     <section class="message-stage" aria-label="Page not found">
-      <p class="code meta">404 · page not found</p>
+      <p class="code meta">Page not found</p>
       <div class="message" data-message-id={message.id}>
         <RecordedTokenText tokens={message.tokens} />
       </div>
