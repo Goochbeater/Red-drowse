@@ -288,6 +288,31 @@ test("on a phone the reading of a word comes up without horizontal overflow", as
   await noOverflow(page);
 });
 
+test("on a phone a word at the end of a long chat comes above the sheet when it is pressed", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSimple(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(async (url) => {
+    const { applyTreeSnapshot, loomTree } = await import(url), text = "Ice floats on water because it takes more room for the same weight. ".repeat(24).trim();
+    const tokens = (text.match(/\S+\s*/g) ?? []).map((text, raw_index) => ({ text, raw_index, token_id: raw_index + 1, logprob: -0.2 }));
+    const make = (id: string, parent_id: string | null, role: string, text: string, more = {}) => ({ id, parent_id, role, text, starred: false, role_label: null, recipe: null, finish_reason: "stop", aggregate_readings: {}, thinking_tokens: [], tokens: [], ...more });
+    applyTreeSnapshot({
+      tree_format: 2, drowse_version: "test", session_id: loomTree.session_id, model_id: loomTree.modelId, root_id: "root", active_node_id: "said", rev: loomTree.rev + 100, cast: {},
+      nodes: [make("root", null, "system", ""), make("asked", "root", "user", "Why does ice float?"), make("said", "asked", "assistant", text, { tokens, recipe: { steering: null, sampling: null, thinking: null, seed: null, probes: [], probe_hashes: {} } })],
+      children_of: { root: ["asked"], asked: ["said"], said: [] },
+    });
+  }, storesUrl);
+  await expect(reply(page)).toContainText("same weight.");
+  await page.waitForTimeout(600);
+  const last = reply(page).locator(".w").last();
+  await page.locator(".scroller").evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await last.click();
+  await expect(reading(page)).toBeInViewport();
+  await page.waitForTimeout(1200);
+  const [word, sheet] = [(await last.boundingBox())!, (await reading(page).boundingBox())!];
+  expect(word.y + word.height).toBeLessThan(sheet.y);
+});
+
 test("on a phone an answer beside the one that is read comes to the left of the window when it is taken up", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openSimple(page);
