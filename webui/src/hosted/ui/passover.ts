@@ -10,15 +10,17 @@ import { goesOn } from "./become";
 
 /** What stands on both pages: how to find it on the first and in the app, and which of its edges it is held by. */
 const SAME: readonly [first: string, app: string, by: 0 | 0.5 | 1][] = [
-  [".who h1, .entry-loading h1", ".home h2", 0.5],
-  ["form.door-field", ".dock form", 0.5],
+  [".arrival:not(.base) .who h1, .entry-loading h1", ".home h2", 0.5],
+  [".arrival.base .who h1", ".writing h2", 0],
+  [".arrival .text", ".writing .text", 0],
+  ["form.door-field, .arrival form.writing-bar", ".dock form", 0.5],
   [".said p", ".asked p", 1],
   [".door-top .dw-mark", ".dw-top .dw-mark", 0],
   [".door-top .mode", ".dw-top .mode-switch", 1],
   [".door-top .end > :last-child", ".dw-top .dw-top-end > :last-child", 1],
 ];
 /** What only one of them has, or says in other words: the first page's is gone before the app's comes, so that no two lines lie over each other. */
-const GOES = ".who .line, .door-top nav, .slot .state, .slot .row, .slot .note, .down", COMES = ".home .who p, .home .about, .dw-top .views, .dw-top .start > .quiet, .dw-top .start > .chat-name, .dw-top > nav, .dw-top .dw-model";
+const GOES = ".who .line, .arrival form.writing-bar .row > :not(.go), .arrival .go.waits .shown, .door-top nav, .slot .state, .slot .row, .slot .note, .down", COMES = ".home .who p, .home .about, .writing .who > :not(h2), .writing .acts, .dock form.writing-bar .row > :not(.go), .dock .go.stop .shown, .dw-top .views, .dw-top .start > .quiet, .dw-top .start > .chat-name, .dw-top > nav, .dw-top .dw-model";
 const EASE = "cubic-bezier(.3,0,.1,1)";
 /** The first page goes, evenly: what is under it is what it was. */
 const PASSING = 520;

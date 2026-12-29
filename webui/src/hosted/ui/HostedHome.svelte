@@ -58,19 +58,21 @@
   // ---- something new ------------------------------------------------------------------------------------------
 
   let text = $state(""), field: HTMLTextAreaElement | null = $state(null);
+  /** The model at hand goes on with a text: what is written here is its beginning, and Return begins a new line of it. */
+  const writes = $derived(model?.modelType === "base");
   function fit(): void { if (!field) return; field.style.height = "auto"; field.style.height = `${Math.min(176, field.scrollHeight)}px`; }
   $effect(() => { void text; void field; void tick().then(fit); });
   async function begin(event?: Event): Promise<void> {
     event?.preventDefault();
     if (!model || opening) return;
-    const said = text.trim();
+    const said = writes && text.trim() ? text : text.trim();
     opening = "new"; error = null;
     clearConversationOpen();
     keepMessage(said || null);
     try { await controller.open(model.id, { resetSession: true }); }
     catch (cause) { keepMessage(null); error = userFacingError(cause, `${model.name} could not be opened. Try again.`); opening = null; }
   }
-  const key = (event: KeyboardEvent) => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) void begin(event); };
+  const key = (event: KeyboardEvent) => { if (event.key === "Enter" && !event.isComposing && (writes ? event.metaKey || event.ctrlKey : !event.shiftKey)) void begin(event); };
 
   // ---- the chats ----------------------------------------------------------------------------------------------
 
@@ -103,7 +105,7 @@
     const { phase, modelVariantId, progress } = snapshot.download;
     if (!modelVariantId || !["requesting_persistence", "downloading"].includes(phase)) return null;
     const own = snapshot.models.find(({ id }) => id === modelVariantId);
-    return own ? { id: own.id, name: own.name, share: progress && progress.bytesTotal > 0 ? progress.bytesReceived / progress.bytesTotal : 0 } : null;
+    return own ? { id: own.id, name: own.name, writes: own.modelType === "base", share: progress && progress.bytesTotal > 0 ? progress.bytesReceived / progress.bytesTotal : 0 } : null;
   });
   onMount(() => { void refresh(); return onConversationLibraryChanged(refresh); });
   onMount(() => { const timer = setInterval(() => { if (!document.hidden) now = Date.now(); }, 30_000); return () => clearInterval(timer); });
@@ -239,15 +241,16 @@
       <div class="say" data-catch role="alert" in:fadeIn><span>{snapshot.phase === "failed" ? "Drowse could not check this device." : "This browser can't run a model."}<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void checkAgain(controller)}>Check again</button></div>
     {:else if model || checking}
       <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
-        <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? model.modelType === "base" ? "Start writing" : "Ask something new" : "Checking this device"} aria-label="The first message of a new chat" disabled={!model || opening !== null} onkeydown={key}></textarea>
+        <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? writes ? "Start writing" : "Ask something new" : "Checking this device"} aria-label={writes ? "The beginning of a new text" : "The first message of a new chat"} disabled={!model || opening !== null} onkeydown={key}></textarea>
         <div class="row">
           <div class="with">{#if here.length > 1}<Select value={model!.id} ariaLabel="Model" options={here.map(({ id: value, name: label }) => ({ value, label }))} onchange={(id: string) => { picked = id; }} />{:else if model}<span>{model.name}</span>{/if}</div>
-          {#if text.trim()}<button type="submit" class="send" disabled={!model || opening !== null} aria-label="Send" in:fadeIn><Icon name="arrowUp" size={18} /></button>
-          {:else}<button type="submit" class="dw-quiet" disabled={!model || opening !== null}>New chat</button>{/if}
+          {#if writes && text.trim()}<button type="submit" class="dw-button" disabled={opening !== null} in:fadeIn>Continue</button>
+          {:else if text.trim()}<button type="submit" class="send" disabled={!model || opening !== null} aria-label="Send" in:fadeIn><Icon name="arrowUp" size={18} /></button>
+          {:else}<button type="submit" class="dw-quiet" disabled={!model || opening !== null}>{writes ? "New text" : "New chat"}</button>{/if}
         </div>
       </Pane>
     {:else if way}
-      <div class="say" data-catch in:fadeIn><span>{way.name} is downloading.<small>Ask it something now and it answers as soon as it's here.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>Ask now</button></div>
+      <div class="say" data-catch in:fadeIn><span>{way.name} is downloading.<small>{way.writes ? "Start writing now and it goes on as soon as it's here." : "Ask it something now and it answers as soon as it's here."}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>{way.writes ? "Start writing" : "Ask now"}</button></div>
     {:else if resting}
       <div class="say" data-catch in:fadeIn><span>{resting.name} can't be opened right now.<small>{resting.reason}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(resting.id)}>See models</button></div>
     {:else}
@@ -288,7 +291,7 @@
         <ul>
           {#each day.list as chat, i (chat.id)}
             {@const own = modelOf(chat)}{@const missing = !checking && !own?.setupComplete}
-            <ChatRow {chat} {i} bind:draft today={now} at={sort === "created" ? chat.createdAt : chat.updatedAt} busy={opening === chat.id} disabled={checking || opening !== null}
+            <ChatRow {chat} {i} noun={own?.modelType === "base" ? "text" : "chat"} bind:draft today={now} at={sort === "created" ? chat.createdAt : chat.updatedAt} busy={opening === chat.id} disabled={checking || opening !== null}
               about={[nameOf(chat), ways(chat), missing ? way?.id === chat.modelId ? "downloading" : own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : snapshot.phase === "failed" ? null : "its model can't run here" : null].filter(Boolean).join(" · ")}
               more={[{ label: "Make a copy", run: () => void copy(chat) }, { label: "Download", run: () => void download(chat) }]}
               onopen={() => void open(chat)} onname={(name) => void rename(chat, name)} oncolor={(accent) => void color(chat, accent)} ondelete={() => remove(chat)} />

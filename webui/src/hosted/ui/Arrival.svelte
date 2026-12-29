@@ -13,6 +13,11 @@
   import { look } from "../../lib/look.svelte";
   import { night, onNight } from "../../lib/night";
   import { caretAt } from "../../lib/simple/caret";
+  import { place } from "../../lib/simple/place";
+  import Text from "../../panels/writing/Text.svelte";
+  import Bar from "../../panels/writing/Bar.svelte";
+  import { keyboard } from "../../lib/writing/keyboard.svelte";
+  import type { Span } from "../../lib/writing/spans";
   import { formatBytes } from "../../lib/format/bytes";
   import { topicPage } from "../../lib/standardLogits";
   import { shapeOf } from "./modelShapes";
@@ -36,6 +41,7 @@
     onread: () => void;
   } = $props();
 
+  let w = $state(0);
   const { step, model } = $derived(door), base = $derived(model?.modelType === "base"), name = $derived(model?.name ?? "");
   /** Files are coming, or have come: it can be written to. */
   const writes = $derived(["asking", "coming", "stopping", "paused", "failed", "opening"].includes(step));
@@ -47,13 +53,24 @@
     : step === "blocked" ? model!.reason
     : step === "stuck" ? door.snapshot.runtime.reason
     : step === "here" ? "It's already on this device."
-    : step === "opening" ? (door.queued ? "Opening it. Your message is the first thing it reads." : "Opening it.")
+    : step === "opening" ? (door.queued ? (base ? "Opening it. It goes on with your text right away." : "Opening it. Your message is the first thing it reads.") : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
-    : writes ? (door.queued ? "It answers as soon as it's here." : base ? "Start writing now. It keeps going as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
+    : writes ? (base ? (door.queued ? "It goes on with your text as soon as it's here. What you write stays on this device." : "Start writing now. It goes on as soon as it's here. What you write stays on this device.") : door.queued ? "It answers as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
     : "A language model that runs in this browser. What you write stays on this device.",
   );
   const short = $derived(model ? door.short(model) : 0), asked = $derived(model && door.asking?.id === model.id ? door.asking.what : null);
-  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. Nothing is lost." : step === "failed" ? "It stopped." : step === "opening" ? "" : door.queued && door.wait ? `It answers in about ${door.wait}` : door.left);
+  const status = $derived(step === "asking" ? "Starting" : step === "stopping" ? "Pausing" : step === "paused" ? "Paused. Nothing is lost." : step === "failed" ? "It stopped." : step === "opening" ? "" : door.queued && door.wait ? (base ? `It goes on in about ${door.wait}` : `It answers in about ${door.wait}`) : door.left);
+
+  // ---- a page to write on ---------------------------------------------------------------------------------------
+  // A model that goes on with a text is written to where the text will stand in the app, in the same letters.
+
+  const paper = $derived(writes && base && !chat), spans = $derived<Span[]>(door.message ? [{ by: "you", text: door.message, tokens: null, turn: null, node: null }] : []);
+  let page: Text | null = $state(null), touch = $state(matchMedia("(pointer: coarse)").matches), tall = $state(innerHeight), shore = $state(0);
+  onMount(() => { const sized = () => { tall = innerHeight; }; addEventListener("resize", sized); const off = keyboard.watch(); return () => { removeEventListener("resize", sized); off(); }; });
+  /** (As wide as its column in the app: lib/simple/place.) */
+  const at_ = $derived(place(w || innerWidth, tall, 72, shore)), column = $derived(at_.own), letters = $derived(at_.narrow ? { font: 18, line: 30 } : { font: 20, line: 34 });
+  const typed = (now: string) => { door.text(now); };
+  const keys = [/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl ↵", "Esc"] as const;
 
   // ---- the field ----------------------------------------------------------------------------------------------
 
@@ -87,6 +104,8 @@
     if (from && form) { const writes = matchMedia("(pointer: fine)").matches; become(from, form, lookOfField(form), { holder: stage(), asleep: true, writes, then: () => { if (writes && (document.activeElement === document.body || !document.activeElement)) field?.focus({ preventScroll: true }); } }); } else if (from && words) become(from, words, lookOfWords(words), { holder: stage() });
     return from || !there ? { duration: 0 } : rise(el, { duration: 260 });
   }
+  /** (What is there with the page comes with the page.) */
+  const arrives = (el: Element): TransitionConfig => (there ? rise(el, { duration: 260, delay: 60 }) : { duration: 0 });
   // (What is said under the name changes with it.)
   // (Only what has been on the screen goes out: a slow machine may change it before it has drawn it.)
   let said = "", since = 0, drawn = false;
@@ -96,7 +115,7 @@
 
   // ---- the river ----------------------------------------------------------------------------------------------
 
-  let w = $state(0), room: HTMLElement | null = $state(null), high = $state(0), top = $state(0), scene = $state<Scene | null>(null);
+  let room: HTMLElement | null = $state(null), high = $state(0), top = $state(0), scene = $state<Scene | null>(null);
   const measure = () => { if (room) top = room.offsetTop; };
   $effect(() => { void high; void w; void step; void door.queued; measure(); });
   onMount(() => { const watch = new ResizeObserver(measure); watch.observe(room!.parentElement!); for (const own of room!.parentElement!.children) if (own !== room) watch.observe(own); return () => watch.disconnect(); });
@@ -131,7 +150,7 @@
     const own = `${w}:${Math.round(top)}:${Math.round(high)}`;
     scene.ceiling = top + 16;
     // (Where the field stands under it, the light ends behind the field: no word below it has a light in it.)
-    scene.floor = slot && slot.offsetTop > top ? slot.offsetTop + 44 : null;
+    scene.floor = slot && !paper && slot.offsetTop > top ? slot.offsetTop + 44 : null;
     if (laid !== scene || size !== own) { laid = scene; size = own; scene.lay(courses); } else scene.shift(courses);
   });
   const crest = $derived(along(course, reached, 1) - along(course, reached, 2));
@@ -139,21 +158,26 @@
   const partly = $derived(lit > 0.002 && lit < 0.999 && step !== "opening"), marked = $derived(partly && high > 60);
 </script>
 
-<section class="arrival" class:base class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title">
+<section class="arrival" class:base class:paper class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title" style:--column={base ? `${column}px` : undefined} style:--gap={paper ? `${at_.h < 620 ? 14 : at_.narrow ? 24 : 36}px` : undefined} style:--nudge={base ? `${at_.alone - (at_.w - column) / 2}px` : undefined}>
   {#if live}<River bind:scene />{/if}
+  <i class="shore" bind:clientWidth={shore} aria-hidden="true"></i>
   <div class="who">
     <h1 id="models-title" tabindex="-1" aria-label={title}><span use:sheet.says={title}></span></h1>
-    <p class="line" bind:this={words}>{#each line.split(/(?<=[.?!”]) (?=[A-Z“])/) as part, i (i)}{#if i}{" "}{/if}<span>{part}</span>{/each}</p>
+    <p class="line" bind:this={words}>{#each line.split(/(?<=[.?!”]) (?=[A-Z“])/) as part, i (i)}{#if i}{" "}{/if}<span>{part}</span>{/each}{#if paper && step !== "opening"}{" "}{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{:else}<a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a>{/if}{/if}</p>
   </div>
 
   <div class="slot" bind:this={slot}>
-    {#if writes && !chat}
+    {#if paper}
+      <div class="sheet" in:arrives|global style:--size="{letters.font}px" style:--line="{letters.line}px" style:min-height="{letters.line * (tall < 632 ? 1.6 : 3)}px">
+        <Text bind:this={page} {spans} {touch} turned={false} ontype={typed} onkey={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); door.waits(true); } else if (event.key === "Escape" && door.queued) { event.preventDefault(); door.waits(false); } }} />
+      </div>
+    {:else if writes && !chat}
       {#if door.queued}
         <div class="said" in:follows|global><p data-catch>{door.message}</p></div>
       {:else}
         <div class="write" in:follows|global>
           <Pane as="form" field radius="28px" pad="8px" class="door-field" onsubmit={send} {@attach glazed(28)}>
-            <textarea bind:this={field} value={door.message} rows="1" placeholder={base ? "Start writing" : "Ask anything"} aria-label={base ? "The beginning of a text" : "First message"} oninput={(event) => { door.write(event.currentTarget.value); const at = caretAt(event.currentTarget); stir(event.currentTarget, at.x, at.y, 0.55); }} onkeydown={key}></textarea>
+            <textarea bind:this={field} value={door.message} rows="1" placeholder="Ask anything" aria-label="First message" oninput={(event) => { door.write(event.currentTarget.value); const at = caretAt(event.currentTarget); stir(event.currentTarget, at.x, at.y, 0.55); }} onkeydown={key}></textarea>
             <button type="submit" class="send" disabled={!door.message.trim()} aria-label="Send it as soon as the model is here"><Icon name="arrowUp" size={18} /></button>
           </Pane>
         </div>
@@ -170,7 +194,7 @@
     {:else if step === "here" || step === "stuck"}
       <div class="row" in:fadeIn={COMES}>
         <button type="button" class="dw-button go" disabled={door.loading} onclick={() => void door.open()}>{step === "stuck" ? "Try again" : "Open"}</button>
-        {#if step === "stuck"}{#if door.snapshot.runtime.resetSessionAvailable}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>Start a new chat</button>{/if}<button type="button" class="dw-quiet" onclick={onothers}>Other models</button>{:else}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>New chat</button>{/if}
+        {#if step === "stuck"}{#if door.snapshot.runtime.resetSessionAvailable}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>{base ? "Start a new text" : "Start a new chat"}</button>{/if}<button type="button" class="dw-quiet" onclick={onothers}>Other models</button>{:else}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>{base ? "New text" : "New chat"}</button>{/if}
       </div>
     {:else if step === "blocked" || step === "none"}
       <div class="row" in:fadeIn={COMES}><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
@@ -178,7 +202,7 @@
       <div class="row" in:fadeIn={COMES}><button type="button" class="dw-button go" onclick={() => void checkAgain(door.controller)}>Check again</button></div>
       {@render missing()}
     {/if}
-    {#if writes}
+    {#if writes && !paper}
       <div class="state" in:fadeIn>
         <span class="left">{#if partly && !marked}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status}</span>
         {#if door.queued && step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}
@@ -192,7 +216,19 @@
 
   <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(door.share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
   {#if marked}<b class="front" data-catch style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
-  {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
+  {#if paper}
+    <div class="desk" style:bottom={keyboard.covers ? `${keyboard.covers + 8}px` : undefined} in:arrives|global>
+      <Bar able={door.message.trim() !== ""} going={door.queued} waits {keys} onsubmit={() => { door.waits(!door.queued); if (touch && door.queued) page?.leave(); }}>
+        {#snippet over()}{#if step === "failed"}<p class="why" role="alert" transition:expand>{door.snapshot.download.reason}</p>{/if}{/snippet}
+        <span class="how">{#if partly && !marked}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status || "Opening it"}</span>
+        {#snippet end()}
+          {#if step === "coming" || step === "asking" || step === "stopping"}<button type="button" class="dw-quiet" disabled={step !== "coming"} onclick={() => door.pause()}>Pause</button>
+          {:else if step === "paused" || step === "failed"}<button type="button" class="dw-quiet" onclick={() => void door.get(true)}>Resume</button>{/if}
+        {/snippet}
+      </Bar>
+    </div>
+  {/if}
+  {#if writes && !paper && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
 </section>
 
 <style>
@@ -231,6 +267,34 @@
   .state { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 40px; margin-top: 16px; color: var(--ink2); font: 500 15px/22px var(--text); font-variant-numeric: tabular-nums; }
   .left { flex: 1; min-width: 0; padding-left: 22px; }
   .left b { margin-right: 6px; color: var(--ink); font-weight: 600; }
+  /* A page to write on: all of it begins at the edge where the text does, as in the app (panels/writing/Page). */
+  .shore { position: absolute; visibility: hidden; width: var(--shore); }
+  .base .who, .base .slot { width: var(--column); }
+  .base .who { text-align: start; }
+  .base .who p { max-width: none; margin: 14px 0 0; line-height: 26px; text-wrap: pretty; }
+  .base .line span { display: inline; }
+  .base .slot { justify-items: start; }
+  .base .slot .row { justify-content: flex-start; }
+  .base .slot .note { text-align: start; }
+  .base .ask { justify-items: start; }
+  .base .ask p { text-align: start; }
+  /* (As high as what the app says there, so that the text under it stays where it is: panels/writing/Head.) */
+  .paper .who p { min-height: 52px; }
+  .paper .slot { justify-items: stretch; margin-top: var(--gap); }
+  .base .who, .base .slot { left: var(--nudge); }
+  .line a, .line button { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: var(--ink3); font: inherit; text-decoration: none; white-space: nowrap; cursor: pointer; transition: color var(--fast) var(--ease); }
+  .line :is(a, button)::after { content: ""; position: absolute; inset: -10px 0; }
+  @media (hover: hover) { .line :is(a, button):hover { color: var(--ink); } }
+  .desk { position: sticky; z-index: 3; bottom: max(18px, env(safe-area-inset-bottom)); width: calc(var(--column) + 24px); margin: 0 0 max(18px, env(safe-area-inset-bottom)) calc(2 * var(--nudge)); }
+  .how { min-width: 0; padding-left: 12px; color: var(--ink2); font: 500 15px/20px var(--text); font-variant-numeric: tabular-nums; }
+  .how b { margin-right: 4px; color: var(--ink); font-weight: 600; }
+  .why { margin: 0; padding: 6px 12px 10px; color: var(--ink2); font: var(--type-small); }
+  .desk .dw-quiet { height: 40px; min-height: 40px; }
+  @media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 419px) { .desk { width: var(--column); bottom: max(16px, env(safe-area-inset-bottom)); margin-bottom: max(16px, env(safe-area-inset-bottom)); } }
+  @media (max-width: 559px) { .base .who p { margin-top: 10px; font-size: 16px; line-height: 24px; } .paper .who p { min-height: 72px; } .how { font-size: 14px; line-height: 18px; } }
+  @media (max-width: 339px) { .paper .who p { min-height: 96px; } }
+  @media (max-height: 560px) { .base .who p { margin-top: 4px; font-size: 15px; line-height: 22px; } .paper .who p { min-height: 44px; } }
+  @media (max-height: 560px) and (max-width: 559px) { .paper .who p { min-height: 66px; } }
   .room { flex: 1; align-self: stretch; min-height: clamp(150px, 26vh, 300px); }
   .front { position: absolute; z-index: 1; translate: -50% -100%; padding: 3px 12px; border-radius: 17px; background: color-mix(in oklab, var(--paper) 78%, transparent); color: var(--ink); font: 600 20px/28px var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
   .down { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
@@ -243,6 +307,8 @@
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 611px) {
     .room { order: 1; }
     .slot { order: 2; margin-top: 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+    .paper .slot { order: 0; padding-bottom: 0; }
+    .desk { order: 4; }
     .down { order: 3; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
   }
   @media (max-width: 480px) { .down { gap: 0; } .down > * { padding: 0 10px; } .down > *::before { inset-inline: 0; } .row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; } .go { justify-content: center; } }
@@ -252,7 +318,8 @@
   /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
   @media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
   @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down > * { height: 40px; } .room { min-height: 60px; } .failed .note { margin-top: 4px; } }
-  @media (max-height: 400px) { .failed .line, .base .line { display: none; } }
+  @media (max-height: 400px) { .failed:not(.paper) .line, .base:not(.paper) .line { display: none; } }
+  @media (max-height: 380px) { .paper .line { display: none; } }
   /* (A phone on its side: its name and what is said under it share a line.) */
   @media (max-height: 360px) { .who { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 18px; } .line { margin: 0; } .room { min-height: 48px; } .failed .room { min-height: 30px; } }
   /* (Standing still it says where else to go, and no more than fits in one line.) */

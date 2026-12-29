@@ -145,6 +145,9 @@ export class Door {
   write(text: string): void { this.message = begun.text = text; this.queued = false; keepMessage(null); }
   send(): void { const text = this.message.trim(); if (!text) return; this.message = text; begun.text = ""; this.queued = true; keepMessage(text); }
   take(): void { this.queued = false; begun.text = this.message; keepMessage(null); }
+  /** A text for a model that goes on with it: it can still be written on while it waits, and isn't tidied up. */
+  text(now: string): void { this.message = now; if (this.queued && !now.trim()) this.queued = false; if (this.queued) keepMessage(now); else begun.text = now; }
+  waits(on: boolean): void { if (on && !this.message.trim()) return; this.queued = on; begun.text = on ? "" : this.message; keepMessage(on ? this.message : null); }
 
   // ---- what can be done
 
@@ -172,7 +175,7 @@ export class Door {
   }
   pause(): void { void this.controller.cancelDownload(); }
   /** Open the chosen model where it was left, or with a new chat. (Every chat is in the library, so a new one loses nothing.) */
-  async open({ fresh = this.queued, sure = false, id = this.chosen }: { fresh?: boolean; sure?: boolean; id?: string | null } = {}): Promise<void> {
+  async open({ fresh = this.queued || (this.model?.modelType === "base" && begun.text.trim() !== ""), sure = false, id = this.chosen }: { fresh?: boolean; sure?: boolean; id?: string | null } = {}): Promise<void> {
     if (!id || this.snapshot.runtime.phase === "loading") return;
     const model = this.models.find((one) => one.id === id);
     if (model && this.risky(model) && !sure) { this.chosen = id; this.asking = { what: "risk", id }; return; }
