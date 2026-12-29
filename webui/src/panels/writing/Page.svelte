@@ -394,5 +394,5 @@
   @media (hover: hover) { .acts button:hover:not(:disabled) { background: color-mix(in oklab, var(--tint) 10%, transparent); color: var(--ink); } }
   @media (max-width: 859px) { .acts button { padding: 0 9px; } }
   /* (A finger needs more to press than a pointer.) */
-  @media (hover: none) { .acts { min-height: 44px; } .acts button { height: 44px; padding: 0 9px; } .acts .menu button { height: 44px; } .pager button { width: 38px; padding: 0; } }
+  @media (hover: none) { .acts { min-height: 44px; } .acts.under { margin-top: 8px; } .acts button { height: 44px; padding: 0 9px; } .acts .menu button { height: 44px; } .pager button { width: 38px; padding: 0; } }
 </style>
