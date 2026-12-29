@@ -174,8 +174,8 @@
 
 <style>
   .empty { padding: 0 var(--s3); }
-  /* (Two and two, each as wide as the other.) */
-  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); max-width: 264px; }
+  /* (Two and two in columns, the second for the longer name.) */
+  .two { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); gap: var(--s2); max-width: 264px; }
   .two .dw-quiet { justify-content: center; padding: 0 var(--s2); white-space: nowrap; }
   .chat .dw-pip { background: var(--accent); }
   .dw-nodeRow:disabled { opacity: 0.4; cursor: default; }
