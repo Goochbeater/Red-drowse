@@ -142,7 +142,7 @@
     if (!at) return null;
     const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
     if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - 72)), wide, side: right ? "right" : "left" };
-    const over = at.y - far - 66 > 4;
+    const over = at.y - far - 66 > bar - 4;
     return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: over ? at.y - far - 66 : at.y + far, wide, side: over ? "above" : "below" };
   });
   const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
@@ -265,7 +265,7 @@
   .map { position: absolute; left: 0; top: 0; outline: 0; cursor: crosshair; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .map:focus-visible::after { content: ""; position: absolute; inset: 4px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
   .column { position: absolute; border-radius: 10px; background: color-mix(in oklab, var(--own) 12%, transparent); pointer-events: none; }
-  .caption { position: absolute; margin: 0 0 0 -7px; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 86%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
+  .caption { position: absolute; margin: 0 0 0 -7px; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 90%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
   .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
   .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: color var(--fast) var(--ease); }
   .dim { color: var(--ink2); }
