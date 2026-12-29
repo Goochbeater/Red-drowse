@@ -579,7 +579,9 @@ export class Stage {
       river.dim = scene.dim;
       const all = left || top || right || bottom || scene.floor !== null || scene.ceiling !== null || scene.wall !== null;
       river.room = all || closing ? this.room : null;
-      river.edge = scene.rim ? [scene.rim.left, scene.rim.top, scene.rim.right, scene.rim.bottom] : [left, scene.ceiling === null ? top : 44, scene.wall === null ? right : 56, Math.max(22, bottom)];
+      // (It has gone out before the canvas ends: a longer way than there is room for would leave a line.)
+      const out = scene.rim ? [scene.rim.left, scene.rim.top, scene.rim.right, scene.rim.bottom] : [left, scene.ceiling === null ? top : 44, scene.wall === null ? right : 56, Math.max(22, bottom)], [x0, y0, x1, y1] = this.room;
+      river.edge = [Math.min(out[0], x0), Math.min(out[1], y0), Math.min(out[2], this.box.w - x1), Math.min(out[3], this.box.h - y1)];
       if (ground) { river.view.set(ground); river.zoom = scene.zoom; }
       river.pace = this.pace;
       this.stale = false;

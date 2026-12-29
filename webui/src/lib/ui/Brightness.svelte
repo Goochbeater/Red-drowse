@@ -12,7 +12,7 @@
 </script>
 
 <div class="row bright"><span class="what"><b>Brightness</b><small>How strong all light is drawn.</small></span><span class="by"><Slider value={look.light} min={DIMMEST} max={1} step={0.01} ariaLabel="Brightness" displayValue={`${Math.round(look.light * 100)}%`} oninput={(to) => look.shine(to)} /></span></div>
-<div class="sample" bind:clientWidth={w} style:height="{HIGH}px" aria-hidden="true"><River bind:scene stage={sample} edge={{ left: 16, top: 16, right: 16, bottom: 10 }} /></div>
+<div class="sample" bind:clientWidth={w} style:height="{HIGH}px" aria-hidden="true"><River bind:scene stage={sample} edge={{ left: 16, top: 24, right: 16, bottom: 24 }} /></div>
 
 <style>
   .by { width: min(200px, 46%); }
