@@ -21,6 +21,8 @@
   // (`first`, one column): then its cells are large enough to be pressed one by one.
   import { tick, untrack } from "svelte";
   import { hideTip, showTip } from "@stdlogits/logprob";
+  import { night } from "../../lib/night";
+  import { bright, dim, glows } from "../../lib/river/shed";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import {
     SHADES,
@@ -192,7 +194,18 @@
       }
     }
     ctx.putImageData(img, 0, 0);
+    // What stands about it is lit by it: of each column so much, by height, as its cells are bright there.
+    const places: Parameters<typeof bright>[0][number][] = [];
+    for (let L = 0; L < count; L++) {
+      const values = f.layers[L], { g, ch } = geom[L], bins = Math.max(1, Math.round(fh / 40)), sums = new Float32Array(bins), all_ = new Float32Array(bins);
+      for (let i = 0; i < values.length; i += 1) { const at = Math.min(bins - 1, Math.floor((((i - (i % g)) / g) * ch * bins) / fh)); sums[at] += SHADES[shadeOf(values[i], f.cuts)]; all_[at] += 1; }
+      const color = tones[L].map((v) => v / 255) as [number, number, number];
+      for (let i = 0; i < bins; i += 1) if (all_[i]) places.push({ x: (L + 0.5) * colW, y: top + ((i + 0.5) * fh) / bins, size: (colW * share * fh) / bins, color, much: (0.3 * sums[i]) / all_[i] });
+    }
+    glows(own, cv, bright(places, 16, night()), 16);
   });
+  const own = {};
+  $effect(() => () => dim(own));
 
   const layout = $derived(fieldLayout(width, plotH, count, narrow));
   const totals = $derived(field?.layers.map(values => values.length) ?? []);
