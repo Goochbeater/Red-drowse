@@ -130,7 +130,9 @@
   }
   /** (One that fires on nearly anything says little about this chat: at most two of a layer.) */
   const kinds = $derived(shape ? Array.from({ length: layers }, (_, layer) => kindsOf(shape, half, layer).map((own) => ({ ...own, layer }))) : []);
-  const loudest = $derived<Loud[]>(peaks ? loud(peaks, kinds.flat(), bounds, 14, 2) : []);
+  // (The kinds of the attention are read one after the other. The field fills as they come. A list would be put in another order each time: it waits for the last.)
+  const ranked = $derived(loading ? null : peaks);
+  const loudest = $derived<Loud[]>(ranked ? loud(ranked, kinds.flat(), bounds, 14, 2) : []);
   $effect(() => { if (loudest.length) labels.want(loudest); });
   /** The word that one of the loudest fired hardest on, where that is known. */
   const heard = (id: string): string | null => { for (const own of reads) { const at = (half === "mlp" ? own?.value?.top : own?.value?.attention?.top)?.find(({ unit }) => unit === id); if (at) return wordAt(at.raw_index); } return null; };
@@ -289,15 +291,15 @@
             <h2>{layer === null ? (half === "mlp" ? "Every neuron" : "Every attention neuron") : `Layer ${layer}`}</h2>
             <p class="lead">{all.toLocaleString("en-US")} {half === "mlp" ? "neurons" : "attention neurons"}{layer === null ? ` in ${layers} layers` : ""}. {peaks || loading ? "The stronger its light, the harder it fired in the last answer." : "Ask something and they light up as they fire."}{layer === null ? " Press a layer to open it." : ""}</p>
           </header>
-          {#if half === "attention" && !peaks && fits && readingDataMissing()}<div class="note"><ReadingData /></div>{:else if loading && !peaks && layer === null}<div class="note"><Waits what="Looking through the last answer" /></div>{/if}
+          {#if half === "attention" && !peaks && fits && readingDataMissing()}<div class="note"><ReadingData /></div>{:else if loading && layer === null}<div class="note"><Waits what="Looking through the last answer" /></div>{/if}
           {#if turned.length && layer === null}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
           {#if layer !== null}
             {#if peaks || loading}<div class="order"><Segmented label="In which order" options={ORDERS} value={order} onchange={(to) => { order = to; }} /></div>{/if}
-            {#if peaks || !loading}<LayerList {layer} {layers} kinds={own} {peaks} {bounds} order={peaks ? order : "number"} selected={null} bind:over {scroller} {say} told={strength} want={(units) => { labels.want(units); insight = units; }} onpick={open} />{:else}<Waits what="Looking through the last answer" />{/if}
+            {#if !loading}<LayerList {layer} {layers} kinds={own} peaks={ranked} {bounds} order={ranked ? order : "number"} selected={null} bind:over {scroller} {say} told={strength} want={(units) => { labels.want(units); insight = units; }} onpick={open} />{:else}<Waits what="Looking through the last answer" />{/if}
           {:else if loudest.length}
             <div class="rows" in:fadeIn><h3>Loudest in the last answer</h3>{#each loudest as one (one.unit)}{@render line(one.unit, one.value < 0 ? "-" : "+", one.share / loudest[0].share, strength(one.value, one.kind), null, heard(one.unit))}{/each}</div>
           {:else if !reply && canFind}<div class="rows"><h3>Look for</h3><div class="words">{#each ["ocean", "music", "doctor", "money", "winter", "Paris"] as word (word)}<button type="button" onclick={() => { finder.query = word; finder.search(canFind); }}>{word}</button>{/each}</div></div>{/if}
-          {#if half === "attention" && (peaks || !loading) && kinds.flat().some(({ gold }) => gold)}<WhyGold some={kinds.flat().some(({ gold }) => !gold)} />{/if}
+          {#if half === "attention" && !loading && kinds.flat().some(({ gold }) => gold)}<WhyGold some={kinds.flat().some(({ gold }) => !gold)} />{/if}
         {/if}
       {/if}
     </div>
