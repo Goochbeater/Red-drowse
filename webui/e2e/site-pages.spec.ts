@@ -203,12 +203,12 @@ test("landing explains the workbench and separates chat and base model uses", as
   await expect(models.getByRole("region", { name: "Chat models", exact: true })).toContainText("Gemma 3 1B");
   await expect(models.getByRole("region", { name: "Chat models", exact: true })).toContainText("Gemma 3 4B");
   const base = models.getByRole("region", { name: "Base models", exact: true });
-  await expect(base.locator(".model-row")).toHaveCount(4);
+  await expect(base.locator(".model-row")).toHaveCount(12);
   await expect(base).toContainText("They go on with whatever you write.");
   await expect(models).not.toContainText("M means million parameters");
   await expect(models).not.toContainText("These candidates have existing");
   await expect(models).not.toContainText("validation needed");
-  await expect(base.getByRole("link")).toHaveCount(4);
+  await expect(base.getByRole("link")).toHaveCount(12);
   for (const link of await base.getByRole("link").all()) {
     await expect(link).toHaveAttribute("href", /^\/app\?choose=1&model=[^&]+$/);
   }
