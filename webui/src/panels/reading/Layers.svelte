@@ -57,7 +57,7 @@
   // (By day what is thin is hardly there: it is drawn fuller.)
   let dark = $state(night());
   $effect(() => onNight(() => { dark = night(); }));
-  const courses = $derived([{ key: "layers", braid: way.braid, lights: narrow ? 24_000 : 70_000, speed: 0.5, fade: 0.02, gather: 1, grain: 0.7, light: dark ? 1 : 1.7, at: told((s) => [pad + (pw - 2 * pad) * s, mid, high * 0.42, 1] as const) }]);
+  const courses = $derived([{ key: "layers", braid: way.braid, lights: narrow ? 24_000 : 70_000, speed: 0.16, fade: 0.02, gather: 1, grain: 0.7, light: dark ? 1 : 1.7, at: told((s) => [pad + (pw - 2 * pad) * s, mid, high * 0.42, 1] as const) }]);
   $effect(() => { if (scene) { scene.floor = high; scene.mark([]); scene.fire(null); scene.glass(null); scene.lay(rungs.length ? courses : [], { seconds: 1.15 }); } });
 
   /** Each word is named where it comes up, over its light, with the most it came to. */
