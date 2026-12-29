@@ -331,7 +331,7 @@ export class ConversationLibrary {
       let current: SavedConversationRecord | undefined;
       if (activeId) {
         const value = await this.store.read(activeId);
-        if (value === undefined) throw new ConversationLibraryError("NOT_FOUND", "This chat was deleted. Save as new to keep your current work.");
+        if (value === undefined) throw new ConversationLibraryError("NOT_FOUND", "This chat was deleted. Save it as a new chat to keep it.");
         // (Its chat is about to be written over, so what is inside isn't read again.)
         validateRecordHeader(value);
         if (value.modelId === snapshot.model_id && value.snapshot.tree?.root_id === snapshot.tree.root_id) current = value;
@@ -350,7 +350,7 @@ export class ConversationLibrary {
       }
       if (!current && !snapshot.tree.nodes.some(node => node.parent_id !== null)) return null;
       if (current && current.snapshot.tree.rev > snapshot.tree.rev) {
-        throw new ConversationLibraryError("INVALID_RECORD", "A newer version of this chat is already saved. Open it from Your chats, or save this version as new.");
+        throw new ConversationLibraryError("STALE_RECORD", "A newer version of this chat is already saved. Open it from your chats, or save this one as a new chat.");
       }
       if (current && current.snapshot.tree.rev === snapshot.tree.rev && (modelType === undefined || current.modelType === modelType) && sameSnapshot(current.snapshot, snapshot)) {
         return current;

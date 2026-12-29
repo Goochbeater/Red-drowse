@@ -8,8 +8,8 @@
   import { samplingState } from "../stores/sampling.svelte";
   import { steerRack } from "../stores/steering.svelte";
   import { probeRack, highlightState } from "../stores/probes.svelte";
+  import { ConversationLibraryError } from "../conversationLibrary";
   import { conversationLibrary, savedConversationState, registerConversationAutosave } from "../stores/savedConversations.svelte";
-  import { userFacingError } from "../runtime/userFacingError";
   import { openDrawer, drawerState } from "../stores/drawers.svelte";
   import { clearWorkspaceDraft, saveWorkspaceDraft } from "../workspaceDraft";
 
@@ -24,6 +24,9 @@
     return () => { held = null; };
   }
 
+  /** What stands in the way of saving, in words. (A chat that went on in another tab, or was deleted there, says so itself.) */
+  const said = (error: unknown): string => error instanceof ConversationLibraryError && (error.code === "STALE_RECORD" || error.code === "NOT_FOUND") ? error.message : "This chat could not be saved. Keep this page open and save a backup.";
+
   async function flush(): Promise<void> {
     if (timer !== null) clearTimeout(timer);
     timer = null;
@@ -32,7 +35,7 @@
     try { snapshot = captureConversationSnapshot(); }
     catch (error) {
       savedConversationState.status = "error";
-      savedConversationState.error = userFacingError(error, "The chat could not be autosaved. Keep this page open and download a backup.");
+      savedConversationState.error = said(error);
       throw error;
     }
     const requestedId = savedConversationState.activeId;
@@ -55,7 +58,7 @@
       } catch (error) {
         if (!disposed) {
           savedConversationState.status = "error";
-          savedConversationState.error = userFacingError(error, "Autosave failed. Keep this page open and use Save chat to download a backup.");
+          savedConversationState.error = said(error);
         }
         throw error;
       }
@@ -114,8 +117,7 @@
 {#if savedConversationState.status === "error"}
   <div class="autosave-error" data-catch role="alert">
     <span>{savedConversationState.error}</span>
-    <button type="button" class="dw-text" onclick={() => void flush().catch(() => undefined)}>Retry</button>
-    <button type="button" class="dw-quiet" onclick={() => openDrawer("save_conversation")}>Save or back up</button>
+    <div><button type="button" class="dw-quiet" onclick={() => openDrawer("save_conversation")}>Save or back up</button><button type="button" class="dw-quiet" onclick={() => void flush().catch(() => undefined)}>Try again</button></div>
   </div>
 {/if}
 
@@ -123,7 +125,7 @@
   /* An autosave that failed: one wash line under the header, the fixes beside it. */
   .autosave-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin: 0 var(--s6) var(--s2); padding: var(--s2) var(--s2) var(--s2) var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); font: var(--type-small); }
   .autosave-error span { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+  .autosave-error div { display: flex; flex-wrap: wrap; gap: var(--s2); }
   .autosave-error .dw-quiet { background: var(--wash2); }
-  @media (max-width: 720px) { .autosave-error { margin: 0 var(--s4) var(--s2); } }
-  @media (pointer: coarse) { .dw-text { min-height: 44px; } }
+  @media (max-width: 720px) { .autosave-error { margin: 0 var(--s4) var(--s2); padding: var(--s3) var(--s3) var(--s3) var(--s4); } .autosave-error div { margin-left: calc(var(--s1) * -1); } }
 </style>
