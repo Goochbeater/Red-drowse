@@ -5,7 +5,7 @@ import { createServer } from "vite";
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 
 try {
-  const { around, gather, lamp, lean, lit, reach, shown, sided, told } = await server.ssrLoadModule("/src/lib/river/shed.ts");
+  const { apart, around, blend, gather, lamp, lean, lit, reach, shown, sided, told } = await server.ssrLoadModule("/src/lib/river/shed.ts");
   const button = { x: 400, y: 300, w: 120, h: 40, round: 20 }, bar = { x: 100, y: 500, w: 900, h: 60, round: 28 }, cell = 16;
   /** Lights of one color, as `lit` gives them. */
   const lights = (list, color = [0.2, 0.5, 1]) => Float32Array.from(list.flatMap(([x, y, much = 1]) => [x, y, ...color.map((c) => c * much), much]));
@@ -54,6 +54,13 @@ try {
   // Light from everywhere alike is no outline, and light from one side stays as it is.
   assert.ok(sided(new Float32Array(16).fill(0.3)).every((v) => Math.abs(v) < 1e-6));
   assert.deepEqual([...sided(Float32Array.from(beside))], [...beside]);
+  // Gold on the left and cyan on the right: every place between has the color of one or the other, neither gray nor green, and as much light as both.
+  const cells_ = Float32Array.from([...lights([[mx - 260, my + 60, 6]], [0.8, 0.55, 0.08]), ...lights([[mx + 260, my + 60, 6]], [0.05, 0.5, 0.8])]), [warm, cool] = apart(cells_).map((own) => reach(gather(own, cell, { x: 0, y: 0 }, window_), button, rim)), one_ = blend(warm, cool);
+  rim.forEach((_, k) => {
+    const [r, g, b, m] = one_.subarray(4 * k, 4 * k + 4), all = warm[4 * k + 3] + cool[4 * k + 3];
+    assert.ok(Math.abs(m - all) < 1e-5 + 0.02 * all);
+    if (all > 0 && Math.abs(Math.log(Math.max(warm[4 * k + 3], 1e-9) / Math.max(cool[4 * k + 3], 1e-9))) > 0.4) assert.ok(Math.max(r, b) > 1.12 * g);
+  });
   // Gold and blue meet without a gray between them.
   for (const dark of [true, false]) {
     const gold = [0.9, 0.55, 0.08], blue = [0.1, 0.4, 0.95], mix = shown(Float32Array.from([...gold.map((v, i) => 0.05 * (v + 0.8 * blue[i])), 0.09]), dark), one = [...mix.slice(0, 3)];
