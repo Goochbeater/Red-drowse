@@ -1008,6 +1008,17 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
         active_path: activePath(this.tree),
       };
     }
+    if (method === "graft") {
+      const parent = this.requireNode(requireIdentifier(args[0], "node id"));
+      const added = this.graftNodes(parent, args[1]);
+      let parentId = parent.id;
+      for (const node of added) {
+        node.parent_id = parentId;
+        this.addNode(node);
+        parentId = node.id;
+      }
+      return { node_ids: added.map((node) => node.id) };
+    }
     if (method === "delete") {
       const nodeId = requireIdentifier(args[0], "node id");
       return { removed: this.removeSubtree(nodeId) };
@@ -2102,6 +2113,56 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
     return node;
   }
 
+  /** The nodes of a text that goes on under `parent` in other words. The first may keep the beginning of what the model
+   *  wrote there: nothing before those tokens is another than it was, so every reading of them still holds. */
+  private graftNodes(parent: LoomNodeJSON, value: unknown): LoomNodeJSON[] {
+    if (!Array.isArray(value) || value.length === 0 || value.length > 4_096) {
+      throw loomError("INVALID_RUNTIME_REQUEST", "Grafted text is invalid");
+    }
+    const authored = { parentId: parent.id, roleLabel: null, thinkingText: null, steering: null };
+    return value.map((entry, index) => {
+      const piece = requireRecord(entry, "grafted text");
+      if ("of" in piece) {
+        const source = this.requireNode(requireIdentifier(piece.of, "node id"));
+        const rows = source.tokens ?? [];
+        const tokens = requireNonnegativeInteger(piece.tokens, "kept token count");
+        if (index > 0 || source.parent_id !== parent.id) {
+          throw loomError("LOOM_EDIT_CONFLICT", "Only the beginning of what stands here can be kept");
+        }
+        const kept = rows.slice(0, tokens);
+        const last = kept.at(-1)?.raw_index;
+        if (
+          source.recipe === null || source.raw_token_ids === null || (source.thinking_tokens?.length ?? 0) > 0 ||
+          kept.length !== tokens || last == null || last >= source.raw_token_ids.length ||
+          rows.map((row) => row.text).join("") !== source.text
+        ) {
+          throw loomError("LOOM_EDIT_CONFLICT", `Conversation node ${source.id} has no exact record of its tokens`);
+        }
+        const node = this.newNode({
+          ...authored,
+          role: source.role as ChatRole,
+          text: kept.map((row) => row.text).join(""),
+          roleLabel: source.role_label,
+          recipe: clone(source.recipe),
+        });
+        const logprobs = kept.map((row) => row.logprob).filter((one): one is number => one != null && Number.isFinite(one));
+        node.tokens = clone(kept);
+        node.raw_token_ids = source.raw_token_ids.slice(0, last + 1);
+        node.applied_steering = source.applied_steering;
+        node.finish_reason = "cancelled";
+        node.mean_logprob = logprobs.length === kept.length ? logprobs.reduce((sum, one) => sum + one, 0) / logprobs.length : null;
+        node.mean_surprise = node.mean_logprob === null ? null : -node.mean_logprob;
+        return node;
+      }
+      if (piece.role !== "user" && piece.role !== "assistant") {
+        throw loomError("INVALID_RUNTIME_REQUEST", "Grafted role is invalid");
+      }
+      const text = requireText(piece.text, "grafted text", 4 * 1024 * 1024);
+      if (text === "") throw loomError("INVALID_RUNTIME_REQUEST", "Grafted text is empty");
+      return this.newNode({ ...authored, role: piece.role, text, recipe: null });
+    });
+  }
+
   private requireEditableNode(value: unknown): LoomNodeJSON {
     const node = this.requireNode(requireIdentifier(value, "node id"));
     if (node.id === this.tree.root_id) {
@@ -2264,6 +2325,7 @@ function serviceMutationOp(method: string): WSTreeMutatedEvent["op"] | null {
     method === "navigate" || method === "note" || method === "restore" ||
     method === "reset" || method === "star"
   ) return method;
+  if (method === "graft") return "branch";
   return null;
 }
 

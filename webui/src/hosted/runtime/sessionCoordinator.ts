@@ -118,6 +118,7 @@ export const MUTATING_RUNTIME_METHODS = Object.freeze({
     "castPut",
     "delete",
     "edit",
+    "graft",
     "navigate",
     "note",
     "reset",

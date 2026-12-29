@@ -71,6 +71,7 @@ export const RUNTIME_SERVICE_ROUTES = Object.freeze({
     navigate: "model",
     edit: "model",
     branch: "model",
+    graft: "model",
     delete: "model",
     star: "model",
     note: "model",

@@ -113,6 +113,7 @@ export const RUNTIME_SERVICE_CATALOGUE = {
     restore: internal("Validated saved-chat import restores the full tree and its model/session identity.", "drowse_open_chat", "drowse_import_chat"),
     active: internal("Generation and workspace snapshots use the active branch as context.", "drowse_read_workspace"),
     navigate: exposed("drowse_navigate_tree"), edit: exposed("drowse_edit_node"), branch: exposed("drowse_branch_node"),
+    graft: internal("The writing page puts an edit into the tree piece by piece, so what was written before it keeps its readings.", "drowse_set_raw_buffer", "drowse_branch_node"),
     delete: exposed("drowse_delete_node"), star: exposed("drowse_star_node"), note: exposed("drowse_annotate_node"),
     edgeLabel: exposed("drowse_edge_label"), filter: exposed("drowse_filter_tree"), diff: exposed("drowse_compare_nodes"),
     transcriptExport: exposed("drowse_export_transcript"), transcriptLoad: exposed("drowse_load_transcript"), jointLogprobs: exposed("drowse_joint_logprobs"),

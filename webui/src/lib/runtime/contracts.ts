@@ -574,6 +574,8 @@ export interface RuntimeTreeService {
   navigate(nodeId: string, id?: string): Promise<{ active_node_id: string; rev: number; messages: { role: string; content: string }[]; node_ids: string[] }>;
   edit(nodeId: string, text: string, id?: string): Promise<LoomNodeJSON>;
   branch(nodeId: string, text: string, id?: string, role?: "user" | "assistant" | null): Promise<{ node_id: string; node: LoomNodeJSON; active_path: { active_node_id: string; rev: number; messages: { role: string; content: string }[]; node_ids: string[] } }>;
+  /** The text goes on under `parentId` in other words: a node for each piece, one after the other, and the last is read. */
+  graft(parentId: string, pieces: readonly GraftPiece[], id?: string): Promise<{ node_ids: string[] }>;
   delete(nodeId: string, id?: string): Promise<{ removed: number }>;
   star(nodeId: string, on: boolean, id?: string): Promise<LoomNodeJSON>;
   note(nodeId: string, text: string, id?: string): Promise<LoomNodeJSON>;
@@ -587,6 +589,10 @@ export interface RuntimeTreeService {
   castPut(label: string, body: { steering?: string | null; thinking?: boolean | null; seed?: number | null; notes?: string }, id?: string): Promise<{ label: string; member: import("../types").CastMemberJSON }>;
   castDelete(label: string, id?: string): Promise<void>;
 }
+
+/** What someone wrote (`role`), or, as the first of them, the first `tokens` tokens of what the model wrote there (`of`),
+ *  with everything that was read of them. */
+export type GraftPiece = { role: "user" | "assistant"; text: string } | { of: string; tokens: number };
 
 export interface RuntimeTreeReplayCapabilities {
   jointLogprobs: {
@@ -925,6 +931,7 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
     navigate: true,
     edit: true,
     branch: true,
+    graft: true,
     delete: true,
     star: true,
     note: true,

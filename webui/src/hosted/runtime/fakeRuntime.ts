@@ -233,6 +233,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       navigate: async (...args: unknown[]) => this.loomRequest("tree", "navigate", args),
       edit: async (...args: unknown[]) => this.loomRequest("tree", "edit", args),
       branch: async (...args: unknown[]) => this.loomRequest("tree", "branch", args),
+      graft: async (...args: unknown[]) => this.loomRequest("tree", "graft", args),
       delete: async (...args: unknown[]) => this.loomRequest("tree", "delete", args),
       star: async (...args: unknown[]) => this.loomRequest("tree", "star", args),
       note: async (...args: unknown[]) => this.loomRequest("tree", "note", args),

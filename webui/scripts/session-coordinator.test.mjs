@@ -467,6 +467,7 @@ try {
       "navigate",
       "edit",
       "branch",
+      "graft",
       "delete",
       "star",
       "note",

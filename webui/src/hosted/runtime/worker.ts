@@ -3309,6 +3309,7 @@ const CONCURRENT_TREE_MUTATION_METHODS = new Set([
   "branch",
   "delete",
   "edit",
+  "graft",
   "navigate",
   "note",
   "reset",
