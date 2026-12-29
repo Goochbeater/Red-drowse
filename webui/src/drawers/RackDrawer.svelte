@@ -651,7 +651,7 @@
       {@const choice = selectorChoice(m)}
       {@const unavailable = unavailableSelectorMessage(m)}
       {@const deleteGuard = deletionGuard(m)}
-      <li class="row" {...{ "aria-description": (m.description || key) }}>
+      <li class="row" data-catch {...{ "aria-description": (m.description || key) }}>
         <div class="row-line">
           <div class="meta">
             <span class="row-name">{key}</span>
@@ -752,7 +752,7 @@
       {@const confirming = confirmKeys.has(key)}
       {@const badge = fitModeBadge(m)}
       {@const deleteGuard = deletionGuard(m)}
-      <li class="row" {...{ "aria-description": (m.description || key) }}>
+      <li class="row" data-catch {...{ "aria-description": (m.description || key) }}>
         <div class="row-line">
           <div class="meta">
             <span class="row-name">{key}</span>

@@ -43,7 +43,7 @@
 <div class="dial" class:on={value !== 0} class:one={min >= 0} class:snug class:held={held !== null} style:--own={tint}>
   {#if ends[0] !== null}<button type="button" class:toward={value < 0} aria-pressed={value < 0} onclick={() => go(-1)}>{ends[0]}</button>{/if}
   <div class="way">
-    <i class="track"></i><i class="fill" style:left="{Math.min(at, zero)}%" style:width="{Math.abs(at - zero)}%"></i>{#if min < 0}<i class="none" style:left="{zero}%"></i>{/if}<i class="thumb" style:left="{at}%" style:--at={at}>{#if !written}<b aria-hidden="true">{amount}</b>{/if}</i>
+    <i class="track"></i><i class="fill" style:left="{Math.min(at, zero)}%" style:width="{Math.abs(at - zero)}%"></i>{#if min < 0}<i class="none" style:left="{zero}%"></i>{/if}<i class="thumb" data-catch style:left="{at}%" style:--at={at}>{#if !written}<b aria-hidden="true">{amount}</b>{/if}</i>
     <input type="range" {min} {max} {step} {value} aria-label={name} aria-valuetext={value === 0 ? "off" : `${value < 0 ? ends[0] : ends[1]}, ${amount}`} oninput={slide} ondblclick={() => onset(0)} onpointerdown={press} onpointermove={drag} onpointerup={free} onpointercancel={free} onlostpointercapture={free} />
   </div>
   <button type="button" class:toward={value > 0} aria-pressed={value > 0} onclick={() => go(1)}>{ends[1]}</button>

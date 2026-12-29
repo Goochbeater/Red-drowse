@@ -629,7 +629,7 @@
           {/if}
         {/each}
         {#each beads as bead (bead.key)}
-          <span class="bead" class:open={bead.open} class:back={spot !== null && spot.position !== bead.position} class:over={pointed?.box?.position === bead.position && pointed.box.layer === bead.layer} style:--own={depthTint(depth(bead.layer))} style:width="{bead.w}px" use:hung={`b:${bead.key}`} in:fadeIn={comes(bead.y, 120)} out:fadeOut><b>{bead.text}</b></span>
+          <span class="bead" class:open={bead.open} class:back={spot !== null && spot.position !== bead.position} class:over={pointed?.box?.position === bead.position && pointed.box.layer === bead.layer} style:--own={depthTint(depth(bead.layer))} style:width="{bead.w}px" use:hung={`b:${bead.key}`} in:fadeIn={comes(bead.y, 120)} out:fadeOut><b data-catch>{bead.text}</b></span>
         {/each}
         {#each names as { key, node, name } (key)}<span class="name" class:dim={(over ?? unit) !== null && (over ?? unit) !== key} style:width="{name!.w}px" use:hung={`n:${key}`} in:fadeIn={{ delay: 140 }} out:fadeOut><b>{name!.text}</b></span>{/each}
       </div>
@@ -721,6 +721,8 @@
   .bead.over b { background: color-mix(in oklab, var(--own) 30%, var(--paper)); color: var(--ink); }
   .bead.open b { background: color-mix(in oklab, var(--own) 88%, var(--ink)); color: var(--paper); }
   .name { color: var(--ink); font: 500 13.5px/19px var(--text); }
+  /* (There are many of them, and each is a word to be read.) */
+  .bead b::after { opacity: 0.55; }
   .name b { box-sizing: border-box; overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 91%, transparent); text-align: center; text-overflow: ellipsis; }
   .name.dim { color: var(--ink3); }
   .asked { box-sizing: border-box; width: max-content; max-width: 200px; padding: 9px 14px; border-radius: 18px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 15px/22px var(--text); white-space: pre-wrap !important; overflow-wrap: anywhere; }

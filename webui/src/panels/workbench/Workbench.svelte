@@ -92,7 +92,7 @@
         <Inspector />
       </aside>
     {:else if sheetShown}
-      <section class="sheet" class:open={workbenchUi.sheetOpen} aria-label="Inspector">
+      <section class="sheet" data-catch class:open={workbenchUi.sheetOpen} aria-label="Inspector">
         <button type="button" class="grab" aria-label={workbenchUi.sheetOpen ? "Collapse the inspector" : "Expand the inspector"}
           aria-expanded={workbenchUi.sheetOpen} onclick={() => (workbenchUi.sheetOpen = !workbenchUi.sheetOpen)}><i></i></button>
         <div class="sheet-body dw-more" bind:this={sheetBody}>

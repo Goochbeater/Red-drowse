@@ -846,7 +846,7 @@
             <p class="said">{one.text}</p>
           </div>
         {:else}
-          <div class="tag" class:asks={one.role === "user"} class:on={one.on} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} style:width="{wide}px" style:--o={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - (one.role === 'user' ? 12 : 25)).toFixed(1)}px)" role="treeitem" aria-selected="false" tabindex="-1" in:fadeIn={{ duration: 160 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 80)}</div>
+          <div class="tag" data-catch class:asks={one.role === "user"} class:on={one.on} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} style:width="{wide}px" style:--o={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - (one.role === 'user' ? 12 : 25)).toFixed(1)}px)" role="treeitem" aria-selected="false" tabindex="-1" in:fadeIn={{ duration: 160 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 80)}</div>
         {/if}
       {/each}
     </div>

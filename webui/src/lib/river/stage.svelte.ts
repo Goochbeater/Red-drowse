@@ -12,7 +12,8 @@ import { look } from "../look.svelte";
 import { night, onNight } from "../night";
 import { cssColor } from "../cssColor";
 import { dull, ground, panes, standsOver } from "./panes";
-import { dim, shed, standing } from "./shed";
+import { film } from "./moves";
+import { atOnce, dim, shed, standing } from "./shed";
 
 export type { Course, Model };
 export interface Edge { left: number; top: number; right: number; bottom: number }
@@ -420,7 +421,7 @@ export class Stage {
   /** What stands about this picture is told where there is light in it, so often a second, and more often while it changes. */
   private sheds(now: number, much: boolean): void {
     const { river, canvas } = this;
-    if (!river || !canvas || river.asking || now - this.told < (much ? 40 : 90)) return;
+    if (!river || !canvas || (!film.exact && (river.asking || now - this.told < (much ? 40 : 90)))) return;
     const bodies = standing(canvas);
     this.owed = false;
     if (!bodies.length) { dim(this); return; }
@@ -428,6 +429,9 @@ export class Stage {
     river.ask(Math.max(12, Math.min(24, Math.ceil(Math.max(this.box.w, this.box.h) / 60))), (glow) => { if (this.river === river && this.top && !this.hidden) shed(this, glow, bodies); });
   }
   private told = -1e4;
+  /** For a film (lib/river/moves): what the light falls on is told from the very picture that is drawn. It holds for every stage. */
+  get exact(): boolean { return film.exact; }
+  set exact(on: boolean) { film.exact = on; }
   /** The picture has changed since that was told last. */
   private owed = false;
   /** What stood in this picture's light is the page's again. */
@@ -561,9 +565,10 @@ export class Stage {
       river.pace = this.pace;
       this.stale = false;
       const since = now - this.seen;
-      if (hurried || this.pace > 0.01) this.owed = true;
+      if (hurried || this.pace > 0.01 || film.exact) this.owed = true;
       if (this.owed) this.sheds(now, hurried);
       river.draw(Math.min(0.05, since / 1000));
+      if (film.exact) { river.answer(true); atOnce(now); }
       if (hurried && since < 200) this.weigh(since);
       this.seen = now;
     }

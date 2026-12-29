@@ -7,6 +7,7 @@
   import { tokenParts } from "@stdlogits/logprob";
   import { css, ramp } from "../../../lib/river/colour";
   import { night, onNight } from "../../../lib/night";
+  import { bright, dim, glows } from "../../../lib/river/shed";
   import { cellOf, cellTokens, place, rankStrength, short, strengthOf, type Density, type Shade } from "../../../lib/lensGrid";
   import { lensGrid as grid, lensView } from "../../../lib/stores/lensGrid.svelte";
   import type { Circuit } from "../../../lib/circuit";
@@ -99,6 +100,19 @@
   const flat = (token: string) => { const { text } = tokenParts(token); return text || "∅"; };
 
   const id = $props.id();
+
+  // ---------- what stands about it is lit by the cells that can be seen
+  const own = {};
+  $effect(() => {
+    if (!scroller || !n || !total || width <= 0) return;
+    const places: Parameters<typeof bright>[0][number][] = [];
+    for (let position = seen[0]; position <= seen[1]; position += 1) for (let l = 0; l < n; l += 1) {
+      const c = look(l, position), x = axis + (position + 0.5) * col - left;
+      if (c && c.a > 0.05 && x > axis && x < width) places.push({ x, y: HEAD + (n - 0.5 - l) * row, size: col * row, color: tints[l], much: 0.3 * c.a * cap * faint(layers[l].weight) });
+    }
+    glows(own, scroller, bright(places, 16, dark), 16);
+  });
+  $effect(() => () => dim(own));
 
   // ---------- pointing
   let over = $state.raw<{ l: number; position: number } | null>(null), tip = $state.raw<{ x: number; y: number; up: boolean } | null>(null);

@@ -41,8 +41,14 @@
 /* ---------- the light of a picture on what stands about it: what falls where on a rim is told by lib/river/shed */
 
 @property --shed { syntax: "*"; inherits: false; }
-:where([data-catch], .seg, .icon, .dw-quiet) { position: relative; isolation: isolate; }
-[data-shed]::after {
+:where([data-catch], .seg, .glide-thumb, .icon, .dw-quiet, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow, [data-shed=""]) { position: relative; isolation: isolate; }
+/* (A field has no layer to lay it on, and that of something that scrolls would go with what is in it.) */
+[data-shed="flat"] { box-shadow: var(--shed); }
+/* (By day light is a deeper color, which can't be seen on ink.) */
+:root[data-theme="light"] { --on-ink: brightness(1.45); }
+:is(.dw-button, .glide-thumb, .send, .go, .primary, .primary-action)[data-shed=""]::after { filter: var(--on-ink, none); }
+@media (forced-colors: active) { [data-shed]::after { display: none; } [data-shed="flat"] { box-shadow: none; } }
+[data-shed=""]::after {
   --shed: inherit;
   --rim: linear-gradient(#000 0 0);
   --in: min(26px, 40%);
@@ -257,8 +263,14 @@ button.icon.icon:disabled { opacity: 1; color: var(--ink-off); }
  * mark keep their size and layout and gain a 44 px target: an invisible extension centred on them.
  * Dense depth strips and atlas columns stay as drawn (their presets and rows are the touch path). */
 @media (max-width: 720px), (pointer: coarse) {
-  :where(.dw-text, .dw-mark, .seg button, [role="tab"], button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again), :is(.does, .gold, .heads, .acts, .end, .hand, .words) > button) { position: relative; }
-  :where(.dw-text, .dw-mark, .seg button, [role="tab"], button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again), :is(.does, .gold, .heads, .acts, .end, .hand, .words) > button)::after {
+  :where(.dw-text, .dw-mark, .seg button, [role="tab"]) { position: relative; }
+  :where(.dw-text, .dw-mark, .seg button, [role="tab"])::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
+  }
+  /* (On these the light lies in ::after.) */
+  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again), :is(.does, .gold, .heads, .acts, .end, .hand, .words) > button) { position: relative; }
+  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again), :is(.does, .gold, .heads, .acts, .end, .hand, .words) > button)::before {
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
   }

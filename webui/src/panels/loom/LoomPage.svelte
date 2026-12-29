@@ -268,7 +268,7 @@
         </div>
       {/if}
       {#if filterState.mode === "advanced" && loomUiState.filterHelpOpen}
-        <div class="help" role="region" aria-label="Filter grammar help" transition:expand>
+        <div class="help" data-catch role="region" aria-label="Filter grammar help" transition:expand>
           <p>Commas join filters. A message has to match every one.</p>
           <dl>
             <dt><code>text:fox</code></dt><dd>has these words in it</dd>
@@ -299,7 +299,7 @@
     <div class="map" bind:clientWidth={w} bind:clientHeight={h}>
       {#if active && w && h}
         <Loom bind:this={map} {place} foot={foot + 12} {bench} />
-        {#if held.from || held.ends.length || genStatus.active}<div class="ways" bind:clientHeight={foot}><Ways narrow={narrow && h > w} tight={w < 760 && !(narrow && h > w)} onall={() => map?.all()} /></div>{/if}
+        {#if held.from || held.ends.length || genStatus.active}<div class="ways" data-catch bind:clientHeight={foot}><Ways narrow={narrow && h > w} tight={w < 760 && !(narrow && h > w)} onall={() => map?.all()} /></div>{/if}
       {/if}
     </div>
   {:else if view === "weave"}
@@ -330,7 +330,7 @@
       {/if}
       <div class="cards" role="list" aria-label="Alternative paths">
         {#each options as node, i (node.id)}
-          <article role="listitem" class="card" class:chosen={loomTree.activePath.includes(node.id)}>
+          <article role="listitem" class="card" data-catch class:chosen={loomTree.activePath.includes(node.id)}>
             <p class="who">{i + 1} · {roleOf(node)}{#if node.starred}<Icon name="star" size={13} />{/if}<span class="acts">{#if loomTree.activePath.includes(node.id)}<span>Current path</span>{:else}<button type="button" class="dw-quiet" onclick={() => void use(node)}>Use this path</button>{/if}<IconButton icon="menu" label="Actions for option {i + 1}" onclick={(event: MouseEvent) => openFrom(event, (spot) => asked(node.id, spot))} /></span></p>
             <p class="text" dir="auto">{node.text || textOf(node)}</p>
           </article>
@@ -341,7 +341,7 @@
     <div class="scroll">
       <div class="cards" role="list" aria-label="Starred conversation points">
         {#each starred as node (node.id)}
-          <article role="listitem" class="card" class:chosen={loomTree.activePath.includes(node.id)}>
+          <article role="listitem" class="card" data-catch class:chosen={loomTree.activePath.includes(node.id)}>
             <p class="who">{roleOf(node)}<span class="acts"><button type="button" class="dw-quiet" onclick={() => { show("map"); void tick().then(() => map?.go(node.id)); void use(node); }}>Show on the map</button><IconButton icon="star" label="Take the star off" pressed onclick={() => void loomStar(node.id, false)} /><IconButton icon="menu" label="Actions for {roleOf(node)}" onclick={(event: MouseEvent) => openFrom(event, (spot) => asked(node.id, spot))} /></span></p>
             {#if node.notes}<p class="note">{node.notes}</p>{/if}
             <p class="text" dir="auto">{node.text || textOf(node)}</p>

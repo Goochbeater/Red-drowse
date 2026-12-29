@@ -624,7 +624,7 @@
     </div>
   {/if}
 
-  <div class="surface" class:inspecting={mode === "inspect"} class:generation-active={genStatus.active} bind:this={logRef} onscroll={mode === "inspect" ? onScroll : undefined}>
+  <div class="surface" data-catch="flat" class:inspecting={mode === "inspect"} class:generation-active={genStatus.active} bind:this={logRef} onscroll={mode === "inspect" ? onScroll : undefined}>
     {#if mode === "inspect"}
       <div class="inspect" dir="auto" aria-label="Completion tokens">
         {#each inspectedTokenViews as v, i (i)}

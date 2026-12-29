@@ -53,7 +53,7 @@
       <p class="intro">Have a question or an idea for Drowse? Send us a message.</p>
       <div class="email-option"><span>Prefer email?</span><a href={`mailto:${CONTACT_ADDRESS}`}>{CONTACT_ADDRESS}</a></div>
     </div>
-    <div class="form-surface"><ContactForm source="contact" /></div>
+    <div class="form-surface" data-catch><ContactForm source="contact" /></div>
   </main>
   <PageFooter current="contact" />
 </div>

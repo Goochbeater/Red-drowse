@@ -191,7 +191,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="choice-list" role="list" aria-label="Weave alternatives">
       {#each choices as node, index (node.id)}
-        <article class="choice" class:chosen={chosen?.id === node.id} class:generation-active={genStatus.active && loomTree.pendingNodeId === node.id} role="listitem" data-weave-choice={node.id}>
+        <article class="choice" data-catch class:chosen={chosen?.id === node.id} class:generation-active={genStatus.active && loomTree.pendingNodeId === node.id} role="listitem" data-weave-choice={node.id}>
           <header class="row-head">
             <span class="meta">{index + 1} · {role(node)}{chosen?.id === node.id ? " · chosen" : ""}</span>
             {#if genStatus.active && loomTree.pendingNodeId === node.id}<span class="generation-label" role="status">Writing…</span>{/if}

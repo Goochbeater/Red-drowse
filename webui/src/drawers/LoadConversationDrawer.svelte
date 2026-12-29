@@ -227,7 +227,7 @@
   </div>
 
   {#if !loading && conversations.length > 0 && persistenceState === "unprotected"}
-    <div class="storage-protection" role="status">
+    <div class="storage-protection" data-catch role="status">
       <div>
         <strong>Protect saved chats</strong>
         {#if persistenceAttempted}<p class="meta">The browser declined; your chats are still saved here.</p>{/if}

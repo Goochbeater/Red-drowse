@@ -36,13 +36,13 @@
 </script>
 
 {#if quotientDescription(manifold.domain)}
-  <div class="diag">
+  <div class="diag" data-catch>
     <p class="summary">{quotientDescription(manifold.domain)}</p>
     <p class="muted">Its author chose this shape. It wasn't found in the activations.</p>
   </div>
 {/if}
 {#if diag !== null}
-  <div class="diag" data-kind={diag.kind}>
+  <div class="diag" data-catch data-kind={diag.kind}>
     <p class="summary">{diagnosticsSummary(diag)}</p>
     {#if selectedBar}
       <p class="summary"><MorphText text={`Component ${selectedBar.index} · ${diag.kind === "pca" ? `${chartValue(selectedBar.value, true)} variance` : `eigenvalue ${chartValue(selectedBar.value)}`} · ${selectedBar.picked ? "kept" : "not kept"}`} identity={diag.kind} /></p>

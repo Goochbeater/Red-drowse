@@ -90,3 +90,73 @@ test("a picture at rest gives a notice its own glass back when the page goes by"
   await page.waitForTimeout(400);
   expect(await notice.getAttribute("data-lit")).toBeNull();
 });
+
+/** One tall light at the left edge, and equal buttons farther and farther away from it. */
+async function row(page: Page, theme: "dark" | "light" = "dark") {
+  await page.route(`${dev}/pane-light`, route => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><html data-theme="${theme}"><body style="margin:0;overflow:hidden">
+      <div><div id="picture" style="position:absolute;left:0;top:0;width:6.25%;height:100vh"></div></div>
+      ${[10, 25, 40, 60, 80].map(x => `<button data-catch style="position:absolute;left:${x}%;top:45%;width:100px;height:40px;border:0;border-radius:20px"></button>`).join("")}</body></html>`,
+  }));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${dev}/pane-light`);
+  await page.evaluate(async url => {
+    const { shed, standing, dim } = await import(url), night = document.documentElement.dataset.theme === "dark", first = {}, picture = document.getElementById("picture")!;
+    const tell = (by: object, color = night ? [0.1, 0.3, 0.8, 0] : [0.05, 0.15, 0.4, 0.4]) => {
+      const cols = 5, rows = 50, light = new Float32Array(4 * cols * rows);
+      for (let i = 0; i < cols * rows; i += 1) if (i % cols > 0 && i % cols < 4) light.set(color, 4 * i);
+      shed(by, { cell: 16, cols, rows, light }, standing(picture));
+    };
+    // How strong each button's edge is on the left and on the right, as it is told to the style sheet.
+    const edges = () => [...document.querySelectorAll("button")].map(el => {
+      const all = "shed" in el.dataset ? [...el.style.getPropertyValue("--shed").matchAll(/\/([\d.]+)\) (-?[\d.]+)deg/g)].map(m => [Number(m[1]), (Number(m[2]) + 360) % 360]) : [];
+      return { left: Math.max(0, ...all.filter(([, deg]) => Math.abs(deg! - 270) < 30).map(([a]) => a!)), right: Math.max(0, ...all.filter(([, deg]) => Math.abs(deg! - 90) < 30).map(([a]) => a!)) };
+    });
+    Object.assign(window, { tell, dim, first, edges });
+    tell(first);
+  }, `${river}/shed.ts`);
+}
+interface Row { tell(by: object, color?: number[]): void; dim(by: object): void; first: object; edges(): { left: number; right: number }[]; }
+const edges = (page: Page) => page.evaluate(() => (window as unknown as Row).edges());
+
+for (const theme of ["dark", "light"] as const) test(`what faces a light is lit, less the farther away it is, and dark on the other side (${theme})`, async ({ page }) => {
+  await row(page, theme);
+  await expect.poll(async () => (await edges(page))[0]!.left).toBeGreaterThan(0.4);
+  await page.waitForTimeout(500);
+  const all = await edges(page);
+  for (let i = 1; i < all.length; i += 1) expect(all[i]!.left).toBeLessThan(all[i - 1]!.left);
+  expect(all.at(-1)!.left).toBeGreaterThan(0.05);
+  expect(all.at(-1)!.left).toBeLessThan(0.5 * all[0]!.left);
+  for (const { left, right } of all) expect(right).toBeLessThan(0.15 * left);
+  await page.evaluate(() => { const { dim, first } = window as unknown as Row; dim(first); });
+  await expect.poll(async () => Math.max(...(await edges(page)).flatMap(one => [one.left, one.right]))).toBe(0);
+  await expect(page.locator("[data-shed]")).toHaveCount(0);
+});
+
+test("Minimal has no light on anything", async ({ page }) => {
+  await row(page);
+  await expect(page.locator("[data-shed]")).toHaveCount(5);
+  await page.evaluate(async url => { const { look } = await import(url); look.set("plain"); }, `${dev}/@fs${resolve("src/lib/look.svelte.ts")}`);
+  await expect(page.locator("[data-shed]")).toHaveCount(0);
+});
+
+test("one scene gives way to another without a jump, and a window that is resized takes the light along", async ({ page }) => {
+  await row(page);
+  await page.waitForTimeout(1000);
+  // The largest change of any edge between two frames, and the least that any had.
+  const watch = (act: string) => page.evaluate(async act => {
+    const { tell, dim, first, edges } = window as unknown as Row, rest = (ms: number) => new Promise(done => setTimeout(done, ms));
+    let was = edges(), most = 0, least = 1, on = true;
+    const step = () => { const now = edges(); now.forEach(({ left }, i) => { most = Math.max(most, Math.abs(left - was[i]!.left)); }); least = Math.min(least, now[0]!.left); was = now; if (on) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    if (act === "scene") { dim(first); tell({}, [0.8, 0.5, 0.1, 0]); await rest(900); }
+    else for (let i = 0; i < 50; i += 1) { document.body.style.width = `${1280 - 6 * i}px`; document.body.style.position = "relative"; window.dispatchEvent(new Event("resize")); await new Promise(requestAnimationFrame); }
+    on = false;
+    return { most, least };
+  }, act);
+  expect((await watch("scene")).most).toBeLessThan(0.2);
+  const { most: change, least } = await watch("resize");
+  expect(change).toBeLessThan(0.08);
+  expect(least).toBeGreaterThan(0.4);
+});

@@ -5,7 +5,7 @@ import type { Attachment } from "svelte/attachments";
 import { cssColor } from "../cssColor";
 import { night, onNight } from "../night";
 import type { Slab } from "./engine";
-import { due, onPassing } from "./moves";
+import { due, later, onPassing } from "./moves";
 
 interface Lamp { wake(): void; stir(x: number, y: number, much: number): void }
 export interface Glazed {
@@ -98,7 +98,7 @@ export function standsOver(by: Lamp, scene: object, all: DOMRect, middle: number
       Object.assign(pane, { by, scene, at, much: from?.much ?? 0, light: from?.light ?? 0, since: from ? now - 500 : now });
       pane.el.style.setProperty("--shine", "0");
       // (That one goes in the light it stood in. Should it stay, it is the page's own again.)
-      if (was) { const before = was; Object.assign(before, { by: null, scene: null }); setTimeout(() => { if (!before.by) delete before.el.dataset.lit; }, 600); }
+      if (was) { const before = was; Object.assign(before, { by: null, scene: null }); later(600, () => { if (!before.by) delete before.el.dataset.lit; }); }
     }
     if (pane.scene !== scene) continue;
     // (A pane that is coming to light takes its glass along.)
@@ -138,7 +138,7 @@ export function stir(el: HTMLElement | null | undefined, x: number, y: number, m
   for (const pane of panes) if (el && (pane.el === el || pane.el.contains(el))) pane.by?.stir(x, y, much);
 }
 
-let fades: ReturnType<typeof setTimeout> | undefined;
+let fades: (() => void) | undefined;
 /** Light at a place of the window that no picture draws, as of a word that is being written: it falls on the edge of every pane that is under it, the fainter the farther away. */
 export function shine(x: number, y: number): void {
   const now = performance.now(), under = [...panes].filter(({ by }) => !by).map((pane) => ({ el: pane.el, box: place(pane, now) })).filter(({ box }) => box.top - y >= -4);
@@ -148,6 +148,6 @@ export function shine(x: number, y: number): void {
     el.style.setProperty("--shine-c", `color-mix(in oklch, var(--late) ${Math.round(100 * across)}%, var(--deep))`);
     el.style.setProperty("--shine", (0.3 + 0.7 / (1 + (off / 210) ** 2)).toFixed(3));
   }
-  clearTimeout(fades);
-  fades = setTimeout(() => { for (const { el } of panes) el.style.setProperty("--shine", "0"); }, 420);
+  fades?.();
+  fades = later(420, () => { for (const { el } of panes) el.style.setProperty("--shine", "0"); });
 }

@@ -171,7 +171,7 @@
   ><Icon name="down" /></button>
 
   {#if presence.mounted}
-    <ul bind:this={listbox} id={`${uid}-listbox`} class="popover t-dropdown"
+    <ul bind:this={listbox} id={`${uid}-listbox`} class="popover t-dropdown" data-catch
       popover="manual" style={popoverStyle} role="listbox" aria-label={ariaLabel}>
       {#each visible as opt, i (opt.value)}
         <li id={`${uid}-option-${i}`} role="option"

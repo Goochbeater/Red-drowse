@@ -42,7 +42,7 @@
 <section class="capability-demo" aria-label="Recorded Drowse example">
   <div class="demo-content" use:fitContent>
   <header>
-    <p class="context">{promptPreview}</p>
+    <p class="context" data-catch>{promptPreview}</p>
     <Segmented {options} value={mode} onchange={value => mode = value} label="Example capability" />
   </header>
   <div class="mode-stage">
@@ -68,7 +68,7 @@
   </div>
     <div class="alpha">
       <span>Welcoming influence</span>
-      <span class="strength"><MorphText text={`${directionLabel(run.alpha)} · Strength (α) ${run.alpha.toFixed(2)}`} />{#if run.expression && view.mode === "technical"}<code class="expression">{run.expression}</code>{/if}</span>
+      <span class="strength"><MorphText text={`${directionLabel(run.alpha)} · Strength (α) ${run.alpha.toFixed(2)}`} />{#if run.expression && view.mode === "technical"}<code class="expression" data-catch>{run.expression}</code>{/if}</span>
     </div>
     <div class="slider-field" onchange={announce}>
       <Dial value={run.alpha} min={recording.runs[0].alpha} max={recording.runs.at(-1)!.alpha} step={0.05} start={0.1} ends={["Less welcoming", "More welcoming"]} name="Welcoming influence" amount={run.alpha.toFixed(2)} snug

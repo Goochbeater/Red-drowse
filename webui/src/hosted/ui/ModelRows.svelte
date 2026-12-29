@@ -41,7 +41,7 @@
 
 {#snippet row(model: HostedModelOption)}
   {@const own = coming(model.id)}{@const short = door.short(model)}{@const wide = opened === model.id}{@const asked = door.asking?.id === model.id ? door.asking.what : null}
-  <li class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
+  <li data-catch={wide || (door.chosen === model.id && !model.setupComplete) ? "" : undefined} class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
     <div class="line">
       <button type="button" class="what" aria-expanded={wide} aria-label="{model.name}: {wide ? 'less' : 'more'} about it" onclick={() => { opened = wide ? null : model.id; }}>
         {@render glyph(model, own ? share : model.partialBytes ? model.partialBytes / Math.max(1, model.remainingDownloadBytes) : null, own)}

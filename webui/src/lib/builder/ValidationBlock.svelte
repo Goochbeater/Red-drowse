@@ -19,7 +19,7 @@
 </script>
 
 {#if messages.length > 0}
-  <section class="sk-validation" aria-labelledby={`${uid}-heading`}>
+  <section class="sk-validation" data-catch aria-labelledby={`${uid}-heading`}>
     <p id={`${uid}-heading`} class="sk-validation-head">Check these before you {verb}</p>
     <ul>
       {#each messages as m (m)}

@@ -22,7 +22,7 @@
       {#if section.bullets}
         <ul class="bullets">{#each section.bullets as bullet}<li>{bullet}</li>{/each}</ul>
       {/if}
-      {#if section.code}<pre class="code"><code>{section.code}</code></pre>{/if}
+      {#if section.code}<pre class="code" data-catch><code>{section.code}</code></pre>{/if}
       {#if section.links?.length}
         <ul class="links">
           {#each section.links as link}

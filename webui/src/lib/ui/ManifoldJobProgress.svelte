@@ -51,7 +51,7 @@
 
 <p class="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
 {#if job}
-  <section class="job" class:compact aria-label={`Creation progress for ${job.namespace}/${job.name}`}>
+  <section class="job" data-catch class:compact aria-label={`Creation progress for ${job.namespace}/${job.name}`}>
     <div class="row">
       <span class="id"><span class="title">{title}</span><span class="meta name">{job.namespace}/{job.name}</span></span>
       {#if busy || job.status === "complete"}
