@@ -327,7 +327,7 @@
   const field = $derived.by<(AtlasField & { known: boolean }) | null>(() => {
     const each = shape?.neurons_per_layer ?? pop?.nNeurons ?? 0;
     if (!atlasOf.every || kind === "head" || !nLayers || (kind === "attention" ? !shape || !hasAttention(shape) : !each)) return null;
-    const own = Array.from({ length: nLayers }, (_, L) => kind === "mlp" ? { kind: "mlp" as UnitKind, n: each } : kindsOf(shape, "attention", L).find((one) => one.kind === side || (one.kind === "qk" && side !== "ov")) ?? { kind: side as UnitKind, n: 0 });
+    const own = Array.from({ length: nLayers }, (_, L) => kind === "mlp" ? { kind: "mlp" as UnitKind, n: each } : kindsOf(shape!, "attention", L).find((one) => one.kind === side || (one.kind === "qk" && side !== "ov")) ?? { kind: side as UnitKind, n: 0 });
     const peaks = kind === "mlp" ? (whole ? readPeaks(data?.peaks) : new Map((pop?.neurons ?? []).map((values, i) => [peakKey(pop!.layers[i], "mlp"), values]))) : readPeaks(attended?.peaks);
     const layers = own.map(({ kind: made, n }, L) => peaks.get(peakKey(L, made)) ?? new Float32Array(n)), flat = new Float32Array(layers.reduce((n, a) => n + a.length, 0));
     let at = 0;
