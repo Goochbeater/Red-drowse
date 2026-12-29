@@ -8,9 +8,10 @@ const NOISE = `
 uint pcg(uint v) { uint t = v*747796405u + 2891336453u, w = ((t >> ((t >> 28u) + 4u)) ^ t)*277803737u; return (w >> 22u) ^ w; }
 float hash(vec2 q) { vec3 v = fract(vec3(q.xyx)*.1031); v += dot(v, v.yzx + 33.33); return fract((v.x + v.y)*v.z); }
 float noise(vec2 q) { vec2 i = floor(q), f = fract(q); f = f*f*(3. - 2.*f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }`;
+// (From 2 on it is the second ramp, brass to pale gold.)
 const TONE = `
-uniform vec3 ramp[${STOPS}];
-vec3 tone(float at) { float x = clamp(at, 0., 1.)*float(${STOPS - 1}), i = floor(x); return mix(ramp[int(i)], ramp[int(min(i + 1., ${STOPS - 1}.))], x - i); }`;
+uniform vec3 ramp[${2 * STOPS}];
+vec3 tone(float at) { int own = at > 1.5 ? ${STOPS} : 0; float x = clamp(own > 0 ? at - 2. : at, 0., 1.)*float(${STOPS - 1}), i = floor(x); return mix(ramp[own + int(i)], ramp[own + int(min(i + 1., ${STOPS - 1}.))], x - i); }`;
 // What is told of a word: where it was and is to be, which fields it goes between, when, in what colors, and what clips it.
 const WORD = `
 layout(location=0) in vec4 a;

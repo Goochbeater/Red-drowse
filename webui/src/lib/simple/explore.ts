@@ -83,6 +83,14 @@ export function about(read: UnitReadJSON | FittedReadJSON, pole: "+" | "-", most
   }
 }
 
+/** What `about` will tell of one of a kind, by name: known before its weights are read, so that room is kept for it. */
+export function headings(kind: UnitKind, fitted: boolean): string[] {
+  if (kind === "q" || kind === "qk") return ["Looks for", "Looks from"];
+  if (kind === "k") return ["Marks", "Read by"];
+  if (kind === "ov") return ["Carries", fitted ? "Carries it to" : "Opens on", "Words it writes"];
+  return kind === "mlp" ? ["Words it fires on", "Words it writes"] : kind === "head" ? ["Copies", "Holds back", "Looks from", "Looks for"] : [];
+}
+
 export interface Fired { /** The token of the reply where it was strongest. */ at: number; value: number; from: number; to: number }
 /** Where in a reply a unit fired hardest on one of its sides (either, for a head), a few places apart from each other. */
 export function firings(trace: readonly (number | null)[], side: 1 | -1 | 0, most = 3): Fired[] {

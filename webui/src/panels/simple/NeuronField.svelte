@@ -151,9 +151,18 @@
   });
 
   /** What is said of the one that is pointed at, or else of the one that was chosen: beside the glass where there is room. */
-  let high = $state(66);
+  let high = $state(66), last: { id: string; pole: "+" | "-" } | null = null;
+  /** (It stays with the one before until the next one's name is here, which takes a moment: so it moves once and is never gone.) */
+  const told_ = $derived.by(() => {
+    if (!at) { last = null; return null; }
+    const own = say(at.id, at.kind, at.pole);
+    if (!own.awaited) { last = { id: at.id, pole: at.pole }; return { at, about: own }; }
+    const before = last && known(last.id, last.pole);
+    return before && { at: before, about: say(before.id, before.kind, before.pole) };
+  });
   const card = $derived.by(() => {
-    if (!at) return null;
+    if (!told_) return null;
+    const { at } = told_;
     const far = (fine ? r : 13) + 12, top = bar - 4, end = h - foot + 6, room = Math.max(at.x, w - at.x) - far - 10;
     const over = at.y - far - high > top, under = at.y + far + high < end;
     // (In a low window there is no height over or under it, so what's beside it is used. A card never lies on the layers' numbers.)
@@ -163,7 +172,6 @@
     const above = over || (!under && at.y > (bar + h - foot) / 2);
     return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: above ? Math.max(top, at.y - far - high) : Math.min(at.y + far, end - high), wide, side: above ? "above" : "below" };
   });
-  const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
   const NOUN: Record<UnitKind, string> = { mlp: "neuron", ov: "OV neuron", qk: "QK neuron", q: "query neuron", k: "key neuron", head: "head", expert: "expert" };
 
   // ---- taking hold of it ---------------------------------------------------------------------------------------------
@@ -247,12 +255,13 @@
   <River bind:scene edge={{ left: 0, top: narrow ? 30 : 12, right: Math.min(20, spare), bottom: narrow ? 44 : 0 }} />
 
   {#if layer === null && hovered !== null}<div class="column" style:left="{box.left + hovered * step}px" style:width="{step}px" style:top="{bar - 4}px" style:bottom="{foot - 4}px" style:--own={depthTint(depth(hovered))} transition:fadeIn={{ duration: 120 }}></div>{/if}
-  {#each captions as { kind, y, told } (kind)}<p class="caption" class:under={at !== null && card !== null && about !== null && !about.awaited && card.top < y && card.top + high > y - caption && card.left < box.left + 200} style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
+  {#each captions as { kind, y, told } (kind)}<p class="caption" class:under={card !== null && card.top < y && card.top + high > y - caption && card.left < box.left + 200} style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
   {#each names as one (one.id)}<span class="name" data-catch class:dim={at !== null} style:left="{one.x}px" style:top="{one.y}px" style:width="{one.wide}px" style:--own={one.tint} in:fadeIn={{ duration: 240, delay: 260 }}>{one.text}</span>{/each}
   {#if chosen && !fine}<i class="ring" style:left="{chosen.x}px" style:top="{chosen.y}px" style:--size="{Math.max(20, cell * 1.9)}px" in:fadeIn></i>{/if}
-  {#if at && card && about && !about.awaited}
-    <div class="card {card.side}" style:left="{card.left}px" style:top="{card.top}px" style:width="{card.wide}px" style:--own={tintOf(at.block)} aria-hidden="true" in:fadeIn={{ duration: 140 }} out:fadeOut={{ duration: 120 }}>
-      <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value && (at.value < 0) === (at.pole === "-") ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
+  {#if told_ && card}
+    {@const { at, about } = told_}
+    <div class="card {card.side}" style:translate="{card.left}px {card.top}px" style:width="{card.wide}px" style:--own={tintOf(at.block)} aria-hidden="true" in:fadeIn={{ duration: 140 }} out:fadeOut={{ duration: 120 }}>
+      <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}{about.text.endsWith(` ${at.index}`) ? "" : `, ${NOUN[at.kind]} ${at.index}`}{at.value && (at.value < 0) === (at.pole === "-") ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
     </div>
   {/if}
 
@@ -291,7 +300,7 @@
   .name { position: absolute; box-sizing: border-box; translate: 0 -50%; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; pointer-events: none; transition: color var(--fast) var(--ease); }
   .dim { color: var(--ink2); }
   .ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
-  .card { position: absolute; z-index: 3; display: flex; pointer-events: none; }
+  .card { position: absolute; left: 0; top: 0; z-index: 3; display: flex; pointer-events: none; transition: translate 240ms var(--ease); }
   .left { justify-content: flex-end; }
   .above, .below { justify-content: center; text-align: center; }
   .card span { display: grid; gap: 1px; max-width: 100%; padding: 9px 14px 10px; border-radius: 16px; background: color-mix(in oklab, var(--own) 7%, color-mix(in oklab, var(--paper) 93%, transparent)); box-shadow: 0 0 0 1px var(--pane-edge); }

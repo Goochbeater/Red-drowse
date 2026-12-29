@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { composer, devUrl, preferView, storesUrl } from "./workbench-navigation";
+import { composer, devUrl, preferView, sourceUrl, storesUrl } from "./workbench-navigation";
 
 // The Simple view over the in-page fixture model: a chat, the reading of a word, the loom, Steer,
 // the Chats panel, and the way to Technical and back.
@@ -244,6 +244,50 @@ test("Circuits: the words of an answer, what led to one of them, and every way i
   await expect(title("Answer 1 of 2")).toBeVisible();
   await noOverflow(page);
   expect(errors).toEqual([]);
+});
+
+test("from one neuron to the next the card changes once, and nothing at its top moves", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  // (The test model doesn't tell its shape, which the picture of all its neurons is drawn from.)
+  await page.evaluate(async (url) => {
+    const { sessionState } = await import(url);
+    sessionState.info = { ...sessionState.info, architecture: { model_type: "fixture", layers: 4, hidden_size: 64, neurons_per_layer: 256, heads_per_layer: 4, attention_channels: Array.from({ length: 4 }, () => ({ ov: 256, q: 256, k: 256 })) } };
+  }, sourceUrl("lib/stores/session.svelte.ts"));
+  // (And it answers at once, where a real one takes a tenth of a second.)
+  await page.evaluate(async (url) => {
+    const { runtimeClient } = await import(url), own = runtimeClient.instruments;
+    for (const name of ["unitRead", "unitLabels", "unitActivity"]) { const ask = own[name]?.bind(own); if (ask) own[name] = async (...what: unknown[]) => { await new Promise((done) => setTimeout(done, 110)); return ask(...what); }; }
+  }, sourceUrl("lib/runtime/client.ts"));
+  await view(page, "Neurons");
+  await page.getByRole("button", { name: "Attention neurons", exact: true }).click();
+  const field = page.getByRole("application", { name: /^All neurons, layer by layer/ }), title = page.locator(".neurons article h2");
+  await expect(page.getByRole("heading", { level: 2, name: "Every attention neuron", exact: true })).toBeVisible();
+  const box = (await field.boundingBox())!, press = (x: number, y: number) => page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+  await press(0.3, 0.3);
+  await expect(title).toHaveAttribute("aria-label", /\S/);
+  await settled(page);
+  for (const [x, y] of [[0.6, 0.32], [0.45, 0.5], [0.7, 0.55]]) {
+    const before = await title.getAttribute("aria-label");
+    await page.evaluate(() => {
+      const own = window as unknown as { seen: string[]; look: number }, told = () => {
+        const top = (query: string) => { const one = document.querySelector(query); return one ? Math.round(one.getBoundingClientRect().top) : "gone"; };
+        own.seen.push(`${top(".neurons article h2")} ${top(".neurons article .hand")} ${document.querySelector(".neurons .map .card") ? "told" : "gone"} ${document.querySelector(".neurons article h2")?.getAttribute("aria-label") ?? "unnamed"}`);
+        own.look = requestAnimationFrame(told);
+      };
+      own.seen = []; told();
+    });
+    await press(x, y);
+    await expect(title).not.toHaveAttribute("aria-label", before!);
+    await page.waitForTimeout(400);
+    const seen = await page.evaluate(() => { const own = window as unknown as { seen: string[]; look: number }; cancelAnimationFrame(own.look); return own.seen; });
+    const stood = [...new Set(seen.map((one) => one.split(" ").slice(0, 3).join(" ")))], named = seen.map((one) => one.split(" ").slice(3).join(" ")).filter((one, i, all) => one !== all[i - 1]);
+    expect(stood).toHaveLength(1);
+    expect(stood[0]).not.toContain("gone");
+    expect(named).toHaveLength(2);
+    expect(named).not.toContain("unnamed");
+  }
 });
 
 test("a dial's thumb stays under the pointer, and what it is set to goes in steps", async ({ page }) => {

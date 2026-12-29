@@ -55,7 +55,7 @@ class Sheet {
     // (As large as the canvas is, which on a phone goes on behind the browser's own bars: a word would land lower than it stands.)
     const size = () => ink.resize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, Math.min(3, devicePixelRatio || 1)), sized = new ResizeObserver(size);
     sized.observe(canvas);
-    const theme = () => { const dark = night(); ink.dark = dark; forgetColors(); ink.colors(Array.from({ length: STOPS }, (_, i) => ramp(i / (STOPS - 1), dark))); };
+    const theme = () => { const dark = night(); ink.dark = dark; forgetColors(); ink.colors([false, true].flatMap((gold) => Array.from({ length: STOPS }, (_, i) => ramp(i / (STOPS - 1), dark, gold)))); };
     const themed = onNight(theme), leave = () => { if (document.hidden) ink.finish(); };
     addEventListener("resize", size);
     document.addEventListener("visibilitychange", leave);
@@ -161,22 +161,26 @@ class Sheet {
   }
 
   /** New words set as they are written. The less sure the model was of one, the longer it takes to. */
-  set(el: HTMLElement, { host = el, sure = 1, after = 0, takes, heat = [0.15, 0.95, 1] }: { host?: HTMLElement; sure?: number; after?: number; takes?: number; heat?: Word["heat"] } = {}): void {
+  set(el: HTMLElement, { host = el, sure = 1, after = 0, takes, heat = [0.15, 0.95, 1], gold }: { host?: HTMLElement; sure?: number; after?: number; takes?: number; heat?: Word["heat"]; gold?: boolean } = {}): void {
     if (!this.lively) return;
     const carrier = this.with(host), to = this.stood(el, host);
     if (!to) return;
-    this.ink!.add({ kind: "set", to, start: this.ink!.time + after, takes: takes ?? 0.32 + 0.3 * (1 - clamp(sure)) ** 1.5, with: carrier, heat, done: this.hide(el) });
+    this.ink!.add({ kind: "set", to, start: this.ink!.time + after, takes: takes ?? 0.32 + 0.3 * (1 - clamp(sure)) ** 1.5, with: carrier, heat, gold, done: this.hide(el) });
     this.wake();
   }
 
-  /** For an element that says one thing at a time: `use:says={text}`. */
-  says = (el: HTMLElement, text: string) => {
-    el.textContent = text;
-    return { update: (next: string) => { if (next !== text) this.turn(el, () => { el.textContent = text = next; }); } };
+  /** For an element that says one thing at a time: `use:says={text}`, or `use:says={{ text, gold }}` for the name of something
+   * that may have been made for the model. (That one is written as it comes, too.) */
+  says = (el: HTMLElement, first: string | Said) => {
+    let text = "";
+    const told = (one: string | Said): Said => (typeof one === "string" ? { text: one } : one);
+    el.textContent = text = told(first).text;
+    if (typeof first !== "string" && text) this.set(el, { takes: 0.46, heat: [0, 1, 1], gold: first.gold });
+    return { update: (next: string | Said) => { const now = told(next); if (now.text !== text) this.turn(el, () => { el.textContent = text = now.text; }, { gold: now.gold }); } };
   };
 
   /** Turn what an element says into something else; `change` puts the new text in. */
-  turn(el: HTMLElement, change: () => void, { host = el, takes = 0.46, heat = [0, 1, 1] }: { host?: HTMLElement; takes?: number; heat?: Word["heat"] } = {}): void {
+  turn(el: HTMLElement, change: () => void, { host = el, takes = 0.46, heat = [0, 1, 1], gold }: { host?: HTMLElement; takes?: number; heat?: Word["heat"]; gold?: boolean } = {}): void {
     if (!this.lively) { change(); return; }
     // (One that is still on its way to something else goes on from there: it is done first.)
     this.drop(el);
@@ -188,7 +192,7 @@ class Sheet {
     this.carry(held);
     const to = this.stood(el, host);
     if (!from && !to || from?.text === to?.text) return;
-    const at = this.ink!.time, own: Word = from && to ? { kind: "turn", from, to, start: at, takes, with: carrier, heat, done: this.hide(el) } : to ? { kind: "set", to, start: at, takes, with: carrier, heat, done: this.hide(el) } : { kind: "go", from: from!, start: at, takes, with: carrier, heat };
+    const at = this.ink!.time, own: Word = from && to ? { kind: "turn", from, to, start: at, takes, with: carrier, heat, gold, done: this.hide(el) } : to ? { kind: "set", to, start: at, takes, with: carrier, heat, gold, done: this.hide(el) } : { kind: "go", from: from!, start: at, takes, with: carrier, heat, gold };
     this.ink!.add(own);
     this.wake();
   }
@@ -265,6 +269,7 @@ class Sheet {
   finish(): void { this.ink?.finish(); this.ink?.draw(); }
 }
 type Gone = { text: string };
+export interface Said { text: string; gold?: boolean }
 export interface Taken { list: (Stood | Gone)[]; own: Carried | null }
 const placed = (one: Stood | Gone): Stood | null => ("box" in one ? one : null);
 const clamp = (v: number) => Math.max(0, Math.min(1, v));

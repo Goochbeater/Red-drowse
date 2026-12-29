@@ -21,6 +21,8 @@ export interface Word {
   takes: number;
   /** Its place on the ramp while it is liquid, from and to, and how much of that it takes on. */
   heat?: readonly [number, number, number];
+  /** It is the name of something made for the model: its light is gold. */
+  gold?: boolean;
   /** What it moves with: read anew every frame. */
   with?: Carrier;
   done?: () => void;
@@ -65,7 +67,7 @@ export class Ink {
   private shelf = { x: 0, y: 0, h: 0 };
   private table = new Float32Array(STRIDE * 64);
   private size = { w: 1, h: 1, dpr: 1 };
-  private ramp = new Float32Array(3 * STOPS);
+  private ramp = new Float32Array(6 * STOPS);
   private clean = true;
 
   constructor(readonly canvas: HTMLCanvasElement) {
@@ -117,7 +119,7 @@ export class Ink {
     this.resting = false;
     if (this.canvas.width !== x || this.canvas.height !== y) { this.canvas.width = x; this.canvas.height = y; this.clean = false; }
   }
-  /** The ramp's colors, STOPS of them, 0 to 1. */
+  /** The colors of both ramps, STOPS of each, 0 to 1. */
   colors(ramp: readonly (readonly [number, number, number])[]): void { ramp.forEach((color, i) => this.ramp.set(color, 3 * i)); }
 
   /** A run of text on the atlas, put there if it isn't yet. */
@@ -222,7 +224,8 @@ export class Ink {
     slot(o + 8, a); slot(o + 12, b);
     table[o + 16] = word.start; table[o + 17] = word.takes; table[o + 18] = KINDS[kind]; table[o + 19] = ((first.box.x * 0.37 + first.box.y * 0.71) % 61) + 3;
     table.set(first.color, o + 20); table.set(second.color, o + 24);
-    table[o + 28] = heat[0]; table[o + 29] = heat[1]; table[o + 30] = heat[2]; table[o + 31] = second.face.size;
+    const second_ = word.gold ? 2 : 0;
+    table[o + 28] = heat[0] + second_; table[o + 29] = heat[1] + second_; table[o + 30] = heat[2]; table[o + 31] = second.face.size;
     table[o + 32] = carrier?.top ?? -1e5; table[o + 33] = carrier?.bottom ?? 1e5; table[o + 34] = Math.max(0.01, carrier?.over ?? 0.01); table[o + 35] = Math.max(0.01, carrier?.under ?? 0.01);
     // As many grains as there is ink in it, about one to a px.
     const em = second.face.size, wide = Math.max(from?.box.w ?? 0, to?.box.w ?? 0);

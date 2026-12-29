@@ -29,6 +29,9 @@ try {
   assert.equal(brief("Carries numbers, the, A, we", 20), "Carries numbers");
   assert.equal(brief('The word "cache" and code-import context ("from django.core.cache import")', 60), 'The word "cache" and code-import context');
   assert.equal(brief('Says "one, two" and more, or less', 13), null);
+  // (What it does, without what it does it to, says nothing.)
+  assert.equal(brief("Looks for the very start", 12), null);
+  assert.equal(brief("Marks periods and commas", 14), "Marks periods");
 
   // The map of all neurons names the loudest by itself, and not one for sex or insults. An ordinary word that only looks like one keeps its name.
   const { unasked } = await server.ssrLoadModule("/src/lib/simple/field.ts");
