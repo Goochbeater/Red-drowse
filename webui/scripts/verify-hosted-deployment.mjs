@@ -444,7 +444,7 @@ async function assertBrowserBehavior(origin, headers, expectedRevision) {
     assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true, "/ is not cross-origin isolated");
 
     await page.goto(`${origin}/app`, { waitUntil: "domcontentloaded" });
-    await page.locator("#device-check").waitFor({ state: "visible" });
+    await page.locator("#models-title").waitFor({ state: "visible" });
     assert.equal(await page.locator('meta[name="drowse-source-revision"]').getAttribute("content"), expectedRevision, "The browser opened a stale app build");
     assert.equal(await page.evaluate(() => globalThis.crossOriginIsolated), true, "/app is not cross-origin isolated");
 
@@ -465,7 +465,7 @@ async function assertBrowserBehavior(origin, headers, expectedRevision) {
     const offlineProbe = `${origin}/app?offline_probe=${crypto.randomUUID()}`;
     await context.setOffline(true);
     await page.goto(offlineProbe, { waitUntil: "domcontentloaded" });
-    await page.locator("#device-check").waitFor({ state: "visible" });
+    await page.locator("#models-title").waitFor({ state: "visible" });
     assert.equal(await page.locator('meta[name="drowse-source-revision"]').getAttribute("content"), expectedRevision, "The offline app cached a stale build");
     assert.equal(
       await page.evaluate(() => globalThis.crossOriginIsolated),
