@@ -704,7 +704,7 @@
   .lying :global(.seg button) { padding: 0 clamp(6px, 2.6vw - 10px, 14px); }
   .lying ~ .dw-top-end .dw-model-name { max-width: 15ch; }
   /* (With less room than that for its name: the rooms beside it have the model's too.) */
-  @media (max-width: 760px) { .lying ~ .dw-top-end .dw-model { display: none; } }
+  @media (max-width: 760px) { .lying ~ .dw-top-end { flex: none; } .lying ~ .dw-top-end .dw-model { display: none; } }
   .strip { padding: 0 var(--s4) 6px; }
   @media (min-width: 721px) { .strip { padding: 0 var(--s6) var(--s2); } }
   /* (On a phone they have the whole width, all six of them.) */
