@@ -88,9 +88,11 @@
     return from || !there ? { duration: 0 } : rise(el, { duration: 260 });
   }
   // (What is said under the name changes with it.)
-  let said = "", since = 0;
-  $effect.pre(() => { const next = line; if (said && said !== next) untrack(() => { if (words && performance.now() - since > 120) leaves([words], stage()); }); });
-  $effect(() => { if (said && said !== line && !reducedMotion()) words?.animate([{ opacity: 0 }, { opacity: 1 }], { ...COMES, easing: "ease-out", fill: "backwards" }); if (said !== line) since = performance.now(); said = line; });
+  // (Only what has been on the screen goes out: a slow machine may change it before it has drawn it.)
+  let said = "", since = 0, drawn = false;
+  const draws = () => { drawn = false; requestAnimationFrame(() => requestAnimationFrame(() => { drawn = true; })); };
+  $effect.pre(() => { const next = line; if (said && said !== next) untrack(() => { if (words && drawn && performance.now() - since > 120) leaves([words], stage()); }); });
+  $effect(() => { if (said && said !== line && !reducedMotion()) words?.animate([{ opacity: 0 }, { opacity: 1 }], { ...COMES, easing: "ease-out", fill: "backwards" }); if (said !== line) { since = performance.now(); draws(); } said = line; });
 
   // ---- the river ----------------------------------------------------------------------------------------------
 
@@ -99,7 +101,8 @@
   $effect(() => { void high; void w; void step; void door.queued; measure(); });
   onMount(() => { const watch = new ResizeObserver(measure); watch.observe(room!.parentElement!); for (const own of room!.parentElement!.children) if (own !== room) watch.observe(own); return () => watch.disconnect(); });
   const shape = $derived(shapeOf(model?.modelId ?? "qwen3-1.7b"));
-  $effect(() => { if (live) pictures.take({ layers: shape.layers, units: [shape.each, shape.attention, 0] }); });
+  // (Until it is known which model that is, the lights stay as they were made ready.)
+  $effect(() => { if (live && model) pictures.take({ layers: shape.layers, units: [shape.each, shape.attention, 0] }); });
 
   /** How far it is lit, on its way to how far the files are. */
   const front = new Soft([untrack(() => door.share)], 0.7);
@@ -197,8 +200,8 @@
   /* (As wide as the app's own field, in one column and in two: lib/simple/place.) */
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait) { .arrival { --own: min(680px, calc(100% - 2 * var(--gutter))); } }
   .who, .slot { position: relative; z-index: 2; width: var(--own); }
-  .who { padding-top: clamp(16px, 9vh, 112px); text-align: center; }
-  h1 { margin: 0; color: var(--ink); font: 600 clamp(38px, 4.6vw, 68px)/1.06 var(--display); letter-spacing: -0.02em; text-wrap: balance; outline: 0; }
+  .who { padding-top: var(--name-top); text-align: center; }
+  h1 { margin: 0; color: var(--ink); font: 600 var(--name-size)/1.06 var(--display); letter-spacing: -0.02em; text-wrap: balance; outline: 0; }
   p { margin: 0; text-wrap: balance; }
   .line { max-width: 34em; margin: 16px auto 0; color: var(--ink2); font: 500 17px/28px var(--text); }
   .line span { display: inline-block; text-wrap: balance; }
@@ -237,7 +240,6 @@
   @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(100svh - 64px); } .line { font-size: 16px; line-height: 24px; } }
   /* (Where the app has its field at the foot of the page, so has this one: lib/simple/place and panels/simple/Home.) */
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 611px) {
-    .who { padding-top: clamp(14px, 5vh, 40px); }
     .room { order: 1; }
     .slot { order: 2; margin-top: 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
     .down { order: 3; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
@@ -246,10 +248,8 @@
   @media (max-width: 345px) { .go { gap: 8px; padding-inline: 16px; font-size: 14.5px; white-space: nowrap; } }
   @media (max-width: 720px) and (max-height: 760px) { .down > * { height: 40px; } .state { margin-top: 10px; } .room { min-height: 120px; } }
   @media (max-width: 720px) and (max-height: 620px) { .slot { padding-bottom: 6px; } }
-  @media (max-height: 560px) { .who { padding-top: 2px; } h1 { font-size: 32px; } }
-  @media (max-width: 559px) and (max-height: 700px) { h1 { font-size: 36px; } .who { padding-top: 6px; } }
   /* (Wide but low, as a phone unfolded or a small laptop: all of it still stands on one screen.) */
-  @media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { .who { padding-top: clamp(4px, 2.4vh, 20px); } .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
+  @media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { .line { margin-top: 12px; } .slot { margin-top: 18px; } .state { margin-top: 10px; } .room { min-height: 96px; } .down { padding-bottom: 12px; } }
   @media (max-height: 520px) { .line { margin-top: 8px; } .state { margin-top: 6px; } .down > * { height: 40px; } .room { min-height: 60px; } .failed .note { margin-top: 4px; } }
   @media (max-height: 400px) { .failed .line, .base .line { display: none; } }
   /* (A phone on its side: its name and what is said under it share a line.) */
