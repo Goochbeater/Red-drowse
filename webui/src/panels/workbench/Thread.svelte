@@ -11,7 +11,7 @@
   import { rememberWay, wayDown } from "../../lib/threadPath";
   import ChatName from "../ChatName.svelte";
   import ConversationFormat from "./ConversationFormat.svelte";
-  import { genStatus } from "../../lib/stores/chat.svelte";
+  import { chatOr, genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { conversationLibrary, onConversationLibraryChanged, savedConversationState } from "../../lib/stores/savedConversations.svelte";
@@ -168,8 +168,8 @@
     </div>
   {/if}
   <div class="two">
-    <button type="button" class="dw-quiet" disabled={genStatus.active || loomTree.nodes.size <= 1} onclick={() => void begin()}>New chat</button>
-    <button type="button" class="dw-quiet" onclick={() => openDrawer("load_conversation")}>Saved chats</button>
+    <button type="button" class="dw-quiet" disabled={genStatus.active || loomTree.nodes.size <= 1} onclick={() => void begin()}>{chatOr("New chat", "New text")}</button>
+    <button type="button" class="dw-quiet" onclick={() => openDrawer("load_conversation")}>{chatOr("Saved chats", "Saved texts")}</button>
   </div>
 </div>
 

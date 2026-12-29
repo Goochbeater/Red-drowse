@@ -320,22 +320,22 @@
 
   // ---- the dialog: tools that are neither a room nor a selection ------------------------------
 
-  const DIALOG_LABELS: Partial<Record<DrawerName, string>> = {
+  const DIALOG_LABELS: Partial<Record<DrawerName, string>> = $derived({
     advanced_sampling: "Sampling settings",
     compare: "Compare two concepts by layer",
     correlation: "Compare concepts",
     help: "Help and shortcuts",
     feedback: "Feedback",
-    load_conversation: "Saved chats",
+    load_conversation: chatOr("Saved chats", "Saved texts"),
     manifolds: "Add a manifold",
     node_compare: "Compare branches",
-    save_conversation: "Save chat",
-    download_chat: "Download chat",
+    save_conversation: chatOr("Save chat", "Save text"),
+    download_chat: chatOr("Download chat", "Download text"),
     subspace: "Add a concept",
     system_prompt: "System prompt",
     transcript: "Transcript",
     settings: "Settings",
-  };
+  });
 
   let previousDialog: DrawerName | null = null;
   $effect(() => {
