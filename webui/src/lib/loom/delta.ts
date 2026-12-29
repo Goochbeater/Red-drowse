@@ -28,6 +28,8 @@ export interface Knot {
   id: string;
   up: string | null;
   role: "user" | "assistant" | "system";
+  /** It is a stretch of one text, and nothing that is said to somebody. */
+  runs?: boolean;
   text: string;
   words: readonly Word[] | null;
   /** Who said it, where that is somebody in particular. */
@@ -46,6 +48,8 @@ export interface Column { x: number; from: number; to: number }
 export interface Passage {
   key: string;
   role: Knot["role"];
+  /** Somebody says it to the model: it stands on the stream in a shape of its own. What was written into a text runs on with the rest of it. */
+  asks: boolean;
   /** The answers that run through it, the oldest first, and those that end with it. */
   knots: string[];
   ends: string[];
@@ -120,7 +124,7 @@ function passage(role: Knot["role"], knots: string[], from: number, words: reado
     starts.push(text.length);
     text += exact ? own : own.replace(/\n{2,}/g, "\n");
   }
-  return { key: `${knots[0]}:${from}`, role, knots, ends: [], from, to: from + words.length, text: text.replace(/\s+$/, ""), starts, words, up, kids: [], share: null, on: false, live: false, rides: null, starred: false, note: "", steered: null, thought: words[0]?.thought ?? false, name: null, folds: false, numbers: exact && role === "assistant", lines: [], columns: [], tall: 0, stands: 0, x: 0, y: 0, w: 0, h: 0, lane: 0, half: FULL, side: false, after: 0 };
+  return { key: `${knots[0]}:${from}`, role, knots, ends: [], from, to: from + words.length, asks: role === "user", text: text.replace(/\s+$/, ""), starts, words, up, kids: [], share: null, on: false, live: false, rides: null, starred: false, note: "", steered: null, thought: words[0]?.thought ?? false, name: null, folds: false, numbers: exact && role === "assistant", lines: [], columns: [], tall: 0, stands: 0, x: 0, y: 0, w: 0, h: 0, lane: 0, half: FULL, side: false, after: 0 };
 }
 
 export interface Delta { first: Passage[]; all: Passage[]; byKnot: Map<string, Passage> }
@@ -191,7 +195,7 @@ export function passages(knots: ReadonlyMap<string, Knot>, kidsOf: (id: string) 
       const own = kids.filter((knot) => knot.role === role);
       if (!own.length) continue;
       if (role === "assistant") answered(own, up, out);
-      else for (const knot of own) { const one = passage(role, [knot.id], 0, [{ id: null, text: knot.text, p: null, raw: null }], up, exact); one.ends = [knot.id]; one.name = knot.name ?? null; one.on = way.has(knot.id); one.starred = knot.starred; one.note = knot.note; out.push(one); all.push(one); byKnot.set(knot.id, one); grow(knot.id, one, one.kids); }
+      else for (const knot of own) { const one = passage(role, [knot.id], 0, [{ id: null, text: knot.text, p: null, raw: null }], up, exact); if (knot.runs) one.asks = false; one.ends = [knot.id]; one.name = knot.name ?? null; one.on = way.has(knot.id); one.starred = knot.starred; one.note = knot.note; out.push(one); all.push(one); byKnot.set(knot.id, one); grow(knot.id, one, one.kids); }
     }
     const ways = new Set(out.slice(before).map((one) => by(one) ?? ""));
     for (const one of out.slice(before)) { const own = by(one); if (own && (ways.size > 1 || own !== (up ? by(up) ?? null : null))) one.steered = own; }
@@ -249,7 +253,7 @@ function columnsOf(lines: readonly Line[], text: string, wide: number, rows: num
   return out;
 }
 /** Where a line of a passage begins, in the passage. */
-export function lineAt(one: Passage, i: number): Point { const { x, from } = one.columns.find(({ to }) => i < to) ?? one.columns.at(-1)!; return [x, (i - from) * LINE + (one.role === "user" ? 10 : 0)]; }
+export function lineAt(one: Passage, i: number): Point { const { x, from } = one.columns.find(({ to }) => i < to) ?? one.columns.at(-1)!; return [x, (i - from) * LINE + (one.asks ? 10 : 0)]; }
 /** The column a place over a passage is in. */
 export const columnAt = (one: Passage, x: number): Column => one.columns.findLast((column) => x >= column.x - GUTTER / 2) ?? one.columns[0];
 
@@ -312,11 +316,11 @@ export function place(delta: Delta, { run, wide, rows = 12, ahead = [0, 0], meas
     }
     const columned = run === "across" ? rows : Infinity; one.columns = columnsOf(one.lines, one.text, to, columned);
     const last = one.columns.at(-1)!, own = last.x + Math.ceil(Math.max(44, ...one.lines.slice(last.from, last.to).map((line) => line.wide)));
-    const heads = over && run === "across" && one.role !== "user" && one.kids.length ? over(one) : [];
-    one.w = one.role === "user" ? own + 2 * PAD : one.live ? last.x + to : Math.max(own, Math.min(480, heads.reduce((sum, text) => sum + width(text) * SMALL + 8, 0)));
+    const heads = over && run === "across" && !one.asks && one.kids.length ? over(one) : [];
+    one.w = one.asks ? own + 2 * PAD : one.live ? last.x + to : Math.max(own, Math.min(480, heads.reduce((sum, text) => sum + width(text) * SMALL + 8, 0)));
     // (What runs under it is always a line or two ahead of what is being written, and never in its way.)
     const writes = one.live && run === "across", next = writes ? Math.min(one.lines.at(-1)!.wide > to * 0.33 ? 2 : 1, Math.max(0, rows - (last.to - last.from))) : 0;
-    one.h = Math.max(...one.columns.map(({ from, to: end }) => Math.min(columned, end - from) + (end === one.lines.length ? next : 0))) * LINE + (one.role === "user" ? 20 : 0);
+    one.h = Math.max(...one.columns.map(({ from, to: end }) => Math.min(columned, end - from) + (end === one.lines.length ? next : 0))) * LINE + (one.asks ? 20 : 0);
     one.tall = writes ? Math.max(one.h, Math.min(rows, ahead[1]) * LINE) : one.h;
     one.stands = writes ? Math.max(1, Math.min(rows, ahead[0])) * LINE : one.h;
   }
@@ -343,13 +347,13 @@ function column(delta: Delta, set: (one: Passage) => void, picked: string | null
       if (one === main) continue;
       one.side = true; one.after = follow(one); set(one);
       y += (headed(one) || one.after ? 32 : 14) + (one.key === picked ? TOOLS : 0);
-      one.x = one.role === "user" ? ASIDE - 26 : ASIDE; one.y = y; y += one.h;
+      one.x = one.asks ? ASIDE - 26 : ASIDE; one.y = y; y += one.h;
       shown.push(one);
     }
     if (!main) break;
     main.side = false; main.after = 0; set(main);
-    y += (main.role === "user" ? 26 : headed(main) ? 34 : 14) + (ways.length > 1 ? 6 : 0) + (main.key === picked ? TOOLS : 0);
-    main.x = main.role === "user" ? -12 : TEXT; main.y = y; y += main.h;
+    y += (main.asks ? 26 : headed(main) ? 34 : 14) + (ways.length > 1 ? 6 : 0) + (main.key === picked ? TOOLS : 0);
+    main.x = main.asks ? -12 : TEXT; main.y = y; y += main.h;
     shown.push(main);
     ways = main.kids;
   }
@@ -371,7 +375,7 @@ function tidy(delta: Delta): void {
     }
     // An answer stands on its stream, a question lies in it.
     one.y = -(foot(one) - one.h + one.stands);
-    reach.cover(at, at + one.w + GAP * 0.6, one.y - (headed(one) ? 24 : 0), one.y + one.tall + (one.role === "user" ? 0 : 10));
+    reach.cover(at, at + one.w + GAP * 0.6, one.y - (headed(one) ? 24 : 0), one.y + one.tall + (one.asks ? 0 : 10));
     return reach;
   }
   function shift(one: Passage, by: number): void { one.y += by; for (const kid of one.kids) shift(kid, by); }
@@ -388,9 +392,9 @@ export const headed = (one: Passage): boolean => one.share !== null || one.steer
 export const undecided = ({ p, others }: Word): number => { const other = others?.[0]?.p ?? 0; return other <= 0 ? 0 : clamp(other / Math.max(p ?? 1, 1e-6), 0, 1); };
 /** How far down a passage its stream is where it runs across the page. */
 export const lineOf = (one: Passage): number => foot(one) + lift(one);
-const foot = (one: Passage): number => (one.role === "user" ? one.h / 2 : one.h + 10);
+const foot = (one: Passage): number => (one.asks ? one.h / 2 : one.h + 10);
 /** A wide stream reaches further up, so what stands on it stands that much higher. */
-const lift = (one: Passage): number => (one.role === "user" ? 0 : Math.max(0, one.half - 3) * 0.9);
+const lift = (one: Passage): number => (one.asks ? 0 : Math.max(0, one.half - 3) * 0.9);
 
 /** Give each way its share of the stream: as wide as it was likely, one beside another where they leave. */
 function part(ways: readonly Passage[], whole: number, run: Run): void {
@@ -425,7 +429,7 @@ const setAt = new WeakMap<(text: string) => number, Map<string, { n: number; spl
     has its line, those that are cut take what room is left over them. */
 export function labels(all: readonly Passage[], { zoom: z, run, measure, first, across: whole, slim = 1 }: { zoom: number; run: Run; measure: (text: string) => number; first: Passage | null; /** How wide the screen is, for one column. */ across: number; /** How much of their width the streams are drawn with. */ slim?: number }): Map<string, Label> {
   const out = new Map<string, Label>(), taken = new Taken(), streams = new Taken(), column = run === "down";
-  const weight = (one: Passage) => (one.role === "user" ? (one.on ? 0 : 3) : one === first ? 1 : one.starred || one.note ? 2 : one.on ? 4 : 6 - (one.share ?? 1)) + (one.kids.length || one.role === "user" ? 0 : -0.4);
+  const weight = (one: Passage) => (one.asks ? (one.on ? 0 : 3) : one === first ? 1 : one.starred || one.note ? 2 : one.on ? 4 : 6 - (one.share ?? 1)) + (one.kids.length || one.asks ? 0 : -0.4);
   const flat = (one: Passage) => one.text.slice(0, 200).replace(/\n/g, " ");
   /** Half a stream's width on the screen. */
   const half = (one: Passage) => Math.max(1, one.half * slim * z), over = (one: Passage) => half(one) + 5;
@@ -436,7 +440,7 @@ export function labels(all: readonly Passage[], { zoom: z, run, measure, first, 
     for (let i = 0; i < line.length - 1; i += 4) { const some = line.slice(i, i + 5), xs = some.map(([x]) => x * z), ys = some.map(([, y]) => y * z); streams.add({ left: Math.min(...xs) - 1, top: Math.min(...ys) - thick, right: Math.max(...xs) + 1, bottom: Math.max(...ys) + thick }); }
   }
   const boxOf = (one: Passage, { wide, tall }: Label): Bounds => {
-    const asks = one.role === "user", x = asks && !column ? (one.x + one.w / 2) * z - wide / 2 : one.x * z + inset(one), y = asks || column ? (one.y + one.h / 2) * z - tall / 2 : (one.y + lineOf(one)) * z - over(one) - tall;
+    const asks = one.asks, x = asks && !column ? (one.x + one.w / 2) * z - wide / 2 : one.x * z + inset(one), y = asks || column ? (one.y + one.h / 2) * z - tall / 2 : (one.y + lineOf(one)) * z - over(one) - tall;
     return { left: x - (asks || column ? 5 : 3), top: y - 1, right: x + wide + 5, bottom: y + tall + 1 };
   };
   const tell = (one: Passage, own: Label): Bounds => { const box = boxOf(one, own); taken.add(box); out.set(one.key, own); return box; };
@@ -449,7 +453,7 @@ export function labels(all: readonly Passage[], { zoom: z, run, measure, first, 
     // (A word or two of it says nothing.)
     if (!/[\p{L}\p{N}]{2}/u.test(one.text)) continue;
     const text = flat(one), full = measure(text) * SMALL;
-    if (one.role === "user" && !column) {
+    if (one.asks && !column) {
       // A question is told whole where it can be, on two lines if it is long.
       const one_ = (wide: number): Label => ({ wide, lines: 1, tall: 24, over: 0, inset: 0 });
       let ways: Label[] = [one_(Math.ceil(Math.min(full + 20, Math.max(one.w * z, 116))))];
@@ -458,8 +462,8 @@ export function labels(all: readonly Passage[], { zoom: z, run, measure, first, 
       if (own) tell(one, own);
       continue;
     }
-    const lines = column ? 1 : clamp(Math.floor((one.h * z + 4) / ROW), 1, 3), wide = Math.ceil(Math.min(column ? whole - one.x * z : one.w * z + (one.kids.length ? 0 : 36), full + (one.role === "user" ? 20 : 1)));
-    const own: Label = { wide, lines, tall: one.role === "user" ? 24 : Math.min(lines, Math.ceil(full / wide)) * ROW, over: over(one), inset: inset(one) };
+    const lines = column ? 1 : clamp(Math.floor((one.h * z + 4) / ROW), 1, 3), wide = Math.ceil(Math.min(column ? whole - one.x * z : one.w * z + (one.kids.length ? 0 : 36), full + (one.asks ? 20 : 1)));
+    const own: Label = { wide, lines, tall: one.asks ? 24 : Math.min(lines, Math.ceil(full / wide)) * ROW, over: over(one), inset: inset(one) };
     if (column && !taken.free(boxOf(one, own))) continue;
     if (!column && (wide < Math.min(full, 62) || !open(boxOf(one, own), null))) { rest.push([one, full, null]); continue; }
     const box = tell(one, own);
@@ -488,7 +492,7 @@ export function labels(all: readonly Passage[], { zoom: z, run, measure, first, 
   for (const one of all) {
     const own = out.get(one.key);
     if (!own) continue;
-    const text = flat(one), wide = own.wide - (one.role === "user" ? 20 : 0), key = `${Math.round(wide)}|${own.lines}|${text}`, fits = (part: string) => (own.lines === 1 ? measure(part) * SMALL <= wide : broken(part, wide / SMALL, measure).length <= own.lines);
+    const text = flat(one), wide = own.wide - (one.asks ? 20 : 0), key = `${Math.round(wide)}|${own.lines}|${text}`, fits = (part: string) => (own.lines === 1 ? measure(part) * SMALL <= wide : broken(part, wide / SMALL, measure).length <= own.lines);
     let said = told.get(key);
     if (said === undefined) { said = endsWell(text, fits, true); told.set(key, (said = fits(said) && (said === text || said.length > 6) ? said : "")); }
     if (said) own.text = said; else out.delete(one.key);
@@ -509,7 +513,7 @@ function wayThrough(one: Passage, run: Run, spot: Spot): [Point, Point] {
   if (run === "down") return one.side ? [[ASIDE - 14, y + 12], [ASIDE - 14, y + h]] : [[0, y], [0, y + h]];
   // An answer stands on its stream like a line of writing on a rule; a question lies in it.
   const level = y + down;
-  return one.role === "user" ? [[x, level], [x + w, level]] : [[x - 10, level], [x + (one.kids.length ? w + 12 : Math.max(40, w)), level]];
+  return one.asks ? [[x, level], [x + w, level]] : [[x - 10, level], [x + (one.kids.length ? w + 12 : Math.max(40, w)), level]];
 }
 
 /** The whole way of a passage's stream: from where the one before it ends, over, and along. */
@@ -544,7 +548,7 @@ export function byways(all: readonly Passage[], run: Run, { wide, measure, most 
   if (run === "down") return [];
   const taken = new Taken(), out: Byway[] = [], pieces = new Set(all.flatMap(({ words }) => piecesIn(words)));
   for (const one of all) {
-    taken.add({ left: one.x - 12, top: one.y - (headed(one) ? 28 : 4), right: one.x + one.w + 12, bottom: one.y + one.h + (one.role === "user" ? 8 : 12 + one.half) });
+    taken.add({ left: one.x - 12, top: one.y - (headed(one) ? 28 : 4), right: one.x + one.w + 12, bottom: one.y + one.h + (one.asks ? 8 : 12 + one.half) });
     const line = streamOf(one, run, [one.x - 60, one.y + lineOf(one)]).slice(0, -1);
     for (let i = 0; i < line.length - 1; i += 4) { const some = line.slice(i, i + 5), xs = some.map(([x]) => x), ys = some.map(([, y]) => y); taken.add({ left: Math.min(...xs) - 8, top: Math.min(...ys) - one.half - 8, right: Math.max(...xs) + 8, bottom: Math.max(...ys) + one.half + 8 }); }
   }

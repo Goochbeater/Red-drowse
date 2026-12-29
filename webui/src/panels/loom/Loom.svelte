@@ -40,7 +40,7 @@
   import { lines, threads, type Course, type Scene } from "../../lib/river/stage.svelte";
   import River from "../../lib/river/River.svelte";
   import { look as looks } from "../../lib/look.svelte";
-  import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, chatOr, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { currentLoomTreeSnapshot, loomDelete, loomNavigate, loomNodeIntersectsGeneration, loomNote, loomStar, loomTree, refreshLoomTree } from "../../lib/stores/loom.svelte";
   import { endsWell, upTo } from "../../lib/ends";
   import { sessionState } from "../../lib/stores/session.svelte";
@@ -92,6 +92,8 @@
   };
   const steering = (node: LoomNodeJSON) => (node.applied_steering ?? node.recipe?.steering ?? "").trim();
 
+  /** All of it is one text that the model goes on with. */
+  const base = $derived(effectiveRawMode());
   const tree = $derived.by(() => {
     const root = loomTree.root_id, live = writing(), knots = new Map<string, Knot>();
     if (!root) return { first: [], all: [], byKnot: new Map<string, Passage>() };
@@ -101,7 +103,7 @@
       const all = (thoughts: readonly Row[] | null | undefined, said: readonly Row[]): Word[] => [...(thoughts ?? []).map((row) => ({ ...word(row), thought: true })), ...said.map(word)];
       if (live?.id === id) own = all(live.thoughts, live.tokens);
       else if (node.role === "assistant" && (node.tokens?.length || node.thinking_tokens?.length)) { own = words.get(node) ?? null; if (!own) words.set(node, (own = all(node.thinking_tokens, node.tokens ?? []))); }
-      knots.set(id, { id, up: node.parent_id, role: node.role, text: node.text, words: own, name: node.role_label?.trim() || null, steered: steering(node) || null, starred: node.starred, note: node.notes ?? "", live: live?.id === id });
+      knots.set(id, { id, up: node.parent_id, role: node.role, text: node.text, words: own, name: node.role_label?.trim() || null, steered: steering(node) || null, starred: node.starred, note: node.notes ?? "", live: live?.id === id, runs: base });
     }
     return passages(knots, (id) => (bench ? (bench.folded.has(id) ? [] : bench.kids(id)) : loomTree.children_of.get(id) ?? []), root, new Set(loomTree.activePath), exact);
   });
@@ -471,9 +473,9 @@
   /** What of it is told on the ball: what is in hand in full, and about it as much as there is room for, the nearest first. */
   function tell(): void {
     const before = new Set(tags.map(({ one }) => one.key)), hand = inHand, taken: Bounds[] = [], next: Tag[] = [];
-    const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > (before.has(one.key) || one === hand ? 0.36 : 0.42) ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.role === "user" ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
+    const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > (before.has(one.key) || one === hand ? 0.36 : 0.42) ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.asks ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
     for (const { one, at } of list) {
-      const own = one === hand, asks = one.role === "user" && !own, past = asks ? 22 : 18, text = own ? one.text : endsWell(one.text.slice(0, 80).replace(/\n/g, " "), (part) => measure(part) * TAG <= 150 - past), wide = own ? CARD : Math.min(150, Math.ceil(measure(text) * TAG) + past);
+      const own = one === hand, asks = one.asks && !own, past = asks ? 22 : 18, text = own ? one.text : endsWell(one.text.slice(0, 80).replace(/\n/g, " "), (part) => measure(part) * TAG <= 150 - past), wide = own ? CARD : Math.min(150, Math.ceil(measure(text) * TAG) + past);
       if (!own && (!/[\p{L}\p{N}]{2}/u.test(one.text) || next.length > 44)) continue;
       const box = own ? { left: at.x - wide / 2 - 8, right: at.x + wide / 2 + 8, top: at.y - card - 24, bottom: at.y + 6 } : { left: at.x - wide / 2 - 5, right: at.x + wide / 2 + 5, top: at.y - (asks ? 13 : 27), bottom: at.y + (asks ? 13 : -5) };
       if (!own && taken.some((it) => it.left < box.right && it.right > box.left && it.top < box.bottom && it.bottom > box.top)) continue;
@@ -574,7 +576,7 @@
   interface Hit { one: Passage; line: Line | null; word: number | null; way?: Byway }
   function hit(px: number, py: number): Hit | null {
     if (round) {
-      const tag = tags.find(({ one, x, y, wide }) => (one === inHand ? Math.abs(px - x) < wide / 2 && py > y - card - 20 && py < y - 4 : Math.abs(px - x) < wide / 2 + 8 && Math.abs(py - y + (one.role === "user" ? 0 : 16)) < 16)), key = tag ? null : ball.nearest(px, py), one = tag?.one ?? tree.all.find((own) => own.key === key);
+      const tag = tags.find(({ one, x, y, wide }) => (one === inHand ? Math.abs(px - x) < wide / 2 && py > y - card - 20 && py < y - 4 : Math.abs(px - x) < wide / 2 + 8 && Math.abs(py - y + (one.asks ? 0 : 16)) < 16)), key = tag ? null : ball.nearest(px, py), one = tag?.one ?? tree.all.find((own) => own.key === key);
       return one ? { one, line: null, word: null } : null;
     }
     const [gx, gy] = cam.ground(px, py), { zoom } = cam.now, pad = Math.min(60, Math.max(8, 9 / zoom));
@@ -586,7 +588,7 @@
       if (d < far) { far = d; best = one; }
     }
     if (!best || far > 0) return null;
-    const [x, y] = spot(best), top = best.role === "user" ? 10 : 0, column = columnAt(best, gx - x), i = column.from + Math.floor((gy - y - top) / LINE), line = i >= column.from && i < column.to ? best.lines[i] : null;
+    const [x, y] = spot(best), top = best.asks ? 10 : 0, column = columnAt(best, gx - x), i = column.from + Math.floor((gy - y - top) / LINE), line = i >= column.from && i < column.to ? best.lines[i] : null;
     if (!line || line.at < 0 || best.words.length < 2) return { one: best, line, word: null };
     const own = gx - x - column.x;
     if (own < -4 || own > line.wide + 4) return { one: best, line, word: null };
@@ -772,7 +774,7 @@
 
   /** A passage said in words; and the one the keys went to last, for those who hear the loom. */
   let spoken = $state("");
-  const called = (one: Passage): string => { const kin = siblings(one); return `${one.role === "user" ? "Asked" : "Answered"}${kin.length > 1 ? `, ${kin.indexOf(one) + 1} of ${kin.length}` : ""}${one.share !== null ? `, ${percent(one.share)} likely` : ""}: ${one.text.slice(0, 200)}`; };
+  const called = (one: Passage): string => { const kin = siblings(one); return `${base ? (one.role === "user" ? "Typed" : "Written by the model") : one.role === "user" ? "Asked" : "Answered"}${kin.length > 1 ? `, ${kin.indexOf(one) + 1} of ${kin.length}` : ""}${one.share !== null ? `, ${percent(one.share)} likely` : ""}: ${one.text.slice(0, 200)}`; };
   function keys(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as Element).tagName ?? "") || simpleUi.reading) return;
     // (On the workbench there are other things beside it that keys are for.)
@@ -841,7 +843,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div bind:this={host} class="loom" class:bench={exact} class:dragging class:word={over?.word != null} class:hand={over !== null} role="application" aria-label="Every way this conversation has gone. The arrow keys go from one passage to another." tabindex="0" style:--near={near} style:--brief={brief}
+<div bind:this={host} class="loom" class:bench={exact} class:dragging class:word={over?.word != null} class:hand={over !== null} role="application" aria-label="{base ? 'Every way this text has gone' : 'Every way this conversation has gone'}. The arrow keys go from one passage to another." tabindex="0" style:--near={near} style:--brief={brief}
   onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { over = null; }} onwheel={wheel} oncontextmenu={(event) => { if ((event.target as Element).closest(".keep")) return; event.preventDefault(); if (event.button !== 2) return; const one = bench ? hit(...own(event))?.one : null; if (bench && one) bench.menu(endOf(one) ?? knotOf(one), { x: event.clientX, y: event.clientY }); else if (!bench) mark(own(event)); }}>
   <p class="sr-only" aria-live="polite">{spoken}</p>
   <River bind:scene stage={exact ? lines : threads} />
@@ -849,12 +851,12 @@
     <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
       {#each tags as { one, x, y, o, wide, text } (one.key)}
         {#if one === inHand}
-          <div class="card" data-catch class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {Math.max(place.top + 10, y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
+          <div class="card" data-catch class:asks={one.asks} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {Math.max(place.top + 10, y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
             {#if headed(one)}<p class="head">{@render head(one)}</p>{/if}
             <p class="said">{inRoom(one.text, wide - 32, Math.floor((free - 50) / 23), 15)}</p>
           </div>
         {:else}
-          <div class="tag" data-catch class:asks={one.role === "user"} class:on={one.on} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} style:width="{wide}px" style:--o={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - (one.role === 'user' ? 12 : 25)).toFixed(1)}px)" role="treeitem" aria-selected="false" tabindex="-1" in:fadeIn={{ duration: 160 }} out:fadeOut={{ duration: 120 }}>{text}</div>
+          <div class="tag" data-catch class:asks={one.asks} class:on={one.on} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} style:width="{wide}px" style:--o={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - (one.asks ? 12 : 25)).toFixed(1)}px)" role="treeitem" aria-selected="false" tabindex="-1" in:fadeIn={{ duration: 160 }} out:fadeOut={{ duration: 120 }}>{text}</div>
         {/if}
       {/each}
     </div>
@@ -864,9 +866,9 @@
       {#each seen as { one } (one.key)}
         {@const kin = siblings(one)}
         {@const label = told.get(one.key)}
-        <div class="passage" class:question={one.role === "user"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px" style:--figures={one === inHand ? `${figures}px` : undefined}
+        <div class="passage" class:question={one.asks} class:wrote={base && one.role === "assistant"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px" style:--figures={one === inHand ? `${figures}px` : undefined}
           role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label={called(one)}>
-          <div class="in" data-catch={one.role === "user" ? "" : undefined} in:fadeIn={{ duration: one.live ? 360 : 260, delay: one.live ? 140 : 0 }}>
+          <div class="in" data-catch={one.asks ? "" : undefined} in:fadeIn={{ duration: one.live ? 360 : 260, delay: one.live ? 140 : 0 }}>
             {#if (headed(one) || (one.side && one.after) || away(one)) && near > 0.02}
               <p class="head">{@render head(one, one.side ? one.after : 0)}</p>
             {/if}
@@ -889,7 +891,7 @@
   {/if}
 
   {#if empty}
-    <div class="none" in:fadeIn style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>{bench ? "Every way the conversation goes is kept here. You can go back to any of them." : "Ask something below. Every way the answer goes is kept here. You can go back to any of them."}</p></div>
+    <div class="none" in:fadeIn style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>{chatOr("Nothing has been said yet", "Nothing has been written yet")}</h2><p>{bench ? chatOr("Every way the conversation goes is kept here. You can go back to any of them.", "Every way the text goes is kept here. You can go back to any of them.") : chatOr("Ask something below. Every way the answer goes is kept here. You can go back to any of them.", "Every way the text goes is kept here. You can go back to any of them.")}</p></div>
   {/if}
 
   {#if preview}<div class="preview" data-catch bind:clientHeight={tall} style:left="{preview.x}px" style:top="{preview.y}px" style:max-width="{preview.wide}px" style:visibility={tall ? null : "hidden"} transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
@@ -951,6 +953,8 @@
   .ground { --z: 1; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
   .passage { position: absolute; left: 0; top: 0; color: var(--ink3); transition: color var(--glide) var(--ease), opacity var(--glide) var(--ease); }
   .on { color: var(--ink); }
+  /* (In a text of two hands the model's words have its color, as on the page: panels/writing/Text.) */
+  .wrote.on .lines, .wrote.on .brief { color: color-mix(in oklab, var(--tint) 58%, var(--ink)); }
   .thought.on { color: var(--ink2); }
   .told { z-index: 1; }
   .over:not(.on) { color: var(--ink2); }
