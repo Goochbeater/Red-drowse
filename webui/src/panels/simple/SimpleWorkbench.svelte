@@ -4,9 +4,8 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { expand, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import { handover } from "../../lib/handover.svelte";
-  import { joined } from "../../lib/simple/joined";
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
-  import { loomTree } from "../../lib/stores/loom.svelte";
+  import { loomNavigate, loomTree } from "../../lib/stores/loom.svelte";
   import { held } from "../../lib/loom/ways.svelte";
   import { sendFork, sendGenerate, sendStop, sendSubmit, sendTextFork } from "../../lib/stores/ws.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
@@ -25,6 +24,10 @@
   import Explorer from "./Explorer.svelte";
   import SimpleChat from "./SimpleChat.svelte";
   import SimpleComposer from "./SimpleComposer.svelte";
+  import Page from "../writing/Page.svelte";
+  import Tools from "../writing/Tools.svelte";
+  import { page } from "../../lib/writing/page.svelte";
+  import { keyboard } from "../../lib/writing/keyboard.svelte";
   import { unlit } from "../../lib/river/panes";
   import { pageIn, pageOut } from "../../lib/simple/pages";
   import Steer from "./Steer.svelte";
@@ -34,7 +37,11 @@
   let { onhome, onmodels, top = 68 }: { onhome?: () => Promise<void>; onmodels?: () => Promise<void>; /** The header's height. */ top?: number } = $props();
 
   let host: HTMLElement, probe: HTMLElement;
-  let chat: SimpleChat | null = $state(null);
+  let conversation: SimpleChat | null = $state(null);
+  let paper: Page | null = $state(null);
+  const chat = $derived<SimpleChat | Page | null>(conversation ?? paper);
+  /** A model that goes on with a text has a page to write on, and no conversation. */
+  const writes = $derived(effectiveRawMode());
   let loom: Loom | null = $state(null);
   let composer: SimpleComposer | null = $state(null);
   let draft = $state("");
@@ -44,10 +51,14 @@
   const unfolded = $derived.by(() => { const now = foot; return dock && strip ? dock.clientHeight + Math.max(0, strip.scrollHeight - strip.clientHeight) : now; });
 
   // What was being written when the app opened, or in Technical, is gone on with here.
-  $effect(() => { if (!handover.given) return; const { text, typing } = handover.take(); untrack(() => { draft ||= text; if (typing) void tick().then(() => composer?.focus()); }); });
-  onMount(() => handover.writes(() => draft));
+  $effect(() => { if (!handover.given) return; const { text, typing } = handover.take(); untrack(() => { if (writes) page.type(page.text + text); else draft ||= text; if (typing) void tick().then(() => (writes ? paper : composer)?.focus()); }); });
+  // (What is typed on the page is put into the loom, and is there in every view.)
+  onMount(() => handover.writes(() => (writes ? (void page.settle(), "") : draft)));
 
   const place = $derived(placed(w, h, top, shore));
+  onMount(() => keyboard.watch());
+  /** On a page that is written on, the bar stands on top of a phone's keyboard. */
+  const lift = $derived(writes && viewMode.surface === "chat" ? keyboard.covers : 0);
   const empty = $derived(chatLog.turns.length === 0 && !genStatus.active);
   const readTurn = $derived(simpleUi.reading ? chatLog.turns[simpleUi.reading.turnIdx] ?? null : null);
   /** The loom, as a map or round. */
@@ -112,12 +123,32 @@
     if (place.narrow) closeWordReading();
     await act(turn.nodeId, raw);
   }
-  const pick = (option: Option) => fork((node, raw) => (option.id !== null ? sendFork(node, raw, option.id) : sendTextFork(node, raw, option.text)), option.text);
+  /** On the page: the text up to there with the other word in it, and on from that. */
+  async function instead(option: Pick<Option, "id" | "text">): Promise<void> {
+    const spot = simpleUi.reading;
+    if (!spot) return;
+    tried = null;
+    if (place.narrow) closeWordReading();
+    paper?.latest();
+    await page.instead(spot.turnIdx, spot.tokenIdx, option);
+  }
+  const pick = (option: Option) => writes ? instead(option) : fork((node, raw) => (option.id !== null ? sendFork(node, raw, option.id) : sendTextFork(node, raw, option.text)), option.text);
   function write(text: string): void {
     const spot = simpleUi.reading, old = spot ? readTurn?.tokens?.[spot.tokenIdx]?.text ?? "" : "";
     // (A word put in the place of one that had a space before it wants one too.)
     const word = old.startsWith(" ") && !/^[\s.,!?;:)'"\]]/.test(text) ? ` ${text}` : text;
-    void fork((node, raw) => sendTextFork(node, raw, word), word);
+    if (writes) void instead({ id: null, text: word });
+    else void fork((node, raw) => sendTextFork(node, raw, word), word);
+  }
+
+  /** From the loom to the page, with the text up to the passage in hand on it. */
+  async function writeHere(): Promise<void> {
+    const at = simpleUi.loomFocusNodeId;
+    if (at && at !== loomTree.active_node_id) await loomNavigate(at);
+    simpleUi.loomFocusNodeId = null;
+    setSimpleSurface("chat");
+    await tick();
+    if (matchMedia("(pointer: fine)").matches) paper?.focus();
   }
 
   /** Where a row of the model's context stands: in this reply by its token, in what came before by finding the text. */
@@ -141,15 +172,13 @@
     closeWordReading();
     if (place.narrow) simpleUi.steerOpen = false;
     simpleUi.versus = null;
-    const raw = effectiveRawMode();
     if (loomed) {
       const parent = simpleUi.loomFocusNodeId ?? loomTree.active_node_id ?? undefined;
       held.follow?.();
-      await sendSubmit(raw ? joined(loomTree.nodes.get(parent ?? "")?.text ?? "", text) : text, "user", "assistant", { raw, parent_node_id: parent });
+      await sendSubmit(text, "user", "assistant", { parent_node_id: parent });
       return;
     }
-    if (raw) text = joined(chatLog.turns.at(-1)?.text ?? "", text);
-    const asked = sendSubmit(text, "user", "assistant", { raw });
+    const asked = sendSubmit(text, "user", "assistant");
     await tick();
     chat?.latest();
     await asked;
@@ -163,12 +192,13 @@
     if (place.narrow) simpleUi.steerOpen = false;
     if (viewMode.surface !== "chat") setSimpleSurface("chat");
     const at = loomTree.nodes.get(chatLog.turns.findLast(({ role, nodeId }) => role === "assistant" && nodeId)?.nodeId ?? "");
-    if (!at?.parent_id) { await tick(); composer?.focus(); return; }
+    if (!at?.parent_id) { await tick(); (writes ? paper : composer)?.focus(); return; }
     // It is held against the answer as it was without any steering, where there is one, and written with the same dice.
     const all = (loomTree.children_of.get(at.parent_id) ?? []).flatMap((id) => loomTree.nodes.get(id) ?? []), plain = at.applied_steering?.trim() ? all.findLast(({ applied_steering, text }) => !applied_steering?.trim() && text.trim()) ?? at : at;
     closeWordReading();
     simpleUi.versus = null;
     trying = { before: plain.id, began: false };
+    if (writes) { await page.settle(); await page.steered(null, plain); return; }
     await sendGenerate({ parent_node_id: at.parent_id, append_same_role: false, generate_seat: "assistant", seed: plain.recipe?.seed ?? plain.recipe?.sampling?.seed ?? undefined, label: "the steered answer" });
   }
   $effect(() => {
@@ -181,7 +211,7 @@
   });
 
   // On an empty page the field stands under the model's name. With the first question it goes down to its place at the foot.
-  const middle = $derived(empty && viewMode.surface === "chat" ? slot : null);
+  const middle = $derived(empty && !writes && viewMode.surface === "chat" ? slot : null);
   /** Alone on that page it is as wide as on the page that let someone in; in a chat, as the chat's column. */
   const alone = $derived(middle !== null && !beside && !place.narrow), wide = $derived(alone ? Math.min(672, w - 2 * Math.max(32, shore)) : place.own), stands = $derived(alone ? Math.round((w - wide) / 2) : x);
   let stood = 0;
@@ -227,10 +257,12 @@
 <div bind:this={host} class="simple" class:sizing>
   <i bind:this={probe} class="shore" aria-hidden="true"></i>
   {#if viewMode.surface === "chat"}
-    {#if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot />{:else}
+    {#if writes}
+      <div class="layer" inert={away}><Page bind:this={paper} {place} {x} foot={foot + lift} beside={beside && !place.narrow} /></div>
+    {:else if empty}<Home {place} {x} beside={beside && !place.narrow} {foot} bind:slot />{:else}
       <!-- (Under a word's sheet the chat still answers, to press another.) -->
       <div class="layer" inert={away} in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
-        <SimpleChat bind:this={chat} {place} {x} {foot} />
+        <SimpleChat bind:this={conversation} {place} {x} {foot} />
       </div>
     {/if}
   {:else if loomed}
@@ -248,13 +280,14 @@
   {#if simpleUi.steerOpen}<Steer {place} replies={!empty} ontry={() => void tryIt()} />{/if}
 
   {#if viewMode.surface === "chat" || loomed}
-    <div bind:this={dock} class="dock" class:settled={settled && !sizing} in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{wide + (place.narrow ? 0 : 24)}px" style:translate="{stands - (place.narrow ? 0 : 12)}px">
-      <SimpleComposer bind:this={composer} bind:value={draft} over={overField} ask={loomed && !empty ? "Ask from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => chat?.editLast()} />
+    <div bind:this={dock} class="dock" class:settled={settled && !sizing} in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{wide + (place.narrow ? 0 : 24)}px" style:translate="{stands - (place.narrow ? 0 : 12)}px {-lift}px" class:lifted={lift > 0}>
+      {#if writes}<Tools narrow={wide < 560} tight={wide < 330} over={overField} onwrite={loomed ? () => void writeHere() : undefined} ongo={(at) => void paper?.go(at)} onstop={() => page.stop()} />
+      {:else}<SimpleComposer bind:this={composer} bind:value={draft} over={overField} ask={loomed && !empty ? "Ask from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => conversation?.editLast()} />{/if}
     </div>
   {/if}
 
   {#if shared}
-    <Share question={chatLog.turns.slice(0, simpleUi.shareTurnIdx ?? 0).findLast(({ role }) => role === "user")?.text ?? ""} turn={shared} onclose={() => { simpleUi.shareTurnIdx = null; }} />
+    <Share spans={writes ? page.spans : null} question={writes ? "" : chatLog.turns.slice(0, simpleUi.shareTurnIdx ?? 0).findLast(({ role }) => role === "user")?.text ?? ""} turn={shared} onclose={() => { simpleUi.shareTurnIdx = null; }} />
   {/if}
   {#if simpleUi.chatsOpen}<Chats {place} {onhome} {onmodels} onclose={() => { simpleUi.chatsOpen = false; }} />{/if}
 </div>
@@ -266,4 +299,5 @@
   .dock { position: absolute; left: 0; bottom: 0; z-index: 24; display: grid; gap: 8px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
   .settled { transition: translate var(--shift) var(--ease), width var(--shift) var(--ease); }
   @media (max-width: 859px) { .dock { padding-bottom: max(16px, env(safe-area-inset-bottom)); } }
+  .dock.lifted { padding-bottom: 8px; }
 </style>

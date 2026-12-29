@@ -94,7 +94,11 @@
   const settled = $derived(rungs.length && !lensless ? stretches(rungs, token?.text ?? "").settled : null);
 
   /** What was written up to this word. */
-  const before = $derived(tokens.slice(Math.max(0, at - 24), at).map(({ text }) => text).join(""));
+  const before = $derived.by(() => {
+    const own = tokens.slice(Math.max(0, at - 24), at).map(({ text }) => text).join("");
+    // (In a text that is gone on with, what stands before the model's first word is of the same text.)
+    return effectiveRawMode() && at < 24 ? chatLog.turns.slice(0, turnIdx).map(({ text }) => text).join("").slice(-160) + own : own;
+  });
   // (What is written in a view stands where the lights of the one before still are: it waits until they have left.)
   let was: ReadingTab = simpleUi.readingTab, turned = -1e4;
   $effect.pre(() => { if (tab !== was) { was = tab; turned = performance.now(); } });

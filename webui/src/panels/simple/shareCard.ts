@@ -3,8 +3,9 @@
 import { look } from "../../lib/look.svelte";
 import { across } from "../../lib/river/courses";
 import { River, type Course } from "../../lib/river/engine";
+import type { Span } from "../../lib/writing/spans";
 
-export interface Card { question: string; answer: string; model: string; steered: string | null; dark: boolean; shape: { layers: number; units: readonly [number, number, number] } }
+export interface Card { question: string; answer: string; /** A text of two hands: whose each stretch is. */ spans?: readonly Span[] | null; model: string; steered: string | null; dark: boolean; shape: { layers: number; units: readonly [number, number, number] } }
 /** As wide as a phone shows it, so that it can be read there; and how much of its foot the lights take. */
 const W = 1080, PAD = 72, FOOT = 236;
 const DISPLAY = '"Wix Madefor Display", system-ui, sans-serif', TEXT = '"Wix Madefor Text", system-ui, sans-serif';
@@ -27,6 +28,25 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, wide: number, most: n
   let last = out[most - 1].replace(/[\s.,;:]+$/, "");
   while (last && !fits(`${last}…`)) last = last.slice(0, -1).trimEnd();
   return [...out.slice(0, most - 1), `${last}…`];
+}
+
+/** A line of `said`, each stretch in its own color, and every letter where the whole line would set it. */
+function hands(ctx: CanvasRenderingContext2D, lines: readonly string[], spans: readonly Span[], draw: (line: number, text: string, x: number, model: boolean) => void): void {
+  const whole = spans.map(({ text }) => text).join(""), ends: { to: number; model: boolean }[] = [];
+  let sum = 0, at = 0;
+  for (const { by, text } of spans) ends.push({ to: sum += text.length, model: by === "model" });
+  lines.forEach((line, n) => {
+    let from = 0, own: boolean | null = null;
+    const cut = (to: number) => { if (own !== null && to > from) { const part = line.slice(from, to); draw(n, part, ctx.measureText(line.slice(0, to)).width - ctx.measureText(part).width, own); } from = to; };
+    for (let i = 0; i < line.length; i += 1) {
+      if (line[i] === " " || line[i] === "…") continue;
+      while (at < whole.length && whole[at] !== line[i]) at += 1;
+      const model = ends.find(({ to }) => at < to)?.model ?? false;
+      at += 1;
+      if (model !== own) { cut(i); own = model; }
+    }
+    cut(line.length);
+  });
 }
 
 const bed = (): Course => ({ key: "river", units: true, lights: 0, gather: 1, at: across({ left: -60, right: W + 60, top: 52, bottom: FOOT - 34 }, 27) });
@@ -59,7 +79,7 @@ export function drawCard(canvas: HTMLCanvasElement, card: Card): void {
   ctx.font = face.ask;
   const asked = card.question.trim() ? wrap(ctx, card.question.trim(), 720, 5) : [], askW = Math.max(0, ...asked.map((line) => ctx.measureText(line).width));
   ctx.font = face.say;
-  const said = wrap(ctx, unmarked(card.answer), W - 2 * PAD, 18);
+  const said = wrap(ctx, card.spans ? card.answer.trim() : unmarked(card.answer), W - 2 * PAD, 18);
   // (With plain lines chosen, the words are all of it.)
   const own = look.plain ? null : river(card), low = own ? FOOT : 44;
   const askH = asked.length ? asked.length * 46 + 44 : 0, sayH = said.reduce((sum, line) => sum + (line ? 55 : 28), 0), H = Math.max(own ? 900 : 640, PAD + askH + (askH ? 52 : 0) + sayH + 56 + (card.steered ? 84 : 48) + low + (own ? 18 : 0));
@@ -92,7 +112,12 @@ export function drawCard(canvas: HTMLCanvasElement, card: Card): void {
   }
   ctx.fillStyle = tone("--ink");
   ctx.font = face.say;
-  for (const line of said) { if (line) ctx.fillText(line, PAD, y + 37); y += line ? 55 : 28; }
+  if (card.spans) {
+    const ink = tone("--ink"), model = `color-mix(in oklab, ${tone("--tint") || "#6f8cff"} 62%, ${ink || "#000"})`, tops: number[] = [];
+    for (const line of said) { tops.push(y); y += line ? 55 : 28; }
+    hands(ctx, said, card.spans, (line, text, x, own) => { ctx.fillStyle = own ? model : ink; ctx.fillText(text, PAD + x, tops[line] + 37); });
+    ctx.fillStyle = ink;
+  } else for (const line of said) { if (line) ctx.fillText(line, PAD, y + 37); y += line ? 55 : 28; }
 
   // (Whose words they are stands clear over the lights.)
   const foot = H - low - (own ? 26 : 8);

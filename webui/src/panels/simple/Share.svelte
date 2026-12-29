@@ -10,9 +10,11 @@
   import { modelName, modelShape } from "../../lib/simple/modelName";
   import { look } from "../../lib/look.svelte";
   import { night, onNight } from "../../lib/night";
+  import { textOf, type Span } from "../../lib/writing/spans";
   import { drawCard, letGo } from "./shareCard";
 
-  let { question, turn, onclose }: { question: string; turn: ChatTurn; onclose: () => void } = $props();
+  let { question, turn, spans = null, onclose }: { question: string; turn: ChatTurn; /** It is a text, and these are its stretches: the picture is of all of it. */ spans?: readonly Span[] | null; onclose: () => void } = $props();
+  const text = $derived(spans ? textOf(spans) : turn.text);
   type Way = "picture" | "words" | "markdown";
   let host: HTMLElement, canvas: HTMLCanvasElement, ready = $state(false), shape = $state(0.8), done = $state<Way | null>(null), timer: ReturnType<typeof setTimeout> | undefined;
   const name = $derived(modelName(sessionState.info?.model_id)), steered = $derived(formatSteeringSummary(turn.appliedSteering) || null);
@@ -21,7 +23,7 @@
   const canPass = typeof navigator.canShare === "function" && matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File([], "a.png", { type: "image/png" })] });
 
   onMount(() => {
-    const opener = focusOpener(), draw = () => { drawCard(canvas, { question, answer: turn.text, model: name, steered, dark: night(), shape: modelShape(sessionState.info?.architecture) }); shape = canvas.width / canvas.height; ready = true; };
+    const opener = focusOpener(), draw = () => { drawCard(canvas, { question, answer: text, spans, model: name, steered, dark: night(), shape: modelShape(sessionState.info?.architecture) }); shape = canvas.width / canvas.height; ready = true; };
     void document.fonts.ready.then(draw);
     const themed = onNight(draw);
     host.focus({ preventScroll: true });
@@ -42,17 +44,17 @@
     try {
       // (Safari wants the promise itself: by the time the picture is made, the press is over.)
       if (way === "picture") await navigator.clipboard.write([new ClipboardItem({ "image/png": picture() })]);
-      else if (way === "words") await navigator.clipboard.writeText([question.trim(), steered && `[Steered: ${steered}]`, turn.text.trim()].filter(Boolean).join("\n\n"));
-      else await navigator.clipboard.writeText([question.trim() && `> ${question.trim().replace(/\n/g, "\n> ")}`, turn.text.trim(), `*${name}${steered ? `, steered: ${steered}` : ""} (drowse.ai)*`].filter(Boolean).join("\n\n"));
+      else if (way === "words") await navigator.clipboard.writeText([question.trim(), steered && `[Steered: ${steered}]`, text.trim()].filter(Boolean).join("\n\n"));
+      else await navigator.clipboard.writeText([question.trim() && `> ${question.trim().replace(/\n/g, "\n> ")}`, text.trim(), `*${name}${steered ? `, steered: ${steered}` : ""} (drowse.ai)*`].filter(Boolean).join("\n\n"));
       said(way);
     } catch { pushToast("That could not be copied.", { kind: "error" }); }
   }
 </script>
 
 <div class="behind" aria-hidden="true" onclick={onclose} in:fadeIn out:fadeOut></div>
-<div bind:this={host} class="share" style:--shape={shape} data-catch role="dialog" aria-modal="true" aria-label="Share this answer" tabindex="-1" onkeydown={(event) => containTab(event, host)} in:paneIn={{ duration: 260 }} out:fadeOut>
-  <header><h2>Share this answer</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
-  <div class="card"><canvas bind:this={canvas} class:ready aria-label="A picture of the question and the answer"></canvas></div>
+<div bind:this={host} class="share" style:--shape={shape} data-catch role="dialog" aria-modal="true" aria-label={spans ? "Share this text" : "Share this answer"} tabindex="-1" onkeydown={(event) => containTab(event, host)} in:paneIn={{ duration: 260 }} out:fadeOut>
+  <header><h2>{spans ? "Share this text" : "Share this answer"}</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
+  <div class="card"><canvas bind:this={canvas} class:ready aria-label={spans ? "A picture of the text" : "A picture of the question and the answer"}></canvas></div>
   <div class="ways">
     {#if canPass}<button type="button" class="first" onclick={() => void pass()}><Icon name="share" size={16} />Share picture</button>{:else}<button type="button" class="first" onclick={() => void save()}><span class="save"><Icon name="arrowUp" size={15} /></span>Save picture</button>{/if}
     {#if canCopy}<button type="button" onclick={() => void copy("picture")}><Icon name={done === "picture" ? "check" : "copy"} size={15} />Copy picture</button>{/if}
