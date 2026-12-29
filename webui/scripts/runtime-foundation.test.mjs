@@ -808,6 +808,7 @@ try {
       assert.match(userErrors.readingError(lost, "fallback"), /^Reading this takes a file that isn't on this device yet/);
     }
     assert.equal(userErrors.readingError(new Error("TypeError: x\n at y"), "It can't be read."), "It can't be read.");
+    assert.equal(userErrors.readingError(Object.assign(new Error("position must be below the forward's 76"), { status: 400 }), "It can't be read."), "It can't be read.");
     assert.equal(
       userErrors.userFacingError(Object.assign(new Error("QuotaExceededError in OPFS"), {
         code: "STORAGE_QUOTA_INSUFFICIENT",
