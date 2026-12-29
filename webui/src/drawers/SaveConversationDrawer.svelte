@@ -225,19 +225,18 @@
 </section>
 
 <style>
-  .drawer-shell { display: flex; flex-direction: column; gap: var(--s5); height: 100%; min-height: 0; padding: var(--s5); color: var(--ink2); }
+  .drawer-shell { display: flex; flex-direction: column; gap: var(--s5); height: 100%; min-height: 0; padding: var(--dlg-top) var(--dlg) var(--dlg); color: var(--ink2); }
   .drawer-shell.embedded { height: auto; padding: 0; }
   .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
   .embedded .dw-title { font: var(--type-lead); letter-spacing: 0; }
   .body { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--s4); min-height: 0; margin: -4px; padding: 4px; overflow-y: auto; }
   .embedded .body { flex: none; overflow: visible; }
   .name-field { display: grid; gap: var(--s1); min-width: 0; }
-  .name-field input { width: 100%; min-width: 0; height: 48px; padding: 0 var(--s4); border: 0; border-radius: var(--r-box); background: var(--wash); color: var(--ink); font: var(--type-label); }
+  .name-field input { width: 100%; min-width: 0; height: 48px; padding: 0 var(--s4); border: 0; border-radius: var(--r-col); background: var(--wash); color: var(--ink); font: var(--type-label); }
   .notice, .error { color: var(--ink); font: var(--type-small); }
   .footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s4); }
   .footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-left: auto; }
   @media (max-width: 720px) {
-    .drawer-shell:not(.embedded) { padding: var(--s4) var(--s4) var(--s5); }
     .name-field input { font-size: 16px; }
   }
   @media (pointer: coarse) { .dw-text { min-height: 44px; } }

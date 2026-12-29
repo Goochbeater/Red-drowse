@@ -97,7 +97,7 @@
 </form>
 
 <style>
-  .download-chat { display: grid; gap: var(--s4); min-width: 0; padding: var(--s5); }
+  .download-chat { display: grid; gap: var(--s4); min-width: 0; padding: var(--dlg-top) var(--dlg) var(--dlg); }
   header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
   .name-field { display: grid; gap: var(--s1); min-width: 0; }
   input { width: 100%; min-width: 0; height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r-col); background: var(--wash); color: var(--ink); font: var(--type-body); }
@@ -106,7 +106,6 @@
   .error { color: var(--ink); }
   footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s4); padding-top: var(--s2); }
   @media (max-width: 720px) {
-    .download-chat { padding: var(--s4) var(--s4) var(--s5); }
     input { font-size: 16px; }
   }
   @media (pointer: coarse) { .dw-text, input { min-height: 44px; } }

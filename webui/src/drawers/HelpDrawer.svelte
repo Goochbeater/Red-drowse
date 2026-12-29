@@ -171,9 +171,9 @@
 
 <style>
   .help { display: flex; flex-direction: column; height: 100%; min-height: 0; color: var(--ink2); }
-  .dlg-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s5) var(--s5) 0; }
+  .dlg-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--dlg-top) var(--dlg) 0; }
   .dlg-head h2 { margin: 0; color: var(--ink); font: var(--type-mark); }
-  .body { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: start; min-height: 0; padding: var(--s5); overflow-y: auto; overscroll-behavior: contain; }
+  .body { display: grid; flex: 1 1 auto; grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: start; min-height: 0; padding: var(--s5) var(--dlg) var(--dlg); overflow-y: auto; overscroll-behavior: contain; }
   .body:focus-visible { outline-offset: -2px; }
 
   /* A name and what it is, on one line where there is room. */
@@ -195,8 +195,6 @@
   .contact { color: var(--ink3); font: var(--type-meta); }
 
   @media (max-width: 720px) {
-    .dlg-head { padding: var(--s4) var(--s4) 0; }
-    .body { padding: var(--s4); }
     .rows { gap: var(--s3); }
     .row { grid-template-columns: minmax(0, 1fr); }
     .grammar .row { grid-template-columns: 80px minmax(0, 1fr); }

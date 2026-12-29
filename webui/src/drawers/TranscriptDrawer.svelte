@@ -317,18 +317,17 @@
 </section>
 
 <style>
-  .drawer-shell { display: flex; flex-direction: column; gap: var(--s3); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); font: var(--type-small); }
+  .drawer-shell { display: flex; flex-direction: column; gap: var(--s3); height: 100%; min-height: 0; padding: var(--dlg-top) var(--dlg) 0; color: var(--ink2); font: var(--type-small); }
   .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); }
-  /* Export and import as Logprob's tabs: text only, the chosen one in ink. */
-  .tabs { display: flex; gap: var(--s1) 20px; }
-  .tab { height: 32px; padding: 0; border: 0; background: transparent; color: var(--ink3); font: var(--type-control); cursor: pointer; transition: color var(--fast) var(--ease); }
-  .tab[aria-selected="true"] { color: var(--ink); }
-  @media (hover: hover) { .tab:hover { color: var(--ink); } }
-  .body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0 -4px; padding: 4px 4px var(--s5); overflow-y: auto; overscroll-behavior: contain; }
+  .tabs { display: flex; justify-self: start; align-self: start; padding: 4px; border-radius: var(--r-pill); background: var(--wash); }
+  .tab { height: 32px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+  .tab[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+  @media (hover: hover) { .tab[aria-selected="false"]:hover { color: var(--ink); } }
+  .body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0 -4px; padding: 4px 4px var(--dlg); overflow-y: auto; overscroll-behavior: contain; }
   .tab-panel { display: flex; flex-direction: column; gap: var(--s4); }
   .tab-panel:focus { outline: none; }
   .field { display: grid; gap: var(--s1); }
-  .field input[type="text"] { width: 100%; height: 40px; padding: 0 var(--s3); border: 0; border-radius: var(--r-col); background: var(--wash); color: var(--ink); font: var(--type-small); }
+  .field input[type="text"] { width: 100%; height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-col); background: var(--wash); color: var(--ink); font: var(--type-small); }
   .file { color: var(--ink2); font: var(--type-small); }
   .file::file-selector-button { height: 36px; margin-right: var(--s3); padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .file::file-selector-button:hover { background: var(--wash2); }
@@ -337,7 +336,6 @@
   .banner { display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); }
   .banner ul { display: grid; gap: 2px; }
   @media (max-width: 720px) {
-    .drawer-shell { padding: var(--s4) var(--s4) 0; }
     .field input[type="text"], .yaml { font-size: 16px; }
   }
   @media (pointer: coarse) { .tab, .field input[type="text"] { min-height: 44px; } }

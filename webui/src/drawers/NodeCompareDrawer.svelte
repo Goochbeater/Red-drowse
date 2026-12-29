@@ -695,11 +695,11 @@
 
 <style>
   /* Branches compared: the replies as washes side by side, then the numbers as rows. */
-  .drawer-shell { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); font: var(--type-small); }
+  .drawer-shell { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--dlg-top) var(--dlg) 0; color: var(--ink2); font: var(--type-small); }
   .header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s5); }
   .title { display: grid; gap: var(--s1); min-width: 0; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
-  .body { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--s6); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s5); }
+  .body { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--s6); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--dlg); }
   .empty { color: var(--ink3); }
   .error { color: var(--ink); }
   .meta b { color: var(--ink); font-weight: 500; }
@@ -758,7 +758,6 @@
   .r-delta { color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: end; }
 
   @media (max-width: 720px) {
-    .drawer-shell { padding: var(--s4) var(--s4) 0; }
     .text-grid { grid-template-columns: minmax(0, 1fr); }
     .reading-row { grid-template-columns: minmax(0, 1fr) 48px 56px; }
     .r-vals { display: none; }

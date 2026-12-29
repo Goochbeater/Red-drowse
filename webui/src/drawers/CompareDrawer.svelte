@@ -236,12 +236,12 @@
 
 <style>
   /* Two controls compared layer by layer: rows are the first, columns the second. */
-  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); }
+  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--dlg-top) var(--dlg) 0; color: var(--ink2); }
   .drawer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s5); }
   .title { display: grid; gap: var(--s1); min-width: 0; }
   .picker-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
   .picker { display: grid; gap: var(--s1); min-width: 0; }
-  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--s5); }
+  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--dlg); }
   .empty { color: var(--ink3); font: var(--type-small); }
   .focused-cell { min-height: 20px; margin: 0 0 var(--s3); color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
   .matrix-pick { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: crosshair; }
@@ -254,7 +254,6 @@
   .grid .col-label { width: var(--cell); min-width: var(--cell); max-width: var(--cell); padding: 0 0 var(--s2); color: var(--ink3); font: var(--type-meta); text-align: center; vertical-align: bottom; }
   .grid .cell-td { line-height: 0; }
   @media (max-width: 720px) {
-    .drawer { padding: var(--s4) var(--s4) 0; }
     .picker-row { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

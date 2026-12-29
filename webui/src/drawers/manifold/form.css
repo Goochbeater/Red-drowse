@@ -9,7 +9,7 @@
 
 /* In a room the room draws the title, the tabs and the gutters; in a dialog the tool draws its own. */
 .mf-tool { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; color: var(--ink2); }
-.mf-tool.dialog { align-content: start; height: 100%; min-height: 0; overflow-y: auto; padding: var(--s5) var(--s6) var(--s6); }
+.mf-tool.dialog { align-content: start; height: 100%; min-height: 0; overflow-y: auto; padding: var(--dlg-top) var(--dlg) var(--dlg); }
 .mf-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); min-width: 0; }
 .mf-head .dw-title { font: var(--type-mark); letter-spacing: -0.01em; }
 
@@ -155,7 +155,6 @@
   .mf-row.stack .mf-end { justify-content: flex-start; }
 }
 @media (max-width: 720px) {
-  .mf-tool.dialog { padding: var(--s4); }
   .mf-row, .mb-form .choice { min-height: 48px; }
   /* Phone sizes: every target 44 px. A text button keeps its size and reaches 44 px through its hit
    * area, so its row does not grow. */

@@ -373,6 +373,7 @@
   <div class="body" aria-busy={busy !== null}>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
+    <div class="parts"><div class="panels">
     <section class="panel model-card">
       <div class="model-heading">
         <div class="model-copy">
@@ -383,7 +384,6 @@
               : ""} />
           </p>
         </div>
-        <span class="status" class:ready={snapshot.lifecycle === "ready"}>{lifecycleLabel}</span>
       </div>
       <div class="actions">
         <button class="primary" aria-busy={busy === "switch"} type="button" disabled={busy !== null} onclick={() => void chooseModel()}>
@@ -463,6 +463,7 @@
         </ul>
       {/if}
     </section>
+    </div></div>
 
     <Expander bind:open={filesOpen} label="Storage and downloads">
       <div class="disclosure-stack">
@@ -573,9 +574,9 @@
       <div class="product-identity"><span class="wordmark" translate="no">Drowse</span><span class="version">v 0.1</span></div>
       <nav aria-label="Project links">
         <span>GNU AGPL v3 or later</span>
-        <span aria-hidden="true">-</span>
+        <span aria-hidden="true">·</span>
         <a href="https://drowse.ai/contribute" target="_blank" rel="noreferrer">Contribute</a>
-        <span aria-hidden="true">-</span>
+        <span aria-hidden="true">·</span>
         <a href="/credits" target="_blank" rel="noreferrer">Credits</a>
       </nav>
       <p>© 2026 Drowse Contributors</p>
@@ -587,18 +588,21 @@
   /* The browser runtime's model settings (the Model room's Runtime section, or a dialog): the open
      model, its tools, then storage and the reset in folds. Washes for each part, no lines. */
   .drawer-shell { display: flex; flex-direction: column; min-height: 0; color: var(--ink2); }
-  .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s5) var(--s5) 0; }
+  .header { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--dlg-top) var(--dlg) 0; }
   .title { color: var(--ink); font: var(--type-mark); }
-  .body { display: grid; gap: var(--s4); padding: var(--s5); overflow-y: auto; }
+  .body { display: grid; gap: var(--s4); padding: var(--s5) var(--dlg) var(--dlg); overflow-y: auto; }
   .embedded .body { padding: 0; overflow: visible; }
 
-  .panel { display: grid; gap: var(--s3); padding: var(--s5); border-radius: var(--r-row); background: var(--wash); }
+  /* Three beside each other, or two over a wide one, or one under the other. */
+  .parts { container-type: inline-size; }
+  .panels { display: grid; gap: var(--s4); }
+  @container (min-width: 720px) { .panels { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tools-card { grid-column: 1 / -1; } }
+  @container (min-width: 1160px) { .panels { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tools-card { grid-column: auto; } }
+  .panel { display: grid; align-content: start; gap: var(--s3); padding: var(--s5); border-radius: var(--r-row); background: var(--wash); }
   .model-heading, .section-head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--s2) var(--s4); }
   .model-copy, .section-head > div { display: grid; gap: var(--s1); flex: 1 1 240px; min-width: 0; }
   h3 { color: var(--ink); font: var(--type-label); overflow-wrap: anywhere; }
   p { font: var(--type-small); overflow-wrap: anywhere; }
-  .status { padding: 2px var(--s2); border-radius: var(--r-chip); background: var(--paper); color: var(--ink3); font: var(--type-meta); }
-  .status.ready { color: var(--ink); }
   .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
   .action-status, .empty { color: var(--ink3); }
   .error, .warning { color: var(--ink); }
@@ -640,12 +644,11 @@
   .product-footer { display: grid; gap: var(--s2); padding-top: var(--s4); color: var(--ink3); font: var(--type-meta); }
   .product-identity { display: flex; align-items: baseline; gap: var(--s2); }
   .wordmark { color: var(--ink); font: var(--type-control); }
-  .product-footer nav { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .product-footer nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); }
+  .product-footer a { font: inherit; }
   .product-footer p { font: var(--type-meta); }
 
   @media (max-width: 720px) {
-    .header { padding: var(--s4) var(--s4) 0; }
-    .body { padding: var(--s4); }
     .panel { padding: var(--s4); }
     button:not(:global(.icon)) { height: 44px; }
   }

@@ -139,9 +139,9 @@
 
 <style>
   .health { display: flex; flex-direction: column; min-height: 0; color: var(--ink2); }
-  .dlg-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s5) var(--s5) 0; }
+  .dlg-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--dlg-top) var(--dlg) 0; }
   .dlg-head h2 { margin: 0; color: var(--ink); font: var(--type-mark); }
-  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: start; max-width: 760px; padding: var(--s5); overflow: auto; }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: start; max-width: 760px; padding: var(--s5) var(--dlg) var(--dlg); overflow: auto; }
   .embedded .body { padding: 0; overflow: visible; }
   .ident { display: grid; gap: 2px; }
   .ident .name { color: var(--ink); font: 600 16px/24px var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
@@ -167,8 +167,6 @@
   .warnings li { color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
 
   @media (max-width: 720px) {
-    .dlg-head { padding: var(--s4) var(--s4) 0; }
-    .body { padding: var(--s4); }
     .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
   }
   @media (max-width: 720px), (pointer: coarse) {

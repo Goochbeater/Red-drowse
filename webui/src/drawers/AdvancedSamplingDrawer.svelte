@@ -213,7 +213,7 @@
     min-height: 0;
     color: var(--ink2);
   }
-  .dlg-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s5) var(--s5) 0; }
+  .dlg-head { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--dlg-top) var(--dlg) 0; }
   .dlg-head h2 { margin: 0; color: var(--ink); font: var(--type-mark); }
   .body {
     display: grid;
@@ -221,7 +221,7 @@
     gap: var(--s6);
     align-content: start;
     min-height: 0;
-    padding: var(--s5);
+    padding: var(--s5) var(--dlg) var(--dlg);
     overflow: auto;
     overscroll-behavior: contain;
   }
@@ -251,10 +251,6 @@
 
   @container sampling-settings (max-width: 560px) {
     .fields { grid-template-columns: minmax(0, 1fr); }
-  }
-  @media (max-width: 720px) {
-    .dlg-head { padding: var(--s4) var(--s4) 0; }
-    .body { padding: var(--s4); }
   }
   /* Phones and touch screens: every target 44 px, Logprob's close and fold toggle included. */
   @media (max-width: 720px), (pointer: coarse) {

@@ -155,13 +155,13 @@
 <style>
   /* A square of cosines between saved directions: labels in the text face, the cell in view named
    * above the grid. */
-  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--s5) var(--s5) 0; color: var(--ink2); }
+  .drawer { display: flex; flex-direction: column; gap: var(--s4); height: 100%; min-height: 0; padding: var(--dlg-top) var(--dlg) 0; color: var(--ink2); }
   .drawer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s5); }
   .title { display: grid; gap: var(--s1); min-width: 0; }
   .actions { display: flex; flex: none; align-items: center; gap: var(--s4); }
   .omissions { margin: 0; }
   .omitted { color: var(--ink2); }
-  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--s5); }
+  .body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: var(--dlg); }
   .empty { color: var(--ink3); font: var(--type-small); }
   .focused-cell { min-height: 20px; margin: 0 0 var(--s3); color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
   .matrix-pick { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: crosshair; }
@@ -174,6 +174,5 @@
   .grid .col-label { width: var(--cell); min-width: var(--cell); max-width: var(--cell); height: 112px; padding: 0; color: var(--ink2); font: var(--type-meta); vertical-align: bottom; }
   .grid .col-label > span { display: inline-block; padding-bottom: var(--s2); white-space: nowrap; transform: rotate(-60deg); transform-origin: left bottom; }
   .grid .cell-td { line-height: 0; }
-  @media (max-width: 720px) { .drawer { padding: var(--s4) var(--s4) 0; } }
   @media (pointer: coarse) { .dw-text { min-height: 44px; } }
 </style>

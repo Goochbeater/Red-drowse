@@ -126,16 +126,17 @@
   input, textarea {
     width: 100%;
     min-width: 0;
-    min-height: 36px;
+    min-height: 44px;
     border: 0;
     border-radius: var(--r-col);
     background: var(--field);
     color: var(--ink);
-    font: var(--type-small);
+    font: 400 16px/24px var(--text);
     transition: background-color var(--fast) var(--ease);
   }
-  input { padding: 0 var(--s3); }
-  textarea { min-height: 160px; max-height: 400px; padding: var(--s2) var(--s3); resize: vertical; }
+  input { padding: 0 var(--s4); }
+  .field :global(.sk-select-trigger) { min-height: 44px; padding: 0 var(--s3) 0 var(--s4); font: 400 16px/24px var(--text); }
+  textarea { min-height: 160px; max-height: 400px; padding: 10px var(--s4); resize: vertical; }
   input:hover:not(:disabled), textarea:hover:not(:disabled) { background: var(--field-hover); }
   /* Logprob has no red: an invalid field darkens toward ink, and its reason sits under it. */
   input[aria-invalid="true"], textarea[aria-invalid="true"] { background: color-mix(in oklab, var(--ink) 14%, var(--field)); }
@@ -166,7 +167,6 @@
   .success h2 { color: var(--ink); font: var(--type-mark); text-wrap: balance; }
   .honeypot, .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (max-width: 720px), (pointer: coarse) {
-    input, textarea { font-size: 16px; }
-    input, .recovery-actions a, .reference :global(.expander > .toggle) { min-height: 44px; }
+    .recovery-actions a, .reference :global(.expander > .toggle) { min-height: 44px; }
   }
 </style>

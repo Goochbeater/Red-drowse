@@ -17,14 +17,10 @@
 
 <style>
   .feedback-drawer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  .dlg-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s5) var(--s5) 0; }
+  .dlg-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--dlg-top) var(--dlg) 0; }
   .dlg-head h2 { margin: 0; color: var(--ink); font: var(--type-mark); }
-  .body { display: grid; gap: var(--s6); align-content: start; padding: var(--s5); overflow-y: auto; overscroll-behavior: contain; }
+  .body { display: grid; gap: var(--s6); align-content: start; padding: var(--s5) var(--dlg) var(--dlg); overflow-y: auto; overscroll-behavior: contain; }
   .contact-link { color: var(--ink3); font: var(--type-meta); }
-  @media (max-width: 720px) {
-    .dlg-head { padding: var(--s4) var(--s4) 0; }
-    .body { padding: var(--s4); }
-  }
   @media (max-width: 720px), (pointer: coarse) {
     .dlg-head :global(.icon) { width: 44px; height: 44px; }
   }

@@ -152,7 +152,7 @@
           <h3 id="merge-sources-title" class="step-title"><span class="n">1</span>Sources</h3>
           <span class="meta"><MorphText text={`${selected.size} of ${discoverManifolds.length}`} /></span>
         </div>
-        <ul class="mf-rows" role="list">
+        <ul class="mf-rows sources" role="list">
           {#each discoverManifolds as m, i (rowKey(m))}
             {@const key = rowKey(m)}
             <li class="rise" style:--i={i}>
@@ -229,6 +229,7 @@
 </section>
 
 <style>
+  .sources { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 2px var(--s4); }
   .tick { display: grid; place-items: center; width: 24px; height: 24px; color: var(--ink); }
   .glyph { display: grid; }
 </style>
