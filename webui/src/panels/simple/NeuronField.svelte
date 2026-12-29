@@ -280,7 +280,7 @@
   .card small { color: var(--ink2); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; }
   .bar { position: absolute; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; pointer-events: none; }
   .bar > :global(*) { pointer-events: auto; }
-  .back { display: inline-flex; align-items: center; gap: 6px; height: 38px; margin-left: 6px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .back { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; margin-left: 6px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--wash); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .turn { display: flex; align-items: center; gap: 4px; margin-left: auto; }
   .turn b { min-width: 78px; color: var(--ink); font: 600 16px/24px var(--text); font-variant-numeric: tabular-nums; text-align: center; }
   .layers { position: absolute; bottom: 0; outline: 0; cursor: pointer; touch-action: none; }
