@@ -215,7 +215,10 @@
 
   // The reading tools (word colours, automatic comparison) fold under the composer row.
   let readingOpen = $state(false);
-  // On a phone the composer's extras (who writes, reasoning, colours, clear) fold behind More.
+  // Where there is no room for them in one row (a phone, a small tablet) the composer's extras (who writes, reasoning,
+  // colours, clear) fold behind More.
+  let composerWidth = $state(0);
+  const tucked = $derived(phone || (composerWidth > 0 && composerWidth < 480));
   let extrasOpen = $state(false);
   // Stop's slot stays a moment after the reply ends (the button hidden and inert): the row's
   // controls shift when it goes, and a quick second click on Stop would land on Clear.
@@ -1363,6 +1366,8 @@
     <form
       id="conversation-composer"
       class="dw-compose pane-field"
+      class:tucked
+      bind:clientWidth={composerWidth}
       class:pointer-held={composerPointerHeld}
       onsubmit={(ev) => { ev.preventDefault(); doSend(); }}
     >
@@ -1378,11 +1383,11 @@
       ></textarea>
       <div class="dw-compose-row">
         <button type="button" class="dw-sampling" onclick={openSampling} aria-label="Sampling: {samplingSummary}" data-tip={samplingSummary}><span class="long">{samplingSummary}</span><span class="brief" aria-hidden="true">{samplingShort}</span></button>
-        {#if phone}
+        {#if tucked}
           <button type="button" class="dw-text more" aria-expanded={extrasOpen} aria-controls="composer-extras"
             onclick={() => (extrasOpen = !extrasOpen)}>More</button>
         {/if}
-        <span class="extras" id="composer-extras" class:folded={phone && !extrasOpen}>
+        <span class="extras" id="composer-extras" class:folded={tucked && !extrasOpen}>
         <button type="button" class="dw-text turn-plan-summary" aria-expanded={rolePlanOpen} aria-controls="turn-role-controls"
           onclick={() => setRolePlanOpen(!rolePlanOpen)} data-tip="Who writes the next turn">{rolePlanSummary}</button>
         {#if thinkingInputSupported}
@@ -1628,6 +1633,10 @@
   .dw-sampling { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .dw-compose { container-type: inline-size; }
   .brief { display: none; }
+  .tucked .extras { order: 3; display: flex; flex: 1 0 100%; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+  .tucked .extras.folded { display: none; }
+  .tucked .extras > * { flex: none; }
+  .tucked .turn-plan-summary { max-width: none; }
   @container (max-width: 620px) { .long { display: none; } .brief { display: inline; } }
   .send { display: inline-flex; align-items: center; gap: var(--s2); margin-left: auto; }
   .stop.held { visibility: hidden; }
@@ -1646,11 +1655,7 @@
     .dw-compose { --float: 0 1px 9px rgb(20 22 60 / 0.13); }
     .dw-compose-row { min-height: 44px; flex-wrap: wrap; gap: 0 4px; }
     .dw-compose-row .dw-sampling { flex: 0 1 auto; min-height: 44px; }
-    .more { flex: none; min-height: 44px; }
-    .extras { order: 3; display: flex; flex: 1 0 100%; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-    .extras.folded { display: none; }
-    .extras > * { flex: none; min-height: 44px; }
-    .extras .turn-plan-summary { max-width: none; }
+    .more, .extras > * { flex: none; min-height: 44px; }
     .dw-compose .dw-button, .dw-compose .dw-quiet { height: 44px; }
   }
   @media (min-width: 721px) and (min-height: 521px) and (max-height: 620px) {

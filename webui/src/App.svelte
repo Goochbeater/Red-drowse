@@ -701,7 +701,7 @@
   .strip { padding: 0 var(--s4) 6px; }
   @media (min-width: 721px) { .strip { padding: 0 var(--s6) var(--s2); } }
   /* (On a phone they have the whole width, all six of them.) */
-  @media (max-width: 720px) { .strip :global(.seg) { display: flex; } .strip :global(.seg button) { flex: 1 0 auto; height: 36px; padding: 0 clamp(2px, 1.6vw, 14px); font-size: clamp(12px, 3.4vw, 14px); } }
+  @media (max-width: 720px) { .strip :global(.seg) { display: flex; } .strip :global(.seg button) { flex: 1 0 auto; height: 36px; padding: 0 2px; font-size: clamp(11.5px, 3.4vw, 14px); } }
   @media (max-width: 1200px) { .dw-model .meta { display: none; } }
   /* On a phone the loom has the screen to itself, and its own way back: without the rooms, and on one that lies on its
      side without the header either. */

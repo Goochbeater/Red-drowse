@@ -119,7 +119,8 @@
   /* Wide: the three regions side by side, each scrolling on its own under the header. */
   @media (min-width: 1240px) {
     .workbench:not(.phone) { height: calc(100dvh - var(--top-h, 68px)); overflow: hidden; }
-    .workbench:not(.phone) .dw-main { height: 100%; flex-wrap: nowrap; align-items: stretch; padding-bottom: 0; }
+    /* (On a very wide window the reply stands in the middle and the other two at the ends of the header.) */
+    .workbench:not(.phone) .dw-main { height: 100%; flex-wrap: nowrap; align-items: stretch; justify-content: space-between; padding-bottom: 0; }
     .workbench:not(.phone) .thread-fold { display: none; }
     .workbench:not(.phone) .dw-thread,
     .workbench:not(.phone) .dw-insp { overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--s8); align-content: start; scrollbar-width: thin; }
