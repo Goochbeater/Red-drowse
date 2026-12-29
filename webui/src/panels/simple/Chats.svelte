@@ -4,7 +4,7 @@
   import { Icon, IconButton, ease, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import { containTab, focusOpener, returnFocus, tabStops } from "../../lib/focusTrap";
-  import { genStatus } from "../../lib/stores/chat.svelte";
+  import { chatOr, genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { downloadChatBackup } from "../../lib/chatBackup";
   import { conversationLibrary, flushConversationAutosave, notifyConversationLibraryChanged, savedConversationState } from "../../lib/stores/savedConversations.svelte";
@@ -42,7 +42,7 @@
     if (opening) return;
     opening = "new";
     try { await startNewChat(); clean(); onclose(); }
-    catch (error) { pushToast(userFacingError(error, "A new chat could not be started."), { kind: "error" }); }
+    catch (error) { pushToast(userFacingError(error, chatOr("A new chat could not be started.", "A new text could not be started.")), { kind: "error" }); }
     finally { opening = null; }
   }
   async function open(chat: SavedConversationSummary): Promise<void> {
@@ -54,7 +54,7 @@
       await openSavedChat(chat.id);
       clean();
       onclose();
-    } catch { pushToast("That chat could not be opened.", { kind: "error" }); }
+    } catch { pushToast(chatOr("That chat could not be opened.", "That could not be opened."), { kind: "error" }); }
     finally { opening = null; }
   }
   async function change(run: () => Promise<unknown>, failed: string): Promise<void> {
@@ -64,33 +64,33 @@
   const rename = (chat: SavedConversationSummary, name: string) => change(async () => {
     const updated = await conversationLibrary.update(chat.id, { name });
     if (savedConversationState.activeId === chat.id) savedConversationState.activeName = updated.name;
-  }, "That chat could not be renamed.");
+  }, chatOr("That chat could not be renamed.", "That could not be renamed."));
   async function remove(id: string): Promise<void> {
     try {
       await conversationLibrary.delete(id);
       if (savedConversationState.activeId === id) { await startNewChat(false); clean(); }
       await notifyConversationLibraryChanged();
       await refresh();
-    } catch { pushToast("That chat could not be deleted.", { kind: "error" }); }
+    } catch { pushToast(chatOr("That chat could not be deleted.", "That could not be deleted."), { kind: "error" }); }
   }
   const slide = (_node: Element, { duration = 300 }: { duration?: number } = {}) => (reducedMotion() ? { duration: 120, css: (t: number) => `opacity: ${t}` } : { duration, easing: ease, css: (t: number, u: number) => (place.narrow ? `translate: 0 ${u * 100}%` : `opacity: ${t}; translate: ${-u * 28}px 0`) });
 </script>
 
 <div class="behind" aria-hidden="true" onclick={onclose} in:fadeIn out:fadeOut></div>
-<div bind:this={host} class="chats" data-catch class:narrow={place.narrow} role="dialog" aria-modal="true" aria-label="Chats" tabindex="-1" style:--top="{place.top}px" onkeydown={(event) => containTab(event, host)} in:slide out:slide={{ duration: 220 }}>
-  <header><h2>Chats</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
-  <button type="button" class="new" disabled={genStatus.active} onclick={() => void begin()}><Icon name="plus" size={17} />New chat</button>
-  {#if (chats?.length ?? 0) > 8}<label class="find" data-catch><Icon name="search" size={15} /><input bind:value={query} aria-label="Find a chat" placeholder="Find a chat" autocomplete="off" /></label>{/if}
+<div bind:this={host} class="chats" data-catch class:narrow={place.narrow} role="dialog" aria-modal="true" aria-label={chatOr("Chats", "Saved")} tabindex="-1" style:--top="{place.top}px" onkeydown={(event) => containTab(event, host)} in:slide out:slide={{ duration: 220 }}>
+  <header><h2>{chatOr("Chats", "Saved")}</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
+  <button type="button" class="new" disabled={genStatus.active} onclick={() => void begin()}><Icon name="plus" size={17} />{chatOr("New chat", "New text")}</button>
+  {#if (chats?.length ?? 0) > 8}<label class="find" data-catch><Icon name="search" size={15} /><input bind:value={query} aria-label={chatOr("Find a chat", "Find by name")} placeholder={chatOr("Find a chat", "Find by name")} autocomplete="off" /></label>{/if}
   <div class="list">
-    {#if chats && !chats.length}<p>What you talk about is kept on this device and nowhere else. Your chats will be here.</p>
-    {:else if chats && !days.length}<p>No chat by that name.</p>{/if}
+    {#if chats && !chats.length}<p>{chatOr("What you talk about is kept on this device and nowhere else. Your chats will be here.", "What you write is kept on this device and nowhere else. Your texts will be here.")}</p>
+    {:else if chats && !days.length}<p>{chatOr("No chat by that name.", "Nothing by that name.")}</p>{/if}
     {#each days as day (day.name)}
       <h3>{day.name}</h3>
       <ul>
         {#each day.list as chat, i (chat.id)}
-          <ChatRow {chat} {i} bind:draft at={chat.updatedAt} now={chat.id === savedConversationState.activeId} busy={opening === chat.id} disabled={genStatus.active || opening !== null}
+          <ChatRow {chat} {i} noun={chatOr("chat", "text") as "chat" | "text"} bind:draft at={chat.updatedAt} now={chat.id === savedConversationState.activeId} busy={opening === chat.id} disabled={genStatus.active || opening !== null}
             about={[modelName(chat.modelId), chat.threadCount > 1 ? `${chat.threadCount} ways` : null].filter(Boolean).join(" · ")}
-            more={[{ label: "Make a copy", run: () => void change(async () => { await conversationLibrary.duplicate(chat.id); }, "That chat could not be copied.") }, { label: "Download", run: () => void change(() => downloadChatBackup(conversationLibrary, chat.id), "That chat could not be downloaded.") }]}
+            more={[{ label: "Make a copy", run: () => void change(async () => { await conversationLibrary.duplicate(chat.id); }, chatOr("That chat could not be copied.", "That could not be copied.")) }, { label: "Download", run: () => void change(() => downloadChatBackup(conversationLibrary, chat.id), chatOr("That chat could not be downloaded.", "That could not be downloaded.")) }]}
             onopen={() => void open(chat)} onname={(name) => void rename(chat, name)} oncolor={(accent) => void change(() => conversationLibrary.update(chat.id, { accent }), "The color could not be kept.")} ondelete={() => void remove(chat.id)} />
         {/each}
       </ul>

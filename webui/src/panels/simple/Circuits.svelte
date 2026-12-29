@@ -23,7 +23,7 @@
   import type { Place } from "../../lib/simple/place";
   import { percent } from "../../lib/simple/word";
   import { formatTokenDisplay } from "../../lib/simple/wordReplace";
-  import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, chatOr, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { lensGrid } from "../../lib/stores/lensGrid.svelte";
   import { openCircuit, openNeuron, setSimpleSurface, simpleUi, viewMode } from "../../lib/stores/mode.svelte";
   import { checkReadingData, hasLens, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
@@ -613,7 +613,7 @@
 
 <section class="circuits" class:narrow class:lying>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-  <div bind:this={host} class="map" class:at={spot !== null} class:dragging class:hand={pointed !== null} style:width="{mw}px" style:height="{mh}px" role="application" tabindex="0" aria-label="The words of the answer and what led to each. Left and right go from word to word, up and down through the layers of one."
+  <div bind:this={host} class="map" class:at={spot !== null} class:dragging class:hand={pointed !== null} style:width="{mw}px" style:height="{mh}px" role="application" tabindex="0" aria-label="{chatOr('The words of the answer', 'The words the model wrote')} and what led to each. Left and right go from word to word, up and down through the layers of one."
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { pointed = null; over = null; }} onwheel={wheel} onkeydown={keys}>
     <p class="sr-only" aria-live="polite">{spokenOf}</p>
     <River bind:scene stage={threads} edge={{ left: 0, top: place.top, right: place.w - mw, bottom: h - mh }} />
@@ -650,7 +650,7 @@
 
   <div class="panel" class:alone={!answer || !lens} bind:this={panel_} style:top="{narrow && !lying && answer && lens ? mh : 0}px" style:width={answer && lens ? `${panel}px` : "100%"} style:padding-inline="{lying ? 24 : margin}px {outer}px">
     {#if !answer}
-      <div class="body"><h2>Nothing to follow yet</h2><p class="lead">Ask something. Every word of the answer then stands here with what led to it.</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("chat")}>Ask something</button></div>
+      <div class="body"><h2>Nothing to follow yet</h2><p class="lead">{chatOr("Ask something. Every word of the answer then stands here with what led to it.", "Write a beginning and have the model go on. Every word it writes then stands here with what led to it.")}</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("chat")}>{chatOr("Ask something", "Start writing")}</button></div>
     {:else if !lens}
       <div class="body"><h2>No lens yet</h2><p class="lead">What led to a word is followed back through a lens. There is none for this model here yet. How hard its neurons fired can be seen without one.</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("neurons")}>See its neurons</button></div>
     {:else if needs}

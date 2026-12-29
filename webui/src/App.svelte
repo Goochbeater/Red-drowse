@@ -50,6 +50,7 @@
     drawerState,
     closeDrawer,
     chatLog,
+    chatOr,
     effectiveRawMode,
     genStatus,
     sendStop,
@@ -64,6 +65,8 @@
   } from "./lib/stores.svelte";
   import { DRAWERS, drawerParams, loadDrawer, loadedDrawer } from "./drawers";
   import type { DrawerName } from "./lib/types";
+  import { page } from "./lib/writing/page.svelte";
+  import PageIcon from "./lib/ui/PageIcon.svelte";
   import DrawerOutlet from "./drawers/DrawerOutlet.svelte";
   import Workbench from "./panels/workbench/Workbench.svelte";
   import SimpleWorkbench from "./panels/simple/SimpleWorkbench.svelte";
@@ -97,12 +100,12 @@
 
 
   /** The three places of a conversation in Simple: what is said, every way it went, and what says it. */
-  const VIEWS: { value: "chat" | "loom" | "circuits" | "neurons"; label: string }[] = [
-    { value: "chat", label: "Chat" },
+  const VIEWS: { value: "chat" | "loom" | "circuits" | "neurons"; label: string }[] = $derived([
+    { value: "chat", label: chatOr("Chat", "Text") },
     { value: "loom", label: "Loom" },
     ...(replayCapabilities(runtimeClient.instruments).circuit ? [{ value: "circuits" as const, label: "Circuits" }] : []),
     ...(unitReadsAvailable(runtimeClient) ? [{ value: "neurons" as const, label: "Neurons" }] : []),
-  ];
+  ]);
 
   /** From a word that is being read, the circuits open at that word. */
   function view(to: SimpleSurface): void {
@@ -264,11 +267,12 @@
       bootStatus = "ready";
       // If the user typed a first message while the hosted model was downloading, send it now.
       try {
-        const queued = sessionStorage.getItem("drowse.pendingPrompt.v1")?.trim() ?? "";
-        if (queued) {
+        const queued = sessionStorage.getItem("drowse.pendingPrompt.v1") ?? "";
+        if (queued.trim()) {
           sessionStorage.removeItem("drowse.pendingPrompt.v1");
           const before = chatLog.turns.length;
-          void sendSubmit(queued, "user", "assistant", { raw: effectiveRawMode() });
+          if (effectiveRawMode()) void page.begin(queued);
+          else void sendSubmit(queued.trim(), "user", "assistant");
           for (const begins = performance.now(); onready && chatLog.turns.length === before && performance.now() - begins < 900;) await new Promise((next) => setTimeout(next, 30));
         }
       } catch {
@@ -292,7 +296,7 @@
 
   async function beginChat(): Promise<void> {
     try { await startNewChat(); if (route.room !== "workbench") pickRoom("workbench"); }
-    catch (error) { pushToast(userFacingError(error, "A new chat could not be started."), { kind: "error" }); }
+    catch (error) { pushToast(userFacingError(error, chatOr("A new chat could not be started.", "A new text could not be started.")), { kind: "error" }); }
   }
 
   // drowse.ai's hosted shell passes these: its chats and models live outside this app.
@@ -456,12 +460,12 @@
 
   const menuGroups = $derived<MenuGroup[]>([
     {
-      label: "Conversation",
+      label: chatOr("Conversation", "Text"),
       items: [
-        { label: "New chat", disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => void beginChat() },
-        { label: "Save chat", run: () => openDrawer("save_conversation") },
-        { label: "Saved chats", run: () => openDrawer("load_conversation") },
-        { label: "Download chat", disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
+        { label: chatOr("New chat", "New text"), disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => void beginChat() },
+        { label: chatOr("Save chat", "Save text"), run: () => openDrawer("save_conversation") },
+        { label: chatOr("Saved chats", "Saved texts"), run: () => openDrawer("load_conversation") },
+        { label: chatOr("Download chat", "Download text"), disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
         { label: "Transcript", run: () => openDrawer("transcript") },
       ],
     },
@@ -469,7 +473,7 @@
       label: "Settings",
       items: [
         { label: "Settings", run: () => openDrawer("settings") },
-        { label: "System prompt", run: () => openDrawer("system_prompt") },
+        ...(effectiveRawMode() ? [] : [{ label: "System prompt", run: () => openDrawer("system_prompt") }]),
         { label: "Sampling", run: () => openDrawer("advanced_sampling") },
         ...(hosted && onhome ? [{ label: "Your chats", disabled: returningHome, run: () => void returnHome() }] : []),
         ...(hosted && onmodels ? [{ label: "Models", disabled: returningHome, run: () => void returnHome("models") }] : []),
@@ -490,7 +494,7 @@
       items: [
         ...(hosted && onmodels ? [{ label: "Change model", disabled: returningHome, run: () => void returnHome("models") }] : []),
         ...(hosted && onhome ? [{ label: "Home", disabled: returningHome, run: () => void returnHome() }] : []),
-        { label: "Download chat", disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
+        { label: chatOr("Download chat", "Download text"), disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
         { label: "Settings", run: () => openDrawer("settings") },
         { label: "Help and shortcuts", run: () => openDrawer("help") },
         { label: "Feedback", run: () => openDrawer("feedback") },
@@ -543,8 +547,8 @@
     <header class="dw-top" class:simple={isSimple} inert={dialogOpen || paletteState.open || returningHome}>
       {#if isSimple}
         <div class="start">
-          <button type="button" class="dw-mark mark" aria-label="drowse: the chat" onclick={clickMark}>drowse</button>
-          <button type="button" class="quiet" data-catch aria-label="Chats" aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}><Icon name="chat" size={17} /><span>Chats</span></button>
+          <button type="button" class="dw-mark mark" aria-label={chatOr("drowse: the chat", "drowse: the text")} onclick={clickMark}>drowse</button>
+          <button type="button" class="quiet" data-catch aria-label={chatOr("Chats", "Saved")} aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}>{#if effectiveRawMode()}<PageIcon size={17} />{:else}<Icon name="chat" size={17} />{/if}<span>{chatOr("Chats", "Saved")}</span></button>
           {#if !phone && activeChatTitle}
             <div class="chat-name"><ChatName name={activeChatTitle} /></div>
           {/if}

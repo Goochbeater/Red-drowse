@@ -12,7 +12,7 @@
   import { runtimeClient } from "../../lib/runtime/client";
   import { unitReadsAvailable } from "../../lib/runtime/contracts";
   import { apiInstruments } from "../../lib/runtime/services";
-  import { genStatus } from "../../lib/stores/chat.svelte";
+  import { chatOr, genStatus } from "../../lib/stores/chat.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { addJLensToRack, addManifoldToRack, addSubspaceToRack, applyRecipe, patchSteerEntry, refreshManifoldList, removeSteerEntry, setSteerAlong, setSteerLabel, setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
   import { placeOf } from "../../lib/steering/termLayers.svelte";
@@ -163,7 +163,7 @@
   onDestroy(() => finder.stop());
 </script>
 
-<Beside {place} label="Steer the next answer" foot={active.length || steerRack.readOnlyRecipe ? heavy ? 108 : 60 : 0} onclose={() => { simpleUi.steerOpen = false; }}>
+<Beside {place} label={chatOr("Steer the next answer", "Steer what it writes next")} foot={active.length || steerRack.readOnlyRecipe ? heavy ? 108 : 60 : 0} onclose={() => { simpleUi.steerOpen = false; }}>
   {#snippet head()}
     <div class="top"><h2>Steer</h2><div class="ends"><IconButton icon="close" label="Close (Esc)" onclick={() => { simpleUi.steerOpen = false; }} /></div></div>
     <p>Turn something up and ask again. <About topic="steering-vector" text="About steering" small={place.w < 420} /></p>
@@ -214,8 +214,8 @@
     </div>
     {#if active.length || steerRack.readOnlyRecipe}
       <div class="foot" class:heavy in:fadeIn={{ duration: 420 }}>
-        {#if heavy}<p in:fadeIn>Together these may be too much. The answer can fall apart.</p>{/if}
-        <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : "Ask something"}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>{#if heavy}<button type="button" in:fadeIn onclick={ease}>Ease them</button>{/if}
+        {#if heavy}<p in:fadeIn>{chatOr("Together these may be too much. The answer can fall apart.", "Together these may be too much. The text can fall apart.")}</p>{/if}
+        <button type="button" class="go" disabled={genStatus.active} onclick={ontry}>{replies ? "Try it" : chatOr("Ask something", "Start writing")}</button><button type="button" onclick={() => { applyRecipe(""); first = []; }}>Reset</button>{#if heavy}<button type="button" in:fadeIn onclick={ease}>Ease them</button>{/if}
       </div>
     {/if}
   {/snippet}

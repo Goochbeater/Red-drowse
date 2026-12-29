@@ -8,7 +8,7 @@
   import { takes } from "./takes";
   import { ends } from "../../lib/ends";
 
-  let { chat, about, at, today = Date.now(), i = 0, now = false, busy = false, disabled = false, draft = $bindable(null), more = [], tag, onopen, onname, oncolor, ondelete }: {
+  let { chat, about, at, today = Date.now(), i = 0, now = false, busy = false, disabled = false, draft = $bindable(null), more = [], noun = "chat", tag, onopen, onname, oncolor, ondelete }: {
     chat: SavedConversationSummary;
     /** What stands under its name. */
     about: string;
@@ -22,6 +22,8 @@
     draft?: { id: string; name: string } | null;
     /** What else can be done with it, between its color and letting it go. */
     more?: MenuItem[];
+    /** What it is called: a model that only goes on with what is written has texts. */
+    noun?: "chat" | "text";
     tag?: Snippet;
     onopen: () => void; onname: (name: string) => void; oncolor: (accent: ConversationAccent) => void; ondelete: () => void;
   } = $props();
@@ -43,13 +45,13 @@
 <li data-catch={now || busy ? "" : undefined} data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:now class:busy in:fadeIn={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
   <div class="in">
     {#if draft?.id === chat.id}
-      <form use:takes class="name" onsubmit={(event) => { event.preventDefault(); named(); }}><input use:held bind:value={draft.name} maxlength="120" aria-label="A name for this chat" onblur={named} onkeydown={(event) => leave(event, () => { draft = null; })} /></form>
+      <form use:takes class="name" onsubmit={(event) => { event.preventDefault(); named(); }}><input use:held bind:value={draft.name} maxlength="120" aria-label="A name for this {noun}" onblur={named} onkeydown={(event) => leave(event, () => { draft = null; })} /></form>
     {:else if asks === "delete"}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div use:takes class="ask" role="group" aria-label="Delete this chat?" onkeydown={(event) => leave(event, () => { asks = null; })} in:fadeIn><span>Delete “{chat.name}”?</span><button type="button" class="dw-button" onclick={() => { asks = null; ondelete(); }}>Delete</button><button type="button" data-safe class="dw-quiet" onclick={() => { asks = null; }}>Keep it</button></div>
+      <div use:takes class="ask" role="group" aria-label="Delete this {noun}?" onkeydown={(event) => leave(event, () => { asks = null; })} in:fadeIn><span>Delete “{chat.name}”?</span><button type="button" class="dw-button" onclick={() => { asks = null; ondelete(); }}>Delete</button><button type="button" data-safe class="dw-quiet" onclick={() => { asks = null; }}>Keep it</button></div>
     {:else if asks === "color"}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div use:takes class="ask colors" role="group" aria-label="A color for this chat" onkeydown={(event) => leave(event, () => { asks = null; })} in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => { asks = null; oncolor(accent); }}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { asks = null; }}>Done</button></div>
+      <div use:takes class="ask colors" role="group" aria-label="A color for this {noun}" onkeydown={(event) => leave(event, () => { asks = null; })} in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => { asks = null; oncolor(accent); }}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { asks = null; }}>Done</button></div>
     {:else}
       <button type="button" class="open" {disabled} aria-current={now ? "true" : undefined} onclick={onopen}><i class="mark" aria-hidden="true"></i><b dir="auto" use:ends={chat.name}>{chat.name}</b><small>{#each facts as fact, n (n)}{n ? " " : ""}<span>{fact}</span>{/each}{@render tag?.()}</small><time datetime={new Date(at).toISOString()}>{time}</time></button>
       <span class="ends"><HeaderMenu groups={[{ items }]} label="More for “{chat.name}”" icon="more" bare /></span>

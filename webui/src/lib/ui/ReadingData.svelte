@@ -5,6 +5,7 @@
   import { expand } from "@stdlogits/logprob";
   import { bytesText } from "../bytes";
   import { checkReadingData, fetchReadingData, pauseReadingData, readingData, readingPercent } from "../stores/readingData.svelte";
+  import { chatOr } from "../stores/chat.svelte";
   import Loading from "./Loading.svelte";
 
   let { small = false }: { /** Beside other things: only while they are on their way, and without a button. */ small?: boolean } = $props();
@@ -17,7 +18,7 @@
   <div class="files" transition:expand>
     <Loading {small} what={readingData.loaded !== null ? "Getting the neurons ready" : "Downloading the neurons"} {share}
       much={readingData.total === 0 ? "" : small || readingData.loaded !== null ? readingPercent() : `${readingPercent()} · ${bytesText(had)} of ${bytesText(readingData.total)}`}
-      note={small ? "" : readingData.waiting ? "Waiting for the reply to finish" : "You can keep chatting."}>
+      note={small ? "" : readingData.waiting ? chatOr("Waiting for the reply to finish", "Waiting until it has written") : chatOr("You can keep chatting.", "You can keep writing.")}>
       {#if !small && readingData.loaded === null}<button type="button" class="dw-text" onclick={() => void pauseReadingData()}>Pause</button>{/if}
     </Loading>
   </div>

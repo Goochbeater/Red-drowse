@@ -7,7 +7,7 @@
   import { Icon, IconButton, Segmented, fadeIn, stagger } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { runtimeClient } from "../../lib/runtime/client";
-  import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, chatOr, genStatus } from "../../lib/stores/chat.svelte";
   import { openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
@@ -240,15 +240,15 @@
               {/if}
               <div class="does">
                 <button type="button" aria-pressed={entry?.ablate ?? false} onclick={() => setUnitTerm(ref.id, entry?.ablate ? null : { ablate: true, alpha: 1 })}>{entry?.ablate ? "Silenced" : "Silence it"}</button>
-                {#if entry}<button type="button" class="go" disabled={genStatus.active} in:fadeIn onclick={ontry}>{reply ? "Try it" : "Ask something"}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
+                {#if entry}<button type="button" class="go" disabled={genStatus.active} in:fadeIn onclick={ontry}>{reply ? "Try it" : chatOr("Ask something", "Start writing")}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
               </div>
             </div>
           {/if}
           {#if reply && traced && (trace || active?.status === "loading")}
             <div class="group">
-              <h3>In this chat</h3>
-              {#if !trace}<Waits what="Looking through the last answer" />
-              {:else if !fired.length}<p>It stayed quiet in the last answer.</p>
+              <h3>{chatOr("In this chat", "In this text")}</h3>
+              {#if !trace}<Waits what={chatOr("Looking through the last answer", "Looking through what it wrote")} />
+              {:else if !fired.length}<p>{chatOr("It stayed quiet in the last answer.", "It stayed quiet in what the model wrote last.")}</p>
               {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(begins(one), one.to) as { token }, i (i)}{@const flat = token.replace(/\n+/g, " ").replace(/\*\*|^#+ /g, "")}{#if begins(one) + i === one.at}{flat.startsWith(" ") ? " " : ""}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{flat.trim() || flat}</mark>{:else}{flat}{/if}{/each}</span></button>{/each}{/if}
             </div>
           {/if}
@@ -289,15 +289,15 @@
           {@const own = layer === null ? [] : kinds[layer]}{@const all = (layer === null ? kinds.flat() : own).reduce((sum, { n }) => sum + n, 0)}
           <header class="top">
             <h2>{layer === null ? (half === "mlp" ? "Every neuron" : "Every attention neuron") : `Layer ${layer}`}</h2>
-            <p class="lead">{all.toLocaleString("en-US")} {half === "mlp" ? "neurons" : "attention neurons"}{layer === null ? ` in ${layers} layers` : ""}. {peaks || loading ? "The stronger its light, the harder it fired in the last answer." : "Ask something and they light up as they fire."}{layer === null ? " Press a layer to open it." : ""}</p>
+            <p class="lead">{all.toLocaleString("en-US")} {half === "mlp" ? "neurons" : "attention neurons"}{layer === null ? ` in ${layers} layers` : ""}. {peaks || loading ? chatOr("The stronger its light, the harder it fired in the last answer.", "The stronger its light, the harder it fired in what the model wrote last.") : chatOr("Ask something and they light up as they fire.", "Have it write something and they light up as they fire.")}{layer === null ? " Press a layer to open it." : ""}</p>
           </header>
-          {#if half === "attention" && !peaks && fits && readingDataMissing()}<div class="note"><ReadingData /></div>{:else if loading && layer === null}<div class="note"><Waits what="Looking through the last answer" /></div>{/if}
+          {#if half === "attention" && !peaks && fits && readingDataMissing()}<div class="note"><ReadingData /></div>{:else if loading && layer === null}<div class="note"><Waits what={chatOr("Looking through the last answer", "Looking through what it wrote")} /></div>{/if}
           {#if turned.length && layer === null}<div class="rows"><h3>Turned by you</h3>{#each turned as one (one.id)}{@render line(one.id, one.pole, null, undefined, one.amount)}{/each}</div>{/if}
           {#if layer !== null}
             {#if peaks || loading}<div class="order"><Segmented label="In which order" options={ORDERS} value={order} onchange={(to) => { order = to; }} /></div>{/if}
-            {#if !loading}<LayerList {layer} {layers} kinds={own} peaks={ranked} {bounds} order={ranked ? order : "number"} selected={null} bind:over {scroller} {say} told={strength} want={(units) => { labels.want(units); insight = units; }} onpick={open} />{:else}<Waits what="Looking through the last answer" />{/if}
+            {#if !loading}<LayerList {layer} {layers} kinds={own} peaks={ranked} {bounds} order={ranked ? order : "number"} selected={null} bind:over {scroller} {say} told={strength} want={(units) => { labels.want(units); insight = units; }} onpick={open} />{:else}<Waits what={chatOr("Looking through the last answer", "Looking through what it wrote")} />{/if}
           {:else if loudest.length}
-            <div class="rows" in:fadeIn><h3>Loudest in the last answer</h3>{#each loudest as one (one.unit)}{@render line(one.unit, one.value < 0 ? "-" : "+", one.share / loudest[0].share, strength(one.value, one.kind), null, heard(one.unit))}{/each}</div>
+            <div class="rows" in:fadeIn><h3>{chatOr("Loudest in the last answer", "Loudest in what it wrote last")}</h3>{#each loudest as one (one.unit)}{@render line(one.unit, one.value < 0 ? "-" : "+", one.share / loudest[0].share, strength(one.value, one.kind), null, heard(one.unit))}{/each}</div>
           {:else if !reply && canFind}<div class="rows"><h3>Look for</h3><div class="words">{#each ["ocean", "music", "doctor", "money", "winter", "Paris"] as word (word)}<button type="button" onclick={() => { finder.query = word; finder.search(canFind); }}>{word}</button>{/each}</div></div>{/if}
           {#if half === "attention" && !loading && kinds.flat().some(({ gold }) => gold)}<WhyGold some={kinds.flat().some(({ gold }) => !gold)} />{/if}
         {/if}
