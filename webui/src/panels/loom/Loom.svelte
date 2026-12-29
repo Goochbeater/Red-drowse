@@ -664,7 +664,7 @@
     scene!.settle();
     const down = run === "down", from = down ? "50% 100%" : "100% 50%", to = down ? "50% 0%" : "0% 50%";
     Object.assign(light.style, { maskImage: `linear-gradient(to ${down ? "bottom" : "right"}, #000 42%, transparent 58%)`, maskSize: down ? "100% 260%" : "260% 100%", maskRepeat: "no-repeat" });
-    void light.animate([{ maskPosition: from }, { maskPosition: to }], { duration: 760, delay: down ? 220 : 60, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.catch(() => {}).then(() => { for (const what of ["mask-image", "mask-size", "mask-repeat"]) light.style.removeProperty(what); });
+    void light.animate([{ maskPosition: from }, { maskPosition: to }], { duration: 640, delay: 300, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.catch(() => {}).then(() => { for (const what of ["mask-image", "mask-size", "mask-repeat"]) light.style.removeProperty(what); });
   }
   /** (What it is asked on its way out changes nothing any more.) */
   let ended = false;
