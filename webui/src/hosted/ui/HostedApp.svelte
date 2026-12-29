@@ -12,6 +12,8 @@
   import { formatBytes } from "../../lib/format/bytes";
   import Sample from "../sample/Sample.svelte";
   import Arrival from "./Arrival.svelte";
+  import { APP_FILES_MISSING } from "../../lib/runtime/userFacingError";
+  import { checkAgain } from "./checkAgain";
   import DoorHeader from "./DoorHeader.svelte";
   import ModelRows from "./ModelRows.svelte";
   import OnItsWay from "./OnItsWay.svelte";
@@ -56,7 +58,7 @@
   const one = $derived(step === "checking" || step === "unable" || (model !== null && (first || !model.setupComplete || door.moving || step === "stuck")));
   const failed = $derived(door.snapshot.phase === "unsupported" || door.snapshot.phase === "failed");
   // (A first visit has to fetch what runs the models. What failed says nothing of that.)
-  const guidance = $derived(step === "unable" && !navigator.onLine ? "Drowse needs the internet for its first visit. After that it opens without it." : door.snapshot.catalogError ?? (failed ? `${door.snapshot.detail} ${recoveryGuidance(door.runtimeClass, door.apple)}` : door.snapshot.detail));
+  const guidance = $derived(step === "unable" && !navigator.onLine ? "Drowse needs the internet for its first visit. After that it opens without it." : door.snapshot.catalogError ?? (failed && door.snapshot.detail !== APP_FILES_MISSING ? `${door.snapshot.detail} ${recoveryGuidance(door.runtimeClass, door.apple)}` : door.snapshot.detail));
 
   /** All of them are being looked through. The address says so, so that the browser's own way back leads out of it. */
   const ALL = "#all";
@@ -86,7 +88,7 @@
 {#snippet checks(again: boolean)}
   <Expander label={step === "checking" || !door.snapshot.checks.length ? "Checking this device" : `${passed} of ${door.snapshot.checks.length} checks passed`} open={failed && again}>
     <ul class="checks">{#each door.snapshot.checks as check (check.id)}<li class:bad={check.state === "fail"}><span><b>{check.label}</b><small>{check.detail}</small></span><em>{CHECKED[check.state]}</em></li>{/each}</ul>
-    {#if again}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void controller.check()}>Check again</button>{/if}
+    {#if again}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void checkAgain(controller)}>Check again</button>{/if}
   </Expander>
 {/snippet}
 

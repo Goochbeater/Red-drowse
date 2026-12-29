@@ -56,6 +56,10 @@ export DROWSE_PUBLIC_ORIGIN=https://drowse.ai
 # it against the runtime lock, and refuses an empty one, before building.
 npm run build:hosted:release
 
+# Whoever has been on the site before gets the page their browser kept, and that one asks for its own
+# engine. KEEP_ALSO names earlier deployments to keep the engine of too.
+node ./scripts/keep-live-engine.mjs dist-hosted "$DROWSE_PUBLIC_ORIGIN" ${KEEP_ALSO:-}
+
 [[ "$dry_run" == 1 ]] && exit 0
 
 # main is the project's production branch.

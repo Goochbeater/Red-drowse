@@ -62,6 +62,10 @@ export class WorkerRpcTransport {
   private eventsPaused = false;
   private sequenceBarrierActive = false;
   private closed = false;
+  /** Why it is closed, for whoever asks it for something afterwards. */
+  private closedBy: Error = new Error("Runtime worker is closed");
+  /** The worker has answered once: its own file is there. */
+  private heard = false;
   private nextRequestId = 1;
 
   constructor(worker: WorkerLike, options: WorkerRpcOptions = {}) {
@@ -81,7 +85,7 @@ export class WorkerRpcTransport {
       onProgress?: (event: RuntimeProgressEvent) => void;
     } = {},
   ): Promise<T> {
-    if (this.closed) return Promise.reject(new Error("Runtime worker is closed"));
+    if (this.closed) return Promise.reject(this.closedBy);
     const requestId = `rpc-${this.nextRequestId++}`;
     const request = {
       protocolVersion: RUNTIME_PROTOCOL_VERSION,
@@ -152,16 +156,17 @@ export class WorkerRpcTransport {
     this.failureListeners.clear();
   }
 
-  terminateWithFailure(reason: string): void {
+  terminateWithFailure(reason: string, code?: string): void {
     if (this.closed) return;
     this.closed = true;
     this.worker.removeEventListener("message", this.onMessage);
     this.worker.removeEventListener("error", this.onWorkerError);
     this.worker.removeEventListener("messageerror", this.onMessageError);
     this.worker.terminate();
+    this.closedBy = code ? Object.assign(new Error(reason), { code }) : new Error(reason);
     for (const pending of this.pending.values()) {
       if (pending.timeout) clearTimeout(pending.timeout);
-      pending.reject(new Error(reason));
+      pending.reject(this.closedBy);
     }
     this.pending.clear();
     for (const listener of this.failureListeners) listener(reason);
@@ -170,7 +175,9 @@ export class WorkerRpcTransport {
   }
 
   private readonly onWorkerError = (event: ErrorEvent): void => {
-    this.terminateWithFailure(event.message || "The Drowse runtime worker failed");
+    // (An error without a word, before the worker said anything, is a script that isn't there: a page kept from the version before asks for that version's.)
+    if (event.message || this.heard) this.terminateWithFailure(event.message || "The Drowse runtime worker failed");
+    else this.terminateWithFailure("The Drowse runtime worker did not load", "APP_MODULE_UNAVAILABLE");
   };
 
   private readonly onMessageError = (): void => {
@@ -178,6 +185,7 @@ export class WorkerRpcTransport {
   };
 
   private readonly onMessage = (event: MessageEvent<unknown>): void => {
+    this.heard = true;
     if (!validWorkerMessage(event.data)) {
       this.terminateWithFailure("The Drowse runtime worker violated its message protocol");
       return;

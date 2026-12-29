@@ -10,12 +10,29 @@ import {
   pendingRuntimeModels,
   validateInstalledEngine,
 } from "./check-runtime-lock.mjs";
+import { keepLiveEngine } from "./keep-live-engine.mjs";
 import { lockedModelIdentity, digestCanonical } from "./hosted-runtime-identity.mjs";
 import { validateRuntimeLock } from "./runtime-lock-document.mjs";
 
 const exec = promisify(execFile);
 const script = (name) => new URL(`./${name}`, import.meta.url).pathname;
 const dir = await mkdtemp(join(tmpdir(), "drowse-catalog-test-"));
+
+// A release keeps the engine of the versions that are out: what it has itself it leaves alone, a file that isn't there stops it.
+{
+  const dist = await mkdtemp(join(tmpdir(), "drowse-keep-test-")), at = (name) => join(dist, "assets", name);
+  await mkdir(join(dist, "assets"));
+  await writeFile(join(dist, "runtime-assets.json"), JSON.stringify({ assets: ["/assets/App-New1.js"] }));
+  await writeFile(at("App-New1.js"), "new");
+  const answer = (body, type) => new Response(body, { headers: { "content-type": type } });
+  const out = { "https://a.test": ["/assets/App-New1.js", "/assets/browser.worker-Old1.js"], "https://b.test": ["/assets/melatonin_wasm_bg-Old2.wasm"], "https://c.test": ["/assets/gone-Old3.js"], "https://d.test": ["/../index.html"] };
+  const get = async (url) => { const { origin, pathname } = new URL(url); return pathname === "/runtime-assets.json" ? answer(JSON.stringify({ assets: out[origin] }), "application/json") : pathname.includes("gone") ? answer("<!doctype html>", "text/html") : answer(`${origin}${pathname}`, pathname.endsWith(".js") ? "text/javascript" : "application/wasm"); };
+  assert.deepEqual(await keepLiveEngine(dist, ["https://a.test", "https://b.test"], get), ["/assets/browser.worker-Old1.js", "/assets/melatonin_wasm_bg-Old2.wasm"]);
+  assert.equal(await readFile(at("App-New1.js"), "utf8"), "new");
+  assert.equal(await readFile(at("browser.worker-Old1.js"), "utf8"), "https://a.test/assets/browser.worker-Old1.js");
+  await assert.rejects(keepLiveEngine(dist, ["https://c.test"], get), /is not there/u);
+  await assert.rejects(keepLiveEngine(dist, ["https://d.test"], get), /isn't one of the app's/u);
+}
 
 // The repository's lock and catalog pass the checker.
 {

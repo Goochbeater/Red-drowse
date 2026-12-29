@@ -1089,6 +1089,27 @@ try {
     }
   });
 
+  test("a worker whose script is gone is told as missing app files, before and after a call", async () => {
+    const { APP_FILES_MISSING, userFacingError } = await server.ssrLoadModule("/src/lib/runtime/userFacingError.ts");
+    for (const early of [true, false]) {
+      const worker = new FakeWorker(), transport = new browser.WorkerRpcTransport(worker, { requestTimeoutMs: 0 }), reasons = [];
+      transport.subscribeFailure((reason) => reasons.push(reason));
+      if (early) worker.emitError("");
+      const checking = transport.call("check", undefined);
+      if (!early) worker.emitError(undefined);
+      await assert.rejects(checking, (error) => userFacingError(error, "no") === APP_FILES_MISSING);
+      await assert.rejects(transport.call("check", undefined), (error) => userFacingError(error, "no") === APP_FILES_MISSING);
+      assert.equal(reasons.length, 1);
+    }
+    // One that has answered, or that says what is wrong with it, is another matter.
+    const worker = new FakeWorker(), transport = new browser.WorkerRpcTransport(worker, { requestTimeoutMs: 0 }), checking = transport.call("check", undefined);
+    worker.emit({ protocolVersion: contracts.RUNTIME_PROTOCOL_VERSION, kind: "response", requestId: worker.posted[0].requestId, ok: true, result: {} });
+    await checking;
+    const catalog = transport.call("catalog", undefined);
+    worker.emitError("");
+    await assert.rejects(catalog, /runtime worker failed/u);
+  });
+
   test("local data clearing removes only Drowse keys and pending writers", async () => {
     const values = new Map([
       ["drowse.chat.v3.fixture", "legacy tree"],

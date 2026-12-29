@@ -564,9 +564,10 @@
         void mountWorkbench();
       } else if (Workbench && snapshot.runtime.phase === "failed") {
         runtimeRecovery = snapshot.runtime.reason;
-      } else if (!mended && snapshot.runtime.phase === "failed" && snapshot.runtime.reason === APP_FILES_MISSING) {
-        // (A page that was open while a new version came out asks for an engine that is gone, and would each time it is
-        // told to try again. Loaded anew it is the new version, with the model that has been downloaded.)
+      } else if (!mended && ((snapshot.runtime.phase === "failed" && snapshot.runtime.reason === APP_FILES_MISSING) || (snapshot.phase === "failed" && snapshot.detail === APP_FILES_MISSING))) {
+        // (A page that was open while a new version came out, or that the browser had kept from the one before, asks for an
+        // engine that is gone, and would each time it is told to try again. Loaded anew it is the new version, with the
+        // model that has been downloaded.)
         mended = true;
         void recoverFromChunkLoadError(new Error("load failed for module"), "workbench", () => appController.prepareForReload());
       } else if (

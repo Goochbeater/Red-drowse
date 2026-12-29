@@ -16,6 +16,7 @@
   import type { HostedModelOption, HostedShellController, HostedShellSnapshot } from "../../lib/shell";
   import { reloadInstructions, appRefreshSafetyMessage } from "../runtime/chunkRecovery";
   import { formatBytes } from "../../lib/format/bytes";
+  import { checkAgain } from "./checkAgain";
   import DoorHeader from "./DoorHeader.svelte";
   import { keepMessage } from "./door.svelte";
   import OnItsWay from "./OnItsWay.svelte";
@@ -235,7 +236,7 @@
       <div class="say" data-catch role="alert" in:fadeIn><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
     {/if}
     {#if snapshot.phase === "unsupported" || snapshot.phase === "failed"}
-      <div class="say" data-catch role="alert" in:fadeIn><span>This browser can't run a model.<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void controller.check()}>Check again</button></div>
+      <div class="say" data-catch role="alert" in:fadeIn><span>{snapshot.phase === "failed" ? "Drowse could not check this device." : "This browser can't run a model."}<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void checkAgain(controller)}>Check again</button></div>
     {:else if model || checking}
       <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
         <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? model.modelType === "base" ? "Write the beginning of something" : "Ask something new" : "Checking this device"} aria-label="The first message of a new chat" disabled={!model || opening !== null} onkeydown={key}></textarea>
@@ -288,7 +289,7 @@
           {#each day.list as chat, i (chat.id)}
             {@const own = modelOf(chat)}{@const missing = !checking && !own?.setupComplete}
             <ChatRow {chat} {i} bind:draft today={now} at={sort === "created" ? chat.createdAt : chat.updatedAt} busy={opening === chat.id} disabled={checking || opening !== null}
-              about={[nameOf(chat), ways(chat), missing ? way?.id === chat.modelId ? "downloading" : own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : "its model can't run here" : null].filter(Boolean).join(" · ")}
+              about={[nameOf(chat), ways(chat), missing ? way?.id === chat.modelId ? "downloading" : own && own.fit !== "blocked" ? `needs ${formatBytes(own.remainingDownloadBytes)}` : snapshot.phase === "failed" ? null : "its model can't run here" : null].filter(Boolean).join(" · ")}
               more={[{ label: "Make a copy", run: () => void copy(chat) }, { label: "Download", run: () => void download(chat) }]}
               onopen={() => void open(chat)} onname={(name) => void rename(chat, name)} oncolor={(accent) => void color(chat, accent)} ondelete={() => remove(chat)} />
           {/each}

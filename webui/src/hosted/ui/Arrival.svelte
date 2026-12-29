@@ -16,6 +16,7 @@
   import { formatBytes } from "../../lib/format/bytes";
   import { topicPage } from "../../lib/standardLogits";
   import { shapeOf } from "./modelShapes";
+  import { checkAgain } from "./checkAgain";
   import { neuronsToCome, sizeOf, type Door } from "./door.svelte";
   import type { TransitionConfig } from "svelte/transition";
   import { become, leaves, lookOfButton, lookOfField, lookOfWords, type Look } from "./become";
@@ -38,7 +39,7 @@
   const { step, model } = $derived(door), base = $derived(model?.modelType === "base"), name = $derived(model?.name ?? "");
   /** Files are coming, or have come: it can be written to. */
   const writes = $derived(["asking", "coming", "stopping", "paused", "failed", "opening"].includes(step));
-  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (!navigator.onLine ? "You're offline" : door.snapshot.catalogError ? "The models can't be reached" : "Drowse can't run here") : name || "Choose a model");
+  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (!navigator.onLine ? "You're offline" : door.snapshot.catalogError ? "The models can't be reached" : door.snapshot.phase === "failed" ? "Drowse could not check this device" : "Drowse can't run here") : name || "Choose a model");
   const line = $derived(
     chat && !["checking", "unable", "blocked", "stuck"].includes(step) ? `“${chat}” ${step === "here" || step === "opening" ? "opens with it." : "opens as soon as it's here."}`
     : step === "checking" ? "Checking what this device can run."
@@ -174,7 +175,7 @@
     {:else if step === "blocked" || step === "none"}
       <div class="row" in:fadeIn={COMES}><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
     {:else if step === "unable"}
-      <div class="row" in:fadeIn={COMES}><button type="button" class="dw-button go" onclick={() => void door.controller.check()}>Check again</button></div>
+      <div class="row" in:fadeIn={COMES}><button type="button" class="dw-button go" onclick={() => void checkAgain(door.controller)}>Check again</button></div>
       {@render missing()}
     {/if}
     {#if writes}
