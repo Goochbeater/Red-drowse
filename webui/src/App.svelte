@@ -604,7 +604,7 @@
         </div>
       {:else}
         <h1 class="sr-only">{ROOMS.find(room => room.value === route.room)?.label}</h1>
-        <div class="room" hidden={route.room !== "workbench"}>
+        <div class="room" hidden={route.room !== "workbench"} in:fadeIn={{ delay: 90 }}>
           <Workbench {phone} active={route.room === "workbench"} />
         </div>
         {#if route.room === "units"}
@@ -710,7 +710,9 @@
   .loomed .strip { display: none; }
   @media (max-height: 520px) { .loomed .dw-top { display: none; } }
   .notices { max-height: 25dvh; overflow-y: auto; overscroll-behavior: contain; }
-  .rooms-host { position: relative; z-index: 1; min-width: 0; }
+  /* (What goes and what comes stand in one place: one under the other, the page would scroll to what comes.) */
+  .rooms-host { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .rooms-host > .room { grid-area: 1 / 1; min-width: 0; }
   .is-simple .rooms-host { z-index: auto; }
   .shell:not(.is-simple) { box-sizing: border-box; padding-inline: var(--shore); }
   /* Inert and hidden while booting (it still lays out, so a gliding thumb measures, and Logprob places
