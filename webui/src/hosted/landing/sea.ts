@@ -78,13 +78,13 @@ void main(){
   float deepness = clamp(log(z/reach.x)/log(reach.y/reach.x)*2.1, 0., 1.);                       // the first layer far off, the last one near
   vec3 own = mix(late, deep, deepness); told = vec2(1. - deepness, 1.);
   float rare = pow(b.y, 14.), alight = .34 + .66*c.z*c.z + 3.2*rare*(.45 + .55*sin(t*.7));
-  float crest = mix(.42, 2.1, smoothstep(-.32, .52, up.y)), haze = smoothstep(reach.y*.9, 160., z);
+  float crest = mix(.46, 2.4, smoothstep(-.32, .52, up.y)), haze = smoothstep(reach.y*.9, 160., z);
   bool light_ = frame.w < .5; float mine = grain.y*alight*crest*haze, given = grain.z*fresnel*(has.r*2.5 + has.b*1.1)*haze;
   float px = clamp(grain.x*eye.z/z, .5, 1.5)*(frame.w > .5 ? .8 + .8*rare + .3*min(1., given) : .62 + .5*rare); size = px*frame.z*2.; gl_PointSize = max(1.4, size*2.2);
   float weigh = clamp(grain.x*eye.z/z/.5, .16, 1.);
-  vec3 light = mix(own, star, clamp(.5*rare, 0., 1.))*mine + mix(own, star, clamp(.12 + .22*min(given, 1.) + has.r*.12, 0., .5))*given;
+  vec3 light = mix(own, star, clamp(.3*rare, 0., 1.))*mine + mix(own, star, clamp(.03 + .16*min(given, 1.) + has.r*.12, 0., .4))*given;
   // (By day the lights are fine as dust, and what they mirror is only the water's own colour.)
-  if(light_) light = mix(own, star, .35*rare)*mine + mix(own, deep, clamp(has.r*.8, 0., .7))*given*.62;
+  if(light_) light = mix(own, star, .15*rare)*mine + mix(own, deep, clamp(has.r*.8, 0., .7))*given*.62;
   tone = vec4(light, light_ ? mine : mine*.4 + given)*seen*weigh;
   if(tone.a*frame.w < .0006 && frame.w > .5) gl_Position = vec4(2., 2., 2., 1.);
 }`;
@@ -101,10 +101,12 @@ ${WATER}${MIRROR}
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
 /** Light thrown up from the water: bright where the waves gather it. */
 float thrown(vec2 p, float t){ float v = 0.; vec2 q = p; for(int i = 0; i < 3; i++){ q += vec2(sin(q.y*1.7 + t*(.7 + float(i)*.13) + float(i)*2.1), cos(q.x*1.5 - t*.61 + float(i)*1.3))*.62; v += abs(sin(q.x*1.1 + q.y*.4)); } v = 1. - v/3.; return pow(clamp(v*1.35, 0., 1.), 3.2); }
+/** As full as the colours of everything else on the page: many faint lights together run into gray. */
+vec3 full(vec3 hue, float by){ return pow(max(hue, vec3(1e-4)), vec3(by)); }
 /** By day the same light is colour on the paper: a thin veil over the water, the lights in it, and white where the sun strikes. */
 vec3 day(vec4 point, vec3 near, vec3 veil){
   float v = max(veil.r, max(veil.g, veil.b)) + 1e-4, p = max(point.r, max(point.g, point.b)) + 1e-4, n = max(near.r, max(near.g, near.b)) + 1e-4;
-  vec3 seen = mix(paper, veil/v, (1. - exp(-v*.8))*.44); seen = mix(seen, near/n, (1. - exp(-n*.9))*.44); seen = mix(seen, point.rgb/p, (1. - exp(-point.a*1.5))*.66);
+  vec3 seen = mix(paper, full(veil/v, 1.3), (1. - exp(-v))*.5); seen = mix(seen, full(near/n, 1.3), (1. - exp(-n*1.1))*.5); seen = mix(seen, full(point.rgb/p, 1.35), (1. - exp(-point.a*1.9))*.8);
   return seen;
 }
 void main(){
@@ -114,7 +116,7 @@ void main(){
   vec3 light = l.rgb*1.3 + (b1.rgb*.72 + b2.rgb*.6 + b3.rgb*.5)*glow;
   // Where the sea meets the night there is a breath of light.
   float over = eye.y - page.y, haze = exp(-abs(over)/(over > 0. ? 34. : 60.)); light += mix(deep, late, .35)*haze*.055*on1*smoothstep(0., .25, uv.x)*smoothstep(1., .75, uv.x);
-  float most = max(light.r, max(light.g, light.b)) + 1e-4, held = 1. - exp(-most*1.25); vec3 hue = light/most; hue = mix(hue, vec3(1.), .55*smoothstep(1.1, 3.6, most)); vec3 seen = paper + hue*held*(vec3(1.) - paper*.5); if(frame.w < .5) seen = day(l, b1.rgb, b2.rgb*.5 + b3.rgb*.5);
+  float most = max(light.r, max(light.g, light.b)) + 1e-4, held = 1. - exp(-most*1.25); vec3 hue = full(light/most, 1.7); hue = mix(hue, vec3(1.), .42*smoothstep(1.5, 4.6, most)); vec3 seen = paper + hue*held*(vec3(1.) - paper*.5); if(frame.w < .5) seen = day(l, b1.rgb, b2.rgb*.5 + b3.rgb*.5);
   // The letters, with the water's light on them.
   vec2 at = (page - stands.xy)/stands.zw; float on = at.x > 0. && at.x < 1. && at.y > 0. && at.y < 1. ? texture(letters, at).r*said : 0.;
   if(on > 0.){
