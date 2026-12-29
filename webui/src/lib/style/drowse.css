@@ -34,8 +34,14 @@
 /* ---------- the light of a picture on what stands about it: what falls where on a rim is told by lib/river/shed */
 
 @property --shed { syntax: "*"; inherits: false; }
-:where([data-catch], .seg, .icon, .dw-quiet) { position: relative; isolation: isolate; }
-[data-shed]::after {
+:where([data-catch], .seg, .glide-thumb, .icon, .dw-quiet, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow, [data-shed=""]) { position: relative; isolation: isolate; }
+/* (A field has no layer to lay it on, and that of something that scrolls would go with what is in it.) */
+[data-shed="flat"] { box-shadow: var(--shed); }
+/* (By day light is a deeper color, which can't be seen on ink.) */
+:root[data-theme="light"] { --on-ink: brightness(1.45); }
+:is(.dw-button, .glide-thumb, .send, .go, .primary, .primary-action)[data-shed=""]::after { filter: var(--on-ink, none); }
+@media (forced-colors: active) { [data-shed]::after { display: none; } [data-shed="flat"] { box-shadow: none; } }
+[data-shed=""]::after {
   --shed: inherit;
   --rim: linear-gradient(#000 0 0);
   --in: min(26px, 40%);

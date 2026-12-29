@@ -31,7 +31,7 @@
 <SitePage current="contribute" title="Contribute · Drowse" heading="Help build Drowse." lede="Drowse is open source. Here are the ways you can help.">
   <ul class="ways">
     {#each ways as way}
-      <li class="way">
+      <li class="way" data-catch>
         <h2 id={`way-${way.id}`}>{way.title}</h2>
         <p>{way.body}</p>
         <div class="actions">

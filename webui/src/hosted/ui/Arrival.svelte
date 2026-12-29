@@ -191,7 +191,7 @@
   </div>
 
   <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(door.share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
-  {#if marked}<b class="front" style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
+  {#if marked}<b class="front" data-catch style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
   {#if writes && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
 </section>
 

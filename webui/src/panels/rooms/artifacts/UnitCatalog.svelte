@@ -44,7 +44,7 @@
     </div>
   {/if}
   {#if catalog && (bound || canFetch)}
-    <div class="row">
+    <div class="row" data-catch>
       <span class="top"><span class="uid">{catalog.slug ?? catalog.repo}</span><span class="what">{catalog.repo}</span></span>
       {#if detail}<span class="meta">{detail}</span>{/if}
       {#if bound && catalog.credit}<span class="meta">{catalog.credit}</span>{/if}

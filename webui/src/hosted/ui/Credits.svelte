@@ -177,7 +177,7 @@
       </div>
       <div class="team-list">
         {#each team as member (member.name)}
-          <article class="team-member">
+          <article class="team-member" data-catch>
             <img class="portrait" src={member.portrait} width="64" height="64" alt="" />
             <div class="member-copy">
               <h3><span>{member.name}</span><VerificationBadge status={member.verification} /></h3>

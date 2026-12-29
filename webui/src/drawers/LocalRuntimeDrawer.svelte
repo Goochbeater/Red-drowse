@@ -375,7 +375,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     <div class="parts"><div class="panels">
-    <section class="panel model-card">
+    <section class="panel model-card" data-catch>
       <div class="model-heading">
         <div class="model-copy">
           <h3>{selectedModelName ?? "No model open"}</h3>
@@ -407,9 +407,9 @@
       {/if}
     </section>
 
-    <section class="panel"><ResetSettings full /></section>
+    <section class="panel" data-catch><ResetSettings full /></section>
 
-    <section class="panel tools-card">
+    <section class="panel tools-card" data-catch>
       <div class="section-head">
         <div>
           <h3>Included files and additions</h3>
@@ -468,7 +468,7 @@
 
     <Expander bind:open={filesOpen} label="Storage and downloads">
       <div class="disclosure-stack">
-        <section class="subsection">
+        <section class="subsection" data-catch>
           <div class="section-head">
             <div>
               <h3>Space on this device</h3>
@@ -487,7 +487,7 @@
           </dl>
         </section>
 
-        <section class="subsection" aria-label="Downloaded models">
+        <section class="subsection" data-catch aria-label="Downloaded models">
           <h3>Downloaded models</h3>
           {#if snapshot.installedModelVariantIds.length === 0}
             <p class="empty">No model is downloaded.</p>
@@ -509,7 +509,7 @@
           {/if}
         </section>
 
-        <section class="subsection">
+        <section class="subsection" data-catch>
           <h3>Downloaded additions</h3>
           {#if deletablePackIds.length === 0}
             <p class="empty">No additional feature or R lens packs are downloaded.</p>
@@ -539,7 +539,7 @@
 
     <Expander bind:open={dataOpen} label="Reset and technical details">
       <div class="disclosure-stack">
-        <section class="subsection danger-zone">
+        <section class="subsection danger-zone" data-catch>
           <h3>Clear local data</h3>
           <p>Remove every Drowse model, tool, conversation, response control, and preference stored by this site.</p>
           {#if confirmClear}

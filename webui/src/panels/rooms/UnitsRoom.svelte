@@ -422,7 +422,7 @@
         <Segmented label="Which side of attention" value={side} onchange={(v) => { side = v; sel = null; }}
           options={[{ value: "ov", label: "Output", hint: "What was carried to it" }, { value: "q", label: "Query", hint: "What it looked for" }, { value: "k", label: "Key", hint: "What later tokens found it by" }]} />
       {/if}
-      <div class="search">
+      <div class="search" data-catch>
         <Icon name="search" size={18} />
         <label class="sr-only" for="unit-q">Search units</label>
         <input id="unit-q" type="search" autocomplete="off" spellcheck="false" bind:this={search} value={query}

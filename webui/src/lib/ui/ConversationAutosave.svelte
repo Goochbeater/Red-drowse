@@ -112,7 +112,7 @@
 </script>
 
 {#if savedConversationState.status === "error"}
-  <div class="autosave-error" role="alert">
+  <div class="autosave-error" data-catch role="alert">
     <span>{savedConversationState.error}</span>
     <button type="button" class="dw-text" onclick={() => void flush().catch(() => undefined)}>Retry</button>
     <button type="button" class="dw-quiet" onclick={() => openDrawer("save_conversation")}>Save or back up</button>

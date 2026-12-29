@@ -39,7 +39,7 @@
   const leave = (event: KeyboardEvent, run: () => void) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); run(); } };
 </script>
 
-<li data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:now class:busy in:fadeIn={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
+<li data-catch={now || busy ? "" : undefined} data-saved-conversation={chat.id} data-accent={chat.accent ?? "purple"} class:now class:busy in:fadeIn={{ delay: Math.min(stagger(i), 160), duration: 220 }} out:expand={{ duration: 200 }}>
   <div class="in">
     {#if draft?.id === chat.id}
       <form use:takes class="name" onsubmit={(event) => { event.preventDefault(); named(); }}><input use:held bind:value={draft.name} maxlength="120" aria-label="A name for this chat" onblur={named} onkeydown={(event) => leave(event, () => { draft = null; })} /></form>

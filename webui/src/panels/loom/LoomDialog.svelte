@@ -374,7 +374,7 @@
     out:fadeOut
   ></div>
   <div
-    class="loom-modal"
+    class="loom-modal" data-catch
     role="dialog"
     aria-modal="true"
     aria-labelledby="loom-modal-title"

@@ -72,7 +72,7 @@
     : series.measured ? `Split-half difference by layer, ${rangeText(series.split).replace("–", " to ")}` : `Holds ${coveredText(series)}`);
 </script>
 
-<div class="card">
+<div class="card" data-catch>
   <div class="card-top">
     <div class="id"><span class="name" class:none={!row}>{row?.source ?? "None"}</span>{#if meta}<span class="meta">{meta}</span>{/if}</div>
     <span class="meta" data-tip={SITE_TIPS[site]}>{where}</span>

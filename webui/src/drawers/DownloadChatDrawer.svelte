@@ -80,7 +80,7 @@
       <span class="meta">File name</span>
       <input id="chat-download-name" bind:value={name} maxlength="120" required autocomplete="off" />
     </label>
-    <div class="file-summary">
+    <div class="file-summary" data-catch>
       <span class="filename">{filename}</span>
       <span class="meta" aria-label="Backup size" data-bytes={blob.size}>{blob.size.toLocaleString()} bytes</span>
     </div>

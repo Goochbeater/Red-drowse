@@ -459,7 +459,7 @@
     {:else}
       <!-- Column heads: the anchor and each reply compared with it. -->
       <div class="columns" class:unified={layout === "unified"}>
-        <div class="col anchor-col">
+        <div class="col anchor-col" data-catch>
           <header class="col-header">
             <span class="col-tag">A</span>
             <span class="meta">{anchorId?.slice(0, 12) ?? ""}</span>
@@ -467,7 +467,7 @@
           <p class="col-preview">{nodePreview(anchorId ?? "")}</p>
         </div>
         {#each ids.slice(1) as otherId, otherIdx (otherId)}
-          <div class="col">
+          <div class="col" data-catch>
             <header class="col-header">
               <span class="col-tag">B{ids.length > 2 ? otherIdx + 1 : ""}</span>
               <span class="meta">{otherId.slice(0, 12)}</span>
@@ -545,7 +545,7 @@
               {@const tokensA = panelTokensA(d.per_token)}
               {@const tokensB = panelTokensB(d.per_token)}
               <div class="text-grid">
-                <div class="text-pane">
+                <div class="text-pane" data-catch>
                   <span class="pane-label">A</span>
                   <div class="text-body">
                     {#if tokensA.length > 0}
@@ -566,7 +566,7 @@
                     {/if}
                   </div>
                 </div>
-                <div class="text-pane">
+                <div class="text-pane" data-catch>
                   <span class="pane-label">B{ids.length > 2 ? diffIdx + 1 : ""}</span>
                   <div class="text-body">
                     {#if tokensB.length > 0}
@@ -590,7 +590,7 @@
                 </div>
               </div>
             {:else}
-              <div class="unified-body">
+              <div class="unified-body" data-catch>
                 {#each d.text as span, idx (idx)}
                   <span
                     class="tok-span"

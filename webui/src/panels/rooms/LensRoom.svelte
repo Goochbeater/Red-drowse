@@ -149,7 +149,7 @@
         {#each grid.watched as { id, text } (id)}
           <span class="own" class:on={view.shade === id}><button type="button" class="by" aria-pressed={view.shade === id} onclick={() => (view.shade = view.shade === id ? "top" : id)}><Token token={text} /></button><button type="button" class="x" aria-label="Stop watching {text}" onclick={() => drop(id)}><Icon name="close" size={14} /></button></span>
         {/each}
-        <form onsubmit={watch}><Icon name="search" size={16} /><input aria-label="A word to follow" placeholder="Follow a word" autocomplete="off" spellcheck="false" enterkeyhint="search" bind:value={word} oninput={() => (wrong = "")} /></form>
+        <form data-catch onsubmit={watch}><Icon name="search" size={16} /><input aria-label="A word to follow" placeholder="Follow a word" autocomplete="off" spellcheck="false" enterkeyhint="search" bind:value={word} oninput={() => (wrong = "")} /></form>
         {#if wrong}<span class="meta wrong" role="status">{wrong}</span>{/if}
       </div>
     </div>

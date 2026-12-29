@@ -483,7 +483,7 @@
         </section>
 
         {#if buildSubmitted && buildValidation.length}
-          <ul id="template-build-errors" class="sk-errs" role="status" aria-live="polite">
+          <ul id="template-build-errors" class="sk-errs" data-catch role="status" aria-live="polite">
             {#each buildValidation as e (e)}<li>{e}</li>{/each}
           </ul>
         {/if}

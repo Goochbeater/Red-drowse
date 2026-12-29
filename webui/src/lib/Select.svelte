@@ -321,7 +321,7 @@
     <ul
       bind:this={listbox}
       id={`${uid}-listbox`}
-      class="sk-select-popover t-dropdown"
+      class="sk-select-popover t-dropdown" data-catch
       popover="manual"
       style={popoverStyle}
       role="listbox"
