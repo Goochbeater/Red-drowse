@@ -8,6 +8,7 @@
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
 
   let { controller }: { controller?: HostedShellController } = $props();
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
   let App = $state.raw<Component<{ controller?: HostedShellController }> | null>(null), home = $state(true), opening = false;
 
   type Parts = [typeof import("./HostedRoot.svelte"), typeof import("../runtime/networkState"), typeof import("../landing/crossing"), typeof import("../../lib/river/stage.svelte"), typeof import("./modelShapes"), typeof import("./entryMemory")];
@@ -49,6 +50,7 @@
   onMount(() => { addEventListener("popstate", back, true); return () => removeEventListener("popstate", back, true); });
 </script>
 
-{#if !App}<PwaUpdatePrompt />{/if}
+<!-- (That it is ready offline is said here only to somebody who is: the first thing seen is the sea.) -->
+{#if !App}<PwaUpdatePrompt showOfflineReady={offline} />{/if}
 {#if home}<Landing onnear={near} onopen={(parts) => void open(parts)} going={App !== null} />{/if}
 {#if App}<App {controller} />{/if}

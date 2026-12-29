@@ -2,6 +2,7 @@
   import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "../../lib/theme";
   import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
+  import { homeward } from "./name";
   import SettingsOver from "./SettingsOver.svelte";
 
   // The public pages' header, laid out as the app's is: the name set in type is the mark, then the pages as quiet links
@@ -23,7 +24,7 @@
 
 <header bind:clientWidth={w} class="page-header" class:home={current === "home"}>
   <!-- (The homepage says the name and offers the way in itself, large.) -->
-  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href="/" aria-label="Drowse home" translate="no">drowse</a></div>{/if}
+  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href="/" aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a></div>{/if}
   {#if siteNavigation}
     <nav aria-label="Primary navigation">
       {#each PAGES as { label, href, at } (at)}<a {href} aria-current={current === at ? "page" : undefined}>{label}</a>{/each}
@@ -56,7 +57,7 @@
   @media (max-width: 720px) { .wide { display: none; } }
   .page-leading { grid-area: leading; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
   .page-header.home { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nav end"; }
-  .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; view-transition-name: drowse-mark; }
+  .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   nav { grid-area: nav; display: flex; align-items: center; gap: var(--s5); min-width: 0; overflow-x: auto; scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
   nav a { flex: none; color: var(--ink3); font: var(--type-small); white-space: nowrap; transition: color var(--fast) var(--ease); }

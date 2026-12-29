@@ -7,6 +7,7 @@
   import { sheet } from "../../lib/ink/change";
   import CapabilityDemo from "./CapabilityDemo.svelte";
   import Later from "../landing/Later.svelte";
+  import { comes } from "../landing/comes";
   import type HeroLight from "../landing/HeroLight.svelte";
   import type NightTop from "../landing/Top.svelte";
   import SiteHeader from "./SiteHeader.svelte";
@@ -56,7 +57,8 @@
 
   // The river of the first picture is laid along the words where they stand, once there is one.
   let Light = $state.raw<Component<Parameters<typeof HeroLight>[1]> | null>(null);
-  let figure: HTMLElement, said: HTMLElement, across = $state(0), high = $state(0), typeset = $state(0);
+  let figure: HTMLElement, said: HTMLElement, across = $state(0), high = $state(0), typeset = $state(0), flows = $state(false);
+  const WRITTEN = { written: true };
   const rows: HTMLElement[] = $state([]);
   const wide = $derived(across < 720 ? 62 : Math.min(124, 52 + across * 0.04));
   const laid = $derived.by(() => {
@@ -71,7 +73,7 @@
   });
 
   // The first picture: the name and the button over a sea of light, loaded after them. (../landing/Top.svelte)
-  let Top = $state.raw<Component<Parameters<typeof NightTop>[1]> | null>(null), top = $state<HTMLElement | null>(null), name = $state<HTMLElement | null>(null), foot = $state<HTMLElement | null>(null), way = $state<HTMLElement | null>(null), lit = $state(false);
+  let Top = $state.raw<Component<Parameters<typeof NightTop>[1]> | null>(null), top = $state<HTMLElement | null>(null), name = $state<HTMLElement | null>(null), foot = $state<HTMLElement | null>(null), way = $state<HTMLElement | null>(null);
 
   // The prerendered page states the requirement; the probe only adds whether this browser meets it.
   let webGpu = $state<"unknown" | "available" | "unavailable">("unknown");
@@ -234,26 +236,26 @@
   <SiteHeader current="home" />
 
   <main id="main" tabindex="-1">
-    <section class="hero" class:lit bind:this={top} aria-labelledby="hero-title">
-      {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onready={(own) => { lit = own; }} onhand={(own) => { hand = own; }} />{/if}
+    <section class="hero" bind:this={top} aria-labelledby="hero-title">
+      {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onhand={(own) => { hand = own; }} />{/if}
       <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>drowse</span><i bind:this={foot} aria-hidden="true"></i></h1>
       <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open Drowse</a>
     </section>
 
     <section class="example" aria-labelledby="example-title">
       <div class="section-intro">
-        <h2 id="example-title">See inside your model.</h2>
-        <p class="section-description">Run a language model on your device. See what it expected at every word and how its replies change when you change what happens inside it.</p>
+        <h2 id="example-title" use:comes={WRITTEN}>See inside your model.</h2>
+        <p class="section-description" use:comes>Run a language model on your device. See what it expected at every word and how its replies change when you change what happens inside it.</p>
       </div>
       <figure class="reading" aria-labelledby="reading-title" bind:this={figure} bind:clientWidth={across} bind:clientHeight={high}>
-        {#if Light && laid}<Light {...laid} />{/if}
-        <div class="sentence">
+        {#if Light && laid}<Light {...laid} {flows} />{/if}
+        <div class="sentence" use:comes={{ then: () => { flows = true; } }}>
           <p class="from" id="reading-title"><span>{heroModel}</span><span>{heroSteering}</span></p>
           <p class="said" bind:this={said}>{heroContext} <span class="slot" aria-live="polite" use:sheet.says={shown.token.trim()}>{written.token.trim()}</span></p>
         </div>
         <div class="next" role="group" aria-label={`What ${heroModel} expected after “${heroContext}”. Choose one to put it in the sentence.`} onpointerleave={() => (pointed = null)} onfocusout={leave}>
           {#each heroNext as next, i (next.token)}
-            <button type="button" class="row" bind:this={rows[i]} aria-pressed={next === chosen} class:on={next === shown} style:--p={next.p} style:--size={Math.sqrt(next.p / heroNext[0].p)} onclick={() => (chosen = next)} onpointerenter={() => (pointed = next)} onfocus={() => (pointed = next)}>
+            <button type="button" class="row" use:comes={{ after: 420 + 70 * i }} bind:this={rows[i]} aria-pressed={next === chosen} class:on={next === shown} style:--p={next.p} style:--size={Math.sqrt(next.p / heroNext[0].p)} onclick={() => (chosen = next)} onpointerenter={() => (pointed = next)} onfocus={() => (pointed = next)}>
               <span class="word">{next.token.trim()}</span>
               <span class="pct">{percent(next.p)}{next.wrote ? " · it wrote this" : ""}</span>
             </button>
@@ -263,22 +265,22 @@
     </section>
 
     <div class="who">
-      <p class="audience">For research, for teaching and for anyone curious about how language models work.</p>
-      <p class="trust-line">Open source. The model runs on your device and your work stays there. <a href="/privacy">What leaves your device <span aria-hidden="true">→</span></a></p>
+      <p class="audience" use:comes>For research, for teaching and for anyone curious about how language models work.</p>
+      <p class="trust-line" use:comes>Open source. The model runs on your device and your work stays there. <a href="/privacy">What leaves your device <span aria-hidden="true">→</span></a></p>
     </div>
 
     <section class="capabilities" id="what-you-can-do" aria-labelledby="capabilities-title">
       <div class="section-intro">
-        <h2 id="capabilities-title">Test what shapes a reply.</h2>
-        <p class="section-description">Ask a question. Change something inside the model and ask again. All of it happens in your browser, so there is no notebook or server to set up.</p>
+        <h2 id="capabilities-title" use:comes={WRITTEN}>Test what shapes a reply.</h2>
+        <p class="section-description" use:comes>Ask a question. Change something inside the model and ask again. All of it happens in your browser, so there is no notebook or server to set up.</p>
       </div>
       <ol>
         {#each capabilities as capability, i (capability.title)}
           <li>
-            <div class="told"><h3>{capability.title}</h3><p>{capability.body}</p></div>
-            {#if i === 0}<Later early load={() => import("../sample/Sample.svelte")} props={{ technical: view.mode === "technical" }} high="var(--{view.mode === 'technical' ? 'grid' : 'sample'})" />
-            {:else if i === 1}<div class="demo-panel"><CapabilityDemo onready={demoReady} /></div>
-            {:else}<Later load={() => import("../landing/Ways.svelte")} props={{}} high="var(--ways)" />{/if}
+            <div class="told"><h3 use:comes={WRITTEN}>{capability.title}</h3><p use:comes>{capability.body}</p></div>
+            {#if i === 0}<Later early={1500} load={() => import("../sample/Sample.svelte")} props={{ technical: view.mode === "technical" }} high="var(--{view.mode === 'technical' ? 'grid' : 'sample'})" />
+            {:else if i === 1}<div class="demo-panel" use:comes><CapabilityDemo onready={demoReady} /></div>
+            {:else}<Later early={3200} load={() => import("../landing/Ways.svelte")} props={{}} high="var(--ways)" />{/if}
           </li>
         {/each}
       </ol>
@@ -286,17 +288,17 @@
 
     <section class="models" id="models" aria-labelledby="models-title">
       <div class="section-intro">
-        <h2 id="models-title">Choose a model.</h2>
-        <p class="section-description">Use a chat model for conversation or a base model for text completion. Drowse checks what your device can run when you open the app.</p>
+        <h2 id="models-title" use:comes={WRITTEN}>Choose a model.</h2>
+        <p class="section-description" use:comes>Use a chat model for conversation or a base model for text completion. Drowse checks what your device can run when you open the app.</p>
       </div>
       <div class="model-groups">
         {#each modelGroups as group (group.id)}
           <section class="model-group" class:wide={group.models.length > 6} aria-labelledby={`${group.id}-title`}>
-            <h3 id={`${group.id}-title`}>{group.title}</h3>
-            <p>{group.description}</p>
+            <h3 id={`${group.id}-title`} use:comes>{group.title}</h3>
+            <p use:comes>{group.description}</p>
             <ul class="model-list" style:--rows={Math.ceil(group.models.length / 2)}>
               {#each group.models as model (model.id)}
-                <li>
+                <li use:comes>
                   <a class="model-row" href={`/app?choose=1&model=${encodeURIComponent(model.id)}`} data-model={model.id}>
                     {@render glyph(model.id)}
                     <span class="model-copy"><strong>{model.name}</strong><span>{model.provider}</span></span>
@@ -308,14 +310,14 @@
           </section>
         {/each}
       </div>
-      <p class="model-note">Gemma 3 270M and Olmicro 275M keep 16-bit weights where the larger models use 4-bit. Each download is nearly the size of Gemma 3 1B's.</p>
+      <p class="model-note" use:comes>Gemma 3 270M and Olmicro 275M keep 16-bit weights where the larger models use 4-bit. Each download is nearly the size of Gemma 3 1B's.</p>
     </section>
 
     <section class="guide" id="requirements" aria-labelledby="requirements-title">
-      <h2 id="requirements-title">What you need.</h2>
+      <h2 id="requirements-title" use:comes={WRITTEN}>What you need.</h2>
       <ul class="facts">
         {#each requirements as item (item.title)}
-          <li>
+          <li use:comes>
             <h3>{item.title}</h3>
             <p>{item.body}{#if item === requirements[0]}{" "}<span class="requirement" data-webgpu={webGpu}>{requirement}</span>{/if}</p>
           </li>
@@ -325,12 +327,12 @@
 
     <section class="guide" id="glossary" aria-labelledby="glossary-title">
       <div class="section-intro">
-        <h2 id="glossary-title">Words you'll see.</h2>
-        <p class="section-description">Standard Logits shows in pictures what they stand for and how a model works. <a href={`${STANDARD_LOGITS}/topics`} target="_blank" rel="noopener">Learn more <span aria-hidden="true">↗</span></a></p>
+        <h2 id="glossary-title" use:comes={WRITTEN}>Words you'll see.</h2>
+        <p class="section-description" use:comes>Standard Logits shows in pictures what they stand for and how a model works. <a href={`${STANDARD_LOGITS}/topics`} target="_blank" rel="noopener">Learn more <span aria-hidden="true">↗</span></a></p>
       </div>
       <dl class="words">
         {#each glossary as entry (entry.term)}
-          <div>
+          <div use:comes>
             <dt>{entry.term}</dt>
             <dd>{entry.definition}</dd>
           </div>
@@ -339,11 +341,11 @@
     </section>
 
     <section class="guide" id="faq" aria-labelledby="faq-title">
-      <h2 id="faq-title">Common questions.</h2>
+      <h2 id="faq-title" use:comes={WRITTEN}>Common questions.</h2>
       <!-- Native details, so the answers open without script and for find-in-page. -->
       <div class="faq">
         {#each faq as item (item.question)}
-          <details>
+          <details use:comes>
             <summary>{item.question}<Icon name="down" /></summary>
             <p>{#if item.link}{item.answer[0]}<a href={item.link.href}>{item.link.label}</a>{item.answer[1]}{:else}{item.answer[0]}{/if}</p>
           </details>
@@ -352,8 +354,8 @@
     </section>
 
     <section class="closing" aria-label="Open the app">
-      <Later load={() => import("../landing/Rest.svelte")} props={{}} />
-      <div class="closing-action">
+      <Later early={4600} load={() => import("../landing/Rest.svelte")} props={{}} />
+      <div class="closing-action" use:comes>
         <a class="primary-action" href="/app">Open Drowse</a>
         <p>You choose a model inside.</p>
       </div>
@@ -369,6 +371,7 @@
   .skip-link { position: fixed; z-index: 60; top: var(--s2); inset-inline-start: var(--s2); padding: var(--s2) var(--s4); border-radius: var(--r-pill); background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 calc(-100% - var(--s4)); transition: translate var(--fast) var(--ease); }
   .skip-link:focus { translate: 0 0; }
   .landing-shell { position: relative; display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
+  @media screen { .landing-shell :global(.to-come) { opacity: 0; } }
   .going { position: fixed; inset: 0; overflow: clip; pointer-events: none; }
   .going main > :not(.hero), .going > :global(footer) { visibility: hidden; }
   main { --in: max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(88px, 13vh, 168px); }
@@ -381,11 +384,11 @@
   h3, dt { color: var(--ink); font: 600 18px/26px var(--display); letter-spacing: -0.005em; }
 
   /* The name over the sea. (The picture goes up behind the header, and on under the fold until it has gone out.) */
-  .hero { --under: 16svh; position: relative; display: grid; justify-items: center; align-content: start; box-sizing: border-box; height: 100svh; margin-top: -72px; padding-top: 72px; }
-  .hero h1 { position: relative; z-index: 1; margin-top: clamp(12px, 12.5svh, 170px); font: 600 min(21.5vw, 38svh)/1 var(--display); letter-spacing: -0.03em; transition: color 0.6s var(--ease); }
-  .hero h1 span { view-transition-name: drowse-mark; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .hero { --under: 16svh; --over: 72px; position: relative; display: grid; justify-items: center; align-content: start; box-sizing: border-box; height: 100svh; margin-top: calc(-1 * var(--over)); padding-top: var(--over); }
+  .hero h1 { position: relative; z-index: 1; margin-top: calc(var(--home-name-top) - var(--over)); font: 600 var(--home-name-size)/1 var(--display); letter-spacing: -0.03em; }
+  /* (With the water's light on the foot of its letters.) */
+  .hero h1 span { background: linear-gradient(var(--ink) 45%, color-mix(in oklab, var(--ink) 86%, var(--late))) text; -webkit-text-fill-color: transparent; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
   .hero h1 i { display: inline-block; width: 0; height: 0; }
-  .hero.lit h1 { color: transparent; }
   .hero .primary-action { position: relative; z-index: 1; margin-top: clamp(14px, 3.4svh, 40px); }
   .primary-action { display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 26px; background: var(--ink); color: var(--paper); font: 600 17px/24px var(--text); white-space: nowrap; transition: none; }
 
@@ -481,8 +484,7 @@
   }
   @media (max-width: 720px) {
     main { gap: 88px; }
-    .hero { margin-top: -64px; padding-top: 64px; }
-    .hero h1 { margin-top: 19svh; font-size: min(27vw, 36svh); }
+    .hero { --over: 64px; }
     .reading { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); min-height: 380px; margin-top: 28px; }
     .sentence { padding-bottom: 0; }
     .next { margin: 34px 0 0 46%; }
@@ -496,7 +498,6 @@
   /* A phone on its side: the name steps up, so there is a sea to look at. */
   @media (max-height: 520px) {
     .hero { --under: 34svh; }
-    .hero h1 { margin-top: 0; font-size: min(17vw, 29svh); }
     .hero .primary-action { margin-top: 6px; }
   }
   @media (forced-colors: active) { .primary-action { border: 1px solid ButtonText; } .row[aria-pressed="true"] { outline: 1px solid Highlight; } }
