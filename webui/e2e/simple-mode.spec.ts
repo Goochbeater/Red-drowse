@@ -288,6 +288,33 @@ test("on a phone the reading of a word comes up without horizontal overflow", as
   await noOverflow(page);
 });
 
+test("a word that was only pointed at doesn't stay in the answer once its reading is closed", async ({ page }) => {
+  await openSimple(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await ask(page, "Why does ice float?");
+  const said = await reply(page).textContent();
+  await reply(page).locator(".w").nth(2).click();
+  const other = reading(page).getByRole("button", { name: /, \d+(\.\d+)?%$/ }).nth(1), box = (await other.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2 - 12, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+  await expect(reply(page)).not.toHaveText(said!);
+  await page.keyboard.press("Escape");
+  await expect(reading(page)).toHaveCount(0);
+  await expect(reply(page)).toHaveText(said!);
+  await expect(reply(page).locator(".w.later")).toHaveCount(0);
+});
+
+test("the menu of an answer stays in a small window and clear of the header", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  await page.getByRole("button", { name: "More", exact: true }).last().click();
+  const menu = page.getByRole("menu", { name: "More for this reply", exact: true }), [box, header] = [(await menu.boundingBox())!, (await page.getByRole("group", { name: "View", exact: true }).boundingBox())!];
+  expect(box.x + box.width).toBeLessThanOrEqual(352);
+  expect(box.y).toBeGreaterThanOrEqual(header.y + header.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(640);
+});
+
 test("on a phone a word at the end of a long chat comes above the sheet when it is pressed", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openSimple(page);

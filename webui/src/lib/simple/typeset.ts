@@ -3,7 +3,7 @@
 // the text itself is never changed. While a reply is being written, a mark that isn't finished is held back, so nothing
 // shows as a star and then turns into bold.
 export interface Piece { /** The token it belongs to. */ token: number; text: string; strong: boolean; em: boolean; code: boolean }
-export interface Block { kind: "p" | "h" | "li" | "quote" | "pre" | "rule"; /** A heading's rank, a list's depth. */ level: number; /** "•", or a number as written. */ mark: string; /** Where it begins: it keeps its key while the reply grows. */ at: number; pieces: Piece[] }
+export interface Block { kind: "p" | "h" | "li" | "quote" | "pre" | "rule" | "table"; /** A heading's rank, a list's depth. */ level: number; /** "•", or a number as written. */ mark: string; /** Where it begins: it keeps its key while the reply grows. */ at: number; pieces: Piece[]; /** A table's rows, its headings first, each cell as pieces. */ rows?: Piece[][][]; /** How wide its columns are, in percent. */ wide?: number[] }
 
 const STRONG = 1, EM = 2, CODE = 4, GONE = 8;
 const HELD = /^\s*(?:#{1,6}|[-*+•]|\d{1,3}[.)]?|`{1,3}[\w-]*|>|[-*_]{2,})\s*$/;
@@ -47,6 +47,25 @@ function inline(text: string, a: number, b: number, bits: Uint8Array, open: bool
   }
 }
 
+/** The line under a table's headings. */
+const RULED = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+/** The cells of a table's row in text[a, b): from and to of each. A `\|` is a letter like any other. */
+function cells(text: string, a: number, b: number, bits: Uint8Array): [number, number][] {
+  const out: [number, number][] = [];
+  let from = text.indexOf("|", a) + 1;
+  for (let n = from; n <= b; n += 1) {
+    if (n < b && text[n] === "\\" && text[n + 1] === "|") { bits[n] |= GONE; n += 1; continue; }
+    if (n < b && text[n] !== "|") continue;
+    let to = n;
+    const bare = n === b && !text.slice(from, b).trim();
+    while (from < to && /\s/.test(text[from])) from += 1;
+    while (to > from && /\s/.test(text[to - 1])) to -= 1;
+    if (!bare) out.push([from, to]);
+    from = n + 1;
+  }
+  return out;
+}
+
 /** The tokens of a reply as blocks of pieces. `writing`: it isn't finished. */
 export function typeset(tokens: readonly { text: string }[], writing = false): Block[] {
   let text = "";
@@ -69,11 +88,21 @@ export function typeset(tokens: readonly { text: string }[], writing = false): B
     flush();
     return out;
   };
-  let block: { kind: Block["kind"]; level: number; mark: string; at: number; from: number; to: number } | null = null, fence = false;
+  let block: { kind: Block["kind"]; level: number; mark: string; at: number; from: number; to: number } | null = null, fence = false, rows: [number, number][] = [];
   const close = (open = false) => {
     if (!block) return;
     const { kind, level, mark, at: begins, from, to } = block;
     let a = from;
+    if (kind === "table") {
+      const set = rows.map(([a, b], r) => cells(text, a, b, bits).map(([from, to], c, all) => { inline(text, from, to, bits, open && r === rows.length - 1 && c === all.length - 1); return pieces(from, to); }));
+      // (How wide its columns are is known with the headings, so that they stay as they are while the rows are written: room for the longest word of each, and more for the last, where the long texts are.)
+      const many = set[0].length, longest = (cell: Piece[]) => Math.max(0, ...cell.map(({ text }) => text).join("").split(/\s+/).map((word) => word.length));
+      const asks = set[0].map((cell, c) => Math.min(14, Math.max(7, longest(cell))) * (many > 2 && c === many - 1 ? 1.5 : 1)), all = asks.reduce((sum, ask) => sum + ask, 0);
+      const even = set.filter((row, r) => !r || row.some((cell) => cell.length)).map((row) => Array.from({ length: many }, (_, c) => (c < many - 1 ? row[c] ?? [] : row.slice(c).flat())));
+      blocks.push({ kind, level, mark, at: begins, pieces: even.flat(2), rows: even, wide: asks.map((ask) => (100 * ask) / all) });
+      block = null;
+      return;
+    }
     if (kind !== "pre") { while (a < to && /\s/.test(text[a])) a += 1; inline(text, a, to, bits, open); }
     const own = pieces(a, to);
     if (own.length || kind === "li" || kind === "rule") blocks.push({ kind, level, mark, at: begins, pieces: own });
@@ -82,7 +111,21 @@ export function typeset(tokens: readonly { text: string }[], writing = false): B
   for (let a = 0; a < text.length;) {
     const nl = text.indexOf("\n", a), b = nl < 0 ? text.length : nl, line = text.slice(a, b), last = nl < 0;
     if (writing && last && HELD.test(line) && !fence) break;
-    const ticks = /^\s*```/.test(line);
+    const ticks = /^\s*```/.test(line), row = !fence && /^\s*\|/.test(line);
+    if (block?.kind === "table" && !row) close();
+    if (row && block?.kind === "table") { rows.push([a, b]); block.to = b; a = b + 1; continue; }
+    if (row) {
+      // (Headings are shown when all of them are there: how many there are is how wide the columns will be.)
+      if (writing && last) break;
+      const end = text.indexOf("\n", b + 1), below = text.slice(b + 1, end < 0 ? text.length : end);
+      if (RULED.test(below) || (writing && end < 0 && /^[\s|:-]*$/.test(below))) {
+        close();
+        block = { kind: "table", level: 0, mark: "", at: a, from: a, to: b };
+        rows = [[a, b]];
+        a = end < 0 ? text.length : end + 1;
+        continue;
+      }
+    }
     if (fence) {
       if (ticks) { close(); fence = false; }
       else if (block) block.to = b;

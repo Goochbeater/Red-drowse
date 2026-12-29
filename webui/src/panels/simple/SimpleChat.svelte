@@ -277,6 +277,10 @@
   /** The keyboard goes into the menu with it, and up and down in it. */
   function menuKeys(node: HTMLElement) {
     const all = (): HTMLElement[] => [...node.querySelectorAll<HTMLElement>("[role='menuitem']:not(:disabled)")];
+    // (It stays in the window and clear of what is above and below the chat: over the button where there is room, else under it, else beside it.)
+    const box = node.getBoundingClientRect(), by = node.parentElement!.getBoundingClientRect(), over = box.right - column.getBoundingClientRect().right, lack = place.top + 6 - box.top;
+    if (over > 0) node.style.left = `${-over}px`;
+    if (lack > 0) node.style.bottom = by.bottom + 12 + box.height < place.h - foot ? `${-box.height - 6}px` : `calc(100% + ${6 - lack}px)`;
     all()[0]?.focus({ preventScroll: true });
     node.addEventListener("keydown", (event) => {
       const items = all(), at = items.indexOf(document.activeElement as HTMLElement), to = event.key === "ArrowDown" ? (at + 1) % items.length : event.key === "ArrowUp" ? (at - 1 + items.length) % items.length : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;

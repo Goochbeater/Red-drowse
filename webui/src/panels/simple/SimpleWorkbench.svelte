@@ -93,14 +93,19 @@
 
   /** Another word is being looked at: the chat shows it in its place, with what would be written anew after it held back. */
   function over(option: Option | null): void {
-    const spot = simpleUi.reading;
-    if (!spot || place.narrow || genStatus.active) return;
-    chat?.swap(spot.turnIdx, spot.channel, spot.tokenIdx, option && !option.chosen ? option.text : null);
+    const text = option && !option.chosen ? option.text : null, spot = simpleUi.reading;
+    // (It is taken back where it was put, also when nothing is read any more or a word of another answer is.)
+    if (tried && (text === null || !spot || spot.turnIdx !== tried.turnIdx || spot.channel !== tried.channel)) { chat?.swap(tried.turnIdx, tried.channel, tried.tokenIdx, null); tried = null; }
+    if (text === null || !spot || place.narrow || genStatus.active) return;
+    tried = spot;
+    chat?.swap(spot.turnIdx, spot.channel, spot.tokenIdx, text);
   }
+  let tried: NonNullable<typeof simpleUi.reading> | null = null;
   async function fork(act: (node: string, raw: number) => Promise<void>, text: string): Promise<void> {
     const spot = simpleUi.reading, turn = readTurn, token = spot && turn ? (spot.channel === "thinking" ? turn.thinkingTokens : turn.tokens)?.[spot.tokenIdx] : null, raw = token ? replayIndex(token) : null;
     if (!spot || !turn?.nodeId || raw === null) return;
     if (genStatus.active) sendStop();
+    tried = null;
     chat?.swap(spot.turnIdx, spot.channel, spot.tokenIdx, text, true);
     simpleUi.versus = null;
     // Beside the chat the reading stays, to try another; a sheet goes, to show what is being written.

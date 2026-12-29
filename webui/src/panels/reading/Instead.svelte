@@ -33,7 +33,7 @@
   } = $props();
 
   let over = $state<number | null>(null), taken = $state<number | null>(null), own = $state("");
-  // (Only a moment's stay counts: a hand on its way to somewhere else changes nothing.)
+  // (Only a moment's stay counts: a hand on its way to somewhere else changes nothing, nor does a row that comes to lie under a pointer at rest.)
   let resting: ReturnType<typeof setTimeout> | null = null, seen = false;
   function look(i: number | null): void {
     if (over === i) return;
@@ -99,7 +99,7 @@
     {#if option}
       <div role="listitem" class="row" style:left="{lead.room}px" style:top="{top}px" style:height="{height}px">
         <button type="button" class:chosen={option.chosen} disabled={still || option.chosen} style:padding-left="{rows.end - lead.room + 10}px" aria-label="{formatTokenDisplay(option.text)}, {percent(p)}{option.chosen ? ', what it wrote' : ''}"
-          onpointerenter={(event) => { if (!still && event.pointerType !== "touch") look(option.chosen ? null : i); }} onpointerleave={() => look(null)} onfocus={(event) => { if (event.currentTarget.matches(":focus-visible")) look(option.chosen ? null : i); }} onblur={() => look(null)}
+          onpointermove={(event) => { if (!still && event.pointerType !== "touch") look(option.chosen ? null : i); }} onpointerleave={() => look(null)} onfocus={(event) => { if (event.currentTarget.matches(":focus-visible")) look(option.chosen ? null : i); }} onblur={() => look(null)}
           onclick={() => pick(option, i)}>
           <span class="in" in:fadeIn={{ delay: 80 + wait() + stagger(i) * 1.4, duration: 260 }}><span class="p">{percent(p)}</span><span class="word" style:font-size="{size}px">{formatTokenDisplay(option.text).trim() || formatTokenDisplay(option.text)}</span></span>
         </button>

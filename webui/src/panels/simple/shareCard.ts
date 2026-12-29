@@ -9,7 +9,7 @@ export interface Card { question: string; answer: string; model: string; steered
 const W = 1080, PAD = 72, FOOT = 236;
 const DISPLAY = '"Wix Madefor Display", system-ui, sans-serif', TEXT = '"Wix Madefor Text", system-ui, sans-serif';
 
-const unmarked = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^\s*[-*]\s+/gm, "• ").replace(/`([^`]+)`/g, "$1").replace(/^-{3,}$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+const unmarked = (text: string) => text.replace(/^[ \t]*\|?[ \t:|-]*-[ \t:-]*\|[ \t:|-]*(?:\n|$)/gm, "").replace(/^[ \t]*\|(.*?)\|?[ \t]*$/gm, (_, row: string) => row.split("|").map((cell) => cell.trim()).filter(Boolean).join(" · ")).replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^\s*[-*]\s+/gm, "• ").replace(/`([^`]+)`/g, "$1").replace(/^-{3,}$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
 
 /** Lines no wider than `wide`, at most `most` of them; the last says so when something is left out. */
 function wrap(ctx: CanvasRenderingContext2D, text: string, wide: number, most: number): string[] {

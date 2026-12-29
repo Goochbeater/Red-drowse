@@ -33,4 +33,14 @@ assert.equal(publishedStrength("someone/else", "default/warm.clinical", "warm"),
 const [said] = typeset(["Call `", "a", "_name", "(b,", " c", ")`", " now."].map((text) => ({ text })));
 assert.deepEqual(runs(said.pieces).map(({ at, code, own }) => [at, code, own.map(({ text }) => text).join("")]), [[0, false, "Call "], [1, true, "a_name(b, c)"], [6, false, " now."]]);
 
-console.log("simple text: code is one run, additions and edits keep their spaces, words have their strengths: PASS");
+// A table is set as one, and stands still while it is written: its columns keep their widths, and none of its marks is ever shown.
+const table = ["So:\n", "| ", "Name", " |", " Why", " |\n", "|", "---", "|", "---:", "|\n", "|", " Ice", " |", " **", "light", "**", " |\n", "|", " a", "\\|", "b", " |", " |\n", "After"].map((text) => ({ text })), told = (blocks) => blocks.flatMap(({ rows }) => (rows ? [rows.map((row) => row.map((cell) => cell.map(({ text }) => text).join("")))] : []));
+assert.deepEqual(told(typeset(table)), [[["Name", "Why"], ["Ice", "light"], ["a|b", ""]]]);
+assert.deepEqual(typeset(table).map(({ kind }) => kind), ["p", "table", "p"]);
+assert.ok(typeset(table)[1].rows[1][1].every(({ strong, token }) => strong && token === 15));
+const widths = new Set();
+for (let n = 1; n <= table.length; n += 1) for (const { kind, pieces, wide } of typeset(table.slice(0, n), true)) { if (wide) widths.add(wide.join()); assert.ok(kind === "table" || !pieces.some(({ text }) => text.includes("|")), `a mark is shown after ${n} tokens`); }
+assert.equal(widths.size, 1);
+assert.equal(typeset([{ text: "| only a line\nand another" }])[0].kind, "p");
+
+console.log("simple text: tables stand still while they are written, code is one run, additions and edits keep their spaces, words have their strengths: PASS");
