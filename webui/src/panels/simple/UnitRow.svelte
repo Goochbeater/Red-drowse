@@ -6,13 +6,15 @@
   import { unitShort } from "../../drawers/token/anatomy";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
 
-  let { unit, kind, fitted = false, late = 0, text, sure = true, tint, at = null, share = null, told = undefined, amount = null, over = false, held = null, onover, onclick, children }: {
+  let { unit, kind, fitted = false, late = 0, text, sure = true, awaited = false, tint, at = null, share = null, told = undefined, amount = null, over = false, held = null, onover, onclick, children }: {
     unit: string;
     kind: UnitKind;
     /** It was made for the model. */
     fitted?: boolean;
     late?: number;
     text: string;
+    /** Its name is on its way: it comes to light once it is here. */
+    awaited?: boolean;
     /** It has a name of its own, and one that can be relied on. */
     sure?: boolean;
     tint: string;
@@ -35,7 +37,7 @@
 
 <button type="button" class="unit" class:over class:held data-unit={unit} style:--own={tint} aria-expanded={held ?? undefined} onpointerenter={(event) => { if (event.pointerType !== "touch") onover?.(true); }} onpointerleave={() => onover?.(false)} {onclick}>
   <span class="mark"><UnitMark {kind} {tint} {fitted} {late} {unit} size={12} /></span>
-  <span class="what" class:quiet={!sure}>{text}</span>
+  <span class="what" class:quiet={!sure} class:awaited>{text}</span>
   <span class="which">{#if at}<em>{at}</em>{/if}{unitShort(unit)}{#if amount}<b>{amount}</b>{/if}</span>
   {#if share !== null}<span class="bar" role="img" aria-label={told}><i style:width="{Math.max(4, share * 100)}%"></i></span>{/if}
 </button>
@@ -46,7 +48,8 @@
   .over { background: color-mix(in oklab, var(--own) 13%, transparent); }
   .mark { display: grid; justify-self: center; transition: opacity var(--glide) var(--ease); }
   .what, .which { transition: color var(--glide) var(--ease); }
-  .what { overflow-wrap: anywhere; font: 600 16px/22px var(--text); text-wrap: pretty; }
+  .what { overflow-wrap: anywhere; font: 600 16px/22px var(--text); text-wrap: pretty; transition: opacity var(--glide) var(--ease); }
+  .awaited { opacity: 0; transition: none; }
   .quiet { color: var(--ink2); font-weight: 500; }
   .which { display: flex; gap: 8px; color: var(--ink3); font: 500 13.5px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .which b { color: var(--ink); font-weight: 600; }

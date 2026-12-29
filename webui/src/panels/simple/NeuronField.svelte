@@ -109,7 +109,7 @@
   });
   $effect(() => { scene?.mark(spots); });
   /** All of them together are a quiet ground for the ones that fired. (The smaller the cells the more light there is in the same room.) */
-  const quiet = $derived(clamp(0.42 - cell * 0.045, 0.1, 0.34));
+  const quiet = $derived(clamp(0.66 - cell * 0.1, 0.12, 0.5));
   $effect(() => { scene?.glass(at && fine ? { x: at.x, y: at.y, r, strength, gold: at.block.gold } : null, picked ? 0.5 : quiet + (at && fine ? 0.14 : 0)); });
 
   const CAPTIONS: Partial<Record<UnitKind, [string, string]>> = { ov: ["OV", "what is carried to a word"], q: ["Q", "what a word looks for"], k: ["K", "what a word is found by"], qk: ["QK", "what a word looks for and finds"] };
