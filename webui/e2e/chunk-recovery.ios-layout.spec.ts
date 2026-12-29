@@ -89,7 +89,7 @@ test.afterEach(async ({ page }, testInfo) => {
 
 async function breakCachedShell(page: Page, suppressAutomaticRecovery = false) {
   await page.goto("/");
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
   await page.evaluate(async suppress => {
     await navigator.serviceWorker.ready;
     const cache = await caches.open(`drowse-hosted-precache-v2-${location.origin}/`);
@@ -106,7 +106,7 @@ test("automatic recovery escapes a stale service worker instead of reloading its
   await page.reload();
   // (The homepage stands in the HTML already: its link shows before the reload that repairs it.)
   await expect.poll(() => navigations).toBe(2);
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
   await expect(page.locator(".bootstrap-error")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => location.search)).toBe("");
 });
@@ -153,7 +153,7 @@ test("the recovery button repairs a repeat-on-reload failure without removing sa
   expect(await cachedModels()).toEqual(Array(3).fill("keep model"));
   expect(await page.evaluate(async () => (await (await caches.open("drowse-hosted-on-demand-wasm-v1")).match("/stale-app-code.wasm"))?.text())).toBe("stale app code");
   await page.getByRole("button", { name: "Reload Drowse", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("deleted-test-caches") ?? "[]"))).toEqual([
     expect.stringMatching(/^drowse-hosted-precache-v2-/), "drowse-hosted-on-demand-wasm-v1",
   ]);
@@ -185,7 +185,7 @@ test("offline recovery keeps the cached app and gives an actionable retry", asyn
   expect(await page.evaluate(async () => Boolean(await (await caches.open(`drowse-hosted-precache-v2-${location.origin}/`)).match("/__broken_shell__")))).toBe(true);
   await context.setOffline(false);
   await page.getByRole("button", { name: "Try reloading again" }).click();
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
 });
 
 test("reload guidance matches the OS and the error actions fit narrow widths", async ({ page }, testInfo) => {

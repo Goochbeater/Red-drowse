@@ -17,7 +17,7 @@
   const groups: { title: string; links: FooterLink[] }[] = $derived([
     { title: "Drowse", links: [
       { label: "Home", href: `${site}/`, page: "home" },
-      { label: "Open Drowse", href: `${site}/app` },
+      { label: "Open drowse", href: `${site}/app` },
       { label: "Models", href: `${site}/app?choose=1` },
     ] },
     { title: "Project", links: [

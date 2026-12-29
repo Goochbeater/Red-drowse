@@ -59,7 +59,7 @@ try {
   assert.match(html, /<main id="main" tabindex="-1"[\s>]/);
   // The top is the name and the way in, and no other words; what it is about comes under it.
   const hero = html.match(/<section class="hero[\s\S]*?<\/section>/)[0];
-  assert.equal(hero.replace(/<!--[\s\S]*?-->|<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), "drowse Open Drowse");
+  assert.equal(hero.replace(/<!--[\s\S]*?-->|<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), "drowse Open drowse");
   assert.match(html, /<h2 id="example-title"[^>]*>See inside your model\.<\/h2>/);
   assert.doesNotMatch(landingSource, /scrollbar-width: none|::-webkit-scrollbar\) \{\s*display: none/);
 

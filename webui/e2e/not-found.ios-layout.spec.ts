@@ -20,7 +20,7 @@ test("the 404 page renders real tokens, chooses a fresh unique message, and load
   const first = await current(page);
   await expect(page.locator(".recorded-tokens")).toHaveText(first.text);
   await expect(page.getByRole("link", { name: "Back to home", exact: true })).toHaveAttribute("href", "/");
-  await expect(page.getByRole("region", { name: "Page not found", exact: true }).getByRole("link", { name: "Open Drowse", exact: true })).toHaveAttribute("href", "/app");
+  await expect(page.getByRole("region", { name: "Page not found", exact: true }).getByRole("link", { name: "Open drowse", exact: true })).toHaveAttribute("href", "/app");
   await page.reload();
   await expect(page.locator(".message")).not.toHaveAttribute("data-message-id", first.id);
   await expect(page.locator(".recording-controls")).toHaveCount(0);

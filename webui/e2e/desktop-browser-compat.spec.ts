@@ -145,7 +145,7 @@ test("desktop landing documents supported browsers and supplies runtime prerequi
 
   for (const viewport of desktopViewports) {
     await page.setViewportSize(viewport);
-    await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
     await expectNoHorizontalOverflow(page);
   }
 

@@ -239,7 +239,7 @@
     <section class="hero" bind:this={top} aria-labelledby="hero-title">
       {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onhand={(own) => { hand = own; }} />{/if}
       <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>drowse</span><i bind:this={foot} aria-hidden="true"></i></h1>
-      <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open Drowse</a>
+      <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open drowse</a>
     </section>
 
     <section class="example" aria-labelledby="example-title">
@@ -356,7 +356,7 @@
     <section class="closing" aria-label="Open the app">
       <Later early={4600} load={() => import("../landing/Rest.svelte")} props={{}} />
       <div class="closing-action" use:comes>
-        <a class="primary-action" href="/app">Open Drowse</a>
+        <a class="primary-action" href="/app">Open drowse</a>
         <p>You choose a model inside.</p>
       </div>
     </section>

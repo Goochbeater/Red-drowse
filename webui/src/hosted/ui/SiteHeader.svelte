@@ -33,7 +33,7 @@
   <div class="header-end">
     <!-- (By the width of the window and not by script: on a phone it would be seen until the script is there.) -->
     <span class="wide"><ThemeButton {theme} /></span>
-    {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open Drowse</a>{/if}
+    {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open drowse</a>{/if}
     <HeaderMenu {groups} extra={phone ? extra : undefined} />
   </div>
 </header>
