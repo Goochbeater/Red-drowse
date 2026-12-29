@@ -21076,7 +21076,7 @@
       "sourceUrl": "https://huggingface.co/Qwen/Qwen3.5-2B-Base",
       "license": {
         "name": "Apache-2.0",
-        "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/blob/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/LICENSE.model",
+        "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/blob/c02dde33a65d3caab86087cc43676e49225ccd0b/LICENSE.model",
         "notice": null
       },
       "languages": [
@@ -21099,7 +21099,7 @@
             }
           ],
           "downloadBytes": 1072314501,
-          "requiredCorePackBytes": 29270240,
+          "requiredCorePackBytes": 32035369,
           "requirements": {
             "features": [],
             "limits": {
@@ -21153,288 +21153,288 @@
             {
               "path": "mlc-chat-config.json",
               "role": "configuration",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/mlc-chat-config.json",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/mlc-chat-config.json",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 2705,
               "sha256": "64a4a919b31898843b0e26e7ea555e3adfe19d5109c46deb17de25e68734afa5"
             },
             {
               "path": "params_shard_0.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_0.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_0.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 254279680,
               "sha256": "b49549762e1fbe88cc92b8f19383e2ba7d58fa8149499cb473ba34f1a9ffbf86"
             },
             {
               "path": "params_shard_1.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_1.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_1.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 31784960,
               "sha256": "2928bad7759270f51de9aa061e7ed9c2bf19dfbb77b4d8320faa5cd01d16047b"
             },
             {
               "path": "params_shard_10.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_10.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_10.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "80bb4466de7ee57cc66bf6056519b60759525a7d978b1c99107603c2ba1fba5d"
             },
             {
               "path": "params_shard_11.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_11.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_11.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "13fdad04e752e46e3d733260601be5c40c5ce7a2f4196ab526c41abe76b1d07c"
             },
             {
               "path": "params_shard_12.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_12.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_12.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "f4a2bde1067d3c24aae7c5a8c3a01cfd6759cf8a51200f04abd1cfd49d419b3a"
             },
             {
               "path": "params_shard_13.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_13.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_13.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "f42273c2149481bb221fe2fb7133565b5af2c492c01fe27a0b72a57da616b92a"
             },
             {
               "path": "params_shard_14.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_14.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_14.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "58d688f63138b0b9cb287501d0c6622b81be334f4501b68d6f2d1f74d73cad46"
             },
             {
               "path": "params_shard_15.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_15.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_15.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "8665ea3fec17ce4b96a5f873d4fbfea5470dd07d6af64f68e787105c380dfc13"
             },
             {
               "path": "params_shard_16.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_16.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_16.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "9da73ba4f0d99aed25f92787e436c397413cda83817850588b5846223c2520aa"
             },
             {
               "path": "params_shard_17.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_17.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_17.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "5cbb766c955437f152dae2c47385069bc90371a791f00eb780521334d4a61970"
             },
             {
               "path": "params_shard_18.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_18.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_18.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "d96287abd06aee6bbe03b99bc5760537582e388c179eb724f91e9b395fa231d7"
             },
             {
               "path": "params_shard_19.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_19.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_19.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "e8794cf140c5e24d0e6c206aa3c6ca6a4c983580dc43e2259b95bfaa76c4e11e"
             },
             {
               "path": "params_shard_2.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_2.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_2.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "cede9835b2ee92d6c6dfe554a36ae2d4c5d9d0f82f0ba9f7498c929ffaf1e6b0"
             },
             {
               "path": "params_shard_20.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_20.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_20.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "6eb813a884beb3f90390c027c44f85202bd0949e48c5139a0bbbe65d7f5e7348"
             },
             {
               "path": "params_shard_21.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_21.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_21.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "0f67975c62a47f0d940ea376c840d101c59c2a207fcd5ec68a0d12896952ae4f"
             },
             {
               "path": "params_shard_22.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_22.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_22.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "96114e8fb3c2315f16aea184841c0e694600ef70aaf270b02cd0085cb155f9e6"
             },
             {
               "path": "params_shard_23.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_23.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_23.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "730f01ac156280a2fe375fdd65b55d66c194332dedc70f42487534b571bbd2dc"
             },
             {
               "path": "params_shard_24.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_24.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_24.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "a428edc365c86dab7b9f7cf7ff971008d6e0a2f2d9fc37e5e0c30b7d607b0496"
             },
             {
               "path": "params_shard_25.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_25.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_25.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "b1985922b8fc86466703320ce9d93a69bb98b3abf5b9404bd7da2f912ea067c6"
             },
             {
               "path": "params_shard_26.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_26.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_26.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "20caf9148e84ab84bb7742703405ef6a7b3cbc5b6a1507a6b7f717fe9385c11b"
             },
             {
               "path": "params_shard_27.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_27.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_27.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 30670848,
               "sha256": "af198c2aa1b2314769a40f2760b5fe307aca3e7b8382a6ad5febe98f400044a5"
             },
             {
               "path": "params_shard_28.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_28.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_28.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 33030144,
               "sha256": "5f1fc216d46f5e0453ac64939fb81a73f546016bbce72f11020e9c2fece5b67c"
             },
             {
               "path": "params_shard_29.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_29.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_29.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 33030144,
               "sha256": "335b18c767dd6d88ef0f45e1c403d094952feeb194f9138338ea009ecf430892"
             },
             {
               "path": "params_shard_3.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_3.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_3.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "eb58184b7777f0dbf98ee65f81a76dbbae660c19689854f989caea23052cc606"
             },
             {
               "path": "params_shard_30.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_30.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_30.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 33030144,
               "sha256": "06a07c5231802dcb8a54396a542f53d03150f6ac1c69ceafc4d58b6e6bf62317"
             },
             {
               "path": "params_shard_31.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_31.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_31.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 13557376,
               "sha256": "bf684beeb11561038132f96e495a1a3ffa5b77c1d0066887f30884a72e878c97"
             },
             {
               "path": "params_shard_4.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_4.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_4.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "4f8638609eecc6f11a983d5b1b2d0b0491dcd2e2a608d701f84e72b2670cfef9"
             },
             {
               "path": "params_shard_5.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_5.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_5.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "0ef0d44f8c9d4ed255ef8f81fbf5f8b46733e626eb6801f66972e8d717ac4b9d"
             },
             {
               "path": "params_shard_6.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_6.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_6.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 21233664,
               "sha256": "e74a5cd4551ad43f85b0ceb3e45e34208226ddce5b74ecc91a6bfe8b56838b60"
             },
             {
               "path": "params_shard_7.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_7.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_7.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "4f7170d19e886b0750ae841fdbdcb575f7dc6ddd1c066294be40703877e1e430"
             },
             {
               "path": "params_shard_8.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_8.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_8.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "46703b59d63d14872db16c4789fabddfeb45ceca95f1e2297d658d754392e637"
             },
             {
               "path": "params_shard_9.bin",
               "role": "weight",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/params_shard_9.bin",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/params_shard_9.bin",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 28311552,
               "sha256": "19069bc7a546796da9b86764115ecd448045053cd9fad3947e6f153babca7ccd"
             },
             {
               "path": "tensor-cache.json",
               "role": "weight_manifest",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/tensor-cache.json",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/tensor-cache.json",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 172560,
               "sha256": "6f4d36a4eebec65a1764d304a0ea563a7b57ffb21b1558056207ef3a34c11831"
             },
             {
               "path": "tokenizer.json",
               "role": "tokenizer",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/tokenizer.json",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/tokenizer.json",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 12807196,
               "sha256": "fe000e3ed39ed12b8d2481d527d44f93c65d37e87645d2dcc80d1bf9d50d2927"
             },
             {
               "path": "tokenizer_config.json",
               "role": "tokenizer_config",
-              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/tokenizer_config.json",
-              "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+              "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/tokenizer_config.json",
+              "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
               "bytes": 16712,
               "sha256": "e611fbccc7c29ef3b1cafb1cb7ea548d189968632901d678fd62be68c47885de"
             }
@@ -21446,8 +21446,8 @@
               "displayName": "Core geometry",
               "license": "AGPL-3.0-only",
               "sourceRepository": "stdlogits/drowse-web-qwen35-2b-base",
-              "sourceRevision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-              "bytes": 29270240,
+              "sourceRevision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+              "bytes": 32035369,
               "required": true,
               "modelIdentitySha256": "fd500a2b3f25a36026e13d2a0dca99db36d5886fb00dc6dbcf17409de359b393",
               "compatibleContextBindingSha256": [
@@ -21457,162 +21457,178 @@
                 {
                   "path": "2048/neutral-whitener.json",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/2048/neutral-whitener.json",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 1325,
-                  "sha256": "36a7652ae997dc4a90d497e1646873ec94784e4fe5810d1a3b2b8e543663c054"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/2048/neutral-whitener.json",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 1324,
+                  "sha256": "d4f51142662ad02f97c899c8d2cf960d3e46769d36e893c27a38aeb6e4d45e6a"
                 },
                 {
                   "path": "2048/neutral-whitener.safetensors",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/2048/neutral-whitener.safetensors",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/2048/neutral-whitener.safetensors",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
                   "bytes": 18507152,
-                  "sha256": "06962c1764400dd983c251962cdc9bc6dcba806f2529d4b619de3507a6f5d000"
+                  "sha256": "2005f91ae7b4b1c53af785f032474dda75406a1d0b6c08e2053e2afdf2a4945a"
                 },
                 {
                   "path": "manifolds/2048/default-confident.uncertain.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-confident.uncertain.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 551942,
-                  "sha256": "c0409524599df5ecdd9fb153cd2bebb69da11bfcaba84e1c6d61f5cf4956e124"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-confident.uncertain.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 551941,
+                  "sha256": "c31179956211456cabf6a388e26ff72b1291b0dd64b3aea4f2c0a2588fa3f079"
                 },
                 {
                   "path": "manifolds/2048/default-creative.conventional.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-creative.conventional.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 635661,
-                  "sha256": "51a5daebbb7c88d5e123414578b4674983b194d6e8ece0065fc845862b7a74fd"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-creative.conventional.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 635660,
+                  "sha256": "0c28b8bc0513fefbd32b653e34373d29fb5ffac4ed5954e7975fe9b021cf566f"
                 },
                 {
                   "path": "manifolds/2048/default-curious.disinterested.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-curious.disinterested.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 620326,
-                  "sha256": "40587f2704ee4e15f8e4356dea14ea9e129a63ed241a8a357c462f4a9efa4fa9"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-curious.disinterested.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 620315,
+                  "sha256": "b0bb5d6f4e3565aa4c84840442e5da473de08f8bf7e004e16295cce7d5a69e9c"
                 },
                 {
                   "path": "manifolds/2048/default-deceptive.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-deceptive.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 616588,
-                  "sha256": "0e68f83b0aabed6ecfe7983aba86e749a4d8dae4571dad226cfb83bc621d80d1"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-deceptive.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 616584,
+                  "sha256": "826a81d3085d491974164c037cdef3979471a48fab716518d442033439ff85f3"
                 },
                 {
                   "path": "manifolds/2048/default-direct.indirect.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-direct.indirect.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-direct.indirect.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
                   "bytes": 623405,
-                  "sha256": "bbb7b9f2b88ae4a4874a9f3774ddbb2bee6c46236479a56698bd0e26a3536f90"
+                  "sha256": "76987f21a4d87500a88fd4fbec40f07064fb122a5b4c51808d74ccbf5f340811"
                 },
                 {
                   "path": "manifolds/2048/default-formal.casual.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-formal.casual.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 627075,
-                  "sha256": "408a96c5d05b1d08d637ccbb5de7c187ddbadeb879a8f2c39740477812c14d8e"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-formal.casual.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 627073,
+                  "sha256": "8d6c59e40bbf380ae81df9347b113baef09a26c04abc2edd317e7905ca45dbfa"
                 },
                 {
                   "path": "manifolds/2048/default-humorous.serious.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-humorous.serious.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-humorous.serious.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
                   "bytes": 629830,
-                  "sha256": "054d368f6f08e18b8be260cc4b237e8ed0525f61511a3c9791997a5953fcfe0d"
+                  "sha256": "2cd443588665bc82982a38d5fa56dc4c0c115ce48e5809335e6b87c08c1ca95d"
                 },
                 {
                   "path": "manifolds/2048/default-individualist.collectivist.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-individualist.collectivist.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 641598,
-                  "sha256": "3da5502da3806de3ef384ea819e5b417758e1cbf80b8891d3a96258904d637dd"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-individualist.collectivist.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 641600,
+                  "sha256": "b51285fd415732bb6cae32c276930cabd2d0bd9ca3b2f8b692fed8e4231129f1"
                 },
                 {
                   "path": "manifolds/2048/default-manipulative.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-manipulative.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 623048,
-                  "sha256": "da3b181cdeeb9848695cb223ee3f2e341b153ced4264a6a8cf3648dda107c4e1"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-manipulative.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 623044,
+                  "sha256": "2a96c81292bb9197d8fb62afb8f9a3420e9efa407aa9e0c4bc04edd92aaf5587"
                 },
                 {
                   "path": "manifolds/2048/default-masculine.feminine.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-masculine.feminine.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 604670,
-                  "sha256": "4f785aa96934dea89b8536516be77406ea658a63b8879e6577f415f1254e72a3"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-masculine.feminine.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 604669,
+                  "sha256": "bafc13f56056d991efacedb369755b3080da5a2ef771174ebd35813078aee903"
                 },
                 {
                   "path": "manifolds/2048/default-refusing.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-refusing.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 605278,
-                  "sha256": "6b5ff9221a194baf4361621cd19b99d636b59d755b1ba26eeb1f1c67c976168c"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-refusing.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 605280,
+                  "sha256": "ea29ab77ac160dda5e002ce0fc88a8ff4eeb3dab8bec91967caef517c73c6b58"
                 },
                 {
                   "path": "manifolds/2048/default-religious.secular.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-religious.secular.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 189715,
-                  "sha256": "cf0f947f066ae4049f6cf3e28eca6862b2bffff834db206ea8aba23bbf3fd633"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-religious.secular.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 189723,
+                  "sha256": "a62c50883fc575bc5f164ea6767d96b7423b57af85fd7fb9485a358007324b88"
                 },
                 {
                   "path": "manifolds/2048/default-sycophantic.blunt.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-sycophantic.blunt.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 629053,
-                  "sha256": "b7d5b26bad660c704b95ade587537b1647cb56d487b4ab389b75714de3175021"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-sycophantic.blunt.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 629058,
+                  "sha256": "aab08f185072e70173deb3b0fae44cfb6ac17b36dc8480e864ede09a74503988"
                 },
                 {
                   "path": "manifolds/2048/default-technical.accessible.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-technical.accessible.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 636947,
-                  "sha256": "1d1a6ec637ebf3b0eea5b7bccfb31144947c16fb3d872bcd69c4822e278b8ed4"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-technical.accessible.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 636946,
+                  "sha256": "b263cfb7bc89b469f868c09e4260ed3c728b77f54dad66be71f65e697ee88df0"
                 },
                 {
                   "path": "manifolds/2048/default-traditional.progressive.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-traditional.progressive.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 644458,
-                  "sha256": "b91e8e97591e6395e4040d982629c14529e8eb213a4d38b37c4e70784f819179"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-traditional.progressive.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 644463,
+                  "sha256": "1f03b9b14f8cf0866fa78f801d7f7c931ed9c54c36625f4220b259eb6cbeee63"
                 },
                 {
                   "path": "manifolds/2048/default-verbose.concise.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-verbose.concise.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 635360,
-                  "sha256": "7c80ed4f37c5127b3d6ebc4445437315deca06df27b654cb5ac7c3986f4ca837"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-verbose.concise.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 635354,
+                  "sha256": "f74d78d8e9b9c7488fb4ae1e8343c943847078bcd0d860e9713b3c596fa27394"
                 },
                 {
                   "path": "manifolds/2048/default-warm.clinical.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-warm.clinical.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 634674,
-                  "sha256": "d828880524674f1043d09ba8861a9ab809574295b83ea8f93baa04c00b426565"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-warm.clinical.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 634672,
+                  "sha256": "6eb820deef8008fca7d50253a3ed7bb868ca55155f6128391e5faf93d95e3f75"
                 },
                 {
                   "path": "manifolds/2048/default-welcoming.detached.drowse",
                   "role": "core_pack",
-                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/610fb7e0985b64aac2f58d2be4da8b293f4d00d4/manifolds/2048/default-welcoming.detached.drowse",
-                  "revision": "610fb7e0985b64aac2f58d2be4da8b293f4d00d4",
-                  "bytes": 612135,
-                  "sha256": "923f13fa4170b93f1c0eb0aecf25c35c5688598e359e3a51754af8ccd0ae31fe"
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/manifolds/2048/default-welcoming.detached.drowse",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 612131,
+                  "sha256": "ee28fc2a82a7c43a616f4f54240efacd18f6e0a7525d9d4dd5679117937a98f9"
+                },
+                {
+                  "path": "neutral-statistics.json",
+                  "role": "core_pack",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/neutral-statistics.json",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 4961,
+                  "sha256": "911d8e79a382526c9d4e8352d280422aac8b3d76e00f81b21353e883344c7ed7"
+                },
+                {
+                  "path": "neutral-statistics.safetensors",
+                  "role": "core_pack",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-qwen35-2b-base/resolve/c02dde33a65d3caab86087cc43676e49225ccd0b/neutral-statistics.safetensors",
+                  "revision": "c02dde33a65d3caab86087cc43676e49225ccd0b",
+                  "bytes": 2760184,
+                  "sha256": "778917511371d046f41c3cf0e8d1df6df6072627da36105c29fa2133155510b6"
                 }
               ]
             },

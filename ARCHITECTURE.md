@@ -413,9 +413,8 @@ matrix for the streams.
 ## 10. Known boundaries
 
 - Token anatomy needs a lens pack and the core pack's neutral statistics; unit activity, probes and
-  steering need only the core pack. The published core pack of Qwen3.5 2B Base has no such
-  statistics, so every unit call on it is refused (`UnsupportedBlockError`, 422) until a new one is
-  published.
+  steering need only the core pack. A core pack without those statistics refuses every unit call
+  (`UnsupportedBlockError`, 422).
 - Experts parse and are refused everywhere. Neurons of the queries and keys and fitted ones are read
   over a finished reply and can be silenced; only an output neuron can be pushed.
 - Unit readings are relative to typical firing on Drowse's neutral statements, a small sample.
