@@ -51,6 +51,7 @@
   import TokenLogitsPopover from "../lib/ui/TokenLogitsPopover.svelte";
   import { completionTokenViews, projectEditedTokens, type RawTokenView } from "../lib/rawTokenInspection";
   import { tokenRowToScore } from "../lib/stores/loom.svelte";
+  import { upTo } from "../lib/ends";
   import {
     ENTROPY_TARGET,
     PROBABILITY_TARGET,
@@ -387,7 +388,7 @@
     ...(dirty && tokenViews.some(view => view.tok) ? [{ value: "recorded", label: "Original text before edit" }] : []),
     ...earlierGenerations.map((node, index) => ({
       value: node.id,
-      label: `Earlier generation ${earlierGenerations.length - index} · ${node.text.slice(0, 48).replace(/\s+/g, " ")}`,
+      label: `Earlier generation ${earlierGenerations.length - index} · ${upTo(node.text.replace(/\s+/g, " ").trim(), 48)}`,
     })),
   ]);
   const inspectedTokenViews = $derived.by(() => {

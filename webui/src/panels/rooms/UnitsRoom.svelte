@@ -556,7 +556,7 @@
   .list > :global(.seg) { align-self: start; }
   .list { container-type: inline-size; position: sticky; top: var(--s4); min-width: 0; display: flex; flex-direction: column; gap: var(--s3); max-height: calc(100dvh - 2 * var(--s4)); }
   .rows { flex: 0 1 auto; display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-  .row { display: grid; grid-template-columns: 78px minmax(0, 1fr) 44px 40px; gap: var(--s3); align-items: center; height: 36px; padding: 0 var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .row { display: grid; grid-template-columns: 78px minmax(0, 1fr) 44px 40px; gap: var(--s3); align-items: center; min-height: 52px; padding: 6px var(--s3); border: 0; border-radius: var(--r-box); background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .row:hover { background: var(--wash); }
   .row[aria-pressed="true"] { background: var(--wash2); }
   .row:active { scale: 0.99; }
@@ -565,7 +565,7 @@
   .marked .uid { display: flex; align-items: center; gap: 8px; }
   .marked .uid > :global(.mark) { justify-self: center; margin: 0 1px; }
   .ulabel.loose { color: var(--ink3); }
-  .ulabel { overflow: hidden; color: var(--ink2); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
+  .ulabel { min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: anywhere; }
   .row[aria-pressed="true"] .ulabel { color: var(--ink); }
   .meter { position: relative; height: 4px; border-radius: 2px; background: var(--wash2); }
   .row[aria-pressed="true"] .meter { background: var(--paper); }
@@ -583,8 +583,8 @@
   .one { min-width: 0; scroll-margin-top: var(--s4); }
   /* (A label is read whole: where there is no room beside the name it goes under it.) */
   @container (max-width: 480px) {
-    .row { grid-template-columns: minmax(0, 1fr) 44px 40px; gap: 2px var(--s2); height: auto; padding: 9px var(--s3); }
-    .row .ulabel { grid-area: 2 / 1 / 3 / 4; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; }
+    .row { grid-template-columns: minmax(0, 1fr) 44px 40px; gap: 2px var(--s2); padding: 9px var(--s3); }
+    .row .ulabel { grid-area: 2 / 1 / 3 / 4; }
     .row .ulabel:empty { display: none; }
   }
   @media (max-width: 1080px) { .below { grid-template-columns: minmax(0, 1fr); } .list { position: static; max-height: none; } }

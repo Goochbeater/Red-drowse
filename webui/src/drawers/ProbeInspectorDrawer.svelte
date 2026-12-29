@@ -303,9 +303,9 @@
   .coord { display: grid; grid-template-columns: 88px minmax(0, 1fr) 48px; gap: var(--s3); align-items: center; min-height: 28px; }
   .coord:has(.pole) { grid-template-columns: 88px minmax(0, 1fr) 48px 88px; }
   .coord :global(.bar) { width: 100%; }
-  .cl { overflow: hidden; color: var(--ink2); font: var(--type-small); text-align: right; white-space: nowrap; text-overflow: ellipsis; }
+  .cl { min-width: 0; color: var(--ink2); font: var(--type-small); text-align: right; overflow-wrap: anywhere; }
   .cv { color: var(--ink); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; }
-  .pole { overflow: hidden; color: var(--ink); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
+  .pole { min-width: 0; color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
   .map { display: flex; justify-content: center; padding: var(--s4); border-radius: var(--r-box); background: var(--wash); }
   /* On the phone's sheet (itself a wash) the map steps up to wash2. */
   :global(.sheet) .map { background: var(--wash2); }

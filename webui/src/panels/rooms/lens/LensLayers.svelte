@@ -57,10 +57,10 @@
   .w { display: flex; flex-direction: column; gap: 2px; width: 28px; }
   .w > i { display: block; height: 3px; border-radius: 2px; background: var(--tint); opacity: 0.5; }
   .w > i.r { opacity: 1; }
-  .cell { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s1); min-width: 0; overflow: hidden; }
+  .cell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); min-width: 0; max-height: 25px; overflow: hidden; }
   .cell :global(.tok) { color: var(--said); }
   .tok { flex: none; max-width: 100%; }
-  /* A phone's row holds two words a lens, whole, rather than clipping a third. */
+  /* (What has no room in one line isn't shown: every word of it is whole. A phone's row holds two at the most.) */
   @media (max-width: 720px) {
     .tok:nth-child(n + 3) { display: none; }
   }

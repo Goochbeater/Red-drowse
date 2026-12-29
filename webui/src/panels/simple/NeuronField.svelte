@@ -40,7 +40,7 @@
     unit: (value: number, kind: UnitKind) => string;
     /** The ones that are to stand out instead of the loudest: what was looked for, or was turned. */
     picked: readonly string[] | null;
-    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean };
+    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean; /** Its name is on its way. */ awaited: boolean };
     want: (units: readonly { unit: string }[]) => void;
     onpick: (id: string, pole: "+" | "-" | null) => void;
     onlayer: (layer: number | null) => void;
@@ -147,11 +147,14 @@
   let high = $state(66);
   const card = $derived.by(() => {
     if (!at) return null;
-    const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
-    if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - high - 6)), wide, side: right ? "right" : "left" };
-    // (Over it, or else under it, and never on the layers' numbers. Where it fits nowhere it covers a little of the glass.)
-    const over = at.y - far - high > bar - 4, under = at.y + far + high < h - foot + 6, above = over || (!under && at.y > (bar + h - foot) / 2);
-    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: above ? Math.max(bar - 4, at.y - far - high) : Math.min(at.y + far, h - foot + 6 - high), wide, side: above ? "above" : "below" };
+    const far = (fine ? r : 13) + 12, top = bar - 4, end = h - foot + 6, room = Math.max(at.x, w - at.x) - far - 10;
+    const over = at.y - far - high > top, under = at.y + far + high < end;
+    // (In a low window there is no height over or under it, so what's beside it is used. A card never lies on the layers' numbers.)
+    const beside = !over && !under && room >= 190, wide = Math.min(336, beside ? room : w - 24), right = at.x + far + wide <= w - 10, left = at.x - far - wide >= 10;
+    if ((beside || w >= 560) && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - high - 6)), wide, side: right ? "right" : "left" };
+    // (Where it fits nowhere it covers a little of the glass.)
+    const above = over || (!under && at.y > (bar + h - foot) / 2);
+    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: above ? Math.max(top, at.y - far - high) : Math.min(at.y + far, end - high), wide, side: above ? "above" : "below" };
   });
   const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
   const NOUN: Record<UnitKind, string> = { mlp: "neuron", ov: "OV neuron", qk: "QK neuron", q: "query neuron", k: "key neuron", head: "head", expert: "expert" };
@@ -240,7 +243,7 @@
   {#each captions as { kind, y, told } (kind)}<p class="caption" style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
   {#each names as one (one.id)}<span class="name" data-catch class:dim={at !== null} style:left="{one.x}px" style:top="{one.y}px" style:width="{one.wide}px" style:--own={one.tint} in:fadeIn={{ duration: 240, delay: 260 }}>{one.text}</span>{/each}
   {#if chosen && !fine}<i class="ring" style:left="{chosen.x}px" style:top="{chosen.y}px" style:--size="{Math.max(20, cell * 1.9)}px" in:fadeIn></i>{/if}
-  {#if at && card && about}
+  {#if at && card && about && !about.awaited}
     <div class="card {card.side}" style:left="{card.left}px" style:top="{card.top}px" style:width="{card.wide}px" style:--own={tintOf(at.block)} aria-hidden="true" in:fadeIn={{ duration: 140 }} out:fadeOut={{ duration: 120 }}>
       <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
     </div>

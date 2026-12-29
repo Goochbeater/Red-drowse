@@ -21,6 +21,7 @@
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import type { LoomNodeJSON } from "../../lib/types";
+  import { ends, upTo } from "../../lib/ends";
 
   /** Whether the conversation's format sits under the header (the workbench's widest layout; the
    *  others carry it in the row the thread folds into). */
@@ -83,7 +84,7 @@
     if (loomTree.name) return loomTree.name;
     const first = rows.find(row => row.node.role === "user")?.snippet;
     if (!first) return "New conversation";
-    return first.length > 40 ? `${first.slice(0, 40).trimEnd()}…` : first;
+    return upTo(first, 40);
   });
 
   async function refreshSaved(): Promise<void> {
@@ -141,7 +142,7 @@
       <button type="button" class="dw-nodeRow" class:dw-indent={row.model} class:after={row.after}
         aria-current={row.node.id === loomTree.active_node_id ? "true" : undefined} onclick={() => void go(row)}>
         <span class="dw-pip" class:is-model={row.model}></span>
-        <span><span class="dw-snip">{row.snippet}</span>{#if row.meta}<span class="meta">{row.meta}</span>{/if}</span>
+        <span><span class="dw-snip" use:ends={{ text: row.snippet, quiet: true }}></span>{#if row.meta}<span class="meta">{row.meta}</span>{/if}</span>
       </button>
     {/each}
   </div>
@@ -161,7 +162,7 @@
       {#each earlier as row (row.id)}
         <button type="button" class="dw-nodeRow chat" data-accent={row.accent ?? "purple"} aria-busy={opening === row.id} disabled={genStatus.active} onclick={() => void open(row)}>
           <span class="dw-pip"></span>
-          <span><span class="dw-snip">{row.name}</span>{#if row.threadCount > 1}<span class="meta">{row.threadCount} branches</span>{/if}</span>
+          <span><span class="dw-snip" use:ends={row.name}></span>{#if row.threadCount > 1}<span class="meta">{row.threadCount} branches</span>{/if}</span>
         </button>
       {/each}
     </div>

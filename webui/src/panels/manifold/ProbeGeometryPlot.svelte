@@ -469,7 +469,7 @@
 
   .points { display: grid; gap: 2px; color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .points li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); }
-  .points li span:first-child { overflow: hidden; color: var(--ink); white-space: nowrap; text-overflow: ellipsis; }
+  .points li span:first-child { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 
   @media (max-width: 720px) {
     .plot-controls { gap: 0; }

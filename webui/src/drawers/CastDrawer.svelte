@@ -349,7 +349,7 @@
   .member.editing .member-main { background: var(--wash2); }
   .member-text { display: grid; gap: 2px; min-width: 0; }
   .member-label { color: var(--ink); font: var(--type-control); }
-  .member-notes { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .member-notes { overflow-wrap: anywhere; }
   .role-title { margin: 0; color: var(--ink); font: var(--type-lead); }
   .form { gap: var(--s4); }
   .field { display: grid; gap: var(--s1); min-width: 0; }

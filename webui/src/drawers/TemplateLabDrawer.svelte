@@ -547,7 +547,7 @@
   .bar-rows { display: grid; gap: 2px; margin-top: var(--s2); }
   .bar-row { display: grid; grid-template-columns: minmax(64px, 160px) minmax(0, 1fr) 88px; align-items: center; gap: var(--s3); min-height: 32px; padding: 0 var(--s3); border-radius: var(--r-col); transition: background-color var(--fast) var(--ease); }
   @media (hover: hover) { .bar-row:hover { background: var(--wash); } }
-  .bar-label { overflow: hidden; color: var(--ink); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
+  .bar-label { min-width: 0; padding-block: 6px; color: var(--ink); font: var(--type-small); overflow-wrap: anywhere; }
   .bars { display: grid; gap: 2px; }
   .bar { position: relative; display: block; height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
   .bar i { position: absolute; inset: 0; border-radius: 2px; background: var(--tint); transform-origin: left; transition: transform var(--glide) var(--ease); }

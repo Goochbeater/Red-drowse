@@ -51,7 +51,7 @@
   <button type="button" class="part" style:--tint={tint(part)} onclick={() => select({ kind: "unit", id: part.unit })}>
     <UnitMark kind={part.kind} tint={tint(part)} fitted={part.fitted} unit={part.unit} size={11} />
     <span class="uid">{unitShort(part.unit)}<small>{part.pole === "+" ? "+" : "−"}</small></span>
-    <span class="says">{#if told}{#each told.tokens.slice(0, 5) as token, i (i)}{@render piece(token)}{/each}{:else if label}{label.text}{/if}</span>
+    <span class="says" class:line={told}>{#if told}{#each told.tokens.slice(0, 5) as token, i (i)}{@render piece(token)}{/each}{:else if label}{label.text}{/if}</span>
     <span class="num" data-tip={part.fitted ? "How hard it fired, in spreads over ordinary text" : "Its activation"}>{signed(part.value)}{part.fitted ? "σ" : ""}</span>
     <span class="num" data-tip="Its part of this">{share(part.share)}</span>
     <span class="num wide" data-tip={part.without === null ? undefined : `The weight without it (${formatP(weight)} with it)`}>{part.without === null ? "" : `w/o ${formatP(part.without)}`}</span>
@@ -107,7 +107,7 @@
   @media (hover: hover) { .word:hover, .part:hover { background: var(--token-fill); } }
   .at, .num { color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
   .num { color: var(--ink2); }
-  .tk { justify-self: start; max-width: 100%; padding: 0 6px; overflow: hidden; border-radius: var(--r-chip); background: var(--token-fill); color: var(--ink); font: var(--type-small); line-height: 24px; white-space: pre; text-overflow: ellipsis; }
+  .tk { justify-self: start; max-width: 100%; padding: 0 6px; overflow-wrap: anywhere; border-radius: var(--r-chip); background: var(--token-fill); color: var(--ink); font: var(--type-small); line-height: 24px; white-space: pre-wrap; }
   .tk i { color: var(--ink3); font-style: normal; }
   .meter { height: 4px; border-radius: 2px; background: var(--wash2); overflow: hidden; }
   .meter i { display: block; height: 100%; border-radius: 2px; background: var(--tint); transition: width var(--glide) var(--ease); }
@@ -133,7 +133,9 @@
   .part { display: grid; grid-template-columns: 16px 96px minmax(0, 1fr) 48px 38px 66px; align-items: center; justify-items: start; gap: 6px; width: 100%; min-height: 34px; padding: 4px 6px; border: 0; border-radius: var(--r-chip); background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .part > :global(.mark) { justify-self: center; }
   .part .num { justify-self: end; }
-  .says { display: flex; gap: 3px; width: 100%; min-width: 0; overflow: hidden; color: var(--ink2); font: var(--type-small); white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+  .says { width: 100%; min-width: 0; color: var(--ink2); font: var(--type-small); overflow-wrap: anywhere; }
+  /* (As many as go into one line, each of them whole.) */
+  .says.line { display: flex; flex-wrap: wrap; gap: 3px; max-height: 22px; overflow: hidden; white-space: nowrap; }
   .says .tk { flex: none; line-height: 22px; background: color-mix(in oklab, var(--tint) 15%, var(--paper)); }
   p { margin: var(--s2) 0 0; }
   a { color: var(--ink2); }

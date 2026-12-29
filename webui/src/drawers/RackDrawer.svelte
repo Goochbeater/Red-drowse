@@ -1083,12 +1083,10 @@
     min-width: 0;
   }
   .row-name {
-    overflow: hidden;
     color: var(--ink);
     font: 600 14px/20px var(--display);
     letter-spacing: -0.01em;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .row-sub {
     color: var(--ink3);
@@ -1136,10 +1134,9 @@
     font: var(--type-meta);
   }
   .sel {
-    overflow: hidden;
+    min-width: 0;
     color: var(--ink2);
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .selector-unavailable {
     margin: 0;

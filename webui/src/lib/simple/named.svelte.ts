@@ -33,6 +33,12 @@ export class Named {
     });
   }
 
+  /** Its name is still on its way: nothing is said of it yet, so that it isn't called one thing and then another. */
+  awaited(unit: string, kind: UnitKind, pole: Pole): boolean {
+    const side = isPoled(kind) ? pole ?? "+" : null, labels = this.from();
+    return !labels.known(unit, kind, side) || (kind !== "mlp" && labels.without(unit, kind) && unitRead(unit, true)?.status === "loading");
+  }
+
   /** `writes`: what it writes says more here than what it fires on. */
   of(unit: string, kind: UnitKind, pole: Pole, writes = false): { text: string; /** It has a label, and one that can be relied on. */ sure: boolean } {
     const side = isPoled(kind) ? pole ?? "+" : null, labels = this.from(), label = labels.label(unit, kind, side);

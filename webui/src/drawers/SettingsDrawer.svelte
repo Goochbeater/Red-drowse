@@ -6,8 +6,9 @@
   import { sessionState } from "../lib/stores/session.svelte";
   import { samplingState } from "../lib/stores/sampling.svelte";
   import { closeDrawer, openDrawer } from "../lib/stores/drawers.svelte";
+  import { upTo } from "../lib/ends";
 
-  const told = $derived(sessionState.info?.config.system_prompt?.trim() || "None yet");
+  const told = $derived(sessionState.info?.config.system_prompt?.trim().replace(/\s+/g, " ") || "None yet");
 </script>
 
 <section class="settings-drawer" aria-label="Settings">
@@ -16,7 +17,7 @@
     <Settings>
       <section aria-labelledby="settings-answers">
         <h3 id="settings-answers">Answers</h3>
-        <button type="button" class="row" onclick={() => openDrawer("system_prompt")}><span class="what"><b>Instructions for the model</b><small class="told">{told}</small></span><Icon name="right" size={17} /></button>
+        <button type="button" class="row" onclick={() => openDrawer("system_prompt")}><span class="what"><b>Instructions for the model</b><small class="told">{upTo(told, 180)}</small></span><Icon name="right" size={17} /></button>
         <button type="button" class="row" onclick={() => openDrawer("advanced_sampling")}><span class="what"><b>How it picks words</b><small>Temperature {samplingState.temperature}</small></span><Icon name="right" size={17} /></button>
       </section>
       <DeviceSettings />
@@ -28,6 +29,6 @@
   .settings-drawer { display: flex; flex-direction: column; min-height: 0; }
   .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--dlg-top) var(--dlg) 0; }
   .body { padding: 18px var(--dlg) var(--dlg); overflow-y: auto; overscroll-behavior: contain; }
-  .told { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .told { overflow-wrap: anywhere; }
   @media (max-width: 720px) { .body { padding-bottom: max(24px, env(safe-area-inset-bottom)); } }
 </style>

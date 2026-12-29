@@ -14,6 +14,7 @@ import type {
 import { formatP } from "./layers";
 import type { UnitKind } from "../../lib/unitTerms";
 import { unitTitle } from "../../lib/units";
+import { mended } from "../../lib/ends";
 
 export type AnatomyColumn = "reads_as" | "attention" | "mlp" | "steering";
 
@@ -302,14 +303,15 @@ export function patternRows(
  *  QK neuron's key and query; the tip holds every part. */
 export function labelText(label: UnitLabelJSON | null | undefined, kind: UnitKind): { text: string; tip: string } | null {
   if (!label) return null;
-  const text = label.writes ?? (kind === "head" ? label.attends : label.fires) ?? label.fires ?? label.attends ?? label.key ?? label.query ?? null;
+  const said = (part: string | null | undefined) => (part ? mended(part) : part);
+  const text = said(label.writes ?? (kind === "head" ? label.attends : label.fires) ?? label.fires ?? label.attends ?? label.key ?? label.query) ?? null;
   if (!text) return null;
   const parts = [
-    label.fires ? `fires on ${label.fires}` : "",
-    label.attends ? `attends to ${label.attends}` : "",
-    label.key ? `keys on ${label.key}` : "",
-    label.query ? `queries on ${label.query}` : "",
-    label.writes ? `writes ${label.writes}` : "",
+    label.fires ? `fires on ${said(label.fires)}` : "",
+    label.attends ? `attends to ${said(label.attends)}` : "",
+    label.key ? `keys on ${said(label.key)}` : "",
+    label.query ? `queries on ${said(label.query)}` : "",
+    label.writes ? `writes ${said(label.writes)}` : "",
   ].filter(Boolean);
   return { text, tip: parts.join(" · ") };
 }

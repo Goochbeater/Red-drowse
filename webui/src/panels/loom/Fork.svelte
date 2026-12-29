@@ -59,9 +59,9 @@
   .over { translate: -50% -100%; }
   .beside { translate: none; }
   ul { display: grid; flex: 0 1 auto; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px; list-style: none; scrollbar-width: none; }
-  li button { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px; overflow: hidden; border: 0; border-radius: 20px; background: none; color: var(--ink); font: 500 15px/20px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  li button { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 8px 12px; overflow: hidden; border: 0; border-radius: 20px; background: none; color: var(--ink); font: 500 15px/20px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   li i { position: absolute; inset: 0 auto 0 0; min-width: 5px; border-radius: 0 3px 3px 0; background: color-mix(in oklab, var(--tint) 15%, transparent); }
-  li span { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+  li span { position: relative; flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
   li em { position: relative; color: var(--ink2); font: 500 13px/18px var(--text); font-style: normal; font-variant-numeric: tabular-nums; }
   li button :global(svg) { position: relative; color: var(--tint); }
   li button:disabled { cursor: default; }
@@ -74,5 +74,5 @@
   .acts button:active:not(:disabled) { scale: 0.97; }
   .acts button:disabled { background: var(--wash2); color: var(--ink-off); cursor: default; }
   .acts .go { background: var(--ink); color: var(--paper); }
-  @media (pointer: coarse) { li button { height: 44px; } .acts button { height: 44px; } }
+  @media (pointer: coarse) { li button { min-height: 44px; } .acts button { height: 44px; } }
 </style>

@@ -2,6 +2,7 @@
   // The name of the chat that is open. A press lets one change it: Enter or a press elsewhere keeps the new one, Escape the old.
   import { tick } from "svelte";
   import { conversationLibrary, notifyConversationLibraryChanged, savedConversationState } from "../lib/stores/savedConversations.svelte";
+  import { ends } from "../lib/ends";
   import { pushToast } from "../lib/stores/toasts.svelte";
 
   let { name, lines = 1 }: { name: string; /** How many lines it may take. */ lines?: 1 | 2 } = $props();
@@ -27,8 +28,8 @@
     <input type="text" use:all bind:value={draft} aria-label="Rename chat" maxlength="120" autocomplete="off" onblur={() => void keep()} onkeydown={(event) => { if (event.key === "Escape") { event.stopPropagation(); event.preventDefault(); editing = false; } }} />
   </form>
 {:else if savedConversationState.activeId}
-  <button type="button" class:thick={lines === 2} aria-label="Rename “{name}”" onclick={start}><span style:-webkit-line-clamp={lines} style:line-clamp={lines}>{name}</span></button>
-{:else}<span class="still" class:thick={lines === 2} style:-webkit-line-clamp={lines} style:line-clamp={lines}>{name}</span>{/if}
+  <button type="button" class:thick={lines === 2} aria-label="Rename “{name}”" onclick={start}><span style:-webkit-line-clamp={lines} style:line-clamp={lines} use:ends={name}></span></button>
+{:else}<span class="still" class:thick={lines === 2} style:-webkit-line-clamp={lines} style:line-clamp={lines} use:ends={name}></span>{/if}
 
 <style>
   button, input { min-width: 0; border: 0; border-radius: 20px; font: 500 15px/20px var(--text); }

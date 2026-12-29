@@ -415,7 +415,7 @@
           />
         </label>
       {:else if modal.kind === "delete"}
-        <blockquote>{loomTree.nodes.get(modal.nodeId ?? "")?.text.slice(0, 240) || "Empty turn"}</blockquote>
+        <blockquote>{loomTree.nodes.get(modal.nodeId ?? "")?.text.trim() || "Empty turn"}</blockquote>
         <p>This turn and everything after it are removed here and in the saved chat. Earlier turns and sibling branches stay. This can't be undone.</p>
       {:else if modal.kind === "clear"}
         <p>The whole conversation stays in Saved chats with every branch. The loom starts empty.</p>
@@ -575,7 +575,7 @@
   .modal-body label { display: grid; gap: var(--s1); }
   .modal-body input, .modal-body textarea { width: 100%; min-width: 0; padding: var(--s2) var(--s3); border: 0; border-radius: var(--r-col); background: var(--wash); color: var(--ink); font: var(--type-body); resize: vertical; }
   .modal-body input { height: 40px; }
-  .modal-body blockquote { margin: 0; padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); overflow-wrap: anywhere; }
+  .modal-body blockquote { max-height: 36dvh; margin: 0; overflow-y: auto; padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); overflow-wrap: anywhere; }
   .modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: var(--s4); }
   .modal-error { padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); color: var(--ink); overflow-wrap: anywhere; }
   @media (max-width: 720px) {

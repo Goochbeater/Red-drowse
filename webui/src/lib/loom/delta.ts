@@ -6,6 +6,7 @@
 // once, following one, cutting one and marking one follow transkatgirl's Tapestry Loom (github.com/transkatgirl/
 // Tapestry-Loom). The passages are placed as in Reingold and Tilford's "Tidier Drawings of Trees" (1981), so that each
 // stays where it was when another is read.
+import { endsWell } from "../ends";
 import { bezier, clamp, type Point } from "../river/courses";
 
 /** Which way the stream runs: to the right, or down the page. */
@@ -404,7 +405,7 @@ function part(ways: readonly Passage[], whole: number, run: Run): void {
 // ---- from far off ---------------------------------------------------------------------------------------------
 
 /** A passage as a map would have it: its beginning, in type that keeps its size however far off the loom is. */
-export interface Label { wide: number; lines: number; /** How high it stands on the screen. */ tall: number; /** How far over the middle of its stream, and in from where the passage begins. */ over: number; inset: number }
+export interface Label { /** What it says: as much of the passage as goes into its lines, up to the end of a phrase or a word. */ text?: string; wide: number; lines: number; /** How high it stands on the screen. */ tall: number; /** How far over the middle of its stream, and in from where the passage begins. */ over: number; inset: number }
 /** The type a label is set in, against a passage's 16 px. */
 const SMALL = 13 / 16 * 1.03, ROW = 17;
 
@@ -417,7 +418,7 @@ class Taken {
   drop(box: Bounds): void { for (const key of this.at(box)) this.cells.get(key)?.delete(box); }
 }
 
-const setAt = new WeakMap<(text: string) => number, Map<string, { n: number; split: boolean }>>();
+const setAt = new WeakMap<(text: string) => number, Map<string, { n: number; split: boolean }>>(), saidAt = new WeakMap<(text: string) => number, Map<string, string>>();
 
 /** Which passages are told by a label at this zoom. What matters most goes first, and the rest where there is still room:
     all of them are gone through, on the screen or not, so that none comes or goes when the loom is only moved. Once each
@@ -481,6 +482,16 @@ export function labels(all: readonly Passage[], { zoom: z, run, measure, first, 
       if (now.n <= lines) break;
     }
     if (best !== own) { taken.drop(box!); tell(one, best); }
+  }
+  let told = saidAt.get(measure);
+  if (!told || told.size > 20_000) saidAt.set(measure, (told = new Map()));
+  for (const one of all) {
+    const own = out.get(one.key);
+    if (!own) continue;
+    const text = flat(one), wide = own.wide - (one.role === "user" ? 20 : 0), key = `${Math.round(wide)}|${own.lines}|${text}`, fits = (part: string) => (own.lines === 1 ? measure(part) * SMALL <= wide : broken(part, wide / SMALL, measure).length <= own.lines);
+    let said = told.get(key);
+    if (said === undefined) { said = endsWell(text, fits, true); told.set(key, (said = fits(said) && (said === text || said.length > 6) ? said : "")); }
+    if (said) own.text = said; else out.delete(one.key);
   }
   return out;
 }

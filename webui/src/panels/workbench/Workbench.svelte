@@ -163,6 +163,8 @@
   .phone :global(.chat-panel), .phone :global(.chat) { display: contents; }
   .phone :global(.chat .log), .phone :global(.chat .raw-host) { order: 1; flex: 1 1 0; min-height: 0; }
   .phone .sheet { order: 2; margin-top: var(--s2); }
+  /* (Between the conversation and the composer it is a panel, round on all sides; pulled up, it comes from the foot of the window.) */
+  .phone .sheet:not(.open) { margin-inline: var(--s2); border-radius: 26px; }
   .phone :global(.chat .dock) { order: 3; }
   .phone.sheet-up :global(.chat .dock) { display: none; }
   /* While the sheet is up, the dock keeps the recipe and the composer and drops the status line. */
@@ -192,7 +194,7 @@
     .phone :global(.chat .raw-host) { grid-column: 1 / -1; grid-row: 3; }
     .phone.sheet-shown :global(.chat .raw-host) { grid-column: 1; }
     .phone :global(.chat .dock) { grid-column: 2; grid-row: 1 / -1; align-self: end; max-height: 100%; padding-inline: 0 var(--s4); }
-    .phone .sheet, .phone .sheet.open { grid-column: 2; grid-row: 1 / -1; height: auto; margin: 0 var(--s4) var(--s4) 0; border-radius: var(--r-row); }
+    .phone .sheet:not(.open), .phone .sheet.open { grid-column: 2; grid-row: 1 / -1; height: auto; margin: 0 var(--s4) var(--s4) 0; border-radius: var(--r-row); }
     .phone .grab { display: none; }
     .phone .sheet-body { padding-top: 12px; }
     .phone.sheet-shown :global(.chat .dock) { display: none; }

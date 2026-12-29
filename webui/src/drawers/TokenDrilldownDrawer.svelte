@@ -824,7 +824,7 @@
   .readings-note { margin: 0; }
 
   .title-row { container-type: inline-size; display: flex; align-items: center; gap: var(--s3); min-width: 0; }
-  .title-row .dw-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: pre; text-overflow: ellipsis; cursor: help; }
+  .title-row .dw-title { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: help; }
   /* (In a narrow column a long word is set smaller before any of it is cut.) */
   @container (max-width: 340px) { .title-row .dw-title { font-size: clamp(16px, calc((100cqw - 104px) / var(--long) / 0.58), 28px); } }
   .steps { display: flex; flex: none; gap: var(--s1); }

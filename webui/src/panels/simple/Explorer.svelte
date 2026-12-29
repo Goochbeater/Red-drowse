@@ -65,7 +65,10 @@
   /** (Words that belong together come before a label nobody is sure of, and for a query-key neuron before any: they were measured.) */
   const measured = $derived(ref?.kind === "qk"), own = $derived(ref && seen && (!label || guess || measured) ? named.of(ref.id, ref.kind, pole) : null);
   const labelled = $derived(label !== null && !(measured && (guess || loaded?.status === "loading")) && !(own?.sure && (guess || own.text !== capital(label.text))));
-  const title = $derived(!ref ? "" : labelled ? capital(label!.text) : own?.text ?? `${NOUN[ref.kind]} ${ref.index}`);
+  /** Which one has been waited for long enough: it's called by its number until its name is here. */
+  let late = $state<string | null>(null);
+  const awaited = $derived(ref !== null && inside && !labelled && own === null && late !== ref.id && named.awaited(ref.id, ref.kind, pole));
+  const title = $derived(!ref || awaited ? "" : labelled ? capital(label!.text) : own?.text ?? `${NOUN[ref.kind]} ${ref.index}`);
   /** What its weights don't tell in this model, its page on Neuron Lens does, where it has one. (And of a query-key neuron it has whole
    *  sentences: they are shown over the words it was measured with where Neuron Lens is sure of them. It seldom is.) */
   const mute = $derived(groups.length > 0 && groups.every(({ absent }) => absent !== null)), lookedUp = $derived(ref !== null && row !== null && (mute || (ref.kind === "qk" && read !== null))), page = $derived(lookedUp ? unitEntry(ref!.id)?.poles.find((own) => own.pole === pole) ?? null : null);
@@ -168,7 +171,8 @@
 
   /** What stands in the list beside it stands out in the field, too. */
   const listed = $derived(finder.word ? [...new Set(finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)))] : turned.map(({ id }) => id));
-  const say = (id: string, kind: UnitKind, own: "+" | "-") => named.of(id, kind, own);
+  $effect(() => { const id = over ?? simpleUi.unit?.id ?? null; if (!id) return; const timer = setTimeout(() => { late = id; }, 700); return () => clearTimeout(timer); });
+  const say = (id: string, kind: UnitKind, own: "+" | "-") => ({ ...named.of(id, kind, own), awaited: late !== id && named.awaited(id, kind, own) });
 
   // The layer that lies open goes along with the neuron that is chosen, and so does the half of the model that is shown.
   const layer = $derived(simpleUi.field.layer !== null && simpleUi.field.layer < layers ? simpleUi.field.layer : null);
@@ -219,19 +223,12 @@
         <article class:gold style:--own={tintOf(ref.kind, ref.layer)}>
           <header>
             <nav><button type="button" onclick={() => { simpleUi.unit = null; }}><Icon name="left" size={16} />{layer !== null ? `Layer ${layer}` : finder.word ? `“${finder.word}”` : "All neurons"}</button>{#if many > 1}<IconButton icon="left" label="The neuron before" onclick={() => beside(-1)} /><IconButton icon="right" label="The neuron after" onclick={() => beside(1)} />{/if}</nav>
-            {#if labelled}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : ref.kind === "qk" || ref.kind === "q" ? "Looks for" : "Fires on"}{guess ? " · a guess" : ""}</small>{/if}
-            <h2 aria-label={title}><span use:sheet.says={title}></span></h2>
+            {#if awaited}<small>&nbsp;</small>{:else if labelled}<small>{row?.writes && !row.fires ? "Writes" : ref.kind === "head" ? "Looks at" : ref.kind === "qk" || ref.kind === "q" ? "Looks for" : "Fires on"}{guess ? " · a guess" : ""}</small>{/if}
+            <h2 class:awaited aria-label={title || undefined}><span use:sheet.says={title}></span></h2>
             <p><UnitMark kind={ref.kind} tint={tintOf(ref.kind, ref.layer)} fitted={gold} unit={ref.id} size={12} />{title === `${NOUN[ref.kind]} ${ref.index}` ? "In" : `${NOUN[ref.kind]} ${ref.index} in`} layer {ref.layer}{poled ? (side === "+" ? ", positive side" : ", negative side") : ""}</p>
           </header>
 
-          {#if reply && traced && (trace || active?.status === "loading")}
-            <div class="group">
-              <h3>In this chat</h3>
-              {#if !trace}<Waits what="Looking through the last answer" />
-              {:else if !fired.length}<p>It stayed quiet in the last answer.</p>
-              {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(begins(one), one.to) as { token }, i (i)}{@const flat = token.replace(/\n+/g, " ").replace(/\*\*|^#+ /g, "")}{#if begins(one) + i === one.at}{flat.startsWith(" ") ? " " : ""}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{flat.trim() || flat}</mark>{:else}{flat}{/if}{/each}</span></button>{/each}{/if}
-            </div>
-          {/if}
+          <!-- (What is done to it stands over what is read of it, which comes later: nothing one is about to press moves away.) -->
           {#if canSilence(ref.kind, fits)}
             <div class="hand">
               {#if canPush(ref.kind) && !entry?.ablate}
@@ -241,6 +238,14 @@
                 <button type="button" aria-pressed={entry?.ablate ?? false} onclick={() => setUnitTerm(ref.id, entry?.ablate ? null : { ablate: true, alpha: 1 })}>{entry?.ablate ? "Silenced" : "Silence it"}</button>
                 {#if entry}<button type="button" class="go" disabled={genStatus.active} in:fadeIn onclick={ontry}>{reply ? "Try it" : "Ask something"}</button>{#if !entry.ablate}<output>{amount(entry.alpha)}</output>{/if}{/if}
               </div>
+            </div>
+          {/if}
+          {#if reply && traced && (trace || active?.status === "loading")}
+            <div class="group">
+              <h3>In this chat</h3>
+              {#if !trace}<Waits what="Looking through the last answer" />
+              {:else if !fired.length}<p>It stayed quiet in the last answer.</p>
+              {:else}{#each fired as one (one.at)}<button type="button" class="where" aria-label="Read “{formatTokenDisplay(texts[one.at]?.token ?? '').trim()}”" onclick={() => goTo(one.at)}><span>{#each texts.slice(begins(one), one.to) as { token }, i (i)}{@const flat = token.replace(/\n+/g, " ").replace(/\*\*|^#+ /g, "")}{#if begins(one) + i === one.at}{flat.startsWith(" ") ? " " : ""}<mark style:--by="{Math.round(clamp(24 + one.value * 14, 24, 62))}%">{flat.trim() || flat}</mark>{:else}{flat}{/if}{/each}</span></button>{/each}{/if}
             </div>
           {/if}
 
@@ -316,6 +321,7 @@
   header { display: grid; gap: 5px; }
   small { color: var(--ink2); font: 500 15px/20px var(--text); }
   h2 { margin: 0; color: var(--ink); font: 600 26px/32px var(--display); letter-spacing: -0.012em; text-wrap: pretty; }
+  .awaited { min-height: 64px; }
   header p { display: flex; align-items: center; gap: 9px; margin: 4px 0 0; color: var(--ink2); font: 500 14px/20px var(--text); font-variant-numeric: tabular-nums; }
   .more { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
   .more button, .more a { display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: var(--wash); color: var(--ink); font: var(--type-control); text-decoration: none; cursor: pointer; }

@@ -35,6 +35,7 @@
   import { placeOf } from "../lib/steering/termLayers.svelte";
   import { chipStrength, termSource, termTitle, triggerWord, wrapPieces } from "../lib/steering/terms";
   import type { SteerEntry } from "../lib/types";
+  import { ends } from "../lib/ends";
 
   /** The order families show in, as everywhere an order is chosen: units (neurons and heads), lens
    *  tokens, flat terms, curved terms, then SAE features. */
@@ -173,15 +174,15 @@
            (which shows a tip on touch) never leaves it over the read-only reason. -->
       <button type="button" class="dw-term held" aria-expanded={recipeOpen} data-tip={recipeOpen ? undefined : "A recipe from elsewhere, as it was written"}
         onclick={() => { recipeOpen = !recipeOpen; adding = false; }}>
-        <span class="dw-alpha">recipe</span><span class="dw-term-name">{recipe}</span>
+        <span class="dw-alpha">recipe</span><span class="dw-term-name" use:ends={recipe}></span>
       </button>
     {:else}
       {#each chips as chip (chip.name)}
         <button type="button" class="dw-term" class:is-off={!chip.enabled} class:is-unit={chip.unit} aria-pressed={open === chip.name}
-          aria-expanded={open === chip.name} data-tip={chip.name} onclick={() => toggle(chip.name)}>
+          aria-expanded={open === chip.name} data-tip={chip.source ? `${chip.name} · ${chip.source}` : chip.name} onclick={() => toggle(chip.name)}>
           <span class="dw-alpha"><MorphText text={chip.strength} /></span>
           <span class="dw-term-name">{#if chip.mark}<UnitMark kind={chip.mark.kind} tint={chip.mark.tint} fitted={chip.mark.fitted} size={10} />{/if}{chip.title}</span>
-          {#if chip.source}<span class="meta source">{chip.source}</span>{/if}
+          {#if chip.source}<span class="meta source" use:ends={chip.source}></span>{/if}
           <span class="dw-span" aria-hidden="true">{#if chip.span}<i style:left="{chip.span.left}%" style:width="{chip.span.width}%" style:background={chip.mark?.fitted ? chip.mark.tint : chip.span.background}></i>{/if}</span>
           {#if chip.meta}<span class="meta">{chip.meta}</span>{/if}
         </button>
@@ -228,7 +229,7 @@
   .recipe { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
   .dw-recipe { flex: none; }
   .terms { display: contents; }
-  .held .dw-term-name { max-width: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .held .dw-term-name { max-width: 48ch; }
   /* A unit's chip names it by its ID, as every unit row does. */
   .is-unit .dw-term-name { display: inline-flex; align-items: center; gap: 8px; flex: none; font: 600 14px/20px var(--display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
   .source { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

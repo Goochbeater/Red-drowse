@@ -119,6 +119,7 @@
   .facts { display: grid; justify-items: center; width: 100%; }
   /* (Under the field it lies over the model's light, and has the ground of what tells of a neuron there.) */
   .middle .facts { width: min(100%, 540px); margin-top: 6px; padding: 14px 24px 12px; border-radius: var(--r-pane); background: color-mix(in oklab, var(--paper) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 0 0 1px var(--pane-edge); }
+  :global([data-look="plain"]) .middle .facts { background: var(--wash); }
   dl { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); width: min(100%, 460px); margin: 8px 0 4px; }
   dl div { display: flex; flex-direction: column-reverse; text-align: center; }
   dt { color: var(--ink2); font: 500 14px/20px var(--text); }
