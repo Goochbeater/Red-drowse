@@ -97,7 +97,7 @@
     </label>
     <div class="honeypot" aria-hidden="true" inert><label>Website<input name="website" bind:value={draft.fields.website} tabindex="-1" autocomplete="off" /></label></div>
     {#if draft.message}
-      <div class="notice" bind:this={result} tabindex="-1" in:fadeIn out:fadeOut>
+      <div class="tells" bind:this={result} tabindex="-1" in:fadeIn out:fadeOut>
         <p role="alert">{draft.message}</p>
         {#if draft.requestId}<div class="reference"><Expander label="Message reference"><code>{draft.requestId}</code></Expander></div>{/if}
         <div class="recovery-actions"><Button onclick={copyDraft}><MorphText text={copied ? "Draft copied" : "Copy draft"} /></Button><a class="prose-link" href={`mailto:${CONTACT_ADDRESS}`}>Email us directly</a></div>
@@ -146,11 +146,11 @@
   .count { flex: none; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .privacy, .draft-note { color: var(--ink3); font: var(--type-meta); }
   .error { color: var(--ink); font: var(--type-meta); }
-  .notice { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-box); background: var(--wash); }
-  /* On the notice's wash, its button steps up to wash2 (and to paper on hover). */
-  .notice :global(.sk-btn.ghost) { background: var(--wash2); }
-  .notice :global(.sk-btn.ghost:hover:not(:disabled)) { background: var(--paper); }
-  .notice > p:first-child { color: var(--ink); font: var(--type-small); }
+  .tells { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-box); background: var(--wash); }
+  /* On its wash, its button steps up to wash2 (and to paper on hover). */
+  .tells :global(.sk-btn.ghost) { background: var(--wash2); }
+  .tells :global(.sk-btn.ghost:hover:not(:disabled)) { background: var(--paper); }
+  .tells > p:first-child { color: var(--ink); font: var(--type-small); }
   .reference { min-width: 0; color: var(--ink2); overflow-wrap: anywhere; }
   .reference code { display: block; color: var(--ink); font: var(--type-small); user-select: all; }
   .actions, .recovery-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s3); }

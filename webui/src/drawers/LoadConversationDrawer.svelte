@@ -243,7 +243,7 @@
 
   <div class="body">
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if genStatus.active}<p class="notice">Opening another chat waits for the reply to finish.</p>{/if}
+    {#if genStatus.active}<p class="tells">Opening another chat waits for the reply to finish.</p>{/if}
 
     {#if loading}
       <p class="meta">Loading…</p>
@@ -298,7 +298,7 @@
   .storage-protection .dw-quiet { background: var(--wash2); }
   .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 0 0 var(--s5); }
   .body > p { margin: 0 14px var(--s3); }
-  .notice, .error { color: var(--ink); font: var(--type-small); }
+  .tells, .error { color: var(--ink); font: var(--type-small); }
   h3 { margin: 18px 14px 4px; color: var(--ink3); font: var(--type-control); }
   .conversations > h3:first-child { margin-top: 4px; }
   ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }

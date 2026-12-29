@@ -415,7 +415,7 @@
         </div>
       </div>
       {#if persistenceWarning}<p class="warning" role="status">{persistenceWarning}</p>{/if}
-      {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+      {#if notice}<p class="tells" role="status">{notice}</p>{/if}
       {#if catalogError}
         <p class="error" role="alert">Unable to check model tools: {catalogError}</p>
       {:else if catalogLoading && !catalog}
@@ -606,7 +606,7 @@
   .actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
   .action-status, .empty { color: var(--ink3); }
   .error, .warning { color: var(--ink); }
-  .notice { color: var(--ink2); }
+  .tells { color: var(--ink2); }
 
   /* Buttons: the one way forward filled, the rest quiet on paper, a follow-up as text. */
   button:not(:global(.icon)) { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: opacity var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }

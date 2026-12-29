@@ -194,7 +194,7 @@
     </div>
 
     {#if genStatus.active}
-      <p class="notice">Saving waits for the reply to finish.</p>
+      <p class="tells">Saving waits for the reply to finish.</p>
     {/if}
     {#if error}
       <p class="error" role="alert">{error}</p>
@@ -233,7 +233,7 @@
   .embedded .body { flex: none; overflow: visible; }
   .name-field { display: grid; gap: var(--s1); min-width: 0; }
   .name-field input { width: 100%; min-width: 0; height: 48px; padding: 0 var(--s4); border: 0; border-radius: var(--r-col); background: var(--wash); color: var(--ink); font: var(--type-label); }
-  .notice, .error { color: var(--ink); font: var(--type-small); }
+  .tells, .error { color: var(--ink); font: var(--type-small); }
   .footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s4); }
   .footer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-left: auto; }
   @media (max-width: 720px) {
