@@ -66,7 +66,14 @@ through melatonin's `onDeviceLost`/`onOutOfMemory`, which reloads on a fresh dev
 the memory refusal. Release builds require the exact engine the lock pins (melatonin's version
 and wasm digest, drowse-core's) and immutable production artifacts: files come only from
 Hugging Face (and the CDN it redirects to) at the catalog's revisions, and each is checked
-against its catalog digest.
+against its catalog digest. A download gets over a line that drops and a host that is busy by
+itself: it waits as long as the host asks, otherwise 1 to 16 seconds, and goes on at the byte it
+had reached. It stops and says so after five setbacks in a row without a byte in between.
+
+A page can be older or newer than the files behind its address: for some seconds after a deploy the
+edge serves both releases mixed, and a tab can stay open over one. `theme-init.js` and
+`hosted/runtime/chunkRecovery.ts` then ask again, a few times and with longer pauses, and load the
+page anew when the release has settled.
 
 `/daughter` is the one page outside that rule. Daughter is a character-level model of
 639 thousand numbers, small enough that the CPU writes a character in under a tenth of
@@ -106,6 +113,11 @@ neutral whitener, unit statistics and the bundled concepts' fits), `jlens` (the 
 `J_l = E[∂h_final/∂h_l]`, read through the unembedding: what a vector will make the model say.
 The S lens holds input Jacobians `K_l = E[∂h_l/∂e]`, read against the input embedding: what the
 stream has read. Each has an `out` and a `mid` (post-attention) site.
+
+A model's packs lie in its own Hugging Face repository beside its weights. The model opens as soon
+as its weights and core pack are there. The packs its neurons need, for the MLP and for attention,
+come down by themselves after that, and every view that needs them says what percent has arrived
+(`ReadingData.svelte`).
 
 **The loom** (`browserLoom.ts`) is the conversation graph: per node the recipe, raw token ids,
 token rows with their measurements, the reply's settled aggregate and the annotations.
@@ -361,14 +373,29 @@ its corner. `given.ts` takes over lights that something else has drawn, such as 
 (`panes.ts`). Its style sheet gives up its own background while `data-lit` is on it, and its light starts
 from nothing at that moment. An element with `data-catch` is lit along its rim from the side the light is
 on, in its color and strength: the engine reads a small copy of the picture back a few times a second and
-`shed.ts` adds up what reaches each part of the rim.
+`shed.ts` adds up what reaches each part of the rim. How much that is depends on the light's strength, its
+distance and the angle at which it meets the rim. A light that comes, goes or changes its color crosses
+over by time, and a window that changes its size moves edge and light in the same frame. `drowse.css`
+draws the result (`data-shed`). Its custom property must be inherited: WebKit never updates a `::after`
+that takes a registered property which isn't.
 
 **Units.** A unit has one shape everywhere: a dot for an MLP neuron, a rounded square for an output
 neuron, a square on its corner for a QK neuron, whose upper half is the key and lower half the query. Its
-color is its layer's place in the ramp, or gold where it was fitted (`isFitted` in `units.ts`). The
+color is its layer's place in the ramp, or gold where it was fitted (`isFitted` in `units.ts`). Gold
+stands for whatever was trained or fitted to describe the model from outside: fitted attention neurons and
+the features of sparse autoencoders, with their streams, dials and bars. The
 river draws it with `MARK` in `shaders.ts`; `UnitMark.svelte` draws it in text from the pictures in
 `lib/ui/marks`, which `webui/scripts/make-marks.mjs` cuts by the same law. A change to one is a change to
 both.
+
+**The field.** The Neurons room is a chart (`simple/field.ts`, `NeuronField.svelte`): a column for each
+layer and in it a light for every neuron in the order of its number, as bright as the neuron fired in the
+last answer. A layer that is pressed spreads over the whole field, down to one light for one neuron.
+Attention neurons have fields of their own. `simple/steps.ts` lays the Layers view of a word: a lane for
+each word the model leaned toward, in the order they came up.
+
+**Brightness.** Settings has one number for all light, 20 to 100 percent. The engine and `shed.ts` both
+multiply by it, so a picture and the edges it lights stay in proportion.
 
 **Plain lines.** Settings offers Immersive and Minimal (`look.svelte.ts`). In Minimal, and where there is
 no WebGL 2, `plain.ts` draws the same courses as solid bands. A view lays its courses the same way for
@@ -402,7 +429,9 @@ matrix for the streams.
   such axes became one-node concepts (`deceptive`, `refusing`, `manipulative`);
   `religious.secular` is open.
 - Equal strength is not equal coherence: whitened-unit targets unify how hard a push is, not how
-  far a concept can be pushed before the text breaks.
+  far a concept can be pushed before the text breaks. `webui/src/lib/simple/strengths.ts` therefore
+  holds what each model was measured to stand, trait by trait and for words. A model without a
+  measurement takes the lowest values of the others.
 
 ## 11. Change map
 
