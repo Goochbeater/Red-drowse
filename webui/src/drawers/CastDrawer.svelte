@@ -293,7 +293,7 @@
              agent shows as written and can be replaced or cleared. -->
         <div class="field">
           <span class="meta" data-tip={IDENTITY_HELP.cast}>Steering</span>
-          <p class="cast-recipe" class:none={!steering} aria-label={`Steering for ${editingLabel}`}>{#if steering}{#each wrapPieces(steering) as piece, i}{#if i}<wbr>{/if}{piece}{/each}{:else}None{/if}</p>
+          <p class="cast-recipe" data-catch class:none={!steering} aria-label={`Steering for ${editingLabel}`}>{#if steering}{#each wrapPieces(steering) as piece, i}{#if i}<wbr>{/if}{piece}{/each}{:else}None{/if}</p>
           <div class="dw-row">
             <button type="button" class="dw-text" disabled={!rackRecipe || rackRecipe === steering}
               data-tip={rackRecipe ? `Steer ${editingLabel}'s turns with the recipe's chips: ${rackRecipe}` : "The recipe has no terms; add some with + Steer"}

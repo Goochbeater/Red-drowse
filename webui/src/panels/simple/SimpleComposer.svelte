@@ -83,12 +83,12 @@
   {#if steering && !simpleUi.steerOpen}
     <div class="chips" transition:expand={{ duration: 200 }}>
       {#each chips as chip (chip.key)}
-        <span class="chip" style:--own={(chip.second ? depthTint2(chip.depth) : depthTint(chip.depth)) ?? "var(--tint)"}>
+        <span class="chip" data-catch style:--own={(chip.second ? depthTint2(chip.depth) : depthTint(chip.depth)) ?? "var(--tint)"}>
           <button type="button" class="name" onclick={steer}>{chip.name} <span>{chip.amount}</span></button>
           <button type="button" class="off" aria-label="Stop steering by {chip.name}" onclick={() => removeSteerEntry(chip.key)}><Icon name="close" size={12} /></button>
         </span>
       {/each}
-      {#if steerRack.readOnlyRecipe}<span class="chip"><button type="button" class="name" onclick={steer}>{steerRack.readOnlyRecipe}</button></span>{/if}
+      {#if steerRack.readOnlyRecipe}<span class="chip" data-catch><button type="button" class="name" onclick={steer}>{steerRack.readOnlyRecipe}</button></span>{/if}
     </div>
   {/if}
   <textarea bind:this={field} bind:value rows="1" placeholder={base ? (begun ? "Add to the text" : "Write the beginning of something") : ask ?? "Ask anything"} aria-label={base ? (begun ? "More of the text" : "The beginning of a text") : "Message"} onkeydown={key} oninput={typed}></textarea>

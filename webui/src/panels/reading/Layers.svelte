@@ -105,7 +105,7 @@
       onpointermove={look} onpointerdown={(event) => { held = true; event.currentTarget.setPointerCapture(event.pointerId); look(event); }} onpointerup={() => { held = false; }} onpointercancel={() => { held = false; }} onkeydown={keys}>
       <i class="line" style:translate="{X(seen)}px 0"></i>
       {#if way.early * step > 128}<p class="early" style:width="{way.early * step - 12}px">Still taking the words in</p>{/if}
-      {#each names as one (one.text)}<span class="name" class:own={one.final} class:on={guesses && rung?.top[0] && tidy(rung.top[0].text) === one.text} style:left="{one.x}px" style:top="{one.y}px" style:font-size="{NAME}px" style:--own={one.tint} in:fadeIn={{ delay: 420 }}>{one.text}<small>{one.much}</small></span>{/each}
+      {#each names as one (one.text)}<span class="name" data-catch class:own={one.final} class:on={guesses && rung?.top[0] && tidy(rung.top[0].text) === one.text} style:left="{one.x}px" style:top="{one.y}px" style:font-size="{NAME}px" style:--own={one.tint} in:fadeIn={{ delay: 420 }}>{one.text}<small>{one.much}</small></span>{/each}
     </div>
     <div class="foot" style:top="{high + 4}px" style:width="{pw}px"><Scale {n} w={pw} x={X} at={seen} /></div>
     {#if rung}
@@ -141,6 +141,7 @@
   .way { position: relative; border-radius: var(--r-row); outline-offset: 4px; cursor: ew-resize; touch-action: pan-y; }
   .line { position: absolute; left: -0.75px; top: 0; bottom: -6px; width: 1.5px; border-radius: 1px; background: linear-gradient(transparent, color-mix(in oklab, var(--ink) 62%, transparent) 14%, color-mix(in oklab, var(--ink) 62%, transparent)); pointer-events: none; transition: translate 90ms linear; }
   .name { position: absolute; translate: 0 -50%; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--under) 80%, transparent)); color: var(--ink2); font: 600 16px/21px var(--text); white-space: pre; pointer-events: none; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+  .name::after { opacity: 0.55; }
   .name small { margin-left: 7px; color: var(--ink2); font: 500 13px/20px var(--text); font-variant-numeric: tabular-nums; }
   .name.own, .name.on { color: var(--ink); }
   .name.on { background: color-mix(in oklab, var(--own) 24%, color-mix(in oklab, var(--under) 80%, transparent)); }

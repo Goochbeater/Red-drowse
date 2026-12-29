@@ -242,7 +242,7 @@ function look(now: number): void {
       const list = (el: HTMLElement) => {
         let body = bodies.get(el);
         if (!body) {
-          const own = getComputedStyle(el), still = FIELD.test(el.tagName) || el.dataset.catch === "flat" || /auto|scroll/.test(own.overflowY);
+          const own = getComputedStyle(el), still = FIELD.test(el.tagName) || el.dataset.catch === "flat" || /auto|scroll/.test(own.overflowY) || (el.dataset.shed === undefined && !/^(none|normal)$/.test(getComputedStyle(el, "::after").content));
           bodies.set(el, (body = { box: { x: 0, y: 0, w: 0, h: 0, round: 0 }, rim: [], over: null, gone: false, seen: true, opaque: el.matches(OPAQUE), flat: still ? own.boxShadow : null, from: new Map(), to: NONE, rest: NONE, rate: NONE, shows: NONE, stale: true, said: "" }));
           sight!.observe(el);
         }
