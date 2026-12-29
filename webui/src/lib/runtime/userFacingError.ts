@@ -144,6 +144,8 @@ export function userFacingError(
  *  be fetched isn't the model's own download stopping. */
 export function readingError(error: unknown, fallback: string): string {
   const raw = errorMessage(error), code = errorCode(error) || inferredCode(raw);
+  // (Which numbers a reading takes was the app's business: whoever pressed a word has no use for it.)
+  if (/^\w+ must be (?:below|in \[|a )/u.test(raw)) return fallback;
   if (/NETWORK|FETCH|OFFLINE|RANGE_|DOWNLOAD_(?!CANCELLED|REQUEST_CANCELLED|HOST_BUSY|HTTP_REJECTED|REDIRECT_REJECTED)/u.test(code)) {
     return "Reading this takes a file that isn't on this device yet, and it can't be reached. Check your connection and try again.";
   }
