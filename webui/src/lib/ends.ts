@@ -2,6 +2,8 @@
 // points at it.
 
 const TAIL = /[\s,;:([{–—-]+$/u;
+/** The number of a list's next point, without the point. */
+const NUMBER = /(?<=[:.!?])\s+\d{1,2}[.)]?$/u;
 /** Words that only lead to what would come after them. */
 const LEADS = /(\s(a|an|the|of|or|and|to|in|on|for|with|by|as|at|from|that|than|because|is|are|was|be|its|their))+$/iu;
 
@@ -19,7 +21,7 @@ export function endsWell(text: string, fits: (part: string) => boolean, more = f
   }
   if (!last) return text;
   if (sentence >= last * 0.55) phrase = sentence;
-  const well = phrase >= last * 0.55, part = text.slice(0, well ? phrase : last).replace(TAIL, "").replace(LEADS, "");
+  const well = phrase >= last * 0.55, part = text.slice(0, well ? phrase : last).replace(NUMBER, "").replace(TAIL, "").replace(LEADS, "");
   return !well || more ? `${part.replace(/[.]$/, "")}…` : part;
 }
 
