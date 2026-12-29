@@ -6,7 +6,7 @@ import type { BrowserRuntimeClass } from "../../lib/runtime/contracts";
 import { APP_MODES, keepMode, keptMode, type AppMode } from "../../lib/appMode";
 import { storageShortfallBytes } from "../../lib/runtime/recommendation";
 import { formatBytes } from "../../lib/format/bytes";
-import { defaultModelSelection } from "./modelSelection";
+import { firstOffer } from "./modelSelection";
 
 const DRAFT = "drowse.pendingPrompt.v1";
 const read = (key: string): string => { try { return sessionStorage.getItem(key) ?? ""; } catch { return ""; } };
@@ -119,7 +119,7 @@ export class Door {
       this.chosen = next.models.find(({ id }) => id === wanted)?.id ?? null;
       if (this.chosen === null && this.how.first && !this.picked && next.phase === "supported" && next.models.length) {
         this.picked = true;
-        this.chosen = defaultModelSelection(next.models.filter(({ fit }) => fit !== "blocked"), null);
+        this.chosen = firstOffer(next.models);
       }
       void this.reopen(next);
     });
@@ -145,7 +145,7 @@ export class Door {
   // ---- what can be done
 
   /** What this device is given first: the smallest of those that may run here, where none is known to. */
-  private readonly suggested = $derived(defaultModelSelection(this.models.filter(({ fit }) => fit !== "blocked"), null));
+  private readonly suggested = $derived(firstOffer(this.models));
   /** How large a model this device is trusted with: the largest that runs here, or the suggested one. */
   private readonly trusted = $derived(Math.max(0, ...this.models.filter((one) => one.id === this.suggested || (one.setupComplete && (one.fit === "recommended" || one.fit === "eligible"))).map((one) => one.modelDownloadBytes)));
   /** Whether this device may not hold it, and nobody has said to try. (Nobody is asked about the suggested one or a smaller one, unless it ran out of memory here before.) */

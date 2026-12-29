@@ -166,7 +166,7 @@
         <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={get}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
         <button type="button" class="dw-quiet" onclick={onothers}>Other models</button>
       </div>
-      <p class="note" in:fadeIn={COMES}>{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `You can chat after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
+      <p class="note" in:fadeIn={COMES}>{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `${base ? "It can write" : "You can chat"} after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
     {:else if step === "here" || step === "stuck"}
       <div class="row" in:fadeIn={COMES}>
         <button type="button" class="dw-button go" disabled={door.loading} onclick={() => void door.open()}>{step === "stuck" ? "Try again" : "Open"}</button>

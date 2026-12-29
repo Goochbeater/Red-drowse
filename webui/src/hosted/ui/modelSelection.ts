@@ -29,6 +29,12 @@ export function defaultModelSelection(
     chatModels[0]?.id ?? null;
 }
 
+/** What a device is given first, of what runs on it: a chat model, or where none of them does (some phones only take small buffers) the first base model. */
+export function firstOffer(models: HostedModelOption[]): string | null {
+  const run = models.filter(({ fit }) => fit !== "blocked");
+  return defaultModelSelection(run, null) ?? modelsForChooser(run.filter(({ catalogAvailable }) => catalogAvailable !== false))[0]?.id ?? null;
+}
+
 // Chat models before base models, the device recommendation first, then smallest first. Base models stand by who made them.
 export function modelsForChooser(models: HostedModelOption[]): HostedModelOption[] {
   return modelsBySize(models).toSorted((left, right) =>

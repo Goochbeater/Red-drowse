@@ -6,7 +6,7 @@ const NAMES: Record<string, string> = {
   deepseek: "DeepSeek", gemma: "Gemma", gemma2: "Gemma 2", gemma3: "Gemma 3", gemma4: "Gemma 4", mistral: "Mistral", mixtral: "Mixtral", ministral: "Ministral", phi: "Phi", pythia: "Pythia", qwen: "Qwen", qwen2: "Qwen2", qwen25: "Qwen2.5", qwen3: "Qwen3", qwen35: "Qwen3.5", qwen36: "Qwen3.6", talkie: "Talkie", drowse: "Drowse", moe: "MoE",
 };
 /** Words a name carries for a download page's sake. */
-const LEFT_OUT = /^(it|instruct|chat|hf|deduped|web|fixture|mlc|q\d\w*|f16|bf16|int4|int8|4bit|8bit|awq|gptq|gguf|bnb)$/i;
+const LEFT_OUT = /^(it|instruct|chat|hf|deduped|web|fixture|mlc|q\d\w*|f16|bf16|int4|int8|4bit|8bit|awq|gptq|gguf|bnb|btga|bgdn)$/i;
 
 export function modelName(id: string | null | undefined): string {
   const last = (id ?? "").split("/").at(-1)?.trim() ?? "";

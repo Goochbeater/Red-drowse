@@ -15,6 +15,7 @@ const server = await createServer({
 try {
   const {
     defaultModelSelection,
+    firstOffer,
     downloadSizeSummary,
     downloadUnavailableReason,
     modelsBySize,
@@ -47,6 +48,9 @@ try {
   assert.equal(defaultModelSelection([baseModel, chatModel], "base"), "base");
   assert.equal(defaultModelSelection([baseModel, chatModel], null, "base"), "base");
   assert.equal(defaultModelSelection([baseModel, chatModel], "removed", "removed"), "chat");
+  assert.equal(firstOffer([baseModel, chatModel]), "chat");
+  assert.equal(firstOffer([baseModel, { ...chatModel, fit: "blocked" }]), "base");
+  assert.equal(firstOffer([{ ...baseModel, fit: "blocked" }, { ...chatModel, fit: "blocked" }]), null);
   assert.deepEqual(modelsForChooser([
     { id: "base", modelType: "base", fit: "eligible", firstRunBytes: 1 },
     { id: "small", fit: "eligible", firstRunBytes: 10 },
