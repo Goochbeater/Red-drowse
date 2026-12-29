@@ -245,7 +245,7 @@ try {
     chatLog.turns = [];
 
     const raw = await source("panels/RawBuffer.svelte");
-    assert.match(raw, /\{@const parts = tokenLead\(v\.text\)\}\s*\{parts\.lead\}<span\s+class="seg tok clickable"[^]*?>\{parts\.body\}<\/span>/, "the raw buffer's inspected tokens");
+    assert.match(raw, /\{@const parts = tokenLead\(v\.text\)\}\s*(?:\{@const [^}]*\}\s*)?\{parts\.lead\}<span\s+class="seg tok clickable"[^]*?>\{parts\.body\}<\/span>/, "the raw buffer's inspected tokens");
     assert.match(raw, /\{@const parts = tokenLead\(token\.text\)\}\{parts\.lead\}<span use:arrivals\.reveal[^>]*>\{parts\.body\}<\/span>/, "and its colour mirror");
   }
   console.log("token anatomy: ok");
