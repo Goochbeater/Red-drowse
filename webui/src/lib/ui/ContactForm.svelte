@@ -97,7 +97,7 @@
     </label>
     <div class="honeypot" aria-hidden="true" inert><label>Website<input name="website" bind:value={draft.fields.website} tabindex="-1" autocomplete="off" /></label></div>
     {#if draft.message}
-      <div class="tells" bind:this={result} tabindex="-1" in:fadeIn out:fadeOut>
+      <div class="tells" data-catch bind:this={result} tabindex="-1" in:fadeIn out:fadeOut>
         <p role="alert">{draft.message}</p>
         {#if draft.requestId}<div class="reference"><Expander label="Message reference"><code>{draft.requestId}</code></Expander></div>{/if}
         <div class="recovery-actions"><Button onclick={copyDraft}><MorphText text={copied ? "Draft copied" : "Copy draft"} /></Button><a class="prose-link" href={`mailto:${CONTACT_ADDRESS}`}>Email us directly</a></div>

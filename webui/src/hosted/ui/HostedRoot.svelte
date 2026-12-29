@@ -660,7 +660,7 @@
   >
     <div
       bind:this={runtimeDialog}
-      class="runtime-dialog"
+      class="runtime-dialog" data-catch
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="runtime-dialog-title"

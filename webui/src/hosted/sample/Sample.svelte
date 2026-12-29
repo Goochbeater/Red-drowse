@@ -68,7 +68,7 @@
 <div bind:clientWidth={w} class="sample" class:narrow class:technical>
   <div bind:this={talk} class="talk">
     <Glows list={glows} depth={deep} />
-    <p class="asked"><span bind:this={bubble}>{asked}</span></p>
+    <p class="asked"><span data-catch bind:this={bubble}>{asked}</span></p>
     <Reply bind:this={reply} tokens={way.tokens} node={way.id} pressed={at} parts={own ? null : way.from} onpress={(i) => { at = i; }} />
     <div class="under">
       <span>{model}, recorded in Drowse</span>

@@ -184,7 +184,7 @@
     <h2 class="dw-title">Transcript</h2>
     <IconButton icon="close" label="Close" onclick={closeDrawer} />
   </header>
-  <div class="tabs" role="tablist" aria-label="Transcript action">
+  <div class="tabs" data-catch role="tablist" aria-label="Transcript action">
     <button
       id="transcript-export-tab"
       type="button"
@@ -299,7 +299,7 @@
       {/if}
 
       {#if importGuards.length > 0}
-        <div class="banner">
+        <div class="banner" data-catch>
           <span class="head">Guards, kept as notes on the root</span>
           <ul>
             {#each importGuards as g (g)}

@@ -125,7 +125,7 @@
     <section class="dw-sec narrow" aria-labelledby={`${uid}-warnings`}>
       <div class="dw-sec-head"><span class="head" id={`${uid}-warnings`}>Warnings</span><span class="meta"><MorphText text={warnings.length ? String(warnings.length) : "None"} /></span></div>
       {#if warnings.length}
-        <ul class="warnings">
+        <ul class="warnings" data-catch>
           {#each warnings as warning (warning)}
             <li>{warning}</li>
           {/each}

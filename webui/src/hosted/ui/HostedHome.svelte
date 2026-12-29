@@ -220,7 +220,7 @@
   ] }]);
 </script>
 
-{#snippet line(role: "status" | "alert", say: string, more?: string)}<div class="say" {role} transition:expand><span>{say}{#if more}<small>{more}</small>{/if}</span></div>{/snippet}
+{#snippet line(role: "status" | "alert", say: string, more?: string)}<div class="say" data-catch {role} transition:expand><span>{say}{#if more}<small>{more}</small>{/if}</span></div>{/snippet}
 
 <a class="skip-link" href="#saved-chats">Skip to your chats</a>
 <div class="home-shell" use:tips>
@@ -232,10 +232,10 @@
     </div>
 
     {#if workbenchError}
-      <div class="say" role="alert" in:fadeIn><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
+      <div class="say" data-catch role="alert" in:fadeIn><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
     {/if}
     {#if snapshot.phase === "unsupported" || snapshot.phase === "failed"}
-      <div class="say" role="alert" in:fadeIn><span>This browser can't run a model.<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void controller.check()}>Check again</button></div>
+      <div class="say" data-catch role="alert" in:fadeIn><span>This browser can't run a model.<small>{snapshot.detail} Your chats are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void controller.check()}>Check again</button></div>
     {:else if model || checking}
       <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
         <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? model.modelType === "base" ? "Write the beginning of something" : "Ask something new" : "Checking this device"} aria-label="The first message of a new chat" disabled={!model || opening !== null} onkeydown={key}></textarea>
@@ -246,22 +246,22 @@
         </div>
       </Pane>
     {:else if way}
-      <div class="say" in:fadeIn><span>{way.name} is downloading.<small>Ask it something now and it answers as soon as it's here.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>Ask now</button></div>
+      <div class="say" data-catch in:fadeIn><span>{way.name} is downloading.<small>Ask it something now and it answers as soon as it's here.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>Ask now</button></div>
     {:else if resting}
-      <div class="say" in:fadeIn><span>{resting.name} can't be opened right now.<small>{resting.reason}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(resting.id)}>See models</button></div>
+      <div class="say" data-catch in:fadeIn><span>{resting.name} can't be opened right now.<small>{resting.reason}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(resting.id)}>See models</button></div>
     {:else}
-      <div class="say" in:fadeIn><span>There is no model on this device.<small>A chat needs one to answer. Your chats are kept either way.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels()}>Choose a model</button></div>
+      <div class="say" data-catch in:fadeIn><span>There is no model on this device.<small>A chat needs one to answer. Your chats are kept either way.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels()}>Choose a model</button></div>
     {/if}
 
     {#if error}{@render line("alert", error)}{/if}
     {#if notice}{@render line("status", notice)}{/if}
     {#if twice.length > 2}
-      <div class="say" role="status" transition:expand><span>{twice.length} of them are here already.</span><button type="button" class="dw-quiet" onclick={() => { twice = []; }}>Leave them</button><button type="button" class="dw-quiet" disabled={changing !== null} onclick={() => void all()}>Make copies</button></div>
+      <div class="say" data-catch role="status" transition:expand><span>{twice.length} of them are here already.</span><button type="button" class="dw-quiet" onclick={() => { twice = []; }}>Leave them</button><button type="button" class="dw-quiet" disabled={changing !== null} onclick={() => void all()}>Make copies</button></div>
     {:else}{#each twice as one (one)}
-      <div class="say" role="status" transition:expand><span>“{one.name}” is here already.</span><button type="button" class="dw-quiet" onclick={() => { twice = twice.filter((other) => other !== one); void open(one.existing); }}>Open it</button><button type="button" class="dw-quiet" onclick={() => void second(one)}>Make a copy</button></div>
+      <div class="say" data-catch role="status" transition:expand><span>“{one.name}” is here already.</span><button type="button" class="dw-quiet" onclick={() => { twice = twice.filter((other) => other !== one); void open(one.existing); }}>Open it</button><button type="button" class="dw-quiet" onclick={() => void second(one)}>Make a copy</button></div>
     {/each}{/if}
     {#if older}
-      <div class="say" transition:expand>
+      <div class="say" data-catch transition:expand>
         {#if asked === "old"}<span>Delete them from this browser?<small>This can't be taken back. Download them first to keep them.</small></span><button type="button" class="dw-button" disabled={changing !== null} onclick={() => void deleteOld()}>Delete</button><button type="button" class="dw-quiet" onclick={() => { asked = null; }}>Keep them</button>
         {:else}<span>{legacyChatsTitle(old.keys.length)}<small>This version can't open them. Download them as one file to keep them.</small></span><button type="button" class="dw-button" disabled={changing !== null} onclick={() => void downloadOld()}>Download</button><button type="button" class="dw-quiet" onclick={() => { asked = "old"; }}>Delete</button><button type="button" class="dw-quiet" onclick={() => { dismissed = dismissLegacyChats(old); }}>Not now</button>{/if}
       </div>

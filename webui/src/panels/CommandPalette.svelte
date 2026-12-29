@@ -82,9 +82,9 @@
 {#if paletteState.open}
   <div class="scrim" role="button" tabindex="-1" aria-label="Close search" onclick={closePalette}
     onkeydown={(ev) => { if (ev.key === "Enter" || ev.key === " ") closePalette(); }} in:fadeIn out:fadeOut></div>
-  <div bind:this={paletteEl} class="palette" role="dialog" aria-modal="true" aria-label="Search everything" tabindex="-1"
+  <div bind:this={paletteEl} class="palette" data-catch role="dialog" aria-modal="true" aria-label="Search everything" tabindex="-1"
     onkeydown={(event) => { if (paletteEl) containTab(event, paletteEl); }} in:rise out:fadeOut>
-    <div class="box">
+    <div class="box" data-catch>
       <span class="glass"><Icon name="search" size={18} /></span>
       <input
         bind:this={inputEl}

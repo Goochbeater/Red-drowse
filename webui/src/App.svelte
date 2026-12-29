@@ -541,7 +541,7 @@
       {#if isSimple}
         <div class="start">
           <button type="button" class="dw-mark mark" aria-label="drowse: the chat" onclick={clickMark}>drowse</button>
-          <button type="button" class="quiet" data-catch aria-label="Chats" aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}><Icon name="chat" size={17} /><span>Chats</span></button>
+          <button type="button" class="quiet" aria-label="Chats" aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}><Icon name="chat" size={17} /><span>Chats</span></button>
           {#if !phone && activeChatTitle}
             <div class="chat-name"><ChatName name={activeChatTitle} /></div>
           {/if}

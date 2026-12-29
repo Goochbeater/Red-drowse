@@ -325,7 +325,7 @@
   });
 </script>
 
-<section class="term rise" aria-label={title} style:--tint={tint}>
+<section class="term rise" data-catch aria-label={title} style:--tint={tint}>
   <div class="top">
     <div class="name">
       <h2 class="dw-title" class:marked={mark}>{#if mark}<UnitMark kind={mark.kind} tint={mark.tint} fitted={mark.fitted} size={14} />{/if}{title}</h2>
@@ -440,13 +440,13 @@
     <LayerStrip nLayers={where.nLayers} fitted={where.fitted} share={where.share} selected={place.selected}
       {scope} onchange={(next) => setSteerLayers(name, next)} />
   {:else if place.status === "loading"}
-    <div class="waiting" aria-hidden="true"></div>
+    <div class="waiting" data-catch aria-hidden="true"></div>
   {/if}
   {#if place.error}<p class="error">{place.error}</p>{/if}
 
   <div class="expr">
     <p class="text" class:is-empty={noLayers} aria-live="polite">
-      {#if noLayers}No layers selected{:else}{#each parts.head as piece, i}{#if i}<wbr>{/if}{piece}{/each}{#if parts.clause.length}<wbr><span class="clause">{#each parts.clause as piece, i}{#if i}<wbr>{/if}{piece}{/each}</span>{/if}{#each parts.tail as piece}<wbr>{piece}{/each}{/if}
+      {#if noLayers}No layers selected{:else}{#each parts.head as piece, i}{#if i}<wbr>{/if}{piece}{/each}{#if parts.clause.length}<wbr><span class="clause" data-catch>{#each parts.clause as piece, i}{#if i}<wbr>{/if}{piece}{/each}</span>{/if}{#each parts.tail as piece}<wbr>{piece}{/each}{/if}
     </p>
     <button type="button" class="dw-text" disabled={noLayers} onclick={() => void copy()}><MorphText text={copied ? "Copied" : "Copy"} numbers={false} /></button>
   </div>

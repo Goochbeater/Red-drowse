@@ -203,7 +203,7 @@
   {/if}
 
   {#if recipeOpen && recipe !== null}
-    <section class="held-recipe" aria-label="Recipe" transition:expand>
+    <section class="held-recipe" data-catch aria-label="Recipe" transition:expand>
       <div class="expr">
         <p class="text">{#each wrapPieces(recipe) as piece, i}{#if i}<wbr>{/if}{piece}{/each}</p>
         <button type="button" class="dw-text" onclick={() => void copy()}><MorphText text={copied ? "Copied" : "Copy"} numbers={false} /></button>
@@ -217,7 +217,7 @@
   {/if}
 
   {#if adding}
-    <div class="adding" transition:expand>
+    <div class="adding" data-catch transition:expand>
       <SteerPicker onpicked={() => (adding = false)} />
     </div>
   {/if}

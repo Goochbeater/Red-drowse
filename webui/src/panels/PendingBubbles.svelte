@@ -31,7 +31,7 @@
 {#if items.length > 0}
   <div class="pending-strip" role="list" aria-label="Pending queue">
     {#each items as item, idx (item.id)}
-      <div class="bubble" class:editing={idx === editingSlot} role="listitem">
+      <div class="bubble" data-catch class:editing={idx === editingSlot} role="listitem">
         {#if idx === editingSlot}
           <span class="meta" aria-label="editing">editing</span>
         {/if}

@@ -99,7 +99,7 @@
     <div class="sr-only" role="alert">{alarm}</div>
 
     {#if workbenchError}
-      <section class="broke" role="alert" in:fadeIn out:fadeOut>
+      <section class="broke" data-catch role="alert" in:fadeIn out:fadeOut>
         <div><strong>The app could not open.</strong><p>{workbenchError}</p>{#if workbenchNeedsReload}<p>{appRefreshSafetyMessage} {reloadInstructions()}</p>{/if}</div>
         <button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button>
       </section>
@@ -117,8 +117,8 @@
           {#if one}<button type="button" class="to" onclick={back}><Icon name="left" size={16} />{model?.name ?? "Back"}</button>{/if}
           <h1 id="models-title" tabindex="-1">Models</h1>
           <p class="lead">Smaller ones come sooner and need less memory. Larger ones usually answer better.</p>
-          {#if door.told}<p class="told" role="status" transition:expand>{door.told}</p>{/if}
-          {#if door.error}<p class="told" role="alert" transition:expand>{door.error}</p>{/if}
+          {#if door.told}<p class="told" data-catch role="status" transition:expand>{door.told}</p>{/if}
+          {#if door.error}<p class="told" data-catch role="alert" transition:expand>{door.error}</p>{/if}
           <ModelRows {door} bind:seen={listing} under={2} onget={(id) => void get(id)} onopen={open} />
         </section>
         <section class="device" aria-label="This device">

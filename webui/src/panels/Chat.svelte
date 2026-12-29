@@ -1323,7 +1323,7 @@
 
     <div class="turn-plan-shell" bind:this={rolePlanShell}>
       {#if rolePlanOpen}
-        <div id="turn-role-controls" class="turn-plan" aria-label="Next turn" in:fadeIn>
+        <div id="turn-role-controls" class="turn-plan" data-catch aria-label="Next turn" in:fadeIn>
           <label class="plan-card">
             <span class="head">You write as</span>
             <Combobox value={authoredRoleValue} options={roleLabelOptions} onchange={selectAuthoredRole}
@@ -1356,7 +1356,7 @@
     {/if}
 
     {#if thinkingInputSupported && thinkingOpen}
-      <div class="thinking-box" transition:expand>
+      <div class="thinking-box" data-catch transition:expand>
         <textarea class="thinking-input" bind:value={thinkingDraft} dir="auto" rows="2" spellcheck="false"
           placeholder="Reasoning for this line" aria-label="Reasoning for the next authored line"></textarea>
         {#if stripsHistoryThinking}<p class="meta">This model uses it for one turn only.</p>{/if}
