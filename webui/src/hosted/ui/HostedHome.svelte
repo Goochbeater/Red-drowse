@@ -46,6 +46,8 @@
 
   const checking = $derived(snapshot.phase === "idle" || snapshot.phase === "checking");
   const here = $derived(snapshot.models.filter((model) => model.setupComplete && model.fit !== "blocked" && snapshot.runtime.available));
+  /** One that is here and can't be opened now. */
+  const resting = $derived(here.length ? null : snapshot.models.find((one) => one.setupComplete && one.fit === "blocked") ?? null);
   let picked = $state<string | null>(null);
   const model = $derived(here.find(({ id }) => id === picked) ?? here.find(({ id }) => id === memory?.lastModelVariantId) ?? here.find(({ id }) => id === snapshot.selectedModelVariantId) ?? here[0] ?? null);
   const modelOf = (chat: SavedConversationSummary): HostedModelOption | null => snapshot.models.find(({ id, modelId }) => id === chat.modelId || modelId === chat.modelId) ?? null;
@@ -245,6 +247,8 @@
       </Pane>
     {:else if way}
       <div class="say" in:fadeIn><span>{way.name} is downloading.<small>Ask it something now and it answers as soon as it's here.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(way.id)}>Ask now</button></div>
+    {:else if resting}
+      <div class="say" in:fadeIn><span>{resting.name} can't be opened right now.<small>{resting.reason}</small></span><button type="button" class="dw-button" onclick={() => onChooseModels(resting.id)}>See models</button></div>
     {:else}
       <div class="say" in:fadeIn><span>There is no model on this device.<small>A chat needs one to answer. Your chats are kept either way.</small></span><button type="button" class="dw-button" onclick={() => onChooseModels()}>Choose a model</button></div>
     {/if}

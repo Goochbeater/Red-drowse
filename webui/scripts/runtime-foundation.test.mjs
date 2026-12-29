@@ -1357,9 +1357,10 @@ try {
     assert.equal(installed.requiredStorageBytes, 0);
     assert.equal(installed.eligible, true);
 
+    const justNow = Date.now() - 1_000;
     const history = [
-      { ...loadRecord(variant, "oom"), recordedAt: 1 },
-      { ...loadRecord(variant, "success"), recordedAt: 2 },
+      { ...loadRecord(variant, "oom"), recordedAt: justNow },
+      { ...loadRecord(variant, "success"), recordedAt: justNow + 1 },
     ];
     assert.equal(
       recommendation.assessModelVariant(model, variant, {
@@ -1370,8 +1371,8 @@ try {
     );
     const lossesAfterSuccess = [
       ...history,
-      { ...loadRecord(variant, "device_lost"), recordedAt: 3 },
-      { ...loadRecord(variant, "device_lost"), recordedAt: 4 },
+      { ...loadRecord(variant, "device_lost"), recordedAt: justNow + 2 },
+      { ...loadRecord(variant, "device_lost"), recordedAt: justNow + 3 },
     ];
     const singleLoss = recommendation.assessModelVariant(model, variant, {
       ...base,
@@ -1383,7 +1384,7 @@ try {
       /stopped responding on the last attempt/);
     assert.equal(recommendation.assessModelVariant(model, variant, {
       ...base,
-      loadRecords: [...lossesAfterSuccess, { ...loadRecord(variant, "success"), recordedAt: 5 }],
+      loadRecords: [...lossesAfterSuccess, { ...loadRecord(variant, "success"), recordedAt: justNow + 4 }],
     }).proven, true);
     const unstable = recommendation.assessModelVariant(model, variant, {
       ...base,
@@ -1394,6 +1395,11 @@ try {
       unstable.hardFailures.some((issue) => issue.code === "REPEATED_DEVICE_LOSS"),
     );
     assert.equal(unstable.eligible, false);
+    assert.equal(recommendation.assessModelVariant(model, variant, {
+      ...base,
+      loadRecords: lossesAfterSuccess,
+      now: justNow + 11 * 60_000,
+    }).eligible, true, "a lost device is not held against the model for good");
     assert.equal(recommendation.assessModelVariant(model, variant, {
       ...base,
       contextTokens: 4096,

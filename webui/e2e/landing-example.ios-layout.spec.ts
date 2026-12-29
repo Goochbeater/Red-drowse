@@ -297,9 +297,10 @@ for (const [width, height] of [[390, 844], [600, 900], [874, 402], [1440, 900], 
     bring();
     await expect(page.locator(".capability-demo")).toBeVisible();
     expect(Math.abs(await tall() - before)).toBeLessThanOrEqual(1);
-    await expect(page.locator(".sample")).toHaveCount(0);
-    await part.scrollIntoViewIfNeeded();
+    // (So does the first example, a moment after the page: whoever scrolls finds it there.)
     await expect(page.locator(".sample")).toBeVisible();
+    expect(Math.abs(await tall() - before)).toBeLessThanOrEqual(1);
+    await expect(page.locator(".ways")).toHaveCount(0);
     await page.locator("#models").scrollIntoViewIfNeeded();
     await expect(page.locator(".ways")).toBeVisible();
     expect(Math.abs(await tall() - before)).toBeLessThanOrEqual(1);

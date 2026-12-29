@@ -575,6 +575,18 @@ export function createHostedRuntime(
     ownsTransport: false,
   });
   const runtime = new BrowserRuntimeClient(transport, { ownsTransport: false });
+  // A browser can keep a page that was left, with its worker and the model on the graphics card.
+  // The next page then has no room for its own (seen on an iPad). So the model goes with the page,
+  // and whoever comes back to it opens it anew.
+  let letGo = false;
+  const leave = (): void => {
+    if (!["loading", "ready"].includes(controller.snapshot.lifecycle)) return;
+    letGo = true;
+    transport.dispose();
+  };
+  const back = (event: PageTransitionEvent): void => { if (event.persisted && letGo) location.reload(); };
+  globalThis.addEventListener?.("pagehide", leave);
+  globalThis.addEventListener?.("pageshow", back);
   let disposed = false;
   return {
     controller,
@@ -582,6 +594,8 @@ export function createHostedRuntime(
     async dispose() {
       if (disposed) return;
       disposed = true;
+      globalThis.removeEventListener?.("pagehide", leave);
+      globalThis.removeEventListener?.("pageshow", back);
       try {
         await controller.dispose();
         await runtime.dispose();

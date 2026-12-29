@@ -64,7 +64,11 @@ export interface AssessmentOptions {
   installedModelVariantIds?: readonly string[];
   installedPackIds?: readonly string[];
   explicitOomRetry?: boolean;
+  now?: number;
 }
+
+/** How long a lost graphics device is held against this one. (Another page or app can have been the cause.) */
+const DEVICE_LOSS_LASTS_MS = 10 * 60_000;
 
 function issue(
   code: string,
@@ -217,7 +221,8 @@ export function assessModelVariant(
   const lastDeviceSuccess = deviceRecords.findLastIndex(({ record }) => record.result === "success");
   const deviceLossesAfterSuccess = deviceRecords
     .slice(lastDeviceSuccess + 1)
-    .filter(({ record }) => record.result === "device_lost").length;
+    .filter(({ record }) => record.result === "device_lost" &&
+      (options.now ?? Date.now()) - record.recordedAt < DEVICE_LOSS_LASTS_MS).length;
   const confirmedOom = lastOom >= 0 && lastOom > lastSuccess;
   const repeatedDeviceLoss = deviceLossesAfterSuccess >= 2;
   const proven =
