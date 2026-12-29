@@ -10,7 +10,7 @@
   // inspector shows it and arranged as its Neuron Lens page is (UnitView).
   // Without a bound catalog, one link leads to the Artifacts room's unit catalog.
   import { sessionState } from "../../lib/stores/session.svelte";
-  import { tick, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Icon, IconButton, MorphText, Segmented, Token, tokenParts } from "@stdlogits/logprob";
   import UnitAtlas, { type AtlasField } from "./UnitAtlas.svelte";
@@ -24,6 +24,8 @@
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
+  import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
+  import ReadingData from "../../lib/ui/ReadingData.svelte";
   import { settled, tokenCursor } from "../../lib/stores/tokenCursor.svelte";
   import {
     fitsAttention,
@@ -130,7 +132,10 @@
 
   // ---------- the attention's neurons there, of the side chosen
   const attends = $derived(fitsAttention() && kind === "attention");
-  const heed = $derived(attends && target ? { top: 1, rawIndex: focusRaw, attention: side, whole: true } : null);
+  onMount(() => void checkReadingData());
+  /** The attention's neurons are still on their way to this device. */
+  const coming = $derived(attends && (readingData.state === "unknown" || readingDataMissing()));
+  const heed = $derived(attends && target && !coming ? { top: 1, rawIndex: focusRaw, attention: side, whole: true } : null);
   $effect(() => { if (target && heed && !genStatus.active) requestNodeActivity(target.nodeId, heed); });
   const heeding = $derived(target && heed ? nodeActivity(target.nodeId, heed) : null);
   /** The last that arrived, held while the next token's loads. */
@@ -446,6 +451,7 @@
           {/if}
         </span>
       </div>
+      {#if coming}<ReadingData />{/if}
       {#if oneLayer && open !== null}
         <UnitAtlas from={atlasWidth} first={open} of={nLayers} columns={[[]]} rows={rowsPerColumn} {lit} selected={selected} layer={open} onlayer={() => {}} onunit={pickInAtlas}
           field={oneLayer} {hits} {pin} gold={kind === "attention" ? (L) => golden.has(L) : null} label="Layer {open}" />
@@ -490,8 +496,8 @@
               </button>
             {/each}
           </div>
-        {:else if unitsState.unread}
-          <!-- (The atlas says why.) -->
+        {:else if unitsState.unread || coming}
+          <!-- (The atlas says why, and how far they are.) -->
         {:else if rowsError}
           <div class="dw-row"><span class="meta">{rowsError}</span>{#if !rowsFrom?.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
         {:else if !target && q.mode === "active"}<p class="meta none">Nothing has fired yet. Send a message to see which of them do, or press any of them.</p>

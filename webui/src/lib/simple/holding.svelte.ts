@@ -1,5 +1,5 @@
-// A finger held on the model: the glass opens under it, over the neuron that is there, and goes where the finger goes. A
-// press that doesn't last says how it is done.
+// A finger held on the model: the glass opens under it, over the neuron that is there, and goes where the finger goes. Let
+// go of, or pressed for a moment only, that neuron is the one that is meant.
 import { UnitLabels } from "../../drawers/token/labels.svelte";
 import { near, stands, telling, within } from "./explore";
 import type { Lens, Spot } from "../river/stage.svelte";
@@ -11,8 +11,6 @@ export class Holding {
   /** Someone is holding it. */
   on = $state(false);
   found = $state<Found | null>(null);
-  /** Where a press was that didn't last. */
-  hint = $state<{ x: number; y: number } | null>(null);
   /** The last press was on the model at all. */
   near = false;
   touch = $state(false);
@@ -25,7 +23,6 @@ export class Holding {
   #from = { x: 0, y: 0 };
   #timer: ReturnType<typeof setTimeout> | null = null;
   #ask: ReturnType<typeof setTimeout> | null = null;
-  #fade: ReturnType<typeof setTimeout> | null = null;
   #place = { x: 0, y: 0 };
   #layer = -1;
 
@@ -46,7 +43,6 @@ export class Holding {
     this.#id = id;
     this.#from = { x, y };
     this.#place = { x, y };
-    this.hint = null;
     if (!this.patient) { this.on = true; this.#find(); return; }
     this.#timer = setTimeout(() => { this.#timer = null; this.on = true; this.#find(); navigator.vibrate?.(8); }, this.patient);
   }
@@ -57,11 +53,11 @@ export class Holding {
     // (A finger that sets off at once is already looking.)
     if (this.#timer !== null && Math.hypot(x - this.#from.x, y - this.#from.y) > 9) { clearTimeout(this.#timer); this.#timer = null; this.on = true; this.#find(); }
   }
-  /** Let go of: the neuron that was there, if it had been held. */
+  /** Let go of: the neuron that was there. */
   up(id: number): Found | null {
     if (id !== this.#id) return null;
-    const found = this.on ? this.found : null;
-    if (!this.on && this.near) { this.hint = { ...this.#from }; if (this.#fade) clearTimeout(this.#fade); this.#fade = setTimeout(() => { this.hint = null; }, 2600); }
+    if (!this.on && this.near) this.#find(0);
+    const found = this.near ? this.found : null;
     this.cancel();
     return found;
   }
@@ -73,11 +69,11 @@ export class Holding {
     this.#id = null;
     this.on = false;
   }
-  stop(): void { this.cancel(); if (this.#fade) clearTimeout(this.#fade); }
+  stop(): void { this.cancel(); }
 
-  #find(): void {
+  #find(above = this.touch ? this.r * 0.9 : 0): void {
     // (Under a finger nobody sees anything: the glass stands above it.)
-    const { x } = this.#place, y = this.#place.y - (this.touch ? this.r * 0.9 : 0), { layer, list } = near(this.#at, this.#layers, this.#each, x, y);
+    const { x } = this.#place, y = this.#place.y - above, { layer, list } = near(this.#at, this.#layers, this.#each, x, y);
     const choose = () => {
       // (One that has a name already is not given up for another that has one, too.)
       if (this.on && this.found?.layer === layer && list.slice(0, 8).includes(this.found.index) && this.labels.label(this.found.unit, "mlp", "+")) return;

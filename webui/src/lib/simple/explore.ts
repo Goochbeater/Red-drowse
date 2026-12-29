@@ -42,7 +42,10 @@ function at_(at: Float32Array, x: number): number {
 /** The neurons near a place of the stream, nearest first. */
 export function near(at: Float32Array, layers: number, each: number, x: number, y: number, most = 40): { layer: number; list: number[] } {
   const layer = clamp(Math.floor(at_(at, x) * layers), 0, layers - 1), s = (layer + 0.5) / layers, share = clamp((y - along(at, s, 1)) / Math.max(1, along(at, s, 2) * 0.9), -1, 1);
-  return { layer, list: Array.from({ length: each }, (_, i) => i).sort((a, b) => Math.abs(lies(a) - share) - Math.abs(lies(b) - share)).slice(0, most) };
+  // (They lie evenly, so about twice as many as are wanted are in this much room.)
+  const room = Math.max(0.01, (2 * most) / each), found: { i: number; far: number }[] = [];
+  for (let i = 0; i < each; i += 1) { const far = Math.abs(lies(i) - share); if (far < room) found.push({ i, far }); }
+  return { layer, list: found.sort((a, b) => a.far - b.far).slice(0, most).map(({ i }) => i) };
 }
 
 /** Of some neurons, the one whose label is the surest; the nearest, where none has one. */

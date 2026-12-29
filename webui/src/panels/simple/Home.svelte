@@ -1,7 +1,7 @@
 <script lang="ts">
   // Before anything has been said: who is here, and a field to ask in. The model lies at rest under it, a light for every
-  // neuron it has. Held anywhere, it opens under the finger and says which neuron is there; let go of, that
-  // neuron is opened. What the model is made of is told to whoever asks.
+  // neuron it has. Held anywhere, it opens under the finger and says which neuron is there; let go of, or
+  // only pressed, that neuron is opened. What the model is made of is told to whoever asks.
   import { onDestroy } from "svelte";
   import { Icon, expand, fadeIn, fadeOut } from "@stdlogits/logprob";
   import { sessionState } from "../../lib/stores/session.svelte";
