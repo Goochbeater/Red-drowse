@@ -62,7 +62,7 @@
     openDrawer,
     pushToast,
   } from "./lib/stores.svelte";
-  import { DRAWERS, drawerParams, loadedDrawer } from "./drawers";
+  import { DRAWERS, drawerParams, loadDrawer, loadedDrawer } from "./drawers";
   import type { DrawerName } from "./lib/types";
   import DrawerOutlet from "./drawers/DrawerOutlet.svelte";
   import Workbench from "./panels/workbench/Workbench.svelte";
@@ -141,6 +141,8 @@
   $effect(() => {
     if (bootStatus === "ready") return attachPersistence();
   });
+  // (Fetched once the app has come to rest, so that the menu's first Settings opens with everything in it.)
+  $effect(() => { if (bootStatus !== "ready") return; const timer = setTimeout(() => void loadDrawer("settings").catch(() => {}), 2500); return () => clearTimeout(timer); });
   // The model's neurons go on coming beside the chat.
   $effect(() => { if (bootStatus === "ready" && webMcpModelId) void checkReadingData(); });
 

@@ -1371,6 +1371,7 @@
       class:pointer-held={composerPointerHeld}
       onsubmit={(ev) => { ev.preventDefault(); doSend(); }}
     >
+      <i class="rim" data-catch="of" aria-hidden="true"></i>
       <textarea
         class="input"
         bind:this={textareaRef}
@@ -1632,6 +1633,7 @@
    * sampling is said in letters. */
   .dw-sampling { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .dw-compose { container-type: inline-size; }
+  .rim { position: absolute; z-index: -1; inset: 0; border-radius: inherit; pointer-events: none; }
   .brief { display: none; }
   .tucked .extras { order: 3; display: flex; flex: 1 0 100%; gap: 4px; overflow-x: auto; scrollbar-width: none; }
   .tucked .extras.folded { display: none; }

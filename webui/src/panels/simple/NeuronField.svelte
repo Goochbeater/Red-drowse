@@ -40,7 +40,7 @@
     unit: (value: number, kind: UnitKind) => string;
     /** The ones that are to stand out instead of the loudest: what was looked for, or was turned. */
     picked: readonly string[] | null;
-    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean };
+    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean; /** Its name is on its way. */ awaited: boolean };
     want: (units: readonly { unit: string }[]) => void;
     onpick: (id: string, pole: "+" | "-" | null) => void;
     onlayer: (layer: number | null) => void;
@@ -241,9 +241,9 @@
 
   {#if layer === null && hovered !== null}<div class="column" style:left="{box.left + hovered * step}px" style:width="{step}px" style:top="{bar - 4}px" style:bottom="{foot - 4}px" style:--own={depthTint(depth(hovered))} transition:fadeIn={{ duration: 120 }}></div>{/if}
   {#each captions as { kind, y, told } (kind)}<p class="caption" style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
-  {#each names as one (one.id)}<span class="name" class:dim={at !== null} style:left="{one.x}px" style:top="{one.y}px" style:width="{one.wide}px" style:--own={one.tint} in:fadeIn={{ duration: 240, delay: 260 }}>{one.text}</span>{/each}
+  {#each names as one (one.id)}<span class="name" data-catch class:dim={at !== null} style:left="{one.x}px" style:top="{one.y}px" style:width="{one.wide}px" style:--own={one.tint} in:fadeIn={{ duration: 240, delay: 260 }}>{one.text}</span>{/each}
   {#if chosen && !fine}<i class="ring" style:left="{chosen.x}px" style:top="{chosen.y}px" style:--size="{Math.max(20, cell * 1.9)}px" in:fadeIn></i>{/if}
-  {#if at && card && about}
+  {#if at && card && about && !about.awaited}
     <div class="card {card.side}" style:left="{card.left}px" style:top="{card.top}px" style:width="{card.wide}px" style:--own={tintOf(at.block)} aria-hidden="true" in:fadeIn={{ duration: 140 }} out:fadeOut={{ duration: 120 }}>
       <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
     </div>
@@ -278,6 +278,7 @@
   .column { position: absolute; border-radius: 10px; background: color-mix(in oklab, var(--own) 12%, transparent); pointer-events: none; }
   .caption { position: absolute; margin: 0 0 0 -7px; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 90%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
   .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
+  .name::after { opacity: var(--in-picture, 0.55); }
   .name { position: absolute; box-sizing: border-box; translate: 0 -50%; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; pointer-events: none; transition: color var(--fast) var(--ease); }
   .dim { color: var(--ink2); }
   .ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }

@@ -193,7 +193,7 @@ export function flat(on: ArrayLike<number>, rim: readonly Place[], shadow: strin
 }
 
 /** What light falls on: whatever has a ground of its own. What there is everywhere is named here, and all else says so itself (`data-catch`, or `data-catch="of"` for a layer that catches it for what it lies in). */
-const ALWAYS = "[data-catch], .seg, .icon, .dw-quiet", BODIES = `${ALWAYS}, .glide-thumb, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current="true"]`;
+const ALWAYS = "[data-catch], .seg, .icon, .dw-quiet", BODIES = `${ALWAYS}, .glide-thumb, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current="true"], .switch > .track`;
 /** And what has a ground of its own only at times, or in some places: its style is asked. (A word in a text or a cell of a chart is not a thing that lies on the page.) */
 const MAYBE = ':is(button, a, label, pre, details[open], textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [role="alert"], [role="status"]):not(.tok, [role="gridcell"], [data-w], [data-shines])';
 /** What one of them holds, or a pane of glass or a sheet, is covered by it: no light comes there but from a picture that is in it too, and of the others less, from the side that it has it from itself. */
@@ -202,7 +202,7 @@ interface Body { box: Box; rim: readonly Place[]; /** What it lies in, that cove
   /** It takes the light off what lies under it. */ opaque: boolean; /** It is lit by a shadow, along with this one of its own. */ flat: string | null;
   /** What each picture sheds on it, and which of its copies that was reckoned from, and from where. (`light`: once around with the warm light, and once around with the cool.) */ from: Map<object, { nth: number; scene: number; x: number; y: number; light: Float32Array }>;
   /** What its rim shows once every light has come or gone, and what is still missing to that: it is made up for by and by. A light that changes goes into the second, a body or a light that moves only into the first. */ to: Float32Array; rest: Float32Array; rate: Float32Array; /** What is to be seen has to be reckoned anew. */ stale: boolean; said: string; /** What the style sheet was told last. */ shows: Float32Array }
-interface Picture { el: Element; box: DOMRect; /** The warm ones, and the cool ones. */ cells: readonly [Float32Array, Float32Array]; /** All of them, as bright as they could be. */ full: Float32Array; cell: number; nth: number; /** Which picture it is, of those that are drawn on one canvas after another. */ scene: number; host: Element | null; /** How large it was when it was read. */ w: number; h: number; /** What can be seen of it, where it stood when that was told, and what it was told from. */ lights: readonly [Lights, Lights]; x: number; y: number; as: string }
+interface Picture { el: Element; box: DOMRect; /** The warm ones, and the cool ones. */ cells: readonly [Float32Array, Float32Array]; cell: number; nth: number; /** Which picture it is, of those that are drawn on one canvas after another. */ scene: number; host: Element | null; /** How large it was when it was read. */ w: number; h: number; /** What can be seen of it, where it stood when that was told, and what it was told from. */ lights: readonly [Lights, Lights]; x: number; y: number; as: string }
 const bodies = new Map<HTMLElement, Body>(), pictures = new Map<object, Picture>(), NONE = new Float32Array(0), DARK: Lights = { cells: NONE, groups: NONE, cell: 1 };
 let listed = -1e9, placed = -1e9, copies = 0, sight: IntersectionObserver | null = null;
 
@@ -242,7 +242,7 @@ function look(now: number): void {
       const list = (el: HTMLElement) => {
         let body = bodies.get(el);
         if (!body) {
-          const own = getComputedStyle(el), still = FIELD.test(el.tagName) || el.dataset.catch === "flat" || /auto|scroll/.test(own.overflowY);
+          const own = getComputedStyle(el), still = FIELD.test(el.tagName) || el.dataset.catch === "flat" || /auto|scroll/.test(own.overflowY) || (el.dataset.shed === undefined && !/^(none|normal)$/.test(getComputedStyle(el, "::after").content));
           bodies.set(el, (body = { box: { x: 0, y: 0, w: 0, h: 0, round: 0 }, rim: [], over: null, gone: false, seen: true, opaque: el.matches(OPAQUE), flat: still ? own.boxShadow : null, from: new Map(), to: NONE, rest: NONE, rate: NONE, shows: NONE, stale: true, said: "" }));
           sight!.observe(el);
         }
@@ -283,14 +283,12 @@ export function standing(picture: Element): Stood {
 }
 /** What a picture looks like now. (Where it is by now is looked at with everything else.) */
 export function shed(by: object, glow: Glow, { picture, at }: Stood): void { glows(by, picture, lit(glow, 0, 0), glow.cell, at); }
-/** Six numbers for each place, of which four are light: as bright as someone wants it. */
-const shaded = (cells: Float32Array): Float32Array => (looks.light === 1 ? cells : cells.map((v, i) => (i % 6 < 2 ? v : v * looks.light)));
 /** The same for a picture that knows by itself where it is bright: six numbers for each place, where it is in the picture, how much of each color, and how much of all. */
 export function glows(by: object, picture: Element, cells: Float32Array, cell: number, at = picture.getBoundingClientRect()): void {
   if (looks.plain) { dim(by); return; }
   const had = pictures.get(by), host = picture.parentElement;
   // (Where another scene is drawn on the same canvas, that one's light goes and this one's comes.)
-  pictures.set(by, { el: picture, box: had?.box ?? at, cells: apart(shaded(cells)), full: cells, cell, nth: (copies += 1), scene: had && had.host === host ? had.scene : copies, host, w: at.width, h: at.height, lights: [DARK, DARK], x: 0, y: 0, as: "" });
+  pictures.set(by, { el: picture, box: had?.box ?? at, cells: apart(cells), cell, nth: (copies += 1), scene: had && had.host === host ? had.scene : copies, host, w: at.width, h: at.height, lights: [DARK, DARK], x: 0, y: 0, as: "" });
   wake();
 }
 /** A picture has gone, and its light with it. */
@@ -301,7 +299,7 @@ onPassing(() => { if (pictures.size) wake(); });
 // (Something may come or go, or be chosen, without any picture changing.)
 onSign(() => { if (pictures.size) wake(); });
 const anew = () => { for (const [el, body] of bodies) { body.stale = true; if (body.flat !== null && !body.said) body.flat = getComputedStyle(el).boxShadow; } wake(); };
-if (typeof document !== "undefined") { onNight(anew); looks.heard((plain) => { if (plain) { pictures.clear(); anew(); } }); looks.shone(() => { for (const one of pictures.values()) { one.cells = apart(shaded(one.full)); one.as = ""; one.nth = copies += 1; } wake(); }); }
+if (typeof document !== "undefined") { onNight(anew); looks.heard((plain) => { if (plain) { pictures.clear(); anew(); } }); looks.shone(() => { for (const body of bodies.values()) body.stale = true; wake(); }); }
 function wake(): void { looked = -1e9; if (!frame) frame = requestAnimationFrame(pulse); }
 /** How long light takes to come and to go, in ms, and what of it is too little to be told of: at rest a stream flickers a little all the time. */
 const SOFT = 90, LITTLE = 0.03, STEP = 0.03, SEEN = 0.025;
@@ -329,7 +327,7 @@ function pulse(now: number): void {
     one.lights = [seen_(one.cells[0]), seen_(one.cells[1])]; one.x = x; one.y = y; one.as = as;
   }
   for (const [el, body] of bodies) {
-    const here = there(body), size = body.to.length, sum = () => { const all = new Float32Array(2 * size); for (const { light } of body.from.values()) for (let i = 0; i < all.length; i += 1) all[i] += light[i]; return shown(sided(blend(all.subarray(0, size), all.subarray(size))), dark); };
+    const here = there(body), size = body.to.length, sum = () => { const all = new Float32Array(2 * size); for (const { light } of body.from.values()) for (let i = 0; i < all.length; i += 1) all[i] += light[i]; const out = shown(sided(blend(all.subarray(0, size), all.subarray(size))), dark), much = looks.light; /* (As bright as the pictures are wanted: each falls by the same share.) */ if (much < 1) for (let i = 0; i < size; i += 1) out[i] *= much; return out; };
     // A light that has come or gone, or is another now: what that changes comes by and by.
     const before = body.to;
     let other = body.stale, moved = false;
