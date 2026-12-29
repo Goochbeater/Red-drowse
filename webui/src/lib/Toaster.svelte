@@ -8,7 +8,7 @@
   import { onDestroy } from "svelte";
   import { Icon } from "@stdlogits/logprob";
   import { dismissToast, toasts } from "./stores.svelte";
-  import { afloat, noticeIn, noticeOut } from "./ui/notice";
+  import { afloat, glass, noticeIn, noticeOut } from "./ui/notice";
 
   // Track which toast ids have an active timer so we don't re-schedule
   // dismissal every time the entries array reshuffles.  Sticky entries
@@ -92,6 +92,7 @@
       role={t.kind === "error" ? "alert" : "status"}
       aria-live={t.kind === "error" ? "assertive" : "polite"}
       aria-atomic="true"
+      {@attach glass}
       in:noticeIn
       out:noticeOut
       onpointerenter={() => pause(t.id)}
@@ -103,7 +104,6 @@
         }
       }}
     >
-      <i class="edge" aria-hidden="true"></i>
       <div class="says">
         <strong>{t.message}</strong>
         {#if t.detail}

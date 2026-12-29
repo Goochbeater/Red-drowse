@@ -4,7 +4,7 @@
   import { registerUpdateActions } from "../../lib/webmcp/lifecycle";
   import { registerSW } from "virtual:pwa-register";
   import { userFacingError } from "../../lib/runtime/userFacingError";
-  import { afloat, noticeIn, noticeOut } from "../../lib/ui/notice";
+  import { afloat, glass, noticeIn, noticeOut } from "../../lib/ui/notice";
   import { hostedNetworkIsOffline } from "../runtime/networkState";
   import {
     UPDATE_REMINDER_KEY, readUpdateReminder, markUpdateShown,
@@ -289,10 +289,10 @@
       onfocusin={rememberReturnFocus}
       onpointerenter={() => { stays = true; }}
       onpointerleave={() => { stays = false; }}
+      {@attach glass}
       in:noticeIn
       out:noticeOut
     >
-      <i class="edge" aria-hidden="true"></i>
       <div class="says">
         {#if updateAvailable}
           <strong>A Drowse update is ready.</strong>
@@ -321,8 +321,7 @@
       </div>
     </div>
   {:else if confirmation}
-    <div class="notice pwa-notice pwa-confirmation" data-catch role="status" aria-live="polite" aria-atomic="true" in:noticeIn out:noticeOut>
-      <i class="edge" aria-hidden="true"></i>
+    <div class="notice pwa-notice pwa-confirmation" data-catch role="status" aria-live="polite" aria-atomic="true" {@attach glass} in:noticeIn out:noticeOut>
       <div class="says"><span>{confirmation}</span></div>
     </div>
   {/if}
