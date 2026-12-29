@@ -574,27 +574,17 @@
   }
 
   let logRef: HTMLDivElement | null = $state(null);
-  let colorMirrorRef: HTMLDivElement | null = $state(null);
+  let sheetRef: HTMLDivElement | null = $state(null);
   let scrolledUp = $state(false);
-  function syncColorScroll(): void {
-    if (!colorMirrorRef || !textareaRef) return;
-    colorMirrorRef.scrollTop = textareaRef.scrollTop;
-    colorMirrorRef.scrollLeft = textareaRef.scrollLeft;
-  }
   function onScroll(ev: Event): void {
     const el = ev.currentTarget as HTMLElement;
     scrolledUp = el.scrollHeight - el.scrollTop - el.clientHeight >= 8;
-    if (mode === "edit") syncColorScroll();
   }
   function followLatest(): void {
     scrolledUp = false;
-    const el = mode === "edit" ? textareaRef : logRef;
+    const el = mode === "edit" ? sheetRef : logRef;
     if (el) el.scrollTop = el.scrollHeight;
-    syncColorScroll();
   }
-  $effect(() => {
-    if (showColorMirror) void tick().then(syncColorScroll);
-  });
   $effect(() => {
     void bufferText;
     if (!dirty && !scrolledUp) {
@@ -673,31 +663,37 @@
         {/each}
       </div>
     {:else}
-      {#if showColorMirror}
-        <div class="color-mirror" bind:this={colorMirrorRef} dir="auto" aria-hidden="true">
-          {#each currentTokenViews as token, i (i)}{@const parts = tokenLead(token.text)}{parts.lead}<span use:arrivals.reveal={!genStatus.active || dirty || document.activeElement === textareaRef ? null : token.tok} class:origin-draft={token.source === "draft"} style={token.tok ? highlightStyleString(token.tok) : ""}>{parts.body}</span>{/each}<span>{"\u200b"}</span>
+      <!-- The text and its colors lie on one sheet, and that is what scrolls: a textarea that scrolled by itself would leave
+           them behind wherever it is pulled past its end, since no script is told of that. -->
+      <div class="sheet" bind:this={sheetRef} onscroll={onScroll}>
+        <div class="page">
+          <div class="long" dir="auto" aria-hidden="true">{draft}{"\u200b"}</div>
+          {#if showColorMirror}
+            <div class="color-mirror" dir="auto" aria-hidden="true">
+              {#each currentTokenViews as token, i (i)}{@const parts = tokenLead(token.text)}{parts.lead}<span use:arrivals.reveal={!genStatus.active || dirty || document.activeElement === textareaRef ? null : token.tok} class:origin-draft={token.source === "draft"} style={token.tok ? highlightStyleString(token.tok) : ""}>{parts.body}</span>{/each}<span>{"\u200b"}</span>
+            </div>
+          {/if}
+          <textarea
+            id="completion-buffer"
+            class="buffer-text"
+            bind:this={textareaRef}
+            dir="auto"
+            value={draft}
+            oninput={onInput}
+            onkeydown={onKeydown}
+            onselect={rememberSelection}
+            onkeyup={rememberSelection}
+            onpointerup={rememberSelection}
+            spellcheck="false"
+            placeholder="The door opened onto…"
+            aria-label="Editable completion buffer"
+            aria-describedby={editError ? "completion-hint completion-error" : "completion-hint"}
+            aria-keyshortcuts="Meta+Enter Control+Enter"
+            aria-invalid={editError ? true : undefined}
+            readonly={genStatus.active || committing || preparingSelection}
+          ></textarea>
         </div>
-      {/if}
-      <textarea
-        id="completion-buffer"
-        class="buffer-text"
-        bind:this={textareaRef}
-        dir="auto"
-        value={draft}
-        oninput={onInput}
-        onkeydown={onKeydown}
-        onselect={rememberSelection}
-        onkeyup={rememberSelection}
-        onpointerup={rememberSelection}
-        onscroll={onScroll}
-        spellcheck="false"
-        placeholder="The door opened onto…"
-        aria-label="Editable completion buffer"
-        aria-describedby={editError ? "completion-hint completion-error" : "completion-hint"}
-        aria-keyshortcuts="Meta+Enter Control+Enter"
-        aria-invalid={editError ? true : undefined}
-        readonly={genStatus.active || committing || preparingSelection}
-      ></textarea>
+      </div>
     {/if}
     {#if scrolledUp && !dirty && mode === "edit"}
       <div class="latest-action"><button type="button" class="dw-quiet" onclick={() => { followLatest(); textareaRef?.focus({ preventScroll: true }); }}>Latest</button></div>
@@ -782,6 +778,7 @@
   .latest-action .dw-quiet { background: var(--wash2); }
   .buffer-text,
   .color-mirror,
+  .long,
   .inspect {
     margin: 0;
     padding: var(--s4);
@@ -791,8 +788,12 @@
     word-break: break-word;
     box-sizing: border-box;
   }
-  .buffer-text, .color-mirror { scrollbar-gutter: stable; }
-  .color-mirror { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; }
+  .sheet { position: absolute; inset: 0; z-index: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-gutter: stable; border-radius: inherit; }
+  .sheet:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
+  /* (As long as what is written on it.) */
+  .page { position: relative; min-height: 100%; }
+  .long { visibility: hidden; pointer-events: none; }
+  .color-mirror { position: absolute; inset: 0; color: transparent; pointer-events: none; }
   .inspect { min-height: 100%; color: var(--ink); }
   /* Prompt and authored text: present, quieter. */
   .inspect .plain, .inspect .tok.origin-user { color: var(--ink2); }
@@ -820,17 +821,17 @@
   .inspect .has-alts { text-decoration: underline dotted var(--ink3); text-underline-offset: 4px; }
   .buffer-text {
     display: block;
-    position: relative;
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    min-height: 100%;
+    overflow: hidden;
     border: 0;
     background: transparent;
     color: var(--ink);
     resize: none;
   }
   .buffer-text:focus { outline: none; }
-  .buffer-text:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--r-box); }
   .buffer-text::placeholder { color: var(--ink3); }
 
   .actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
@@ -844,7 +845,7 @@
   @media (max-width: 720px), (max-height: 520px) {
     /* The phone's 16 px gutter, as the conversation's log and dock keep it. */
     .raw-buffer { padding: var(--s4) var(--s4) var(--s2); }
-    .surface, .buffer-text, .color-mirror, .inspect { font-size: 16px; }
+    .surface, .buffer-text, .color-mirror, .long, .inspect { font-size: 16px; }
     .actions .dw-text, .head-tools .dw-text { min-height: 44px; }
     /* Phone sizes (the Phone canvas): the mode switch's options reach 44 px. */
     .raw-head :global(.seg > button) { position: relative; height: 36px; }

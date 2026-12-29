@@ -63,17 +63,30 @@ test("base completion colours match inspection, survive an unsaved edit, and fol
       const mirrorStyle = getComputedStyle(mirror);
       return {
         text: mirror.textContent === `${editor.value}\u200b`,
-        scroll: Math.abs(mirror.scrollTop - editor.scrollTop) < 1,
-        width: mirror.clientWidth === editor.clientWidth,
+        // (One sheet carries both. A textarea that scrolls by itself leaves its colors behind where it is pulled past its end.)
+        still: editor.scrollHeight <= editor.clientHeight && editor.scrollTop === 0,
+        together: mirror.parentElement === editor.parentElement,
+        place: (["left", "top", "width", "height"] as const).every((side) => Math.abs(mirror.getBoundingClientRect()[side] - editor.getBoundingClientRect()[side]) < 1),
         font: mirrorStyle.font === editorStyle.font,
         padding: mirrorStyle.padding === editorStyle.padding,
       };
-    })).toEqual({ text: true, scroll: true, width: true, font: true, padding: true });
+    })).toEqual({ text: true, still: true, together: true, place: true, font: true, padding: true });
   };
   await editor.focus();
   await page.keyboard.press("Control+Home");
   await expectAligned();
   await page.keyboard.press("Control+End");
+  await expectAligned();
+  // What is written at the end is seen, and so is the start when somebody goes back to it.
+  const caretSeen = (at: "start" | "end") => expect.poll(() => page.evaluate((at) => {
+    const page_ = document.querySelector("#completion-buffer")!.getBoundingClientRect(), sheet = document.querySelector(".raw-buffer .sheet")!.getBoundingClientRect();
+    return at === "end" ? page_.bottom - sheet.bottom < 40 : sheet.top - page_.top < 40;
+  }, at)).toBe(true);
+  const typeAt = async (where: number) => { await editor.evaluate((el, at) => (el as HTMLTextAreaElement).setSelectionRange(at, at), where); await page.keyboard.type("x"); };
+  await typeAt(0);
+  await caretSeen("start");
+  await typeAt((await editor.inputValue()).length);
+  await caretSeen("end");
   await expectAligned();
   for (const viewport of [{ width: 320, height: 780 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(viewport);
