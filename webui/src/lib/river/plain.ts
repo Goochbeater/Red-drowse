@@ -6,7 +6,7 @@ import { css, ramp, type Rgb } from "./colour";
 import { lerp, smooth } from "./courses";
 
 type Band = (i: number) => readonly [x: number, y: number, half: number];
-export interface Plain { w: number; h: number; dpr: number; dark: boolean; layers: number; /** The glass: a ring round what is looked at. */ lens?: { x: number; y: number; r: number } | null; /** What runs out of the picture goes out: from so far in to its left side, and from here to there at the right. */ ends?: readonly [left: number, from: number, to: number] }
+export interface Plain { w: number; h: number; dpr: number; dark: boolean; layers: number; /** The glass: a ring round what is looked at. */ lens?: { x: number; y: number; r: number } | null; /** What runs out of the picture goes out: from so far in to its left side, and from here to there at the right. */ ends?: readonly [left: number, from: number, to: number]; /** Where it begins to go out at the top, and where it is gone. */ roof?: readonly [number, number] }
 
 /** Every unit of a field is a dot in its cell, or a block of it where a cell is too small for one: the harder it fired the more it stands out. (Drawn once, and kept: it can be a few hundred thousand.) */
 let kept: { field: Field; key: string; canvas: HTMLCanvasElement } | null = null;
@@ -36,7 +36,7 @@ function cells(field: Field, { w, h, dpr, dark, layers }: Pick<Plain, "w" | "h" 
   return canvas;
 }
 
-export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], marks: readonly Mark[], { w, h, dpr, dark, layers, lens, ends }: Plain): void {
+export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], marks: readonly Mark[], { w, h, dpr, dark, layers, lens, ends, roof }: Plain): void {
   const wide = Math.max(1, Math.round(w * dpr)), high = Math.max(1, Math.round(h * dpr));
   if (canvas.width !== wide || canvas.height !== high) { canvas.width = wide; canvas.height = high; }
   const c = canvas.getContext("2d");
@@ -112,6 +112,14 @@ export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], mar
     c.globalCompositeOperation = "destination-out";
     if (ends[2] < w) { c.fillStyle = "#000"; c.fillRect(ends[2], 0, w - ends[2], h); }
     for (const [from, to] of [[ends[0], 0], [ends[1], ends[2]]]) if (from !== to) { const out = c.createLinearGradient(from, 0, to, 0); out.addColorStop(0, "#0000"); out.addColorStop(1, "#000"); c.fillStyle = out; c.fillRect(Math.min(from, to), 0, Math.abs(to - from), h); }
+    c.globalCompositeOperation = "source-over";
+  }
+  if (roof) {
+    const out = c.createLinearGradient(0, roof[0], 0, roof[1]);
+    out.addColorStop(0, "#0000"); out.addColorStop(1, "#000");
+    c.globalCompositeOperation = "destination-out";
+    c.fillStyle = out;
+    c.fillRect(0, 0, w, roof[0]);
     c.globalCompositeOperation = "source-over";
   }
   if (lens) { c.strokeStyle = css(ink); c.lineWidth = 2; c.beginPath(); c.arc(lens.x, lens.y, lens.r, 0, 7); c.stroke(); }
