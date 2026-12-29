@@ -55,5 +55,10 @@
     "documents": 1200,
     "tokens": 256
   },
-  "attributionApproval": null
+  "attributionApproval": {
+    "reviewStatus": "approved",
+    "reviewedBy": "logits",
+    "reviewedAt": "2026-12-28T20:48:00-08:00",
+    "attribution": "The text the attention neurons were fitted and named on is from four public datasets: DCLM (HuggingFaceFW/dclm_100BT-shuffled) and FineWeb-2 (HuggingFaceFW/fineweb-2, cmn_Hani), both under the Open Data Commons Attribution License v1.0 (ODC-By 1.0) and subject to Common Crawl's Terms of Use; UltraChat 200k (HuggingFaceH4/ultrachat_200k), under the MIT License; and codeparrot-clean (codeparrot/codeparrot-clean), which declares no license of its own: its files come from public GitHub repositories, each under its own repository's license. The packs carry directions, single tokens and counts, not corpus text."
+  }
 }

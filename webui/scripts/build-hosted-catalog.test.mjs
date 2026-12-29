@@ -194,7 +194,7 @@ try {
     displayName: kind,
     license: kind === "core" ? "AGPL-3.0-or-later" : "Apache-2.0",
     directory,
-    sourceRepository: kind === "core" ? model.convertedRepository : `${model.convertedRepository}-instruments`,
+    sourceRepository: model.convertedRepository,
     sourceRevision: kind === "core" ? model.convertedRevision : instrumentRevision,
     required: kind === "core",
     compatibleContextTokens: contextTokens,
@@ -399,7 +399,7 @@ try {
     for (const entry of qwenVariant.packs) {
       const name = entry.kind;
       assert.equal(entry.bytes, sum(packs[name]));
-      const repository = entry.kind === "core" ? qwen.convertedRepository : `${qwen.convertedRepository}-instruments`;
+      const repository = qwen.convertedRepository;
       const revision = entry.kind === "core" ? qwen.convertedRevision : instrumentRevision;
       assert.equal(entry.sourceRepository, repository);
       assert.equal(entry.sourceRevision, revision);
@@ -501,10 +501,10 @@ try {
     const added = grown.models[1].variants[0].packs.at(-1);
     assert.deepEqual(
       [added.id, added.kind, added.displayName, added.license, added.sourceRepository, added.required, added.compatibleContextBindingSha256],
-      ["gpt2-fixture-attention", "attention", "Attention neurons", "NOASSERTION", `${gpt2.convertedRepository}-instruments`, false,
+      ["gpt2-fixture-attention", "attention", "Attention neurons", "NOASSERTION", gpt2.convertedRepository, false,
         [contextBindingSha256(gpt2Variant.modelIdentitySha256, 1024)]],
     );
-    assert.equal(added.files[0].url, `https://huggingface.co/${gpt2.convertedRepository}-instruments/resolve/${"e".repeat(40)}/${added.files[0].path}`);
+    assert.equal(added.files[0].url, `https://huggingface.co/${gpt2.convertedRepository}/resolve/${"e".repeat(40)}/${added.files[0].path}`);
     assert.deepEqual(grown.models[0], catalog.models[0], "the other models stay as they were");
     assert.equal(gpt2Variant.packs.length, 1, "the catalog it was given is not changed");
     assert.doesNotThrow(() => browser.parseCatalog(grown, catalogRuntimeLock(runtimeLock)));
@@ -581,8 +581,8 @@ try {
       /must share the immutable model revision/,
     );
     await assert.rejects(
-      () => build(mutated((model) => { model.packs[1].sourceRepository = "stdlogits/drowse-web-other-instruments"; })),
-      /must use the provisioned instrument repository/,
+      () => build(mutated((model) => { model.packs[1].sourceRepository = "stdlogits/drowse-web-other"; })),
+      /must be in the model's own repository/,
     );
     await assert.rejects(
       () => build(mutated((model) => { model.packs[1].sourceRevision = "main"; })),

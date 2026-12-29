@@ -19,6 +19,12 @@ const variant = (): string | null => getHostedController()?.snapshot.modelVarian
 /** Someone pays for what they download, and has said so to the browser. */
 const metered = (): boolean => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
 
+/** How much of it is here, in percent: never a hundred while something is still to come. */
+export const readingPercent = (): string => {
+  const { loaded, missing, total } = readingData, share = loaded ?? (total > 0 ? (total - missing) / total : 0);
+  return `${Math.min(99, Math.max(0, Math.floor(share * 100)))}%`;
+};
+
 /** Whether what a reading needs has to be fetched first. */
 export const readingDataMissing = (): boolean => readingData.state === "missing" || (readingData.state === "running" && readingData.missing > 0);
 

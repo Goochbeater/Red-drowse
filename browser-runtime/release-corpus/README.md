@@ -13,10 +13,17 @@ published from these fits:
 - `build_hosted_packs.py` writes it, with the dataset URL, license and corpus spec, into every
   R, S and units pack as `packs/<kind>/ATTRIBUTION.md`, and refuses to build those packs from an
   unapproved record; the release policy requires the file and its text, and publishing and
-  catalog admission run that policy, so the notice reaches the `-instruments` repositories on
+  catalog admission run that policy, so the notice reaches the models' repositories on
   Hugging Face and every browser that installs a pack.
 - The site's Credits page lists FineWeb-Edu under "Interpretability tools and data"
   (`webui/src/hosted/ui/Credits.svelte`; `credits.test.mjs` ties it to this record).
+
+## The attention corpus
+
+`attention-corpus.json` pins the four datasets the attention neurons are fitted and named on
+(`browser-runtime/attention`). Its `attributionApproval` has the same form (logits approved it on
+2026-12-28), `attention/pack.py` writes it into every attention pack as
+`packs/attention/ATTRIBUTION.md`, and the release policy refuses a pack without it.
 
 `jlens-word-seeds.txt` is the R pack's curated browser vocabulary (`build_hosted_packs.py`).
 

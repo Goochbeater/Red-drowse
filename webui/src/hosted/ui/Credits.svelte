@@ -64,6 +64,14 @@
     { name: "FineWeb-Edu", by: "Hugging Face (Lozhkov, Ben Allal, von Werra and Wolf, 2024)", href: "https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu",
       note: "The R and S lenses are fitted on 64 of its documents (sample-10BT), and the S lens's token mask counts them. The lens packs carry fitted matrices and counts, not corpus text. Its use is also subject to Common Crawl's Terms of Use.",
       license: { label: "ODC-By 1.0", href: "https://opendatacommons.org/licenses/by/1-0/" } },
+    // The text the attention neurons are fitted and named on: browser-runtime/release-corpus/attention-corpus.json.
+    { name: "DCLM", by: "DataComp-LM, as published by Hugging Face", href: "https://huggingface.co/datasets/HuggingFaceFW/dclm_100BT-shuffled",
+      note: "Attention neurons are fitted and named on 1,200 passages from this and the next three datasets. The packs carry directions, single tokens and counts, not corpus text. Its use is also subject to Common Crawl's Terms of Use.",
+      license: { label: "ODC-By 1.0", href: "https://opendatacommons.org/licenses/by/1-0/" } },
+    { name: "FineWeb-2", by: "Hugging Face", href: "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2", note: "The Chinese passages. Its use is also subject to Common Crawl's Terms of Use.",
+      license: { label: "ODC-By 1.0", href: "https://opendatacommons.org/licenses/by/1-0/" } },
+    { name: "UltraChat 200k", by: "Hugging Face H4", href: "https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k", note: "The conversations.", license: { label: "MIT", href: "https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k" } },
+    { name: "codeparrot-clean", by: "CodeParrot", href: "https://huggingface.co/datasets/codeparrot/codeparrot-clean", note: "The code. It declares no license of its own: its files come from public GitHub repositories, each under its own repository's license." },
   ];
   const software: Credit[] = [
     { name: "melatonin", by: "Standard Logits", href: "https://github.com/stdlogits/melatonin", note: "Runs models in the browser on WebGPU, with the hook programs Drowse steers and reads through.", license: { label: "MIT", href: thirdParty } },

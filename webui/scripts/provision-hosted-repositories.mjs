@@ -14,11 +14,9 @@ export function parseArguments(args) {
   return { create: args[0] === "--create" };
 }
 
-/** Each lock model's converted repository and its instruments repository, all under one owner. */
+/** Each lock model's repository, all under one owner. */
 export function repositoryPlan(runtimeLock) {
-  const models = runtimeLock.models?.map((model) => model.convertedRepository) ?? [];
-  const instruments = models.map((repository) => `${repository}-instruments`);
-  const repositories = [...new Set([...models, ...instruments])];
+  const repositories = [...new Set(runtimeLock.models?.map((model) => model.convertedRepository) ?? [])];
   if (repositories.some((repository) => !REPOSITORY.test(repository))) {
     throw new Error("the runtime lock contains an invalid Hugging Face repository ID");
   }

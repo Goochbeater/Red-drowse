@@ -20,8 +20,6 @@ assert.deepEqual(repositoryPlan(runtimeLock), {
   repositories: [
     "stdlogits/model-a",
     "stdlogits/model-b",
-    "stdlogits/model-a-instruments",
-    "stdlogits/model-b-instruments",
   ],
 });
 
@@ -44,11 +42,9 @@ assert.deepEqual(
   [
     { repository: "stdlogits/model-a", private: false, gated: false },
     { repository: "stdlogits/model-b", private: false, gated: false },
-    { repository: "stdlogits/model-a-instruments", private: false, gated: false },
-    { repository: "stdlogits/model-b-instruments", private: false, gated: false },
   ],
 );
-assert.equal(calls.filter(([, args]) => args[0] === "repos").length, 3);
+assert.equal(calls.filter(([, args]) => args[0] === "repos").length, 1);
 
 await assert.rejects(
   provisionRepositories({

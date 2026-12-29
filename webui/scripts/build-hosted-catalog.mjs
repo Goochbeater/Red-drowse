@@ -253,8 +253,8 @@ export async function preparePack(
   ) {
     throw new Error(`${lock.id} required core pack must share the immutable model revision`);
   }
-  if (!entry.required && entry.sourceRepository !== `${lock.convertedRepository}-instruments`) {
-    throw new Error(`${lock.id} optional instruments must use the provisioned instrument repository`);
+  if (!entry.required && entry.sourceRepository !== lock.convertedRepository) {
+    throw new Error(`${lock.id} optional instruments must be in the model's own repository`);
   }
   if (!COMMIT.test(entry.sourceRevision ?? "")) {
     throw new Error(`${lock.id} pack has no immutable source revision`);

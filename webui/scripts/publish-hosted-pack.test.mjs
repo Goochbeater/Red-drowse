@@ -4,6 +4,7 @@ import {
   parseArguments,
   semanticValidationArguments,
   targetRepository,
+  uploadPaths,
 } from "./publish-hosted-pack.mjs";
 
 assert.deepEqual(parseArguments(["qwen3-0.6b", "core", "./core"]), {
@@ -37,16 +38,11 @@ assert.throws(() => parseArguments(["qwen3-0.6b", "unknown", "./pack"]), /usage/
 assert.throws(() => parseArguments(["qwen3-0.6b", "core", "./pack", "--force"]), /usage/);
 
 const model = { convertedRepository: "stdlogits/drowse-web-qwen3-0.6b" };
-assert.equal(targetRepository(model, "core"), model.convertedRepository);
-assert.equal(
-  targetRepository(model, "sae"),
-  "stdlogits/drowse-web-qwen3-0.6b-instruments",
-);
-assert.equal(
-  targetRepository(model, "jlens"),
-  "stdlogits/drowse-web-qwen3-0.6b-instruments",
-);
-assert.throws(() => targetRepository({}, "core"), /converted repository/);
+assert.equal(targetRepository(model), model.convertedRepository);
+assert.throws(() => targetRepository({}), /converted repository/);
+// Every pack goes into the model's own repository, and none over another's list of files.
+assert.deepEqual(uploadPaths("core", "/tmp/core"), ["/tmp/core", "."]);
+assert.deepEqual(uploadPaths("jlens", "/tmp/jlens"), ["/tmp/jlens/packs/jlens", "packs/jlens"]);
 assert.deepEqual(
   semanticValidationArguments("fixture", "core", "/tmp/core").slice(1),
   ["fixture", "/tmp/core"],

@@ -6,7 +6,7 @@
   import { getHostedController } from "../../lib/runtime/registry";
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import { neuronsWanted, wantNeurons } from "../../lib/neuronFiles";
-  import { fetchReadingData, forgetReadingData, pauseReadingData, readingData } from "../../lib/stores/readingData.svelte";
+  import { fetchReadingData, forgetReadingData, pauseReadingData, readingData, readingPercent } from "../../lib/stores/readingData.svelte";
   import { deleteAllConversations } from "../../lib/stores/savedConversations.svelte";
   import { bytesText } from "../../lib/bytes";
   import LightBar from "../../lib/ui/LightBar.svelte";
@@ -75,7 +75,7 @@
         {#if reading.total > 0}
           <div class="row own">
             {#if id === open && running}
-              <span class="what grow"><b>Its neurons</b><small>{readingData.waiting ? "Waiting for the reply to finish" : readingData.loaded !== null ? "Getting them ready" : `Downloading, ${bytesText(had)} of ${bytesText(readingData.total)}`}</small><LightBar share={readingData.loaded ?? (readingData.total > 0 ? had / readingData.total : 0)} label="Downloading the neurons" says={`${bytesText(had)} of ${bytesText(readingData.total)}`} high={18} /></span>
+              <span class="what grow"><b>Its neurons</b><small>{readingData.waiting ? "Waiting for the reply to finish" : readingData.loaded !== null ? "Getting them ready" : `${readingPercent()} here, ${bytesText(had)} of ${bytesText(readingData.total)}`}</small><LightBar share={readingData.loaded ?? (readingData.total > 0 ? had / readingData.total : 0)} label="Downloading the neurons" says={`${bytesText(had)} of ${bytesText(readingData.total)}`} high={18} /></span>
               <button type="button" class="dw-quiet" onclick={() => void pauseReadingData()}>Pause</button>
             {:else if reading.held >= reading.total * 0.999}
               <span class="what"><b>Its neurons</b><small>{bytesText(reading.held)}</small></span>

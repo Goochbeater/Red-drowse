@@ -59,11 +59,16 @@ export function parseArguments(args) {
   };
 }
 
-export function targetRepository(model, kind) {
+/** A model and everything that reads it are in one repository. */
+export function targetRepository(model) {
   if (!model?.convertedRepository) throw new Error("runtime model has no converted repository");
-  return kind === "core"
-    ? model.convertedRepository
-    : `${model.convertedRepository}-instruments`;
+  return model.convertedRepository;
+}
+
+/** What of a pack's directory is uploaded, and where to: the core pack stands beside the weights with its list of
+ *  files, the others have a directory of their own each, so that none overwrites another's. */
+export function uploadPaths(kind, directory) {
+  return kind === "core" ? [directory, "."] : [resolve(directory, "packs", kind), `packs/${kind}`];
 }
 
 /** The validator a pack must pass before upload: the core validator, or the instrument
@@ -102,7 +107,7 @@ async function main() {
     options.coreStatistics,
     options.runtimeLock,
   ));
-  const repository = targetRepository(model, options.kind);
+  const repository = targetRepository(model);
   const info = await modelInfo(repository);
   if (info.private === true || info.gated === true || info.gated === "auto" || info.gated === "manual") {
     throw new Error(`hosted repository must be public and ungated: ${repository}`);
@@ -120,8 +125,7 @@ async function main() {
   const uploaded = await exec("hf", [
     "upload",
     repository,
-    options.directory,
-    ".",
+    ...uploadPaths(options.kind, options.directory),
     "--type",
     "model",
     "--commit-message",
