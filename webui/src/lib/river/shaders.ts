@@ -52,6 +52,8 @@ layout(location=2) in vec4 k;
 layout(location=3) in uint course;
 // Where it was a picture before it set out.
 layout(location=4) in vec2 b;
+// Where its cell is, in a field; how strongly its unit fired, in thousandths (over 1000: nobody knows; under 0: it has no unit), and 4096 times what was known of it before; its color.
+layout(location=5) in vec4 pin;
 uniform highp sampler2D ways, lanes;
 uniform float u, time, layers, lively, swerve, depths, pour, paper;
 uniform vec4 rings[${RINGS}];
@@ -118,8 +120,22 @@ void main() {
   bool over = false; float ebb = 1.;
   float size = .55, place_ = 0., light = 0., hue = tone0.x, pale = tone0.y, deep = tone0.z, long_ = 0., along = 0.;
   bool carried = false;
-  if (course != ${NOWHERE}u) {
-    int y = int(course & ${THERE - 1}u);
+  int row = course != ${NOWHERE}u ? int(course & ${THERE - 1}u) : -1;
+  if (row >= 0 && T(0, row).z > 2.5) {
+    // In a field each keeps to its cell, hardly out of line, and breathes there. The harder its unit fired the larger and brighter it is.
+    vec4 h0 = T(0, row), h1 = T(1, row), h2 = T(2, row);
+    float cell = h0.y, q = k.y/255., seen = step(0., pin.z), fine = smoothstep(3., 8., cell);
+    pos = pin.xy + (vec2(r4, r5) - .5)*cell*mix(.5, .16, fine) + vec2(0., h2.y*sin(TAU*(pin.x/780. - time/13.)));
+    vec2 much = vec2(floor(pin.z/4096.), mod(pin.z, 4096.)), known = step(much, vec2(1000.)), has = known*clamp(much/1000., 0., 1.);
+    float act = mix(has.x, has.y, h1.x), quiet = mix(.07 + .3*q*q*q, .035 + .05*q*q, mix(known.x, known.y, h1.x)), wide = mix(.55, clamp(cell*.19, .55, 2.2), fine);
+    light = (quiet*mix(1., 3.4, fine) + mix(2.4, 3.1, fine)*pow(act, 2.4))*(1. + (.1 + .16*act)*sin(time*(.7 + 1.5*r1) + TAU*r0))*h1.z*seen;
+    size = (wide + (mix(1.7, clamp(cell*.3, 1.6, 3.4), fine) - wide)*smoothstep(.05, .8, act))*h1.w;
+    // (By day a light is drawn at two fifths of its size, and here it is all there is.)
+    if (paper > .5) { size = .55 + (size - .6)/.42; light *= 1.35; }
+    hue = pin.w; pale = h2.x; deep = 0.;
+    place_ = r2;
+  } else if (row >= 0) {
+    int y = row;
     carried = course >= ${THERE}u && T(5, y).y > .5;
     vec4 h0 = T(0, y), h1 = T(1, y), h2 = T(2, y), h3 = T(3, y);
     float len = max(h0.x, 1.), at, seen, far = step(r7, .06)*step(.01, h0.w);

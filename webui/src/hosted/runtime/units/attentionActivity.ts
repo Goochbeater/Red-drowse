@@ -10,7 +10,7 @@ import { channelFacts, firingRows, matchFacts, type ChannelFacts } from "./atten
 import { layerSpec, matchWidth, UNIT_POSITIONS_FROM, type BlockSpec } from "./blockSpec";
 import { round6, type UnitsReadContext } from "./lensReads";
 import type { BrowserBlockSitesBackend } from "../modelBackend";
-import { driveReplay, type NodeReplayForward } from "./nodeReplay";
+import { driveReplay, encodePopulation, POPULATION_ENCODING, type NodeReplayForward } from "./nodeReplay";
 import type { ReplayProgram } from "./replayProgram";
 import type { UnitScales } from "./scales";
 import { matchScale } from "./fittedUnits";
@@ -49,7 +49,7 @@ export async function attentionActivity(
   program: ReplayProgram | null,
   kind: AttentionKind,
   rawIndex: number | null,
-  options: { readonly canThink?: boolean } = {},
+  options: { readonly canThink?: boolean; /** Every channel's strongest value as well, layer by layer. */ readonly whole?: boolean } = {},
 ): Promise<Record<string, unknown>> {
   // Where each token is read: what it looks for and what is carried to it as it was being written, what it is found by on itself.
   const rows: { row: number; position: number }[] = [];
@@ -65,7 +65,7 @@ export async function attentionActivity(
     else if (kind !== "ov" && own.deltanet && met.has(layer)) layers.push({ layer, kind: "qk", fitted: false, heads: own.nKvHeads, headDim: own.keyDim });
     else if (held.has(layer)) layers.push({ layer, kind, fitted: true, heads: kind === "k" ? own.nKvHeads : own.nHeads, headDim: own.headDim });
   }
-  const channels = Math.max(0, ...layers.map(({ heads, headDim }) => heads * headDim)), found: Peak[] = [];
+  const channels = Math.max(0, ...layers.map(({ heads, headDim }) => heads * headDim)), found: Peak[] = [], peaks: { layer: number; kind: Peak["kind"]; fitted: boolean; values: string }[] = [];
   if (rows.length > 0) {
     const start = Math.min(...rows.map(({ position }) => position)), stop = Math.max(...rows.map(({ position }) => position)) + 1, room = scarce ? ROOM.scarce : ROOM.wide;
     for (let next = 0; next < layers.length;) {
@@ -78,9 +78,10 @@ export async function attentionActivity(
       }
       const { sites } = await driveReplay(backend, { program, anatomyPosition: null, activity: null, patternLayers: null, sites: some.map(({ layer }) => ({ layer, name: SITES[kind], start, stop })) }, forward, options);
       for (const [i, { layer, kind: made, fitted, heads, headDim }] of some.entries()) {
-        const { data } = sites![i], width = heads * headDim, all: Peak[] = [];
+        const { data } = sites![i], width = heads * headDim, all: Peak[] = [], every = options.whole ? new Float32Array(width) : null;
         const keep = (own: Float32Array, base: number, each: number, spread: (channel: number, value: number) => number, facts: (channel: number, pole: "+" | "-") => ChannelFacts | null) => {
           const { peak, at } = strongest(own, rows.length, each, spread);
+          every?.set(peak, base);
           for (let c = 0; c < each; c += 1) if (peak[c] !== 0) all.push({ kind: made, layer, index: base + c, fitted, peak: peak[c], row: rows[at[c]].row, get facts() { return facts(base + c, peak[c] >= 0 ? "+" : "-"); } });
         };
         if (fitted) {
@@ -97,6 +98,7 @@ export async function attentionActivity(
           rows.forEach(({ position }, r) => own.set(data.subarray((position - start) * width, (position - start + 1) * width), r * width));
           keep(own, 0, width, (c, value) => value / each[c][value >= 0 ? 0 : 1], (channel, pole) => match && matchFacts(match, kind === "q" ? "q" : "k", channel, pole));
         }
+        if (every) peaks.push({ layer, kind: made, fitted, values: encodePopulation(every) });
         all.sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak) || a.index - b.index);
         found.push(...all.slice(0, EACH).map((one) => ({ ...one })));
       }
@@ -106,6 +108,7 @@ export async function attentionActivity(
   const count = (of: typeof layers) => of.reduce((sum, { heads, headDim }) => sum + heads * headDim, 0);
   return {
     kind, each: EACH, channels, layers: layers.length, total: count(layers), synthetic: count(layers.filter(({ fitted }) => fitted)), read: rows.length,
+    ...(options.whole ? { peaks: { encoding: POPULATION_ENCODING, layers: peaks } } : {}),
     over: layers.some(({ layer, kind: made, fitted }) => !fitted && made !== "ov" && !met.has(layer)) ? "alike" : layers.some(({ kind: made, fitted }) => !fitted && made === "ov") ? "typical" : "strongest",
     top: found.sort((a, b) => Math.abs(b.peak) - Math.abs(a.peak) || a.layer - b.layer || a.index - b.index).map(({ kind: made, layer, index, fitted, peak, row, facts }) => ({
       unit: `L${layer}/${made}${index}`, kind: made, layer, index, fitted, peak: round6(peak), raw_index: row,

@@ -661,7 +661,7 @@ function validateSessionInfo(value: unknown): SessionInfo {
 
 /** The loaded model's shape, which a session leaves out when its engine describes none. */
 function validateArchitecture(value: unknown): void {
-  const { parameters, attention_neurons: attention, query_neurons: queries, key_neurons: keys, ...shape } = plainObject(value, "Session architecture");
+  const { parameters, attention_neurons: attention, query_neurons: queries, key_neurons: keys, attention_channels: channels, ...shape } = plainObject(value, "Session architecture");
   exactKeys(
     shape,
     ["heads_per_layer", "hidden_size", "layers", "model_type", "neurons_per_layer"],
@@ -679,6 +679,10 @@ function validateArchitecture(value: unknown): void {
     if (counts === undefined) continue;
     if (!Array.isArray(counts) || counts.length !== shape.layers) throw invalidResponse(`Session architecture ${name} neurons are invalid`);
     for (const count of counts) nonNegativeInteger(count, `Session architecture ${name} neurons`);
+  }
+  if (channels !== undefined) {
+    if (!Array.isArray(channels) || channels.length !== shape.layers) throw invalidResponse("Session architecture attention channels are invalid");
+    for (const own of channels) for (const count of Object.values(plainObject(own, "Session architecture attention channels"))) nonNegativeInteger(count, "Session architecture attention channels");
   }
 }
 

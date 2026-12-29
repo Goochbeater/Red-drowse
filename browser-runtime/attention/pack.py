@@ -56,13 +56,25 @@ model's outputs have neurons of their own. In its Gated DeltaNet layers so do th
 which tokens those fired on in the same passages."""
 
 
-def note(name, fit, own):
+WHOLE = """# Where these come from
+
+The attention of {name} has neurons of its own: every channel of its queries, its keys and its outputs is one, and nothing
+was fitted to it. The files say which tokens each neuron of the queries and keys fired on hardest in {documents} passages
+of {tokens} tokens, and which tokens stood at the other end.
+
+They hold single tokens and counts, and no passage. The passages are from:
+
+{sources}
+"""
+
+
+def note(name, fit, own, whole=False):
     approval = models.CORPUS["attributionApproval"]
     sources = "\n".join(
         f"- {d['repository']} at {d['revision']} ({d['license']}): {d['url']}" for d in models.CORPUS["datasets"]
     )
     said = {"fitted": "keys and queries", "own": OWN} if own else {"fitted": "keys, queries and output", "own": ""}
-    return NOTE.format(name=name, sources=sources, **said, **{k: fit[k] for k in ("documents", "tokens")}) + (
+    return (WHOLE if whole else NOTE).format(name=name, sources=sources, **said, **{k: fit[k] for k in ("documents", "tokens")}) + (
         f"\n{approval['attribution']}\n" if approval else ""
     )
 
@@ -126,9 +138,14 @@ for model in sys.argv[1:]:
     matches = {}
     for path in sorted(
         (models.HOME / "packs" / model).glob("match-*.safetensors")
-    ):  # (the QK neurons of layers that have their own: match.py)
+    ):  # (the neurons of queries and keys that are the model's own: match.py)
         layer, t = int(path.stem[6:]), dict(read(path))
-        t |= {f"{side}.fires_alike": alike[f"{path.stem[6:]}.{side}.fires"] for side in "qk"}
+        t |= {
+            f"{side}.{name}_alike": alike[f"{path.stem[6:]}.{side}.{name}"]
+            for side in "qk"
+            for name in ("fires", "ends")
+            if f"{side}.{name}" in t
+        }
         file = out / f"match-{layer}.safetensors"
         write(file, t)
         matches[str(layer)] = {
@@ -146,7 +163,7 @@ for model in sys.argv[1:]:
         **({"matches": matches} if matches else {}),
     }
     (out / "attention.json").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
-    (out / "ATTRIBUTION.md").write_text(note(catalog[model]["displayName"], fit, bool(matches)))
+    (out / "ATTRIBUTION.md").write_text(note(catalog[model]["displayName"], fit, bool(matches), not layers))
     print(
-        f"{model}: {len(layers)} layers fitted, {len(matches)} with QK neurons of their own, {sum(p.stat().st_size for p in out.iterdir()) / 1e6:.0f} MB, the halved inverses are within {worst:.1e}"
+        f"{model}: {len(layers)} layers fitted, {len(matches)} with neurons of their own, {sum(p.stat().st_size for p in out.iterdir()) / 1e6:.0f} MB, the halved inverses are within {worst:.1e}"
     )

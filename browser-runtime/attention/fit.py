@@ -50,7 +50,8 @@ inner = {**inner, **(inner.get("text_config") or {})}
 tok = models.tokenizer(home)
 L, hd, H, G = info["num_layers"], info["head_dim"], info["num_attention_heads"], info["num_key_value_heads"]
 sites = {s["name"] for s in model.sites()}
-soft = [l for l in range(L) if f"blocks.{l}.attn.beta" not in sites]
+# (Behind a map of the model's own the queries and keys are neurons already: match.py.)
+soft = [l for l in range(L) if f"blocks.{l}.attn.beta" not in sites and f"blocks.{l}.attn.q_map" not in sites]
 if info["model_type"] == "gpt_neox":
     KEEP = torch.float32
 gated = {l for l in range(L) if f"blocks.{l}.attn.gate" in sites}
@@ -66,7 +67,7 @@ def rotary(l):
     kind = info["model_type"]
     g = lambda *names, default=None: next((c[n] for c in (cfg, inner) for n in names if c.get(n) is not None), default)  # noqa: E731
     scale = hd**-0.5
-    if kind == "gpt2":
+    if kind in ("gpt2", "olmicro"):
         return torch.zeros(0), scale
     if kind == "gpt_neox":
         width, base, by = int(hd * g("rotary_pct")), g("rotary_emb_base", default=10000), 1

@@ -7,6 +7,7 @@
 // stored preference. Entering Simple pauses live per-token lens/SAE readouts so replies stream at
 // full speed, restoring them when returning to Technical.
 
+import type { Side } from "../simple/field";
 import { apiInstruments } from "../runtime/services";
 import { lensState, saeState } from "./instruments.svelte";
 import { safeLocalStorageGet, safeLocalStorageSet } from "./persistence.svelte";
@@ -55,6 +56,8 @@ export const simpleUi: {
   loomFocusNodeId: string | null;
   /** The neuron or head that is open among the neurons, and which of its two sides. */
   unit: { id: string; pole: "+" | "-" | null } | null;
+  /** Which neurons the field shows, and the layer that is open by itself; null: all of them side by side. */
+  field: { side: Side; layer: number | null };
   /** Among the circuits: which answer (else the last), or what it thought before it; the word or the box of the lens that is open; and one that was pressed elsewhere, on its way there. */
   circuit: { node: string | null; thinking: boolean; at: Spot | null; pressed: Pressed | null };
 } = $state({
@@ -67,6 +70,7 @@ export const simpleUi: {
   versus: null,
   loomFocusNodeId: null,
   unit: null,
+  field: { side: "mlp", layer: null },
   circuit: { node: null, thinking: false, at: null, pressed: null },
 });
 

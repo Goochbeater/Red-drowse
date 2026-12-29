@@ -1,4 +1,4 @@
-import type { AttentionActivity, AttentionKind, FittedReadJSON, TokenAttention, TokenAttentionOptions } from "../attention";
+import type { AttentionActivity, AttentionKind, FittedReadJSON, TokenAttention, TokenAttentionOptions, WholePeaks } from "../attention";
 import type { Circuit, CircuitOptions } from "../circuit";
 import type {
   CorrelationData,
@@ -669,7 +669,7 @@ export interface RuntimeInstrumentsService {
     nodeId: string,
     options?: UnitActivityOptions,
     id?: string,
-  ): Promise<UnitActivityJSON & { attention?: AttentionActivity }>;
+  ): Promise<UnitActivityJSON & { attention?: AttentionActivity; peaks?: WholePeaks }>;
   /**
    * The lens at every layer of a run of positions: the grid a J-space is read as.
    * Columns are positions of the node's own forward (its prompt, then its
@@ -791,6 +791,8 @@ export interface UnitActivityOptions {
   layers?: string;
   /** The attention neurons at work as well, of one kind: at `rawIndex`, else each at its peak. Only where `tokenAttention` is. */
   attention?: AttentionKind;
+  /** Every neuron's strongest value over the node as well (and with `attention` every channel's), layer by layer. */
+  whole?: boolean;
   steered?: boolean;
   raw?: boolean;
 }

@@ -15,7 +15,7 @@ export interface Unnamed { unit: string; kind: UnitKind }
 type Pole = "+" | "-" | null;
 /** What the groups of `about` say of it, begun as a sentence. (What an attention neuron's gate opens on names it poorly.) */
 const DOES: Record<UnitKind, (string | null)[]> = { mlp: ["Fires on", "Writes"], ov: ["Carries", null, "Writes"], qk: ["Looks for", "Looks from"], q: ["Looks for"], k: ["Marks"], head: ["Copies", "Holds back"], expert: [] };
-export const NOUN: Record<UnitKind, string> = { mlp: "Neuron", ov: "Attention neuron", qk: "Attention neuron", q: "Query neuron", k: "Key neuron", head: "Attention head", expert: "Expert" };
+export const NOUN: Record<UnitKind, string> = { mlp: "Neuron", ov: "OV neuron", qk: "QK neuron", q: "Query neuron", k: "Key neuron", head: "Attention head", expert: "Expert" };
 
 export class Named {
   /** `wanted`: the units on screen that nothing else tells apart. */

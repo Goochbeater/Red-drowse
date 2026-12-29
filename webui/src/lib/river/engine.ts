@@ -55,7 +55,13 @@ export interface Course {
   gather?: number;
   /** Its lights are shared out among a few words at each layer it goes through. One course at a time. */
   braid?: Braid;
+  /** Its lights lie in cells, each for a unit of its own, and stay there. (`units` too: they are the model's.) One course at a time. */
+  field?: Field;
 }
+
+/** Cells for the units of one kind in one layer, in the order of their numbers: from (x, y) on, `cols` in a line. */
+export interface Cells { layer: number; n: number; x: number; y: number; cols: number; cw: number; ch: number; /** It was made for the model. */ gold?: boolean; /** How strongly each fired, from 0 to 1. */ act?: Float32Array | null }
+export interface Field { cells: readonly Cells[]; /** From cell to cell, in px. */ step: number }
 
 /** At each layer: how far from the course's middle each word's strand runs, how wide it is, and its share. */
 export interface Braid { /** The strand that matters most: the word it became. */ own?: number; layers: readonly { /** What is left for every other word. */ rest: number; strands: readonly { off: number; half: number; share: number }[] }[] }
@@ -186,6 +192,12 @@ export class River {
   private since: [number, number] = [0, 0];
   /** What the lights' places are worked out from. */
   private path: WebGLVertexArrayObject | null = null;
+  /** For a field: where each light lies in it, how strongly its unit fired and did before (in thousandths; over them: nobody knows; under 0: it has none), and its color. */
+  private pins: WebGLBuffer | null = null;
+  private field: Field | null = null;
+  private pinned = new Float32Array(0);
+  /** How far what is known now has come through over what was known before, from 0 to 1. */
+  private told = 1;
   private table = new Float32Array(WIDE * 4 * 16);
   private high = 0;
   private kept = new Map<string, Kept>();
@@ -256,6 +268,8 @@ export class River {
     this.format = float || half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
     this.facts = gl.createBuffer();
     this.where = gl.createBuffer();
+    this.pins = gl.createBuffer();
+    this.field = null;
     this.states = [0, 1, 2, 3].map(() => gl.createBuffer());
     this.feedback = gl.createTransformFeedback();
     this.bare = gl.createVertexArray();
@@ -342,12 +356,68 @@ export class River {
     this.there = new Uint8Array(this.count);
     if (before.length) this.course.set(before.subarray(0, this.count));
     this.lively = this.livelier = 0;
-    if (this.gl && this.programs) this.fill();
+    if (this.gl && this.programs) { this.fill(); const field = this.field ?? null; this.unpin(); if (field) this.pin({ ...field }); }
     if (this.kept.size) this.share([...this.kept.values()].filter(({ going }) => !going).map(({ course }) => course));
   }
 
   /** How many units a light stands for. */
   get each(): number { return this.stands; }
+
+  /** Every cell of a field gets a light, one of its own layer's as far as there are any. (Where there are fewer lights than cells, a light stands for several and lies where the strongest of them does.) */
+  private pin(field: Field, anew = true): void {
+    const { gl, model, count } = this;
+    if (!gl || !this.programs || !model || !count || field === this.field) return;
+    const before = !anew && this.field && this.pinned.length === 4 * count ? this.pinned : null, was = this.told < 0.5;
+    this.field = field;
+    const { fact } = this, all = new Float32Array(4 * count), per = count / model.layers, total = field.cells.reduce((sum, { n }) => sum + n, 0), each = Math.max(1, Math.ceil(total / count)), deep = Math.max(1, model.layers - 1);
+    const next = Array.from({ length: model.layers }, (_, layer) => Math.round(layer * per)), ends = next.map((_, layer) => Math.round((layer + 1) * per)), dye = (layer: number, gold?: boolean) => layer / deep + (gold ? GOLD : 0);
+    for (let i = 0; i < count; i += 1) all[4 * i + 2] = -1;
+    const put = (i: number, cells: Cells, from: number, to: number): void => {
+      let best = from;
+      const { act } = cells;
+      if (act) for (let k = from + 1; k < to; k += 1) if (act[k] > act[best]) best = k;
+      all[4 * i] = cells.x + ((best % cells.cols) + 0.5) * cells.cw;
+      all[4 * i + 1] = cells.y + (Math.floor(best / cells.cols) + 0.5) * cells.ch;
+      const now = act ? Math.round(Math.max(0, Math.min(1, act[best])) * 1000) : 2000, old = before && before[4 * i + 2] >= 0 ? before[4 * i + 2] : now * 4097;
+      all[4 * i + 2] = now + 4096 * (was ? Math.floor(old / 4096) : old % 4096);
+      all[4 * i + 3] = dye(cells.layer, cells.gold);
+    };
+    const over: [Cells, number][] = [];
+    for (const cells of field.cells) {
+      let at = 0;
+      for (; at < cells.n && next[cells.layer] < ends[cells.layer]; at += each) put(next[cells.layer]++, cells, at, Math.min(cells.n, at + each));
+      if (at < cells.n) over.push([cells, at]);
+    }
+    // (A layer that needs more than it has borrows from the others, the nearest first.)
+    for (const [cells, from] of over) {
+      let at = from;
+      for (let far = 1; at < cells.n && far < model.layers; far += 1) for (const layer of [cells.layer - far, cells.layer + far]) for (; layer >= 0 && layer < model.layers && at < cells.n && next[layer] < ends[layer]; at += each) put(next[layer]++, cells, at, Math.min(cells.n, at + each));
+    }
+    // One that is left over goes out into the cells of its layer, or of the nearest that is here.
+    const first = field.cells[0];
+    if (first) for (let layer = 0; layer < model.layers; layer += 1) {
+      const own = field.cells.reduce((a, b) => (Math.abs(b.layer - layer) < Math.abs(a.layer - layer) ? b : a), first);
+      for (let i = next[layer]; i < ends[layer]; i += 1) { const k = (fact[4 * i + 1] * 7919 + i * 104729) % own.n; all[4 * i] = own.x + ((k % own.cols) + 0.5) * own.cw; all[4 * i + 1] = own.y + (Math.floor(k / own.cols) + 0.5) * own.ch; all[4 * i + 3] = dye(own.layer, own.gold); }
+    }
+    gl.bindVertexArray(this.path);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.pins);
+    gl.bufferData(gl.ARRAY_BUFFER, all, gl.DYNAMIC_DRAW);
+    this.pinned = all;
+    this.told = before ? 0 : 1;
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribPointer(5, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gl.bindVertexArray(null);
+  }
+  /** Nothing lies in cells any longer. */
+  private unpin(): void {
+    const { gl } = this;
+    this.field = null;
+    if (!gl || !this.path) return;
+    gl.bindVertexArray(this.path);
+    gl.disableVertexAttribArray(5);
+    gl.bindVertexArray(null);
+  }
 
   /** Everything the graphics card holds for the lights, from the start: nothing is lit yet, and each light somewhere about. */
   private fill(): void {
@@ -466,8 +536,9 @@ export class River {
       if (old) Object.assign(old, { course, off: old.now.map((v, i) => v - course.at[i]), going: false, rode: old.course.carried ?? false, bed0: old.bed, len: lengthOf(course.at), ran: 0 });
       else this.kept.set(course.key, { course, row: this.free.pop() ?? this.rows++, off: null, now: course.at.slice(), run: 0, bed: 0, bed0: 0, going: false, rode: false, len: lengthOf(course.at), count: 0, ran: 0 });
     }
-    const braid = courses.find((course) => course.braid)?.braid;
+    const braid = courses.find((course) => course.braid)?.braid, field = courses.find((course) => course.field)?.field;
     if (braid) this.weave(braid);
+    if (field) this.pin(field); else if (this.field) this.unpin();
     this.share(courses);
     this.u = 0;
     this.lasts = Math.max(0.001, seconds);
@@ -506,7 +577,7 @@ export class River {
 
   /** The same courses, somewhere a little different: what they belong to has moved. */
   move(courses: readonly Course[]): void {
-    for (const course of courses) { const old = this.kept.get(course.key); if (old && !old.going) { old.course = course; old.len = lengthOf(course.at); } }
+    for (const course of courses) { const old = this.kept.get(course.key); if (old && !old.going) { old.course = course; old.len = lengthOf(course.at); if (course.field) this.pin(course.field, false); } }
   }
 
   /** The layer a light belongs to, and how long the river has run: with them can be told where a light is going to be (given.ts). */
@@ -560,7 +631,7 @@ export class River {
         else one.now.set(c.at);
       }
       one.bed = one.bed0 + ((one.going ? 0 : c.bed ?? 0) - one.bed0) * (this.u < 1 ? smooth(one.going ? this.u * 2.2 : (this.u - 0.25) * 1.6) : 1);
-      table.set([one.len, c.units ? c.speed ?? 1 : one.run, c.units ? 1 : c.braid ? 2 : 0, c.loose ?? (c.units ? 1 : 0), (c.from ?? 0) + second, (c.to ?? 1) + second, c.light ?? 1, c.grain ?? 1, c.pale ?? 0, c.sway ?? 0, c.world ? 1 : 0, Math.max(0.0001, c.fade ?? 0.03), one.bed, one.count, c.gather ?? 0, c.tail ?? 0, gilt(c.gold?.from, this.dark), gilt(c.gold?.to, this.dark), (c.gold?.come ?? 1) * 1.14 - 0.02, c.gold?.deep ?? 0.5, one.ran, c.carried ? 1 : 0, 0, 0], o);
+      table.set([one.len, c.field ? c.field.step : c.units ? c.speed ?? 1 : one.run, c.field ? 3 : c.units ? 1 : c.braid ? 2 : 0, c.loose ?? (c.units ? 1 : 0), c.field ? this.told * this.told * (3 - 2 * this.told) : (c.from ?? 0) + second, (c.to ?? 1) + second, c.light ?? 1, c.grain ?? 1, c.pale ?? 0, c.sway ?? 0, c.world ? 1 : 0, Math.max(0.0001, c.fade ?? 0.03), one.bed, one.count, c.gather ?? 0, c.tail ?? 0, gilt(c.gold?.from, this.dark), gilt(c.gold?.to, this.dark), (c.gold?.come ?? 1) * 1.14 - 0.02, c.gold?.deep ?? 0.5, one.ran, c.carried ? 1 : 0, 0, 0], o);
       table.set(one.now, o + 4 * HEAD);
     }
     gl.activeTexture(gl.TEXTURE0);
@@ -649,6 +720,7 @@ export class River {
   draw(dt: number): void {
     const { gl } = this;
     this.time += dt * this.pace;
+    this.told = Math.min(1, this.told + dt / 0.7);
     this.tick = dt;
     this.since = [this.since[0] + dt, this.since[1] + dt * this.pace];
     for (const one of this.kept.values()) if (!one.course.units) { const on = (dt * this.pace * (one.course.speed ?? 26)) / Math.max(1, one.len); one.run = (one.run + on) % 1000; one.ran += on; }
@@ -888,7 +960,7 @@ export class River {
   dispose(): void {
     const { gl } = this;
     if (!gl || gl.isContextLost()) return;
-    for (const buffer of [...this.states, this.facts, this.where, this.single]) gl.deleteBuffer(buffer);
+    for (const buffer of [...this.states, this.facts, this.where, this.pins, this.single]) gl.deleteBuffer(buffer);
     for (const vao of [...this.vaos, ...this.threads, this.bare, this.singles]) gl.deleteVertexArray(vao);
     for (const old of [this.sharp, ...this.glows]) if (old) { gl.deleteTexture(old.texture); gl.deleteFramebuffer(old.frame); }
     gl.deleteTexture(this.ways);

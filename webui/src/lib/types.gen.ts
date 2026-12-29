@@ -785,6 +785,9 @@ export interface MlpNeuronReadJSON {
  * ``query_neurons`` and ``key_neurons`` count each layer's channels of either
  * where a map of the model's own stands between the two, which makes every one
  * of them a neuron; they are left out for a model without such maps.
+ *
+ * ``attention_channels`` counts, layer by layer, all the neurons its attention
+ * has room for, the model's own and those that can only be fitted to it.
  */
 export interface ModelArchitectureJSON {
   model_type: string;
@@ -796,6 +799,7 @@ export interface ModelArchitectureJSON {
   attention_neurons?: number[];
   query_neurons?: number[];
   key_neurons?: number[];
+  attention_channels?: Partial<Record<"q" | "k" | "qk" | "ov", number>>[];
 }
 
 export interface NodeDiffJSON {

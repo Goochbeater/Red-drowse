@@ -881,7 +881,7 @@ export class BrowserUnitsService {
     }
     const units = ((options.units as string[] | undefined) ?? []).map((name) => parseUnit(name.trim(), session.spec, session.context.nLayers));
     checkActivityOptions({ top, units, rawIndex, layers: selector });
-    const attention = checkAttentionKind(options.attention);
+    const attention = checkAttentionKind(options.attention), whole = bool(options.whole, false, "whole");
     const layers = rawIndex === null ? null : layerRequest(() => resolveModelLayers(selector, session.context.nLayers));
     // The forward anchors at the node's last row, whose producing forward covers every row
     // (native `_last_row`); `rawIndex` only names the population's row.
@@ -896,7 +896,7 @@ export class BrowserUnitsService {
     }
     const { scales, spec } = session, reduced = units.filter((unit): unit is OwnUnitRef => !unit.fitted && (unit.kind === "mlp" || unit.kind === "head")), read = units.filter((unit) => unit.kind !== "mlp" && unit.kind !== "head");
     const result = await unitActivity(session.backend, { nLayers: session.context.nLayers, spec }, scales, node.forward, node.program, {
-      top, units: reduced, rawIndex, layers,
+      top, units: reduced, rawIndex, layers, whole,
     }, this.options.tokenTexts, { canThink: node.canThink }, session.activity);
     if (read.length > 0) {
       const sites = await Promise.all(read.map(async (ref): Promise<SiteUnit> => {
@@ -909,7 +909,7 @@ export class BrowserUnitsService {
       read.forEach((ref, i) => { (result.traces as Record<string, number[]>)[unitName(ref)] = Array.from(traces[i], round6); });
     }
     session.reading = async () => node;
-    const heads = attention && await attentionActivity(session.context, { spec, scales, backend: session.backend, fits: session.fits, scarce: scarceMemory() }, node.forward, node.program, attention, rawIndex, { canThink: node.canThink });
+    const heads = attention && await attentionActivity(session.context, { spec, scales, backend: session.backend, fits: session.fits, scarce: scarceMemory() }, node.forward, node.program, attention, rawIndex, { canThink: node.canThink, whole });
     return { ...result, node_id: nodeId, steering: node.steering, ...(heads ? { attention: heads } : {}) };
   }
 }

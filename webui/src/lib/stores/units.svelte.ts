@@ -26,7 +26,7 @@ import { sessionState } from "./session.svelte";
 import { attachProbe, detachProbe, probeRack } from "./probes.svelte";
 import { patchSteerEntry, steerRack } from "./steering.svelte";
 import { pushToast } from "./toasts.svelte";
-import type { AttentionActivity, AttentionKind, FittedReadJSON } from "../attention";
+import type { AttentionActivity, AttentionKind, FittedReadJSON, WholePeaks } from "../attention";
 import { isFitted, isFittedRead, isPoledRead, labelText, parseUnit } from "../units";
 import { depthTint, depthTint2 } from "../charts/depth";
 import { patternOf, type HeadPattern } from "../headPattern";
@@ -69,7 +69,7 @@ export const unitsState: { catalog: UnitCatalogJSON | null; catalogRead: boolean
 
 const LIMIT = 48;
 const reads = new SvelteMap<string, Loaded<UnitRead>>();
-const activity = new SvelteMap<string, Loaded<UnitActivityJSON & { attention?: AttentionActivity }>>();
+const activity = new SvelteMap<string, Loaded<UnitActivityJSON & { attention?: AttentionActivity; peaks?: WholePeaks }>>();
 const tops = new SvelteMap<string, Loaded<UnitTopJSON>>();
 const patterns = new SvelteMap<string, Loaded<HeadPattern>>();
 const entries = new SvelteMap<string, UnitCatalogEntryJSON | null>();
@@ -224,15 +224,17 @@ export interface ActivityRequest {
   top?: number;
   /** The attention neurons at work as well (`fitsAttention`). */
   attention?: AttentionKind;
+  /** Every neuron's strongest value, too (with `attention`, every channel's). */
+  whole?: boolean;
 }
 
 function activityKey(nodeId: string, req: ActivityRequest): string {
-  return `${nodeId}|${req.top ?? 32}|${[...(req.units ?? [])].sort().join(",")}|${req.rawIndex ?? ""}${req.attention ? `|${req.attention}` : ""}`;
+  return `${nodeId}|${req.top ?? 32}|${[...(req.units ?? [])].sort().join(",")}|${req.rawIndex ?? ""}${req.attention ? `|${req.attention}` : ""}${req.whole ? "|whole" : ""}`;
 }
 
 /** A loom node's unit activity, as far as it has come: its top units, the traces of ``units`` and,
  *  with ``rawIndex``, that token's population. */
-export function nodeActivity(nodeId: string, req: ActivityRequest = {}): Loaded<UnitActivityJSON & { attention?: AttentionActivity }> | null {
+export function nodeActivity(nodeId: string, req: ActivityRequest = {}): Loaded<UnitActivityJSON & { attention?: AttentionActivity; peaks?: WholePeaks }> | null {
   return activity.get(activityKey(nodeId, req)) ?? null;
 }
 
@@ -244,6 +246,7 @@ export function requestNodeActivity(nodeId: string, req: ActivityRequest = {}): 
     units: req.units && req.units.length > 0 ? [...req.units] : undefined,
     rawIndex: req.rawIndex ?? undefined,
     ...(req.attention ? { attention: req.attention } : {}),
+    ...(req.whole ? { whole: true } : {}),
   }));
 }
 

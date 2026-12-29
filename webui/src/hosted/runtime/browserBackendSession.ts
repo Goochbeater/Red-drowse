@@ -83,6 +83,11 @@ export function browserArchitecture(
     spec === null ? null : Math.max(...layers.map((layer) => of(layer!)));
   const attention = layers.map((layer) => (layer?.mixerGated ? layer.nHeads * layer.headDim : 0));
   const matched = (kind: "q" | "k") => layers.map((layer) => (layer?.mapped ? matchWidth(layer, kind) : 0));
+  // (All of them, the model's own and those that can only be fitted to it: how many a layer has room for.)
+  const channels = layers.map((layer) => layer === null ? null : ({
+    ov: layer.nHeads * layer.headDim,
+    ...(layer.deltanet && !layer.mapped ? { qk: matchWidth(layer, "qk") } : { q: matchWidth(layer, "q"), k: matchWidth(layer, "k") }),
+  }));
   return {
     model_type: info.model_type,
     layers: info.num_layers,
@@ -91,6 +96,7 @@ export function browserArchitecture(
     heads_per_layer: widest((layer) => layer.nHeads),
     ...(attention.some((count) => count > 0) ? { attention_neurons: attention } : {}),
     ...(layers.some((layer) => layer?.mapped) ? { query_neurons: matched("q"), key_neurons: matched("k") } : {}),
+    ...(channels.every((own) => own !== null) ? { attention_channels: channels as NonNullable<ModelArchitectureJSON["attention_channels"]> } : {}),
   };
 }
 

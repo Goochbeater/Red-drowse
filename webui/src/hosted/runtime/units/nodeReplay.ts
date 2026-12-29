@@ -249,6 +249,8 @@ export interface UnitActivityOptions {
   /** The population's layers, resolved (`resolveModelLayers`: sorted, distinct); every layer
    *  when null. */
   readonly layers: readonly number[] | null;
+  /** Every neuron's strongest value over the node as well, layer by layer. */
+  readonly whole?: boolean;
 }
 
 const f32 = new Float32Array(1);
@@ -434,6 +436,13 @@ export async function unitActivity(
       }),
     };
   }
+  const peaks = options.whole !== true ? null : {
+    encoding: POPULATION_ENCODING,
+    layers: Array.from({ length: nLayers }, (_, layer) => {
+      const from = layer * layout.stride + layout.neuronValue;
+      return { layer, kind: "mlp", fitted: false, values: encodePopulation(state.subarray(from, from + layerSpec(spec, layer).dFF)) };
+    }),
+  };
   const texts = await tokenTexts(Array.from(forward.rawIds));
   const sink = atSink.indexOf(true);
   // The node's id and steering are the caller's (the service adds the loom node's).
@@ -445,5 +454,6 @@ export async function unitActivity(
     top,
     traces: tracesOut,
     population,
+    ...(peaks ? { peaks } : {}),
   };
 }

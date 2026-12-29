@@ -130,6 +130,9 @@ export type AttentionKind = "q" | "k" | "ov";
 /** An attention neuron at its peak: over its strongest firing on ordinary text where it is fitted or matches (`qk`, which is
  *  both what looks and what is found), else over its typical one. */
 export interface AttentionPeak { unit: string; kind: AttentionKind | "qk"; layer: number; index: number; fitted: boolean; peak: number; raw_index: number; facts: AttentionFacts | null }
+/** Every neuron's strongest value over an answer (`decodeFloat16`), a layer and a kind at a time. */
+export interface WholePeaks { encoding: string; layers: { layer: number; kind: "mlp" | "q" | "k" | "qk" | "ov"; fitted: boolean; values: string }[] }
+
 /** The attention neurons at work in a reply (`instruments.unitActivity` with `attention`): the strongest `each` of every layer, at one token or over the whole of it. */
 export interface AttentionActivity {
   kind: AttentionKind;
@@ -144,6 +147,7 @@ export interface AttentionActivity {
   over: "strongest" | "typical" | "alike";
   /** Tokens they could be read at: none for a key at the very end, where nothing has looked back yet. */
   read: number;
+  peaks?: WholePeaks;
   top: AttentionPeak[];
 }
 

@@ -1,12 +1,40 @@
 // The same pictures in plain lines: each stream one solid band as wide as what it stands for, a model's layers as upright
 // lines, a unit that is looked at as a dot on its own. It is what is drawn for someone who chose plain lines, and wherever
 // a page has nothing to draw light with.
-import { SAMPLES, type Course, type Mark } from "./engine";
+import { SAMPLES, type Course, type Field, type Mark } from "./engine";
 import { css, ramp, type Rgb } from "./colour";
 import { lerp, smooth } from "./courses";
 
 type Band = (i: number) => readonly [x: number, y: number, half: number];
 export interface Plain { w: number; h: number; dpr: number; dark: boolean; layers: number; /** The glass: a ring round what is looked at. */ lens?: { x: number; y: number; r: number } | null; /** What runs out of the picture goes out: from so far in to its left side, and from here to there at the right. */ ends?: readonly [left: number, from: number, to: number] }
+
+/** Every unit of a field is a dot in its cell, or a block of it where a cell is too small for one: the harder it fired the more it stands out. (Drawn once, and kept: it can be a few hundred thousand.) */
+let kept: { field: Field; key: string; canvas: HTMLCanvasElement } | null = null;
+function cells(field: Field, { w, h, dpr, dark, layers }: Pick<Plain, "w" | "h" | "dpr" | "dark" | "layers">): HTMLCanvasElement {
+  const key = `${w} ${h} ${dpr} ${dark}`;
+  if (kept?.field === field && kept.key === key) return kept.canvas;
+  const canvas = kept?.canvas ?? document.createElement("canvas"), W = (canvas.width = Math.max(1, Math.round(w * dpr))), H = (canvas.height = Math.max(1, Math.round(h * dpr))), c = canvas.getContext("2d")!, deep = Math.max(1, layers - 1), ground: Rgb = dark ? [0.05, 0.055, 0.075] : [1, 1, 1];
+  const small = field.step < 6, image = small ? c.createImageData(W, H) : null, px = image && new Uint32Array(image.data.buffer);
+  for (const { layer, n, x, y, cols, cw, ch, gold, act } of field.cells) {
+    const own = ramp(layer / deep, dark, gold), shades = Array.from({ length: 11 }, (_, i) => [0, 1, 2].map((k) => lerp(ground[k], own[k], act ? 0.2 + 0.8 * (i / 10) ** 1.4 : 0.42)) as unknown as Rgb);
+    const words = shades.map(([r, g, b]) => (255 << 24) | (Math.round(b * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(r * 255)), names = shades.map((shade) => css(shade));
+    for (let i = 0; i < n; i += 1) {
+      const shade = act ? Math.round(act[i] * 10) : 0, left = x + (i % cols) * cw, top = y + Math.floor(i / cols) * ch;
+      if (px) {
+        const x0 = Math.max(0, Math.round(left * dpr)), x1 = Math.min(W, Math.max(x0 + 1, Math.round((left + cw * 0.86) * dpr))), y1 = Math.min(H, Math.max(Math.round(top * dpr) + 1, Math.round((top + ch * 0.86) * dpr)));
+        for (let row = Math.max(0, Math.round(top * dpr)); row < y1; row += 1) px.fill(words[shade], row * W + x0, row * W + x1);
+        continue;
+      }
+      c.fillStyle = names[shade];
+      c.beginPath();
+      c.arc((left + cw / 2) * dpr, (top + ch / 2) * dpr, Math.min(cw, ch) * (act ? 0.24 + 0.012 * shade : 0.26) * dpr, 0, 7);
+      c.fill();
+    }
+  }
+  if (image) c.putImageData(image, 0, 0);
+  kept = { field, key, canvas };
+  return canvas;
+}
 
 export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], marks: readonly Mark[], { w, h, dpr, dark, layers, lens, ends }: Plain): void {
   const wide = Math.max(1, Math.round(w * dpr)), high = Math.max(1, Math.round(h * dpr));
@@ -43,7 +71,8 @@ export function plain(canvas: HTMLCanvasElement, courses: readonly Course[], mar
     return way;
   };
   // (What matters less is drawn first, under what matters more.)
-  for (const { at, from = 0, to = 1, second, pale = 0, light = 1, braid, units, come, gold } of [...courses].sort((a, b) => (b.pale ?? 0) - (a.pale ?? 0) || (a.light ?? 1) - (b.light ?? 1))) {
+  for (const { at, from = 0, to = 1, second, pale = 0, light = 1, braid, units, come, gold, field } of [...courses].sort((a, b) => (b.pale ?? 0) - (a.pale ?? 0) || (a.light ?? 1) - (b.light ?? 1))) {
+    if (field) { c.drawImage(cells(field, { w, h, dpr, dark, layers }), 0, 0, w, h); continue; }
     if (units) {
       // (A layer that is here has its depth's color, one still to come is thin and gray. With units picked out, all step back.)
       const told = come !== undefined && !marks.length && !lens;
