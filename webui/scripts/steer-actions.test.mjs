@@ -209,7 +209,7 @@ try {
   // A flat term's own strength waits for the reply like every rack edit.
   genStatus.active = true;
   steering.setSteerAlong("default/formal.casual", 0.2);
-  assert.equal(steerRack.entries.get("default/formal.casual").along, undefined);
+  assert.equal(steerRack.entries.get("default/formal.casual").along, 0.23);
   await drain();
   assert.equal(steerRack.entries.get("default/formal.casual").along, 0.2);
 
