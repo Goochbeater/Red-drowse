@@ -44,7 +44,7 @@
   const fits = fitsAttention(), made = (kind: UnitKind, layer: number) => isFitted({ kind, layer }, shape);
   const tintOf = (kind: UnitKind, layer: number) => (made(kind, layer) ? depthTint2 : depthTint)(depth(layer)) ?? "var(--tint)";
   const ABOUT: Partial<Record<UnitKind, { topic: Topic; text: string }>> = { mlp: { topic: "neuron", text: "About neurons" }, ov: { topic: "ov-neuron", text: "About OV neurons" }, qk: { topic: "qk-neuron", text: "About QK neurons" }, q: { topic: "qk-neuron", text: "About query neurons" }, k: { topic: "qk-neuron", text: "About key neurons" }, head: { topic: "attention", text: "About attention" } };
-  const HALVES = $derived([{ value: "mlp" as const, label: "Neurons" }, { value: "attention" as const, label: place.narrow ? "Attention" : "Attention neurons" }]), ORDERS = [{ value: "loud" as const, label: "Loudest first" }, { value: "number" as const, label: "By number" }];
+  const HALVES = $derived([{ value: "mlp" as const, label: "Neurons" }, { value: "attention" as const, label: place.w < 1080 ? "Attention" : "Attention neurons" }]), ORDERS = [{ value: "loud" as const, label: "Loudest first" }, { value: "number" as const, label: "By number" }];
   const labels = new UnitLabels();
   const finder = new Finder(labels, ["writes", "fires"], 6);
   const named = new Named(() => labels, () => (ref ? [] : (finder.word ? listed : layer !== null ? insight.map(({ unit }) => unit) : [...listed, ...loudest.map(({ unit }) => unit)]).flatMap((id) => { const unit = parseUnit(id); return unit ? [{ unit: id, kind: unit.kind }] : []; })));
@@ -167,7 +167,7 @@
   onDestroy(() => finder.stop());
 
   /** What stands in the list beside it stands out in the field, too. */
-  const listed = $derived(finder.word ? finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)) : turned.map(({ id }) => id));
+  const listed = $derived(finder.word ? [...new Set(finder.hits.flatMap(({ list }) => list.map(({ unit }) => unit)))] : turned.map(({ id }) => id));
   const say = (id: string, kind: UnitKind, own: "+" | "-") => named.of(id, kind, own);
 
   // The layer that lies open goes along with the neuron that is chosen, and so does the half of the model that is shown.
@@ -326,8 +326,8 @@
   .does { display: flex; flex-wrap: wrap; gap: 8px; }
   .does button, .again { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--own) var(--much), var(--ground, var(--wash))); color: var(--ink); font: var(--type-control); cursor: pointer; }
   .does button[aria-pressed="true"] { background: color-mix(in oklab, var(--own) 24%, transparent); }
-  .does .go { background: var(--ink); color: var(--paper); }
-  .does .go:disabled { opacity: 0.5; }
+  .does .go { background: var(--ink); color: var(--paper); transition: background-color var(--glide) var(--ease), color var(--glide) var(--ease); }
+  .does .go:disabled { background: var(--wash2); color: var(--ink-off); }
   output { align-self: center; padding: 0 4px; color: var(--ink2); font: 600 15px/20px var(--text); font-variant-numeric: tabular-nums; }
   .group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; justify-items: start; }
   h3 { margin: 0; color: var(--ink2); font: 600 14px/20px var(--text); }

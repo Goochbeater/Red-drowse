@@ -493,7 +493,7 @@
   .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); min-width: 0; }
   .stage { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .file-action { position: relative; overflow: hidden; }
-  .file-action.disabled { opacity: 0.4; cursor: default; }
+  .file-action.disabled { opacity: var(--off); cursor: default; }
   .file-action input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
   .file-action.disabled input { cursor: default; }
   .file-action:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }

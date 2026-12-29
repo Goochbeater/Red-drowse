@@ -84,7 +84,7 @@
       scale var(--fast) var(--ease);
   }
   .sk-btn:active:not(:disabled):not(.static) { scale: 0.97; }
-  .sk-btn:disabled { opacity: 0.4; cursor: default; }
+  .sk-btn:disabled { opacity: var(--off); cursor: default; }
 
   .md { font: var(--type-control); }
   .sm { min-height: 32px; padding: var(--s1) var(--s3); font: var(--type-control); }
@@ -92,6 +92,7 @@
   .solid { padding-inline: var(--s5); background: var(--ink); color: var(--paper); }
   .solid.sm { padding-inline: var(--s4); }
   .solid.accented { background: var(--btn-accent); }
+  .solid:disabled { opacity: 1; background: var(--wash2); color: var(--ink-off); }
   .solid:hover:not(:disabled) { opacity: 0.86; }
 
   .ghost, .danger { background: var(--wash); }
@@ -100,6 +101,7 @@
   .ghost.accented:hover:not(:disabled), .danger.accented:hover:not(:disabled) { background: color-mix(in oklch, var(--btn-accent) 22%, var(--wash)); }
 
   .flat, .flat.sm { padding-inline: 0; background: transparent; color: var(--ink3); }
+  .flat:disabled { opacity: 1; color: var(--ink-off); }
   .flat:hover:not(:disabled) { color: var(--ink); }
 
   /* Phones and touch screens: every target 44 px, a text-only button included. */

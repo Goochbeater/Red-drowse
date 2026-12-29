@@ -51,5 +51,5 @@
   .stand { position: absolute; display: grid; place-items: center; width: 18px; height: 18px; margin: -9px 0 0 -9px; padding: 0; border: 0; background: radial-gradient(circle, var(--paper) 52%, transparent 66%); cursor: pointer; pointer-events: auto; transition: opacity var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .stand.against { filter: saturate(0.25); }
   .stand.on { scale: 1.3; z-index: 1; }
-  .stand.mute { opacity: 0.35; }
+  .stand.mute { opacity: var(--dim); }
 </style>

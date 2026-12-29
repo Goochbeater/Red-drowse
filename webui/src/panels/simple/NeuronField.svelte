@@ -142,7 +142,7 @@
     if (!at) return null;
     const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
     if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - 72)), wide, side: right ? "right" : "left" };
-    const over = at.y - far - 66 > 4;
+    const over = at.y - far - 66 > bar - 4;
     return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: over ? at.y - far - 66 : at.y + far, wide, side: over ? "above" : "below" };
   });
   const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
@@ -265,11 +265,11 @@
   .map { position: absolute; left: 0; top: 0; outline: 0; cursor: crosshair; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .map:focus-visible::after { content: ""; position: absolute; inset: 4px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
   .column { position: absolute; border-radius: 10px; background: color-mix(in oklab, var(--own) 12%, transparent); pointer-events: none; }
-  .caption { position: absolute; margin: 0; color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
+  .caption { position: absolute; margin: 0 0 0 -7px; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--paper) 90%, transparent); color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
   .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
   .name::after { opacity: var(--in-picture, 0.55); }
-  .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 84%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: opacity var(--fast) var(--ease); }
-  .dim { opacity: 0.72; }
+  .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 91%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: color var(--fast) var(--ease); }
+  .dim { color: var(--ink2); }
   .ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }
   .card { position: absolute; z-index: 3; display: flex; pointer-events: none; }
   .left { justify-content: flex-end; }
@@ -281,7 +281,7 @@
   .card small { color: var(--ink2); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; }
   .bar { position: absolute; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 44px; pointer-events: none; }
   .bar > :global(*) { pointer-events: auto; }
-  .back { display: inline-flex; align-items: center; gap: 6px; height: 38px; margin-left: 6px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .back { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; margin-left: 6px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--wash); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .turn { display: flex; align-items: center; gap: 4px; margin-left: auto; }
   .turn b { min-width: 78px; color: var(--ink); font: 600 16px/24px var(--text); font-variant-numeric: tabular-nums; text-align: center; }
   .layers { position: absolute; bottom: 0; outline: 0; cursor: pointer; touch-action: none; }

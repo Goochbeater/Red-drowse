@@ -80,7 +80,7 @@
   }
   .pin:disabled {
     cursor: default;
-    opacity: 0.4;
+    color: var(--ink-off);
   }
   @media (pointer: coarse) {
     .pin { inline-size: 44px; block-size: 44px; flex-basis: 44px; }

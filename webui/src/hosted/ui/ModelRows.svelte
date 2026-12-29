@@ -2,7 +2,7 @@
   // Every model there is: how it is built, drawn small; what it is good for; what it takes; and the one thing to do with
   // it. A row opens for the rest of what there is to know, and to choose what comes with it.
   import { Icon, Expander, expand } from "@stdlogits/logprob";
-  import { view, sizeOf, type Door } from "./door.svelte";
+  import { cameBefore, view, sizeOf, type Door } from "./door.svelte";
   import { modelsForChooser } from "./modelSelection";
   import { makerOf, MOST, shapeOf } from "./modelShapes";
   import { formatBytes } from "../../lib/format/bytes";
@@ -44,16 +44,16 @@
   <li data-catch={wide || (door.chosen === model.id && !model.setupComplete) ? "" : undefined} class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
     <div class="line">
       <button type="button" class="what" aria-expanded={wide} aria-label="{model.name}: {wide ? 'less' : 'more'} about it" onclick={() => { opened = wide ? null : model.id; }}>
-        {@render glyph(model, own ? share : model.partialBytes ? model.partialBytes / Math.max(1, model.remainingDownloadBytes) : null, own)}
+        {@render glyph(model, own ? share : model.setupComplete ? null : cameBefore(model) || null, own)}
         <span class="name">{model.name}</span>
         <span class="about">{about(model)}{#if pace(model)}<span class="pace">{pace(model)} here</span>{/if}</span>
       </button>
-      <span class="size">{model.setupComplete ? sizeOf(model) : short > 0 ? `Needs ${formatBytes(short)} more room` : model.installed && !model.partialBytes && !own ? `Its tools are missing, ${sizeOf(model)}` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - model.partialBytes))} to go` : sizeOf(model)}<span class="pace">{pace(model)}</span></span>
+      <span class="size">{model.setupComplete ? sizeOf(model) : short > 0 ? `Needs ${formatBytes(short)} more room` : own ? `${percent}% of ${sizeOf(model)}` : model.partialBytes || model.installed ? `${formatBytes(Math.max(0, model.remainingDownloadBytes - (model.partialBytes ?? 0)))} to go` : sizeOf(model)}<span class="pace">{pace(model)}</span></span>
       <span class="does">
         {#if model.setupComplete}<button type="button" class="dw-button" disabled={door.loading} onclick={() => onopen(model.id, false)}>Open</button>
         {:else if own}<button type="button" class="dw-quiet" disabled={down.phase !== "downloading"} onclick={() => door.pause()}>Pause</button>
         {:else if model.fit === "blocked" || model.catalogAvailable === false}<span class="not">Not on this device</span>
-        {:else}<button type="button" class="dw-quiet get" disabled={door.loading || short > 0 || !down.available} onclick={() => onget(model.id)}>{model.partialBytes ? "Go on" : "Download"}</button>{/if}
+        {:else}<button type="button" class="dw-quiet get" disabled={door.loading || short > 0 || !down.available} onclick={() => onget(model.id)}>{model.partialBytes || model.installed ? "Go on" : "Download"}</button>{/if}
       </span>
       <button type="button" class="turn" tabindex="-1" aria-hidden="true" onclick={() => { opened = wide ? null : model.id; }}><Icon name="down" size={18} /></button>
     </div>
@@ -135,11 +135,11 @@
   .tool small { display: block; color: var(--ink2); font: 500 14px/19px var(--text); }
   .much { color: var(--ink3); font: var(--type-small); font-variant-numeric: tabular-nums; }
   .with { justify-self: center; display: grid; color: var(--ink2); }
-  .switch { position: relative; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: color-mix(in oklab, var(--ink3) 45%, var(--wash2)); cursor: pointer; transition: background-color var(--glide) var(--ease); }
+  .switch { position: relative; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: color-mix(in oklab, var(--ink3) 72%, var(--wash2)); cursor: pointer; transition: background-color var(--glide) var(--ease); }
   .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--paper); transition: translate var(--glide) var(--ease); }
   .switch[aria-checked="true"] { background: var(--ink); }
   .switch[aria-checked="true"]::after { translate: 18px 0; }
-  .switch:disabled { opacity: 0.5; cursor: default; }
+  .switch:disabled { opacity: var(--off); cursor: default; }
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; color: var(--ink); font: 500 15px/22px var(--text); }
   .foot span { flex: 1 1 100%; }
   .foot a { padding: 8px 10px; color: var(--ink2); font: var(--type-control); }

@@ -1121,9 +1121,9 @@
   }
   .act:hover:not(:disabled) { color: var(--ink); }
   .act:active:not(:disabled) { scale: 0.97; }
-  .act:disabled { opacity: 0.4; cursor: default; }
   .act.steer, .act.probe { color: var(--ink2); }
   .act.del.confirm { color: var(--ink); }
+  .act:disabled, .attach-form .act.probe:disabled { color: var(--ink-off); cursor: default; }
   .act.inspect { min-width: 28px; }
 
   /* ---- the fit a row reads through ---- */
@@ -1205,7 +1205,7 @@
     transition: color var(--fast) var(--ease);
   }
   .refresh:hover:not(:disabled) { color: var(--ink); }
-  .refresh:disabled { opacity: 0.4; cursor: default; }
+  .refresh:disabled { color: var(--ink-off); cursor: default; }
 
   /* ---- a row's nodes: chips that steer to one ---- */
   .nodes-block { display: flex; flex-direction: column; gap: var(--s2); }

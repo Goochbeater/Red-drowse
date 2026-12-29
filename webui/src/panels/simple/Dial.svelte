@@ -60,12 +60,12 @@
   /* (Where there is only one it needn't be told from another, and the way beside it keeps its length.) */
   .one .toward { font-weight: 500; }
   @media (hover: hover) { button:hover { color: var(--ink); } }
+  @media (pointer: coarse) { .dial, button { height: 44px; } button { line-height: 44px; } }
   .way { position: relative; height: 36px; container-type: inline-size; }
   i { position: absolute; top: 50%; translate: 0 -50%; pointer-events: none; }
-  .track { left: 0; right: 0; height: 2px; border-radius: 1px; background: color-mix(in oklab, var(--ink) 16%, transparent); }
-  .none { width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: color-mix(in oklab, var(--ink) 40%, transparent); }
+  .track { left: 0; right: 0; height: 2px; border-radius: 1px; background: var(--way); }
+  .none { width: 2px; height: 10px; margin-left: -1px; border-radius: 1px; background: color-mix(in oklab, var(--ink) 66%, var(--paper)); }
   .fill { height: 4px; border-radius: 2px; background: var(--own); transition: left var(--fast) var(--ease), width var(--fast) var(--ease); }
-  .on .none { opacity: 0.6; }
   .thumb { width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: color-mix(in oklab, var(--ink) 55%, var(--paper)); scale: 0.6; transition: left var(--fast) var(--ease), background-color var(--glide) var(--ease), scale var(--glide) var(--ease); }
   .held .fill { transition: none; }
   .held .thumb { transition: background-color var(--glide) var(--ease), scale var(--glide) var(--ease); }

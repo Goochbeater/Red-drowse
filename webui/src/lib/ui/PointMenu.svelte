@@ -54,7 +54,7 @@
   .group { display: grid; }
   .item { display: flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border: 0; border-radius: 16px; background: transparent; color: var(--ink2); font: var(--type-control); text-align: start; cursor: pointer; transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .item:active:not(:disabled) { scale: 0.97; }
-  .item:disabled { opacity: 0.4; cursor: default; }
+  .item:disabled { color: var(--ink-off); cursor: default; }
   .item:focus-visible { outline-offset: -2px; }
   @media (hover: hover) { .item:hover:not(:disabled) { background: color-mix(in oklab, var(--tint) 9%, transparent); color: var(--ink); } }
   @media (pointer: coarse) { .item { min-height: 44px; } }

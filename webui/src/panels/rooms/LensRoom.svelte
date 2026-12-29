@@ -227,7 +227,7 @@
   .fold:hover, .fold[aria-expanded="true"] { background: var(--wash); }
   .fold b { color: var(--ink); font-weight: 600; white-space: nowrap; }
   .fold .meta { overflow: hidden; color: var(--ink3); white-space: nowrap; text-overflow: ellipsis; }
-  .stale { opacity: 0.55; transition: opacity var(--fast) var(--ease); }
+  .stale { opacity: var(--dim); transition: opacity var(--fast) var(--ease); }
   .rows { display: grid; gap: 2px; }
   .rows i { height: 36px; border-radius: var(--r-box); background: var(--wash); }
   .probes { display: grid; gap: 2px; max-width: 640px; }

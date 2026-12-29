@@ -101,7 +101,7 @@
 <style>
   h3 { margin: 0; }
   .words { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 calc(-1 * var(--s3)); transition: opacity var(--fast) var(--ease); }
-  .stale { opacity: 0.55; }
+  .stale { opacity: var(--dim); }
   .word { display: grid; grid-template-columns: 34px minmax(56px, 160px) minmax(40px, 1fr) 54px 14px; align-items: center; gap: var(--s3); min-height: 36px; padding: 4px var(--s3); border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .word > :global(svg) { color: var(--ink3); }
   @media (hover: hover) { .word:hover, .part:hover { background: var(--token-fill); } }

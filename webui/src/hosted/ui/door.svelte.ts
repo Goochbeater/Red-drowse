@@ -11,6 +11,10 @@ import { firstOffer } from "./modelSelection";
 const DRAFT = "drowse.pendingPrompt.v1";
 const read = (key: string): string => { try { return sessionStorage.getItem(key) ?? ""; } catch { return ""; } };
 /** A first message for the app to send as soon as it is open; none, to have nothing sent. */
+/** A model whose download was broken off, by a closed page or a lost connection: one goes on with that before another is offered. */
+const begunHere = (models: readonly HostedModelOption[]): string | null => models.find((one) => !one.setupComplete && one.fit !== "blocked" && one.catalogAvailable !== false && (one.installed || (one.partialBytes ?? 0) > 0))?.id ?? null;
+/** How much of a model is here from an earlier time, from 0 to 1. */
+export const cameBefore = (model: HostedModelOption): number => model.partialBytes ? Math.min(1, model.partialBytes / Math.max(1, model.remainingDownloadBytes)) : model.installed ? Math.max(0, 1 - model.remainingDownloadBytes / Math.max(1, model.firstRunBytes)) : 0;
 export function keepMessage(text: string | null): void { try { if (text) sessionStorage.setItem(DRAFT, text); else sessionStorage.removeItem(DRAFT); } catch { /* (It is only not kept over a reload.) */ } }
 export { APP_MODES };
 /** What has been written to a model that isn't here yet and wasn't sent: the app goes on with it. */
@@ -64,7 +68,7 @@ export class Door {
     if (this.own && download.phase === "paused") return "paused";
     if (model.setupComplete && model.remainingDownloadBytes === 0) return "here";
     if (model.fit === "blocked") return "blocked";
-    return model.partialBytes ? "kept" : "get";
+    return model.partialBytes || model.installed ? "kept" : "get";
   });
   readonly moving = $derived(MOVING.includes(this.step));
   /** Files come now, for whichever model: another can't be fetched or opened meanwhile. */
@@ -74,7 +78,7 @@ export class Door {
     if (this.step === "here" || this.step === "opening" || this.step === "stuck") return 1;
     if (this.progress && this.progress.bytesTotal > 0 && this.step !== "get") return Math.min(1, this.progress.bytesReceived / this.progress.bytesTotal);
     const { model } = this;
-    return model?.partialBytes ? Math.min(1, model.partialBytes / Math.max(1, model.remainingDownloadBytes)) : 0;
+    return model ? cameBefore(model) : 0;
   });
   readonly left = $derived.by(() => {
     const { progress } = this;
@@ -119,7 +123,7 @@ export class Door {
       this.chosen = next.models.find(({ id }) => id === wanted)?.id ?? null;
       if (this.chosen === null && this.how.first && !this.picked && next.phase === "supported" && next.models.length) {
         this.picked = true;
-        this.chosen = firstOffer(next.models);
+        this.chosen = begunHere(next.models) ?? firstOffer(next.models);
       }
       void this.reopen(next);
     });

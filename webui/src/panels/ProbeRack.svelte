@@ -125,7 +125,7 @@
   .foot > :global(.dw-add) { margin-left: calc(-1 * var(--s3)); }
   .end { display: flex; align-items: center; gap: var(--s4); margin-left: auto; }
   .sort { font: var(--type-meta); }
-  .live[inert] { opacity: 0.4; }
+  .live[inert] { opacity: var(--dim); }
 
   /* Phone sizes: every target 44 px (the sort, the switch). */
   @media (max-width: 720px), (pointer: coarse) {

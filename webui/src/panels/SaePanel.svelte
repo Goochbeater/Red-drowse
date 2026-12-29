@@ -213,7 +213,7 @@
 
 <style>
   .sae { display: grid; gap: var(--s3); min-width: 0; }
-  .live[inert] { opacity: 0.4; }
+  .live[inert] { opacity: var(--dim); }
   .rows { display: grid; gap: 2px; margin: 0 calc(-1 * var(--s3)); }
 
   /* The field: a wash well, then quiet text actions. */

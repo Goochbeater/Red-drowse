@@ -94,7 +94,7 @@
 </button>
 
 <style>
-  /* Drawn like Logprob's Switch: a wash2 disc that fills with ink when chosen, a paper dot swelling
+  /* Drawn like Logprob's Switch: a gray disc that fills with ink when chosen, a paper dot swelling
    * in at its centre (240 ms); the label steps from ink2 to ink. */
   .sk-radio {
     display: inline-flex;
@@ -113,7 +113,7 @@
   }
   .sk-radio:active:not(:disabled) { scale: 0.97; }
   .sk-radio.is-selected { color: var(--ink); }
-  .sk-radio.is-disabled { opacity: 0.4; cursor: default; }
+  .sk-radio.is-disabled { color: var(--ink-off); cursor: default; }
   @media (hover: hover) { .sk-radio:hover:not(.is-disabled) { color: var(--ink); } }
   .sk-radio-control {
     display: inline-grid;
@@ -128,7 +128,7 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--wash2);
+    background: var(--way);
     transition: background-color var(--glide) var(--ease);
   }
   .sk-radio.is-selected .sk-radio-box { background: var(--ink); }

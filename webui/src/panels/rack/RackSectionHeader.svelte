@@ -70,6 +70,6 @@
   .header-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2); min-width: 0; }
   .title { color: var(--ink); font: var(--type-control); white-space: nowrap; }
   .header-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-width: 0; }
-  .live-control[inert] { opacity: 0.4; }
+  .live-control[inert] { opacity: var(--dim); }
   .sort { display: inline-flex; min-width: 8em; }
 </style>

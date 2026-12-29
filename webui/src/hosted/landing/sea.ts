@@ -270,7 +270,10 @@ export class Sea {
       const x = got[11 * i], y = got[11 * i + 1], most = Math.max(got[11 * i + 4], got[11 * i + 5], got[11 * i + 6]); if (got[11 * i + 9] < 0.5 || Math.abs(x) > 1.6) continue;
       out[8 * i] = ((x + 1) / 2) * w; out[8 * i + 1] = ((1 - y) / 2) * h; out[8 * i + 2] = (0.4 * got[11 * i + 10]) / dpr;
       // (Both pictures are light on light, and each makes of it in its own way what a screen can show: so much there that it looks the same.)
-      out[8 * i + 3] = this.colours.night ? -Math.log(1 - linear(1 - Math.exp(-1.6 * most))) * (0.95 - 0.35 * got[11 * i + 8]) : got[11 * i + 7]; out[8 * i + 4] = got[11 * i + 8]; out[8 * i + 5] = 0;
+      out[8 * i + 3] = this.colours.night ? -Math.log(1 - linear(1 - Math.exp(-1.6 * most))) * (0.95 - 0.35 * got[11 * i + 8]) : got[11 * i + 7];
+      // (The water is drawn fuller than the ramp is, which makes the cyan near by a bluer one: the light goes on from there, by night a little less gray than none.)
+      out[8 * i + 5] = this.colours.night ? -0.35 : 0;
+      out[8 * i + 4] = this.colours.night ? got[11 * i + 8] * (1 - 0.24 * got[11 * i + 8]) : got[11 * i + 8];
     }
     return out;
   }

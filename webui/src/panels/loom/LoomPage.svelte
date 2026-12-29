@@ -400,7 +400,7 @@
   /* The way to go on from the end of a sentence: in the line where a finger has to find it, and over the end of the
      sentence the pointer is on where there is one. */
   .on { display: inline-grid; place-items: center; width: 26px; height: 24px; margin: 0 1px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--tint); vertical-align: -6px; cursor: pointer; }
-  .on:disabled { opacity: 0.4; cursor: default; }
+  .on:disabled { color: var(--ink-off); cursor: default; }
   @media (hover: hover) {
     .on { position: absolute; z-index: 2; width: 34px; height: 28px; margin: -27px 0 0 -20px; border-radius: 14px; background: var(--ink); color: var(--paper); opacity: 0; transition: opacity var(--fast) var(--ease); }
     .sentence:hover .on:not(:disabled), .on:focus-visible { opacity: 1; }

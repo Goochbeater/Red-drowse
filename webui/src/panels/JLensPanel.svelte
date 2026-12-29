@@ -290,7 +290,7 @@
 
 <style>
   .jlens { display: grid; gap: var(--s3); min-width: 0; }
-  .live[inert] { opacity: 0.4; }
+  .live[inert] { opacity: var(--dim); }
 
   .bands { display: grid; gap: var(--s2); }
   .band { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: var(--s3); align-items: center; }
