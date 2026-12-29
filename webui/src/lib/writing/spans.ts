@@ -19,9 +19,10 @@ const said = (tokens: readonly TokenScore[]): string => { let text = ""; for (co
 export const textOf = (spans: readonly Span[]): string => { let text = ""; for (const span of spans) text += span.text; return text; };
 
 const made = new WeakMap<ChatTurn, { tokens: ChatTurn["tokens"]; many: number; span: Span }>();
-/** The turns of a text that is kept, a stretch each. (One that is as it was is the same one again.) */
+/** The turns of a text that is kept, a stretch each. (One that is as it was is the same one again. What the app itself says between them isn't of the text.) */
 export function written(turns: readonly ChatTurn[]): Span[] {
-  return turns.map((turn, i) => {
+  return turns.flatMap((turn, i) => {
+    if (turn.role !== "assistant" && turn.role !== "user") return [];
     const text = turn.text ?? "", { tokens } = turn, many = tokens?.length ?? 0, had = made.get(turn), node = turn.nodeId ?? null;
     if (had && had.tokens === tokens && had.many === many && had.span.text === text && had.span.turn === i && had.span.node === node) return had.span;
     const span: Span = { by: turn.role === "assistant" ? "model" : "you", text, tokens: turn.role === "assistant" && turn.generated !== false && many && said(tokens!) === text ? tokens!.slice() : null, turn: i, node };
@@ -101,13 +102,13 @@ export type Keep =
   | { do: "edit"; node: string; text: string }
   | { do: "graft"; under: string; pieces: GraftPiece[] };
 
-/** `loose`: nothing goes on from this node, and nobody but the one who types has written it. */
-export function keeping(spans: readonly Span[], turns: readonly ChatTurn[], root: string, loose: (node: string) => boolean): Keep {
+/** `kept`: the text as it is in the tree. `loose`: nothing goes on from this node, and nobody but the one who types has written it. */
+export function keeping(spans: readonly Span[], kept: readonly Span[], root: string, loose: (node: string) => boolean): Keep {
   let i = 0, under = root;
-  while (i < spans.length && i < turns.length && spans[i].turn === i && spans[i].node && spans[i].text === (turns[i].text ?? "")) { under = spans[i].node!; i += 1; }
+  while (i < spans.length && i < kept.length && spans[i].node && spans[i].node === kept[i].node && spans[i].text === kept[i].text) { under = spans[i].node!; i += 1; }
   const rest = spans.slice(i);
-  if (!rest.length) return i === turns.length ? { do: "nothing" } : { do: "go", to: under };
-  const [first] = rest, own = i === turns.length - 1 ? turns[i].nodeId ?? null : null;
+  if (!rest.length) return i === kept.length ? { do: "nothing" } : { do: "go", to: under };
+  const [first] = rest, own = i === kept.length - 1 ? kept[i].node : null;
   if (own && rest.length === 1 && first.by === "you" && loose(own)) return { do: "edit", node: own, text: first.text };
   return { do: "graft", under, pieces: rest.map((span, n): GraftPiece => (n === 0 && span.tokens && span.node ? { of: span.node, tokens: span.tokens.length } : { role: span.by === "you" ? "user" : "assistant", text: span.text })) };
 }

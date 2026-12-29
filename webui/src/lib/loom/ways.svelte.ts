@@ -28,8 +28,8 @@ export function progress(): { at: number; of: number } | null {
   return { at: Math.max(1, ways.asked - waiting()), of: ways.asked };
 }
 
-export function write(starts: readonly Start[], count = ways.count): void {
-  const each = Math.max(1, Math.min(count, Math.floor(MOST / Math.max(1, starts.length)))), all = starts.slice(0, MOST), length = TOKENS[ways.long];
+export function write(starts: readonly Start[], count = ways.count, long = ways.long): void {
+  const each = Math.max(1, Math.min(count, Math.floor(MOST / Math.max(1, starts.length)))), all = starts.slice(0, MOST), length = TOKENS[long];
   if (!all.length) return;
   if (!progress()) ways.asked = 0;
   ways.asked += all.length * each;

@@ -17,6 +17,7 @@ try {
   assert.equal(textOf(spans), text);
   assert.deepEqual(spans.map(({ by, tokens: own }) => [by, own?.length ?? null]), [["you", null], ["model", 3], ["you", null]]);
   assert.equal(written(turns)[1], spans[1], "a stretch that is as it was is the same one again");
+  assert.deepEqual(written([turns[0], { role: "system", text: "Drowse stopped." }, turns[1]]).map(({ turn, text: own }) => [turn, own]), [[0, "Once upon"], [2, " a moon rose"]], "what the app says is not of the text");
   assert.equal(written([{ ...turns[1], generated: false }])[0].tokens, null, "words nobody recorded can't be read");
   assert.equal(written([{ ...turns[1], text: " a sun rose" }])[0].tokens, null, "tokens that say something else are not this text's");
 
@@ -37,7 +38,7 @@ try {
   assert.deepEqual(edit("Once upon a moon"), [["you", "Once upon", null], ["model", " a moon", 2]]);
   assert.deepEqual(edit(""), []);
 
-  const loose = (node) => node === "c", keep = (now, own = loose) => keeping(rewritten(spans, text, now), turns, "root", own);
+  const loose = (node) => node === "c", keep = (now, own = loose) => keeping(rewritten(spans, text, now), spans, "root", own);
   assert.deepEqual(keep(text), { do: "nothing" });
   assert.deepEqual(keep(`${text} So`), { do: "edit", node: "c", text: " and set. So" }, "what is being typed stays one node");
   assert.deepEqual(keep(`${text} So`, () => false), { do: "graft", under: "b", pieces: [{ role: "user", text: " and set. So" }] });
