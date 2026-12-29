@@ -72,3 +72,14 @@ test("a chosen theme holds across the landing, the model chooser and the workben
   await page.goto(`${devUrl}/credits`);
   await expect(root(page)).toHaveAttribute("data-theme", "dark");
 });
+
+test("after a change of theme something new comes to the window's edges and goes, so that Safari takes the color behind its bars again", async ({ page }) => {
+  await page.goto(devUrl);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    new MutationObserver((changes) => { for (const { addedNodes, removedNodes } of changes) for (const [nodes, what] of [[addedNodes, "came"], [removedNodes, "went"]] as const) for (const node of nodes) if (node instanceof HTMLElement && node.style.position === "fixed" && node.style.maskImage) seen.push(`${node.style.top === "0px" ? "top" : "foot"} ${what}`); }).observe(document.body, { childList: true });
+  });
+  await setAppearance(page, "Light");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(["top came", "foot came", "top went", "foot went"]);
+});

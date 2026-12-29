@@ -53,15 +53,17 @@
 
   const rows = $derived.by(() => {
     // (Where there is little room, fewer of them, the word that was written always among them.)
-    const room = h - (still ? 0 : 70), most = clamp(Math.floor((room - 44) / 29), 2, list.length), own = list.findIndex(({ chosen }) => chosen), first = own >= most ? [...list.slice(0, most - 1), list[own]] : list.slice(0, most);
-    const others = rest + list.reduce((sum, option) => sum + (first.includes(option) ? 0 : option.p), 0), all = [...first.map((option) => ({ option, p: option.p })), ...(others > 0.004 ? [{ option: null, p: others }] : [])];
+    // (A phone on its side with Safari's row of tabs leaves less than two rows and the field want: the rows then share what the field leaves.)
+    const tight = !still && h < 130, room = h - (still ? 0 : tight ? 48 : 70), most = clamp(Math.floor((room - 44) / 29), 2, list.length), own = list.findIndex(({ chosen }) => chosen), first = own >= most ? [...list.slice(0, most - 1), list[own]] : list.slice(0, most);
+    const others = rest + list.reduce((sum, option) => sum + (first.includes(option) ? 0 : option.p), 0), all = [...first.map((option) => ({ option, p: option.p })), ...(others > 0.004 && !tight ? [{ option: null, p: others }] : [])];
     let least = narrow ? 40 : 50, wide = clamp(h * 0.16, 40, narrow ? 64 : 84);
-    const high = () => all.map(({ p }) => Math.max(least, p * wide + 14));
+    const high = () => all.map(({ p }) => (tight ? room / all.length : Math.max(least, p * wide + 14)));
     let sum = high().reduce((a, b) => a + b, 0);
     while (sum > room && least > 27) { least -= 1; wide *= 0.97; sum = high().reduce((a, b) => a + b, 0); }
+    if (tight) wide = Math.min(wide, room / all.length);
     let y = clamp((room - sum) * 0.22, 0, 60);
     const end = lead.room + clamp(w * 0.38, 92, 270), left = w - end - 72;
-    return { end, wide, high: sum, top: y, all: high().map((height, i) => { const row = { ...all[i], top: y, height, size: Math.max(15, Math.min(clamp(16 + 15 * Math.sqrt(all[i].p), 16, 30), left / Math.max(1, (all[i].option?.text.trim().length ?? 0) * 0.56))) }; y += height; return row; }) };
+    return { end, wide, high: sum, top: y, gap: tight ? 4 : 18, all: high().map((height, i) => { const row = { ...all[i], top: y, height, size: Math.max(15, Math.min(clamp(16 + 15 * Math.sqrt(all[i].p), 16, tight ? 18 : 30), left / Math.max(1, (all[i].option?.text.trim().length ?? 0) * 0.56))) }; y += height; return row; }) };
   });
   /** Level with the middle of what is likely, so that the most of it runs nearly straight. */
   const enters = $derived(lerp(rows.all.reduce((sum, { p, top, height }) => sum + p * (top + height / 2), 0) / (rows.all.reduce((sum, { p }) => sum + p, 0) || 1), rows.top + rows.high / 2, 0.24));
@@ -109,7 +111,7 @@
     {/if}
   {/each}
   {#if !still && written}
-    <form style:top="{rows.top + rows.high + 18}px" style:left="{narrow ? 0 : Math.max(0, Math.min(rows.end + 52, w - 212))}px" style:max-width={narrow ? undefined : "340px"} onsubmit={(event) => { event.preventDefault(); if (own.trim()) { onwrite(own); own = ""; } }}>
+    <form style:top="{rows.top + rows.high + rows.gap}px" style:left="{narrow ? 0 : Math.max(0, Math.min(rows.end + 52, w - 212))}px" style:max-width={narrow ? undefined : "340px"} onsubmit={(event) => { event.preventDefault(); if (own.trim()) { onwrite(own); own = ""; } }}>
       <label data-catch><input bind:value={own} aria-label="Put in a word of your own" placeholder={narrow ? "Or put in a word of your own" : "A word of your own"} autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
       {#if own.trim()}<button type="submit" in:fadeIn>Go on</button>{/if}
     </form>
