@@ -316,7 +316,7 @@
   .find input::placeholder { color: var(--ink3); opacity: 1; }
   .find button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
   .body { container-type: inline-size; flex: 1; min-height: 0; margin: 0 -10px; padding: 6px 10px 32px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
-  nav { display: flex; align-items: center; gap: 2px; margin: 0 -8px 10px -10px; }
+  nav { display: flex; align-items: center; gap: 6px; margin: 0 0 10px -10px; }
   nav button:first-child { display: inline-flex; align-items: center; gap: 6px; height: 40px; margin-right: auto; padding: 0 14px 0 8px; border: 0; border-radius: 20px; background: none; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .top { margin-bottom: 20px; }
   .top .lead { display: block; margin: 0; color: var(--ink2); font: 400 16px/26px var(--text); }
