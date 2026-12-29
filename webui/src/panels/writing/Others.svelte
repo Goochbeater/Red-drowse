@@ -26,12 +26,13 @@
 </div>
 
 <style>
+  /* (They end where the bar under them does, which stands `--out` px out of the text on either side.) */
   .others { display: grid; gap: 8px; }
-  .way { display: block; width: calc(100% + 36px); min-height: 54px; margin: 0 -18px; padding: 12px 18px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) 9%, transparent); color: color-mix(in oklab, var(--tint) 52%, var(--ink)); font: 400 17px/27px var(--text); text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .way { display: block; width: calc(100% + 2 * var(--out)); min-height: 54px; margin: 0 calc(-1 * var(--out)); padding: 12px; border: 0; border-radius: 20px; background: color-mix(in oklab, var(--tint) 9%, transparent); color: color-mix(in oklab, var(--tint) 52%, var(--ink)); font: 400 17px/27px var(--text); text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .way:active { scale: 0.99; }
   @media (hover: hover) { .way:hover { background: color-mix(in oklab, var(--tint) 17%, transparent); } }
   .none button { height: 32px; margin-left: -10px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: none; color: var(--ink3); font: var(--type-small); font-weight: 500; cursor: pointer; }
   @media (hover: hover) { .none button:hover { background: color-mix(in oklab, var(--tint) 10%, transparent); color: var(--ink); } }
   @media (hover: none) { .none button { height: 44px; } }
-  @media (max-width: 859px) { .way { width: calc(100% + 24px); margin: 0 -12px; padding: 10px 12px; } }
+  @media (max-width: 859px) { .way { padding: 10px 16px; } }
 </style>

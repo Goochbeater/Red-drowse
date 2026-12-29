@@ -314,7 +314,7 @@
     onclick={(event) => { if ((event.target === scroller || event.target === column) && getSelection()?.isCollapsed) text.write(); }}>
     <div bind:this={column} class="column" class:grows style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 48}px">
       {#if fresh}<div class="head" bind:clientHeight={headHigh} in:fadeIn={{ delay: 120 }} out:fadeOut={{ duration: 180 }}><Head /></div>{/if}
-      <div class="page" style:min-height={kept ? `${kept}px` : undefined} style:--size="{size.font}px" style:--line="{size.line}px">
+      <div class="page" style:min-height={kept ? `${kept}px` : undefined} style:--size="{size.font}px" style:--line="{size.line}px" style:--out="{place.narrow ? 0 : 12}px">
         <div bind:clientHeight={long}>
           <Text bind:this={text} {spans} writing={genStatus.active && page.fan === null} {touch} turned={page.last !== "you" && !(fresh && !page.text)} other={page.trying} pressed={simpleUi.reading ? { turn: simpleUi.reading.turnIdx, token: simpleUi.reading.tokenIdx } : null} parts={pair?.parts != null ? { turn: spans.at(-1)?.turn ?? -1, token: pair.parts } : null} {glows} depth={glowing}
             ontype={type} onread={read} onkey={key} oncaret={(at) => { page.caret = at; }} onhold={(typing) => { if (!typing) void page.settle(); }} />
