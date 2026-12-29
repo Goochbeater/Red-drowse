@@ -72,6 +72,6 @@ test("the Models page separates all model types without clipping and downloads i
   await expect(page.locator("body")).toHaveAttribute("data-downloaded", "gemma-chat");
   await everyModel(page);
   await base.getByRole("button", { name: "Gemma 3 1B Base: more about it", exact: true }).click();
-  await base.getByRole("button", { name: "New chat", exact: true }).click();
+  await base.getByRole("button", { name: "New text", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-opened", JSON.stringify({ id: "gemma-base", options: { resetSession: true } }));
 });

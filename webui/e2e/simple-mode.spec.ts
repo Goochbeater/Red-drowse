@@ -384,9 +384,9 @@ test("a message that is being written goes along to Technical and back", async (
   await interfaceTo("Simple");
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("How cold does it have to be?");
 
-  // A base model's text is one text: what is being added to it stands at its end.
+  // A base model's text is one text, in Simple as in Technical.
   await page.goto(`${devUrl}/app?layoutFixture=base&view=simple`);
-  const beginning = page.getByRole("textbox", { name: /The beginning of a text|More of the text/ });
+  const beginning = page.getByRole("textbox", { name: "Text", exact: true });
   await beginning.fill("Once upon a time");
   await interfaceTo("Technical");
   const text = page.getByRole("textbox", { name: "Editable completion buffer", exact: true });
@@ -406,7 +406,7 @@ test("a chat model told to go on with raw text in Technical chats again from Sim
   await interfaceTo("Technical");
   await page.getByRole("group", { name: "Format", exact: true }).getByRole("button", { name: "Raw", exact: true }).click();
   await interfaceTo("Simple");
-  await expect(page.getByRole("textbox", { name: /The beginning of a text|More of the text/ })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Text", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Raw text", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: "Raw text", exact: true })).toHaveCount(0);
