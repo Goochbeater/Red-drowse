@@ -60,7 +60,7 @@ import {
   melatoninBlockSpec,
   melatoninReplayProgram,
 } from "./blockSites";
-import { BrowserUnitsService, type UnitsNodeReplayPort } from "../units/unitsService";
+import { BrowserUnitsService, modelOn, type UnitsNodeReplayPort } from "../units/unitsService";
 import { sTokenResolver } from "../units/packSource";
 import { scoreSequences, type SequenceScoringRequest } from "./sequenceScoring";
 import { loadDrowseCore } from "../drowseCore";
@@ -130,6 +130,7 @@ export class MelatoninBackend implements BrowserModelBackend {
 
   async load(request: BrowserModelLoadRequest): Promise<BrowserModelLoadResult> {
     if (this.runtime !== null || this.loom !== null) await this.unload();
+    modelOn(request.runtimeClass);
     reportLoadProgress(request, "runtime_loading", "Loading the model onto the GPU");
     const runtime = await (this.options.loadRuntime ?? loadFromArtifacts)(request);
     try {

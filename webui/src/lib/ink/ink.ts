@@ -103,7 +103,18 @@ export class Ink {
 
   resize(w: number, h: number, dpr: number): void {
     this.size = { w: Math.max(1, w), h: Math.max(1, h), dpr };
-    const [x, y] = [Math.round(w * dpr), Math.round(h * dpr)];
+    if (!this.resting) this.unfold();
+  }
+  /** While nothing is written the canvas is a single px: as large as the window it takes 20 MB and more, which a model on a tablet needs. */
+  private resting = true;
+  rest(): void {
+    if (this.busy) return;
+    this.resting = true;
+    this.canvas.width = this.canvas.height = 1;
+  }
+  private unfold(): void {
+    const { w, h, dpr } = this.size, x = Math.round(w * dpr), y = Math.round(h * dpr);
+    this.resting = false;
     if (this.canvas.width !== x || this.canvas.height !== y) { this.canvas.width = x; this.canvas.height = y; this.clean = false; }
   }
   /** The ramp's colors, STOPS of them, 0 to 1. */
@@ -152,6 +163,7 @@ export class Ink {
   draw(): void {
     const { gl, program } = this, { w, h, dpr } = this.size, over: Word[] = [];
     if (this.words.length) this.words = this.words.filter((word) => { if (this.time < word.start + word.takes) return true; over.push(word); return false; });
+    if (this.words.length && this.resting) this.unfold();
     if (gl && program && !gl.isContextLost() && (this.words.length || !this.clean)) {
       gl.viewport(0, 0, this.canvas.width, this.canvas.height);
       gl.clearColor(0, 0, 0, 0);

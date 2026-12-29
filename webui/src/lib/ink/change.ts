@@ -60,7 +60,7 @@ class Sheet {
     addEventListener("resize", size);
     document.addEventListener("visibilitychange", leave);
     size(); theme();
-    this.lift = () => { themed(); sized.disconnect(); removeEventListener("resize", size); document.removeEventListener("visibilitychange", leave); cancelAnimationFrame(this.frame); this.frame = 0; ink.dispose(); this.ink = null; this.canvas = null; this.lift = null; };
+    this.lift = () => { themed(); sized.disconnect(); removeEventListener("resize", size); document.removeEventListener("visibilitychange", leave); cancelAnimationFrame(this.frame); clearTimeout(this.idle); this.frame = 0; ink.dispose(); this.ink = null; this.canvas = null; this.lift = null; };
   }
 
   /** Whether text will be seen to change at all. */
@@ -68,6 +68,7 @@ class Sheet {
 
   private wake(): void {
     if (this.frame || !this.ink) return;
+    clearTimeout(this.idle);
     this.last = performance.now();
     this.frame = requestAnimationFrame(this.step);
   }
@@ -92,8 +93,9 @@ class Sheet {
     this.place(ink);
     ink.draw();
     if (ink.busy) this.frame = requestAnimationFrame(this.step);
-    else { this.carried.clear(); ink.draw(); }
+    else { this.carried.clear(); ink.draw(); this.idle = setTimeout(() => ink.rest(), 3000); }
   };
+  private idle: ReturnType<typeof setTimeout> | undefined;
 
   /** What carries a word along: the block of text it is in, clipped to what scrolls it. */
   private with(host: HTMLElement): Carrier {

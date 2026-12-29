@@ -2252,13 +2252,21 @@ export class HostedRuntimeWorker {
     selection: LoadedModelSelection,
     lostBackendEpoch: number,
   ): Promise<boolean> {
-    this.capabilityChecker.clearAdapter();
-    let capabilities: RuntimeCapabilities;
-    try {
-      capabilities = await this.capabilityChecker.check();
-    } catch (error) {
+    // (Where the browser's whole graphics process has ended, as it does on a tablet that runs out of memory, there is no
+    // adapter until it has started again. That takes a second or more.)
+    let capabilities!: RuntimeCapabilities;
+    for (let turn = 0; turn < 4; turn += 1) {
+      if (turn > 0) await new Promise((resolve) => setTimeout(resolve, this.loadAgainAfterMs));
       if (lostBackendEpoch !== this.backendEpoch) return false;
-      throw error;
+      this.capabilityChecker.clearAdapter();
+      try {
+        capabilities = await this.capabilityChecker.check();
+      } catch (error) {
+        if (lostBackendEpoch !== this.backendEpoch) return false;
+        if (turn < 3) continue;
+        throw error;
+      }
+      if (capabilities.supported) break;
     }
     if (lostBackendEpoch !== this.backendEpoch) return false;
     this.checkedCapabilities = capabilities;

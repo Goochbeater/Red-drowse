@@ -212,9 +212,13 @@ export function residentLensLimit(lens: Pick<UnitsPackLens, "sites" | "layers">,
   return Math.max(16, together, Math.floor(LENS_BUDGET_BYTES / matrixBytes));
 }
 
-/** A phone, or a computer with 4 GB or less. (Safari and Firefox don't say how much there is.) */
+let handheld = false;
+/** What the page has found out about the device the model is on. (A worker on an iPad sees a Mac.) */
+export function modelOn(runtimeClass: string | undefined): void { handheld = runtimeClass === "apple-mobile-webkit"; }
+/** A phone, a tablet, or a computer with 4 GB or less. (Safari and Firefox don't say how much there is.) */
 function scarceMemory(): boolean {
   if (typeof navigator === "undefined") return false;
+  if (handheld) return true;
   const gigabytes = (navigator as { deviceMemory?: number }).deviceMemory;
   return gigabytes === undefined ? /iPhone|iPad|Android|Mobile/u.test(navigator.userAgent) : gigabytes <= 4;
 }
