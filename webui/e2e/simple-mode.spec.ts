@@ -309,8 +309,8 @@ test("in a window as low as a phone's on its side the field for a word of one's 
   await openSimple(page);
   await ask(page, "Why does ice float?");
   await reply(page).locator(".w").nth(2).click();
-  const field = (await reading(page).locator("form").boundingBox())!;
-  expect(field.y + field.height).toBeLessThanOrEqual(291 - 8);
+  // (The sheet is still on its way up when the field is first there.)
+  await expect.poll(async () => { const field = await reading(page).locator("form").boundingBox(); return field ? field.y + field.height : null; }).toBeLessThanOrEqual(291 - 8);
 });
 
 test("the menu of an answer stays in a small window and clear of the header", async ({ page }) => {
