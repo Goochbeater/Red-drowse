@@ -14,7 +14,7 @@
   import { along, clamp, longOf, smooth } from "../../lib/river/courses";
   import { threads, type Course, type Scene, type Spot as Mark } from "../../lib/river/stage.svelte";
   import River from "../../lib/river/River.svelte";
-  import { FOOT, HEAD, TOLD, layMap, looksOf, mains, turns, type Asked, type Bead, type Box, type Column, type Laid, type Open, type Stand, type Thread } from "../../lib/simple/circuitMap";
+  import { FOOT, HEAD, TOLD, layMap, looksOf, mains, turns, wholeOf, type Asked, type Bead, type Box, type Column, type Laid, type Open, type Stand, type Thread } from "../../lib/simple/circuitMap";
   import { circuits, spotKey, type Spot } from "../../lib/simple/circuits.svelte";
   import { MARK } from "../../lib/simple/explore";
   import { factWords, spoken } from "../../lib/simple/looks";
@@ -125,8 +125,9 @@
     });
   });
   onDestroy(() => clearTimeout(telling));
-  const led = $derived(!traced ? [] : traced.nodes.filter(({ flow }) => flow / Math.max(1e-6, traced.box.above) >= 0.02).sort((a, b) => b.flow - a.flow).slice(0, place.narrow ? 8 : 12));
-  const back = $derived(!traced ? [] : traced.nodes.filter(({ flow }) => -flow / Math.max(1e-6, traced.box.above) >= 0.04).sort((a, b) => a.flow - b.flow).slice(0, 4));
+  const sum = $derived(wholeOf(traced));
+  const led = $derived(!traced ? [] : traced.nodes.filter(({ flow }) => flow / sum >= 0.02).sort((a, b) => b.flow - a.flow).slice(0, place.narrow ? 8 : 12));
+  const back = $derived(!traced ? [] : traced.nodes.filter(({ flow }) => -flow / sum >= 0.04).sort((a, b) => a.flow - b.flow).slice(0, 4));
   $effect(() => { const list = [...led, ...back, ...ranked]; if (list.length) labels.want(list); });
   const named = new Named(() => labels, () => (spot ? [...led, ...back] : ranked).filter(({ facts }) => !facts).slice(0, 8));
   function called(one: Pick<CircuitNode, "unit" | "kind" | "pole" | "facts" | "looks">): { text: string; sure: boolean } {
@@ -152,7 +153,7 @@
   const open = $derived<Open | null>(spot ? { position: spot.position, layer: spot.layer, id: spot.id, text: titled, trace: got?.value ?? null } : null);
 
   /** The words of the question that something of it came from. */
-  const read = $derived(new Set(spot && traced ? traced.nodes.flatMap((node) => [...(node.flow > 0 ? [node.position] : []), ...looksOf(node).filter(({ flow }) => flow / Math.max(1e-6, traced.box.above) >= TOLD / 2).map(({ position }) => position)]) : []));
+  const read = $derived(new Set(spot && traced ? traced.nodes.flatMap((node) => [...(node.flow > 0 ? [node.position] : []), ...looksOf(node).filter(({ flow }) => flow / sum >= TOLD / 2).map(({ position }) => position)]) : []));
   /** What was asked, with the place of each of its words where that is known. */
   const question = $derived(answer ? chatLog.turns.slice(0, answer.turnIdx).findLast(({ role }) => role === "user")?.text.trim() ?? "" : "");
   const asks = $derived.by(() => {
@@ -228,7 +229,7 @@
     const names = laid.stands.flatMap(({ name, node }) => (name && node.position === position ? [name.x, name.x + name.w] : [])), side = narrow ? 34 : 46;
     // (What stands beside it, and beyond that what it was brought from. The words that are read come second where there isn't room for both.)
     const near = Math.min(own.left, ...names, ...laid.stands.filter(({ against, node }) => !against && node.position === position).map(({ x }) => x)) - side, to = Math.max(own.right, ...names) + side;
-    const from = Math.min(near, ...laid.stands.filter(({ against }) => !against).map(({ x }) => x - side), ...laid.threads.filter(({ kind, share }) => kind === "look" && share / Math.max(1e-6, traced?.box.above ?? 1) > TOLD).map(({ points }) => points[0][0] - side), ...(laid.asked && !narrow && [...read].some((at) => at < words[0].position) ? [laid.asked.x + 4 - side] : []));
+    const from = Math.min(near, ...laid.stands.filter(({ against }) => !against).map(({ x }) => x - side), ...laid.threads.filter(({ kind, share }) => kind === "look" && share / sum > TOLD).map(({ points }) => points[0][0] - side), ...(laid.asked && !narrow && [...read].some((at) => at < words[0].position) ? [laid.asked.x + 4 - side] : []));
     // (Never nearer than from where a word is seen from its foot to its head, unless it was looked at from nearer already.)
     const whole_ = Math.max(LEAST, (high - 2 * pad) / (laid.bottom - laid.top)), zoom = clamp(mw / (to - from), Math.min(whole_, narrow ? 0.94 : 0.78), Math.max(cam.aim.zoom, Math.min(whole_, 1))), w = mw / zoom, x = cam.aim.x - w / 2;
     const aim = kept({ x: (to - near > w ? (near + to - w) / 2 : to - from > w ? to - w : clamp(x, to - w, from)) + w / 2, zoom });
@@ -554,7 +555,7 @@
 
   // ---- what is said of it ----------------------------------------------------------------------------------------------------
 
-  const share = (of_: number): string => percent(clamp(of_ / Math.max(1e-6, traced?.box.above ?? 1)));
+  const share = (of_: number): string => percent(clamp(of_ / sum));
   /** What is told of what is pointed at. */
   const tip = $derived.by(() => {
     void moved;
