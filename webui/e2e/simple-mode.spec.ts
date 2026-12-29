@@ -229,7 +229,7 @@ test("Circuits: the words of an answer, what led to one of them, and every way i
   const ways = reading(page).getByRole("group", { name: "Ways to read this word", exact: true });
   await ways.getByRole("button", { name: "Layers", exact: true }).click();
   const read = reading(page).getByRole("listitem").first().getByRole("button");
-  const said = (await read.locator(".word").innerText()).trim();
+  const said = (await read.locator("b").innerText()).trim();
   await read.click();
   await expect(title(said)).toBeVisible();
   await expect(page.getByText(said === word ? /^The word it wrote/ : `In place of “${word}”`)).toBeVisible();
