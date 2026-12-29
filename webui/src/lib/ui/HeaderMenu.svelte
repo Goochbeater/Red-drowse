@@ -62,7 +62,7 @@
 
   /** Above everything else on the page, for as long as it is there. The page moving under it closes it. */
   function over(node: HTMLElement): { destroy: () => void } {
-    const moved = (event: Event) => { if (!menu?.contains(event.target as Node)) close(false); };
+    const moved = (event: Event) => { if (!(event.target instanceof Node && menu?.contains(event.target))) close(false); };
     node.showPopover();
     addEventListener("scroll", moved, { capture: true, passive: true });
     addEventListener("resize", moved);

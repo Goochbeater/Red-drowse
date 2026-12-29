@@ -123,11 +123,12 @@ test("renaming in the saved-chat drawer preserves position and activity time", a
   const target = records.at(-1);
   const card = page.locator(`[data-saved-conversation="${target.id}"]`);
   const timestamp = await card.locator("time").getAttribute("datetime");
-  await card.getByRole("button", { name: "Rename", exact: true }).click();
-  const input = card.getByRole("textbox", { name: "Conversation name", exact: true });
+  await card.getByRole("button", { name: `More for “${target.name}”`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const input = card.getByRole("textbox", { name: "A name for this chat", exact: true });
   await input.fill("Alpha renamed");
   await input.press("Enter");
-  await expect(card.locator(".card-copy strong")).toHaveText("Alpha renamed");
+  await expect(card.locator("b")).toHaveText("Alpha renamed");
   expect(await order(page)).toEqual(before);
   await expect(card.locator("time")).toHaveAttribute("datetime", timestamp!);
   await page.evaluate(async url => (await import(url)).closeDrawer(), modules.stores);

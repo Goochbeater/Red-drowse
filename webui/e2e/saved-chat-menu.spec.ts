@@ -128,6 +128,13 @@ test("options support keyboard, outside dismissal, one open menu, and viewport-e
   await trigger(page).click();
   await settle(page);
   await inside(page, 320, 640);
+  // A window that changes its size under an open menu puts it away.
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 360, height: 700 });
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trigger(page)).toHaveAttribute("aria-expanded", "false");
+  expect(errors).toEqual([]);
 });
 
 test("duplicate stays single-flight and delete requires a separate confirmation", async ({ page }) => {
