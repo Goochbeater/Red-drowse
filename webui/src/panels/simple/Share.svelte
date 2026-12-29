@@ -14,14 +14,14 @@
 
   let { question, turn, onclose }: { question: string; turn: ChatTurn; onclose: () => void } = $props();
   type Way = "picture" | "words" | "markdown";
-  let host: HTMLElement, canvas: HTMLCanvasElement, ready = $state(false), done = $state<Way | null>(null), timer: ReturnType<typeof setTimeout> | undefined;
+  let host: HTMLElement, canvas: HTMLCanvasElement, ready = $state(false), shape = $state(0.8), done = $state<Way | null>(null), timer: ReturnType<typeof setTimeout> | undefined;
   const name = $derived(modelName(sessionState.info?.model_id)), steered = $derived(formatSteeringSummary(turn.appliedSteering) || null);
   const file = $derived(`drowse-${name.toLowerCase().replace(/[^a-z0-9.]+/g, "-")}.png`);
   const canCopy = typeof ClipboardItem !== "undefined" && Boolean(navigator.clipboard?.write);
   const canPass = typeof navigator.canShare === "function" && matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File([], "a.png", { type: "image/png" })] });
 
   onMount(() => {
-    const opener = focusOpener(), draw = () => { drawCard(canvas, { question, answer: turn.text, model: name, steered, dark: night(), shape: modelShape(sessionState.info?.architecture) }); ready = true; };
+    const opener = focusOpener(), draw = () => { drawCard(canvas, { question, answer: turn.text, model: name, steered, dark: night(), shape: modelShape(sessionState.info?.architecture) }); shape = canvas.width / canvas.height; ready = true; };
     void document.fonts.ready.then(draw);
     const themed = onNight(draw);
     host.focus({ preventScroll: true });
@@ -50,7 +50,7 @@
 </script>
 
 <div class="behind" aria-hidden="true" onclick={onclose} in:fadeIn out:fadeOut></div>
-<div bind:this={host} class="share" data-catch role="dialog" aria-modal="true" aria-label="Share this answer" tabindex="-1" onkeydown={(event) => containTab(event, host)} in:paneIn={{ duration: 260 }} out:fadeOut>
+<div bind:this={host} class="share" style:--shape={shape} data-catch role="dialog" aria-modal="true" aria-label="Share this answer" tabindex="-1" onkeydown={(event) => containTab(event, host)} in:paneIn={{ duration: 260 }} out:fadeOut>
   <header><h2>Share this answer</h2><IconButton icon="close" label="Close (Esc)" onclick={onclose} /></header>
   <div class="card"><canvas bind:this={canvas} class:ready aria-label="A picture of the question and the answer"></canvas></div>
   <div class="ways">
@@ -64,7 +64,7 @@
 
 <style>
   .behind { position: fixed; inset: 0; z-index: 60; background: color-mix(in oklab, var(--paper) 82%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-  .share { position: fixed; inset: 50% auto auto 50%; z-index: 61; display: flex; flex-direction: column; gap: 14px; width: min(560px, 100vw - 32px); max-height: calc(100dvh - 48px); padding: 16px; border-radius: 32px; background: var(--sheet, color-mix(in oklab, var(--wash) 92%, transparent)); box-shadow: 0 0 0 1px var(--pane-edge), 0 40px 120px -40px rgb(0 0 0 / 0.5); translate: -50% -50%; outline: 0; }
+  .share { position: fixed; inset: 50% auto auto 50%; z-index: 61; display: flex; flex-direction: column; gap: 14px; width: min(560px, 100vw - 32px, max(340px, (100dvh - 248px) * var(--shape) + 32px)); max-height: calc(100dvh - 48px); padding: 16px; border-radius: 32px; background: var(--sheet, color-mix(in oklab, var(--wash) 92%, transparent)); box-shadow: 0 0 0 1px var(--pane-edge), 0 40px 120px -40px rgb(0 0 0 / 0.5); translate: -50% -50%; outline: 0; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 8px; }
   h2 { margin: 0; color: var(--ink); font: 600 24px/1.2 var(--display); letter-spacing: -0.012em; }
   .card { min-height: 0; overflow: auto; border-radius: 16px; background: var(--paper); scrollbar-width: none; }
