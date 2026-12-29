@@ -63,6 +63,26 @@ test("three ways on are written to choose from, and one of them joins the text",
   await expect.poll(async () => (await text(page).inputValue()).replace(/\s+/g, " ")).toContain(said.replace(/\s+/g, " "));
 });
 
+test("what is steered can be held against the same without it", async ({ page }) => {
+  await open(page);
+  await text(page).fill(BEGINNING);
+  await press(page, "Steer");
+  await page.getByRole("textbox", { name: "Find something to turn", exact: true }).fill("L0n20");
+  const dial = page.getByRole("region", { name: "Steer what it writes next", exact: true }).getByRole("slider", { name: "Less or more of this", exact: true });
+  await dial.focus();
+  await dial.press("ArrowRight");
+  await dial.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Stop steering by L0n20", exact: true })).toBeVisible();
+  const steered = await goOn(page);
+  await press(page, "More");
+  await page.getByRole("menuitem", { name: "Compare without steering", exact: true }).click();
+  const which = page.getByRole("group", { name: "Which text", exact: true });
+  await expect(which).toBeVisible({ timeout: 20_000 });
+  await which.getByRole("button", { name: "Steered", exact: true }).click();
+  await expect(text(page)).toHaveValue(steered);
+});
+
 test("by keys alone the text is written, gone on with, stopped and taken back", async ({ page }) => {
   await open(page);
   await page.locator("body").press("T");

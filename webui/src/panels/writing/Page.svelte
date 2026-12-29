@@ -64,12 +64,26 @@
   const rests = $derived(fresh && !covered && headHigh > 0 && high - foot - bed > 60);
 
   // Once it is written on, the name goes and the text comes up to the top of its page.
-  let stood = 0;
-  $effect.pre(() => { void fresh; if (text) stood = untrack(() => text.box().top); });
-  let first = true;
+  let stood = 0, first = true;
+  $effect.pre(() => { const empties = fresh; if (text) untrack(() => { stood = text.box().top; if (empties && !page.text) clears(); }); });
+  /** Another text is begun: the one that stood here goes from where it stood, and then the first page comes. */
+  function clears(): void {
+    if (first || reducedMotion() || !scroller.querySelector("[data-w], [data-t]")) return;
+    const old = scroller.cloneNode(true) as HTMLElement, at = scroller.scrollTop, mask = getComputedStyle(scroller).maskImage;
+    for (const field of old.querySelectorAll("textarea")) field.remove();
+    for (const name of ["role", "aria-label", "data-ink-clip"]) old.removeAttribute(name);
+    old.inert = true;
+    old.ariaHidden = "true";
+    Object.assign(old.style, { maskImage: mask, webkitMaskImage: mask, pointerEvents: "none" });
+    host.append(old);
+    old.scrollTop = at;
+    void old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: "ease-out", fill: "forwards" }).finished.finally(() => old.remove());
+    column.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 170, easing: "ease-out", fill: "backwards" });
+  }
   $effect(() => {
     void fresh;
     if (first) { first = false; return; }
+    if (fresh && !untrack(() => page.text)) return;
     const by = stood - text.box().top, el = sheetOf();
     if ( Math.abs(by) > 2 && Math.abs(by) < high) el.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], { duration: reducedMotion() ? 1 : 460, easing: "cubic-bezier(.3,0,.1,1)" });
   });
@@ -234,8 +248,9 @@
     await page.steered("", node);
   }
   $effect(() => {
-    if (!waits || !wrote?.nodeId || wrote.nodeId === waits || wrote.appliedSteering?.trim()) return;
-    simpleUi.versus = { plain: wrote.nodeId, steered: waits };
+    const now = wrote;
+    if (!waits || !now?.nodeId || now.nodeId === waits || now.appliedSteering?.trim()) return;
+    simpleUi.versus = { plain: now.nodeId, steered: waits };
     waits = null;
   });
   const keys = (node: HTMLElement) => inMenu(node, { column, top: place.top, bottom: place.h - foot - 40, under: true, close: () => { menu = false; } });
@@ -280,10 +295,10 @@
   <div bind:this={scroller} class="scroller" role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => { follow.scrolled(); down = scroller.scrollTop > 6; }} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) follow.up(); }} ontouchmove={() => { if (genStatus.active && ends() > 28) follow.up(); }}
     onclick={(event) => { if ((event.target === scroller || event.target === column) && getSelection()?.isCollapsed) text.write(); }}>
     <div bind:this={column} class="column" class:grows style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 48}px">
-      {#if fresh}<div class="head" bind:clientHeight={headHigh} out:fadeOut={{ duration: 180 }}><Head /></div>{/if}
+      {#if fresh}<div class="head" bind:clientHeight={headHigh} in:fadeIn={{ delay: 120 }} out:fadeOut={{ duration: 180 }}><Head /></div>{/if}
       <div class="page" style:min-height={kept ? `${kept}px` : undefined} style:--size="{size.font}px" style:--line="{size.line}px">
         <div bind:clientHeight={long}>
-          <Text bind:this={text} {spans} writing={genStatus.active && page.fan === null} {touch} turned={page.last !== "you"} other={page.trying} pressed={simpleUi.reading ? { turn: simpleUi.reading.turnIdx, token: simpleUi.reading.tokenIdx } : null} parts={pair?.parts != null ? { turn: spans.at(-1)?.turn ?? -1, token: pair.parts } : null} {glows} depth={glowing}
+          <Text bind:this={text} {spans} writing={genStatus.active && page.fan === null} {touch} turned={page.last !== "you" && !(fresh && !page.text)} other={page.trying} pressed={simpleUi.reading ? { turn: simpleUi.reading.turnIdx, token: simpleUi.reading.tokenIdx } : null} parts={pair?.parts != null ? { turn: spans.at(-1)?.turn ?? -1, token: pair.parts } : null} {glows} depth={glowing}
             ontype={type} onread={read} onkey={key} oncaret={(at) => { page.caret = at; }} onhold={(typing) => { if (!typing) void page.settle(); }} />
         </div>
         {#if page.fan}
