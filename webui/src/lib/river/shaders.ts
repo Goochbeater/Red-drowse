@@ -499,7 +499,7 @@ void main() {
     pos = from + t*n*at.y + side*p.x;
     if (n < 2. || stem.z <= 0.) pos = vec2(-1e5);
     c.a *= stem.z;
-  } else { float r = s*2.2 + (solid < 0. ? 46. : 3.); p = (at*2. - 1.)*r; pos = own + p; }
+  } else { p = (at*2. - 1.)*((b.x < .5 ? vec2(s) : b.x > 2.5 && b.x < 3.5 ? vec2(s*1.5, s*.56) : vec2(s*1.35)) + (solid < 0. ? 46. : 3.)); pos = own + p; }
   stands = own;
   gl_Position = vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
 }`;
@@ -558,6 +558,11 @@ void main() {
   // The light it gives off.
   if (solid >= 0. && solid <= 1.) { o = vec4(c.rgb, 1.)*c.a*solid*cov*(1. + .55*smoothstep(0., -s, d)); return; }
   bool gold = B.y > 1.5, day = solid > 1., half_ = B.x > 3.5;
+  float off = max(d, 0.);
+  // (Without the glow of what is about it, which would lie over it like a fog. Its own goes out from it, by its shape.)
+  vec3 own = c.rgb, shines = own*c.a*(.22*exp(-off/3.6) + .05*exp(-off/10.) + .008*exp(-off/24.))*smoothstep(46., 14., off);
+  // (Most of what is drawn for it lies outside of it, and nothing of the rest is seen there.)
+  if (cov <= 0.) { o = day ? vec4(0.) : vec4(shines, 0.); return; }
   // Drawn as the river draws its own larger lights, whatever its shape: seen through, faint in the middle and brighter toward a soft edge.
   vec2 from = p - (half_ ? vec2(0., B.x > 4.5 ? .12 : -.12)*s : vec2(0.)), e = vec2(.6, 0.), edge = vec2(outside(p + e.xy) - outside(p - e.xy), outside(p + e.yx) - outside(p - e.yx));
   // (A small one is fuller: there is little of it to see through.)
@@ -575,16 +580,13 @@ void main() {
   float lit = mix(.5 - .34*dot(faces, vec2(.42, .9)), smoothstep(.2, 1.75, comes.w/(all.x + .004)), smoothstep(.004, .05, all.x));
   // Fine lights go through it the way the river's do, closer together where it is gold.
   vec2 grain = p + 137.*vec2(fract(seed*7.13), fract(seed*3.77)) + time*vec2(-2.4, .5);
-  float held = inner*motes(gold ? grain*1.2 : grain*.92);
-  vec3 own = c.rgb;
+  float held = inner > 0. ? inner*motes(gold ? grain*1.2 : grain*.92) : 0.;
   if (day) {
     o = vec4(own, 1.)*cov*c.a*(.95 + rim*mix(.8, 6., lit))*(1. - .5*held);
     return;
   }
   vec3 seen = own*(mix(gold ? .56 : .50, .74, small) + rim*mix(.20, .95, lit)) + mix(own, vec3(1.), gold ? .3 : .5)*held*.7 + mix(own*comes.w, comes.rgb, .5)*rim*lit*.55;
-  // (Without the glow of what is about it, which would lie over it like a fog. Its own goes out from it, by its shape.)
-  float here = clamp(c.a*.86, 0., 1.), off = max(d, 0.), hides = gold ? .93 : .74;
-  vec3 shines = own*c.a*(.22*exp(-off/3.6) + .05*exp(-off/10.) + .008*exp(-off/24.))*smoothstep(46., 14., off);
+  float here = clamp(c.a*.86, 0., 1.), hides = gold ? .93 : .74;
   o = vec4((seen*mix(.55, 1., here)*(1. + .5*max(0., c.a - 1.6)) - there(near, stands + p).rgb*haze*hides)*cov*here + shines*(1. - cov), cov*here*hides);
 }`;
 
