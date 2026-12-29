@@ -6,6 +6,11 @@
 // Lengths on the water are in metres of a sea 4 m under the eye. The eye goes slowly on over it, and a light stays where it
 // is on the water until it is passed.
 
+import { SLAB, SLABS } from "../../lib/river/shaders";
+import type { Slab } from "../../lib/river/engine";
+
+/** Its light for the glass over it (lib/river/shaders, `gain`), by night and by day. */
+const GAIN = { night: [2.8, 1.7], day: [4, 1] } as const;
 const HEAD = "#version 300 es\nprecision highp float;precision highp int;\n";
 export const WAVES = 13, DROPS = 10;
 
@@ -224,6 +229,19 @@ export class Sea {
     this.tell(lights, now, eye); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.mask); gl.uniform1i(lights.at("mask"), 0); gl.uniform4f(lights.at("reach"), near, far, eye.along, w / eye.lens); gl.uniform4f(lights.at("grain"), 0.034, 0.5, 2.6, 1);
     if (kept) gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, this.count); if (kept) gl.endTransformFeedback();
   }
+  /** The panes of glass that stand over it, and what they are made of (lib/river/panes): their edges have the light of the water beside them. */
+  slabs: readonly Slab[] = []; ground: Rgb = [0, 0, 0];
+  private glass: Program | null = null;
+  /** (The water lies all about them, so their edges look less far for light than beside a river.) */
+  private panes(eye: Eye, ends: number): void {
+    const { gl, w, h, dpr } = this, { id, at } = (this.glass ??= this.program(SLABS, SLAB));
+    gl.useProgram(id); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    [this.targets[6].tex, this.targets[4].tex].forEach((tex, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); }); gl.uniform1i(at("wide"), 0); gl.uniform1i(at("far"), 1);
+    gl.uniform2f(at("res"), w, h); gl.uniform1f(at("dpr"), dpr); gl.uniform1f(at("dark"), this.colours.night ? 1 : 0); const [much, bent] = GAIN[this.colours.night ? "night" : "day"]; gl.uniform2f(at("gain"), much * this.shown * this.dawn, bent); gl.uniform3fv(at("ground"), this.ground);
+    gl.uniform4f(at("room"), -1e4, eye.horizon - 20, 1e5, h); gl.uniform4f(at("edge"), 0.5, 60, 0.5, ends * 1.5);
+    for (const one of this.slabs) { gl.uniform4f(at("box"), one.x, one.y, one.w, one.h); gl.uniform1f(at("bend"), Math.min(one.round, one.w / 2, one.h / 2)); for (const name of ["much", "near", "lit"] as const) gl.uniform1f(at(name), one[name]); gl.uniform1f(at("reach"), 0.42 * one.reach); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
+  }
   private telling: Program | null = null;
   /** The lights, written down by the graphics card: eleven numbers for each. (`read`: or only tried, so that it is quick when it matters.) */
   private told(now: number, eye: Eye, read = true): Float32Array | null {
@@ -263,6 +281,7 @@ export class Sea {
     [whole.tex, soft[1].tex, soft[3].tex, soft[5].tex, this.letters].forEach((tex, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); }); ["sharp", "soft1", "soft2", "soft3", "letters"].forEach((name, i) => gl.uniform1i(seen.at(name), i));
     gl.uniform3fv(seen.at("paper"), c.paper); gl.uniform3fv(seen.at("ink"), c.ink); gl.uniform1f(seen.at("glow"), this.glow); gl.uniform1f(seen.at("shown"), this.shown); gl.uniform1f(seen.at("dawn"), this.dawn); gl.uniform1f(seen.at("said"), this.letter); gl.uniform4f(seen.at("ends"), 0, ends, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
+    if (this.slabs.length) this.panes(eye, ends);
   }
 
   dispose(): void { if (this.able) this.gl.getExtension("WEBGL_lose_context")?.loseContext(); }

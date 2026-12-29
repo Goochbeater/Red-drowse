@@ -692,6 +692,7 @@ uniform vec2 res;
 uniform vec4 box, edge, room;
 uniform vec3 ground;
 uniform float bend, dpr, dark, much, near, lit, reach;
+uniform vec2 gain;   // how strong the light of this picture is, for one of the river's, and how it is to be bent to be light and not what a screen shows of it
 uniform sampler2D glow, far, wide;
 out vec4 o;
 float outside(vec2 q, vec2 h) { vec2 d = abs(q) - h + bend; return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - bend; }
@@ -700,7 +701,8 @@ vec3 encode(vec3 v) { return mix(12.92*v, 1.055*pow(max(v, vec3(1e-6)), vec3(1./
 vec4 of(sampler2D from, vec2 at) {
   vec4 out_ = clamp(vec4(room.xy - at, at - room.zw)/max(edge, vec4(.5)), 0., 1.);
   out_ = 1. - out_*out_*(3. - 2.*out_);
-  return texture(from, vec2(at.x/res.x, 1. - at.y/res.y))*(out_.x*out_.y*out_.z*out_.w);
+  vec4 it = texture(from, vec2(at.x/res.x, 1. - at.y/res.y));
+  return gain.x*vec4(pow(max(it.rgb, vec3(0.)), vec3(gain.y)), it.a)*(out_.x*out_.y*out_.z*out_.w);
 }
 // Its color, and how much of it there is.
 vec4 seen(vec4 g, float by) {

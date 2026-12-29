@@ -803,6 +803,7 @@ export class River {
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindTexture(gl.TEXTURE_2D, glows[3].texture);
       gl.uniform1i(this.at(slab, "wide"), 0);
+      gl.uniform2f(this.at(slab, "gain"), 1, 1);
       gl.uniform1i(this.at(slab, "glow"), 1);
       gl.uniform1i(this.at(slab, "far"), 2);
       gl.uniform2f(this.at(slab, "res"), w, h);

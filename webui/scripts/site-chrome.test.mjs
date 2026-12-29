@@ -45,7 +45,7 @@ try {
     assert.match(site, new RegExp(`href="${href.replace("?", "\\?")}"[^>]*>${label}</a>`), `${label} is a link`);
   }
   assert.match(site, /href="\/credits" aria-current="page"/, "the current page is marked");
-  assert.match(site, /class="open-action[^"]*" href="\/app">Open Drowse<\/a>/);
+  assert.match(site, /class="open-action[^"]*" href="\/app">Open drowse<\/a>/);
   assert.match(site, /<button[^>]*aria-haspopup="[a-z]+"[^>]*aria-label="Menu"|<button[^>]*aria-label="Menu"[^>]*aria-haspopup="[a-z]+"/, "the theme and the graphics are in the menu");
   assert.doesNotMatch(render(SiteHeader, { props: { siteNavigation: false } }).body, /<nav/);
 

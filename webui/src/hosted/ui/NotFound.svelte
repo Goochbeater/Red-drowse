@@ -23,7 +23,7 @@
       <p class="token-caption">Drowse shows what the model predicted for each word. Select a word to see the alternatives.</p>
       <div class="recovery-actions">
         <a class="primary-action" href="/">Back to home</a>
-        <a class="secondary-action" href="/app">Open Drowse</a>
+        <a class="secondary-action" href="/app">Open drowse</a>
       </div>
     </section>
   </main>

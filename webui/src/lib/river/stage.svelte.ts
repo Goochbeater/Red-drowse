@@ -11,7 +11,7 @@ import { places, type Given } from "./given";
 import { look } from "../look.svelte";
 import { night, onNight } from "../night";
 import { cssColor } from "../cssColor";
-import { panes, same, uncovered, type Glazed } from "./panes";
+import { dull, ground, panes, standsOver } from "./panes";
 import { dim, shed, standing } from "./shed";
 
 export type { Course, Model };
@@ -412,31 +412,8 @@ export class Stage {
     const { river, canvas } = this;
     if (!river || !canvas) return false;
     if (!panes.size) { river.slabs = []; return false; }
-    const all = canvas.getBoundingClientRect(), slabs = [], middle = all.top + (this.room ? (this.room[1] + this.room[3]) / 2 : all.height / 2);
-    let on = false;
-    for (const pane of panes) {
-      const box = pane.el.getBoundingClientRect(), mine = pane.not !== scene && box.width > 1 && box.left > all.left - 1 && box.right < all.right + 1 && box.top > all.top - 1 && box.bottom < all.bottom + 1 && uncovered(pane, box, now);
-      if (mine && pane.scene !== scene) {
-        // (Where another stood just here on the page before, this one goes on in its light.)
-        let was: Glazed | null = null;
-        for (const one of panes) if (one !== pane && (one.by as unknown) === this && one.scene !== scene && same(one.el.getBoundingClientRect(), box)) was = one;
-        Object.assign(pane, { by: this, scene, much: was?.much ?? 0, light: was?.light ?? 0, since: was ? now - 500 : now });
-        if (was) Object.assign(was, { by: null, scene: null });
-      }
-      if (pane.scene !== scene) continue;
-      // (A field that is coming to light takes its glass along.)
-      const to = mine ? Number(getComputedStyle(pane.el).opacity) : 0, near = pane.el.matches(":focus-within, :hover") ? 1 : 0, step = (from: number, aim: number, slow: number) => (Math.abs(aim - from) < 0.01 ? aim : from + (aim - from) * (1 - Math.exp(-dt / slow)));
-      pane.much = step(pane.much, to, 0.07);
-      pane.near = step(pane.near, near, 0.34);
-      // (Its light comes from when the page's own pane has gone from before it, and slower: there all at once, it would flash.)
-      pane.light = Math.max(0, Math.min(1, pane.light + (mine ? ("lit" in pane.el.dataset ? dt / 1.1 : 0) : -dt / 0.35)));
-      if (pane.much !== to || pane.near !== near || pane.light !== (mine && to > 0 ? 1 : 0) || (mine && now - pane.since < 500)) on = true;
-      // (The page's own pane goes once this one is there: whatever the picture stands in may still be fading in.)
-      if (mine && pane.much > 0.98 && now - pane.since > 420) pane.el.dataset.lit = ""; else if (!mine) delete pane.el.dataset.lit;
-      if (pane.much > 0.004) slabs.push({ x: box.left - all.left, y: box.top - all.top, w: box.width, h: box.height, round: pane.round, much: pane.much, near: pane.near, lit: pane.light ** 2 * (3 - 2 * pane.light), reach: Math.max(210, Math.min(420, Math.abs(middle - box.top - box.height / 2) * 1.05)) });
-      else if (!mine) Object.assign(pane, { by: null, scene: null });
-    }
-    if (slabs.length) { const own = getComputedStyle(document.documentElement), [paper, wash] = ["--paper", "--wash"].map((name) => cssColor(own.getPropertyValue(name).trim())), much = night() ? 0.8 : 0; river.ground = [0, 1, 2].map((i) => paper[i] + (wash[i] - paper[i]) * much) as [number, number, number]; }
+    const all = canvas.getBoundingClientRect(), { slabs, on } = standsOver(this, scene, all, all.top + (this.room ? (this.room[1] + this.room[3]) / 2 : all.height / 2), now, dt);
+    if (slabs.length) river.ground = ground();
     river.slabs = slabs;
     return on;
   }
@@ -455,7 +432,7 @@ export class Stage {
   /** The picture has changed since that was told last. */
   private owed = false;
   /** What stood in this picture's light is the page's again. */
-  private dull(): void { for (const pane of panes) if ((pane.by as unknown) === this) { delete pane.el.dataset.lit; Object.assign(pane, { by: null, scene: null, much: 0, light: 0 }); } }
+  private dull(): void { dull(this); }
 
   /** A pass goes through the model: a word is being written. */
   beat(): void { if (this.river && !reducedMotion()) { this.river.beat(); this.touched = performance.now(); if (this.top) this.wake(this.top); } }
@@ -491,7 +468,7 @@ export class Stage {
     return on;
   }
 
-  wake(scene: Scene): void {
+  wake(scene: Scene | null = this.top): void {
     if (scene !== this.top) return;
     this.stale = true;
     if (!this.frame && this.canvas && !document.hidden && !this.hidden) { this.last = performance.now(); this.frame = requestAnimationFrame(this.step); }

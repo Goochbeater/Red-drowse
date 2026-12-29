@@ -286,6 +286,9 @@ for (const [width, height] of [[390, 844], [600, 900], [874, 402], [1440, 900], 
     let bring = () => {};
     const asked = new Promise<void>((resolve) => { bring = resolve; });
     await page.route(/RecordedDemo\.svelte/, async (route) => { await asked; await route.continue(); });
+    let send = () => {};
+    const wanted = new Promise<void>((resolve) => { send = resolve; });
+    await page.route(/landing\/Ways\.svelte/, async (route) => { await wanted; await route.continue(); });
     // The room kept for each is measured (Landing.svelte: --sample, --ways). A change of their height has to change it too.
     await page.setViewportSize({ width, height });
     await page.goto("http://127.0.0.1:4176/");
@@ -300,8 +303,9 @@ for (const [width, height] of [[390, 844], [600, 900], [874, 402], [1440, 900], 
     // (So does the first example, a moment after the page: whoever scrolls finds it there.)
     await expect(page.locator(".sample")).toBeVisible();
     expect(Math.abs(await tall() - before)).toBeLessThanOrEqual(1);
+    // (And the last a few seconds later, held back here until the empty place has been measured.)
     await expect(page.locator(".ways")).toHaveCount(0);
-    await page.locator("#models").scrollIntoViewIfNeeded();
+    send();
     await expect(page.locator(".ways")).toBeVisible();
     expect(Math.abs(await tall() - before)).toBeLessThanOrEqual(1);
   });

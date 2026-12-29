@@ -661,7 +661,7 @@ test("landing page routes into the hosted app", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /See inside your model/ }),
   ).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toHaveAttribute(
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toHaveAttribute(
     "href",
     "/app",
   );
@@ -673,7 +673,7 @@ test("landing page routes into the hosted app", async ({ page }) => {
     ? "This browser has it."
     : "This browser doesn't have it yet.");
   await expect(page.getByRole("button", { name: "Pause background animation", exact: true })).toHaveCount(0);
-  await page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first().click();
+  await page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first().click();
   await expect(page).toHaveURL(/\/app$/);
   expect(pageErrors).toEqual([]);
 });
@@ -715,7 +715,7 @@ test("a returning user sees their chat home instead of onboarding", async ({ pag
   await openFixtureWorkbench(page);
   await page.goto(`${devUrl}/`);
 
-  const open = page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first();
+  const open = page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first();
   await expect(open).toBeVisible();
   await expect(open).toHaveAttribute("href", "/app");
   await page.goto(`${devUrl}/app?fixture=1`);
@@ -724,7 +724,7 @@ test("a returning user sees their chat home instead of onboarding", async ({ pag
   await expect(logo).toHaveAttribute("href", "/");
   await logo.click();
   await expect(page).toHaveURL(`${devUrl}/`);
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
   await page.goto(`${devUrl}/app?fixture=1`);
 
   await continueFromChatHome(page);
@@ -816,7 +816,7 @@ test("unknown paths render the hosted 404", async ({ page }) => {
   await expect(
     page.getByRole("region", { name: "Page not found", exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Page not found", exact: true }).getByRole("link", { name: "Open Drowse", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("region", { name: "Page not found", exact: true }).getByRole("link", { name: "Open drowse", exact: true })).toHaveAttribute(
     "href",
     "/app",
   );
@@ -826,7 +826,7 @@ test("landing and onboarding fit a mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
 
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
   ).toBe(true);
@@ -864,7 +864,7 @@ test("the offline notice stays inside a phone's window and gives the focus back"
       return box !== null && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 844;
     }).toBe(true);
   }
-  const way = page.getByRole("banner").getByRole("link", { name: "Open Drowse", exact: true });
+  const way = page.getByRole("banner").getByRole("link", { name: "Open drowse", exact: true });
   await way.focus();
   await notice.getByRole("button", { name: "Dismiss" }).focus();
   await page.keyboard.press("Enter");
@@ -2482,7 +2482,7 @@ pwaTest("an installed PWA update waits for consent and reloads without clearing 
     notice.getByRole("button", { name: "Update and reload" }).click(),
   ]);
 
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("drowse-pwa-upgrade-test"))).toBe("retained");
   await expect.poll(() => page.evaluate(async () => {
     const registration = await navigator.serviceWorker.getRegistration();

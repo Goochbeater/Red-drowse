@@ -410,6 +410,27 @@ test("hosted onboarding keeps technical file progress hidden and formats ETA onc
   await expect(page.getByRole("list", { name: "Local setup files" })).toHaveCount(0);
 });
 
+test("a model smaller than one that runs here is not warned about, and a larger one is", async ({ page }) => {
+  await mountHostedApp(page);
+  const reason = "It hasn't run on this iPhone or iPad yet.";
+  await updateSnapshot(page, {
+    models: [
+      model("eligible", { installed: true, setupComplete: true, remainingDownloadBytes: 0 }),
+      model("uncertain", { id: "model-smaller", modelId: "model-smaller", name: "smaller model", reason, modelDownloadBytes: 300_000_000 }),
+      model("uncertain", { id: "model-larger", modelId: "model-larger", name: "larger model", reason, modelDownloadBytes: 3_000_000_000 }),
+    ],
+    download: { ...initialSnapshot.download, phase: "idle" },
+  });
+  await everyModel(page);
+  await row(page, "larger model").getByRole("button", { name: "Download", exact: true }).click();
+  await expect(arrival(page, "larger model").getByRole("alert").filter({ hasText: reason })).toBeVisible();
+  expect(await downloads(page)).toEqual([]);
+  await everyModel(page);
+  await row(page, "smaller model").getByRole("button", { name: "Download", exact: true }).click();
+  await expect(arrival(page, "smaller model").getByRole("alert")).toHaveCount(0);
+  await expect.poll(() => downloads(page)).toEqual([{ id: "model-smaller", options: { explicitUnsafeOverride: true } }]);
+});
+
 test("an unverified iPhone model starts one download with storage protection declined", async ({ page }) => {
   await mountHostedApp(page);
   const reason = "It hasn't run on this iPhone or iPad yet.";

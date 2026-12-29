@@ -9,6 +9,7 @@
   import { ramp, type Rgb } from "../../lib/river/colour";
   import type { Hand } from "./crossing";
   import { Sea, type Eye } from "./sea";
+  import { dull, ground, panes, standsOver } from "../../lib/river/panes";
 
   let { host, name, base, button, onhand }: { /** What it fills. */ host: HTMLElement; /** The name, the foot of its letters, and the button. */ name: HTMLElement; base: HTMLElement; button: HTMLElement; /** For whoever goes on from this picture. */ onhand: (hand: Hand | null) => void } = $props();
   let canvas: HTMLCanvasElement | null = $state(null);
@@ -60,8 +61,11 @@
       // (By the time that has been drawn: a frame that took long doesn't cut it short.)
       if (risen < DAWN) { risen += 1000 * dt; const u = Math.min(1, risen / DAWN); sea.dawn = u * (2 - u); }
       if (goes) { const gone = Math.min(1, (now - left) / goes); sea.shown = 1 - gone; sea.mirrors = [1 - gone, 1 - gone]; }
+      if (panes.size) { const all = canvas_.getBoundingClientRect(); sea.slabs = standsOver(lamp, sea, all, all.top + (eye.horizon + box.h) / 2, now, dt).slabs; if (sea.slabs.length) sea.ground = ground(); } else sea.slabs = [];
       sea.draw(clock, { ...eye, along }, fade()); if (sea.shown > 0) frame = requestAnimationFrame(step);
     };
+    // (Glass that stands over it is drawn by it.)
+    const lamp = { wake: () => wake(), stir: (x: number, y: number, much: number) => { const at = canvas_.getBoundingClientRect(); sea?.drop(x - at.left, y - at.top, 0.3 * much, { ...eye, along }, clock); } };
     const fade = () => Math.min(140, box.h * 0.115);
     const wake = () => { if (!sea || stop) return; if (still) { sea.draw(clock, eye, fade()); return; } if (!frame && seen && !document.hidden && !away()) { last = 0; frame = requestAnimationFrame(step); } };
     const weigh = (ms: number) => { late.push(ms); if (late.length < 45) return; const middle = late.sort((a, b) => a - b)[22], often = late[33] > 24 && late[33] > middle * 1.5; late = []; uneven = often ? uneven + 1 : 0; if ((middle > 25 || uneven > 1) && grade < GRADES.length - 1) { grade += 1; uneven = 0; lay(); } };
@@ -86,7 +90,7 @@
     addEventListener("pageshow", come);
     // (A phone takes away what a page draws with while it sleeps, and gives it back.)
     const lost = (event: Event) => { event.preventDefault(); if (stop) return; sea = null; }, found = () => { if (!stop) start(); }; canvas_.addEventListener("webglcontextlost", lost); canvas_.addEventListener("webglcontextrestored", found);
-    return () => { onhand(null); ended = true; stop = true; removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
+    return () => { onhand(null); ended = true; stop = true; dull(lamp); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
   }
 </script>
 

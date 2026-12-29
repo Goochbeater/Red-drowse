@@ -252,7 +252,7 @@ try {
   assert.equal((landing.match(/class="model-group /g) ?? []).length, 2, "both model types share one group layout");
   assert.equal((landing.match(/class="model-row /g) ?? []).length, 17);
   const landingMain = landing.match(/<main\b[\s\S]*<\/main>/)?.[0] ?? "";
-  assert.equal((landingMain.match(/href="\/app"[^>]*>Open Drowse<\/a>/g) ?? []).length, 2,
+  assert.equal((landingMain.match(/href="\/app"[^>]*>Open drowse<\/a>/g) ?? []).length, 2,
     "both primary actions in the page body use the same label and app entry");
   assert.match(landing, /Run a language model on your device/);
   assert.doesNotMatch(landing, /Readouts are measurements|not a transcript of the model’s thoughts|J-lens and SAE tools require compatible packs/);

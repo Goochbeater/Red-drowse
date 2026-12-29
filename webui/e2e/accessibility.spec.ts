@@ -26,7 +26,7 @@ async function expectAccessible(page: Page, include?: string): Promise<void> {
 
 test("landing, onboarding, and workbench meet automated WCAG checks", async ({ page }) => {
   await page.goto(devUrl);
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first()).toBeVisible();
   await exampleShown(page);
   await expectAccessible(page);
 

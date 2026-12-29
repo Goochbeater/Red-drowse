@@ -61,7 +61,7 @@ test("Credits lists the team and thanks, reflows, and links to ways to contribut
     images => images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
   )).toBe(true);
   await expect(page.locator(".page-brand")).toHaveAttribute("href", "/");
-  await expect(page.locator(".page-header").getByRole("link", { name: "Open Drowse", exact: true })).toHaveAttribute("href", "/app");
+  await expect(page.locator(".page-header").getByRole("link", { name: "Open drowse", exact: true })).toHaveAttribute("href", "/app");
   if (browserName === "webkit") {
     // WebKit's default keyboard mode skips links.
     await page.getByRole("link", { name: "Skip to content" }).focus();
@@ -164,10 +164,10 @@ test("landing browser copy is consistent across platforms and action labels stay
     await page.goto(`${devUrl}/${query}`);
     const recommendation = page.locator("main [data-webgpu]");
     await expectWebGpuRequirement(page);
-    const action = page.getByRole("main").getByRole("link", { name: "Open Drowse", exact: true }).first();
+    const action = page.getByRole("main").getByRole("link", { name: "Open drowse", exact: true }).first();
     await expect(action).toHaveAttribute("href", "/app");
     const returningAction = page.locator(".closing-action");
-    await expect(returningAction.getByRole("link")).toHaveText("Open Drowse");
+    await expect(returningAction.getByRole("link")).toHaveText("Open drowse");
     await expect(returningAction.getByRole("link")).toHaveAttribute("href", "/app");
     await expect(returningAction.locator("p")).toHaveText("You choose a model inside.");
     for (const width of [320, 390, 768, 1440]) {
@@ -212,7 +212,7 @@ test("landing explains the workbench and separates chat and base model uses", as
   for (const link of await base.getByRole("link").all()) {
     await expect(link).toHaveAttribute("href", /^\/app\?choose=1&model=[^&]+$/);
   }
-  await expect(page.locator(".closing-action").getByRole("link", { name: "Open Drowse", exact: true })).toHaveAttribute("href", "/app");
+  await expect(page.locator(".closing-action").getByRole("link", { name: "Open drowse", exact: true })).toHaveAttribute("href", "/app");
   await expect(page.locator(".closing-action p")).toHaveText("You choose a model inside.");
   for (const theme of ["Light", "Dark"]) {
     await page.setViewportSize({ width: 1440, height: 900 });
