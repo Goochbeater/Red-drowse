@@ -36,8 +36,11 @@
   /* Its place is kept until it is here, as tall as it is going to be at that width, so nothing under it moves: what is
      fixed in it, what grows with the window, and the lines its longest answer takes. */
   .place { container-type: inline-size; }
-  .held { --grows: calc(clamp(22px, 3.4vh, 40px) + clamp(26px, 4vh, 44px)); min-height: calc(660.5px + var(--grows)); }
+  .held { --grows: calc(clamp(22px, 3.4vh, 40px) + clamp(26px, 4vh, 44px) + var(--finger, 0px)); min-height: calc(660.5px + var(--grows)); }
   .held.here { min-height: 0; }
+  /* (Under a finger the dial's rows are taller: Dial.svelte. It has two of them in a narrow window.) */
+  @media (pointer: coarse) { .held { --finger: 4px; } }
+  @media (pointer: coarse) and (max-width: 560px) { .held { --finger: 8px; } }
   @container (min-width: 255px) { .held:not(.here) { min-height: calc(640.5px + var(--grows)); } }
   @container (min-width: 271px) { .held:not(.here) { min-height: calc(609.7px + var(--grows)); } }
   @container (min-width: 295px) { .held:not(.here) { min-height: calc(589.7px + var(--grows)); } }
