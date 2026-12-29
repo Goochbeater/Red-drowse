@@ -139,6 +139,9 @@ export function effectiveRawMode(): boolean {
   return sessionState.info?.is_base_model === true || genUiMode.mode === "raw";
 }
 
+/** What is said of a conversation, or of a text that is gone on with: whichever is open. */
+export const chatOr = (chat: string, text: string): string => (effectiveRawMode() ? text : chat);
+
 const GENUI_KEY_PREFIX = "drowse.genui.v1.";
 
 function genUiKey(): string | null {

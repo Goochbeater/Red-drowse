@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { captureConversationSnapshot, captureWorkspaceSnapshot } from "../conversationWorkspace";
-  import { suggestedConversationName } from "../simple/wordReplace";
+  import { suggestedConversationName, suggestedTextName } from "../simple/wordReplace";
   import { loomTree } from "../stores/loom.svelte";
-  import { genStatus } from "../stores/chat.svelte";
+  import { chatOr, effectiveRawMode, genStatus } from "../stores/chat.svelte";
   import { sessionState } from "../stores/session.svelte";
   import { samplingState } from "../stores/sampling.svelte";
   import { steerRack } from "../stores/steering.svelte";
@@ -25,7 +25,7 @@
   }
 
   /** What stands in the way of saving, in words. (A chat that went on in another tab, or was deleted there, says so itself.) */
-  const said = (error: unknown): string => error instanceof ConversationLibraryError && (error.code === "STALE_RECORD" || error.code === "NOT_FOUND") ? error.message : "This chat could not be saved. Keep this page open and save a backup.";
+  const said = (error: unknown): string => error instanceof ConversationLibraryError && (error.code === "STALE_RECORD" || error.code === "NOT_FOUND") ? error.message : chatOr("This chat could not be saved. Keep this page open and save a backup.", "This text could not be saved. Keep this page open and save a backup.");
 
   async function flush(): Promise<void> {
     if (timer !== null) clearTimeout(timer);
@@ -39,11 +39,11 @@
       throw error;
     }
     const requestedId = savedConversationState.activeId;
-    const modelType = sessionState.info?.is_base_model ? "base" : "chat";
+    const modelType = sessionState.info?.is_base_model ? "base" : "chat", text = effectiveRawMode();
     savedConversationState.status = "saving";
     const task = tail.catch(() => undefined).then(async () => {
       try {
-        const record = await conversationLibrary.autosave(snapshot, requestedId, modelType, suggestedConversationName(snapshot.tree));
+        const record = await conversationLibrary.autosave(snapshot, requestedId, modelType, (text ? suggestedTextName : suggestedConversationName)(snapshot.tree), text ? suggestedTextName : undefined);
         // A tree with no turns gets no record: its workspace (a recipe built before the first
         // message) is kept as the draft instead, until a record takes over.
         if (record === null) saveWorkspaceDraft(snapshot);

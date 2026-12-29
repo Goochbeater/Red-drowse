@@ -324,6 +324,8 @@ export class ConversationLibrary {
     activeId: string | null,
     modelType?: "chat" | "base",
     suggestedName?: string | null,
+    /** The name goes along with what it was taken from, for as long as nobody has given it another. */
+    follows?: (tree: ConversationSnapshotV8["tree"]) => string | null,
   ): Promise<SavedConversationRecord | null> {
     validateConversationSnapshot(snapshot, this.samplingKeys);
     await this.initialize();
@@ -363,7 +365,7 @@ export class ConversationLibrary {
       const record: SavedConversationRecord = {
         schemaVersion: SAVED_CONVERSATION_SCHEMA_VERSION,
         id,
-        name: current?.name ?? fallbackName,
+        name: current && !(trimmedSuggestion && follows?.(current.snapshot.tree)?.trim() === current.name) ? current.name : fallbackName,
         avatarSeed: current?.avatarSeed ?? normalizeAvatarSeed(this.randomId()),
         ...(current?.accent === undefined ? {} : { accent: current.accent }),
         modelId: snapshot.model_id,

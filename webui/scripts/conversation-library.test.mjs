@@ -214,6 +214,16 @@ try {
   autoTime += 86_400_000;
   const later = await autoLibrary.autosave(snapshot("fixture/auto", "Another message", 2), autoFirst.id);
   assert.equal(later.name, autoFirst.name, "later messages and dates never rename a chat");
+  // A text is called by its beginning, which is still being written when it is first saved.
+  const beginning = tree => tree.nodes.find(node => node.parent_id === tree.root_id)?.text ?? null;
+  const begun = await autoLibrary.autosave(snapshot("fixture/text", "The li"), null, "base", "The li", beginning);
+  assert.equal(begun.name, "The li");
+  const furtherOn = await autoLibrary.autosave(snapshot("fixture/text", "The lighthouse", 2), begun.id, "base", "The lighthouse", beginning);
+  assert.equal(furtherOn.name, "The lighthouse", "a text's name goes along with its beginning");
+  await autoLibrary.update(begun.id, { name: "Keeper" });
+  const named = await autoLibrary.autosave(snapshot("fixture/text", "The lighthouse keeper", 3), begun.id, "base", "The lighthouse keeper", beginning);
+  assert.equal(named.name, "Keeper", "a name somebody gave it stays");
+  await autoLibrary.delete(begun.id);
   await autoLibrary.update(autoFirst.id, { name: "My name", avatarSeed: "chosen-face" });
   const autoUpdated = await autoLibrary.autosave(snapshot("fixture/auto", "Second message", 2), autoFirst.id);
   assert.equal(autoUpdated.name, "My name");

@@ -43,7 +43,12 @@ export function registerConversationAutosave(handler: () => Promise<void>, hold:
   return () => { if (flushHandler === handler) flushHandler = null; if (holdHandler === hold) holdHandler = null; };
 }
 
+/** What is being typed belongs to what is saved, but isn't in the loom yet: it is put there first. */
+let typedHandler: (() => Promise<void>) | null = null;
+export function registerTyped(handler: () => Promise<void>): void { typedHandler = handler; }
+
 export async function flushConversationAutosave(): Promise<void> {
+  await typedHandler?.();
   await flushHandler?.();
 }
 

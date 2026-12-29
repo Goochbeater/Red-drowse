@@ -118,7 +118,18 @@ export function suggestedConversationName(tree: Pick<LoomTreeJSON, "nodes" | "ro
     tree.nodes.find((node) => node.role === "user" && node.text.trim().length > 0) ??
     tree.nodes.find((node) => node.parent_id !== null && node.text.trim().length > 0);
   if (!firstUser) return null;
-  const cleaned = firstUser.text.replace(/\s+/g, " ").trim();
+  return shortName(firstUser.text);
+}
+/** What a text is called that a model goes on with: its beginning, as far as one hand wrote it, or on until there is something to know it by. */
+export function suggestedTextName(tree: Pick<LoomTreeJSON, "nodes" | "root_id" | "active_node_id">): string | null {
+  const nodes = new Map(tree.nodes.map((node) => [node.id, node])), way: string[] = [];
+  for (let at = nodes.get(tree.active_node_id ?? ""); at && at.id !== tree.root_id; at = nodes.get(at.parent_id ?? "")) if (at.role !== "system") way.unshift(at.text);
+  let begins = "";
+  for (const text of way) { if (begins.trim().length >= 24) break; begins += text; }
+  return shortName(begins);
+}
+function shortName(text: string): string | null {
+  const cleaned = text.replace(/\s+/g, " ").trim();
   if (!cleaned) return null;
   if (cleaned.length <= 52) return cleaned;
   const cut = cleaned.slice(0, 52);
