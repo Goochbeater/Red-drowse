@@ -53,7 +53,7 @@
     <div class="left">{@render children?.()}</div>
     {@render end?.()}
     <!-- (A press leaves the caret where it is.) -->
-    <button bind:this={go} type="submit" class="go" class:stop={going && !waits} class:waits={going && waits} class:quiet aria-pressed={waits ? true : undefined} disabled={!going && !able} data-tip={going && waits ? "Don't continue on its own" : tip} onpointerdown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}>{#key label}<span class:shown={!going} aria-hidden={going} in:fadeIn={{ duration: 200, delay: 60 }} out:fadeOut={{ duration: 120 }}>{label}{#if keys}<kbd aria-hidden="true">{keys[0]}</kbd>{/if}</span>{/key}<span class:shown={going} aria-hidden={!going}>{waits ? "Waiting" : "Stop"}{#if keys}<kbd aria-hidden="true">{keys[1]}</kbd>{/if}</span></button>
+    <button bind:this={go} type="submit" class="go" class:stop={going && !waits} class:waits={going && waits} class:quiet aria-pressed={waits ? true : undefined} disabled={!going && !able} data-tip={going && waits ? "Don't continue on its own" : tip} onpointerdown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}>{#each [{ label, keys }] as face (face.label)}<span class:shown={!going} aria-hidden={going} in:fadeIn={{ duration: 200, delay: 60 }} out:fadeOut={{ duration: 120 }}>{face.label}{#if face.keys}<kbd aria-hidden="true">{face.keys[0]}</kbd>{/if}</span>{/each}<span class:shown={going} aria-hidden={!going}>{waits ? "Waiting" : "Stop"}{#if keys}<kbd aria-hidden="true">{keys[1]}</kbd>{/if}</span></button>
   </div>
 </Pane>
 

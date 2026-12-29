@@ -147,9 +147,12 @@
   /** Nothing is being written, and nothing is about to be. */
   let resting = $state(true);
   $effect(() => { if (busy !== null || progress()) { resting = false; return; } const soon = setTimeout(() => { resting = true; ways.asked = 0; }, 700); return () => clearTimeout(soon); });
+  /** Words are on their way here from their page: until they are there the way they are of is alone. */
+  let alone = $state(crossing.on && !untrack(() => round));
+  if (crossing.on) crossing.landed(() => { alone = false; });
   /** From near by, and while nothing is being written: the words the model nearly wrote, wherever there is room for them under what it did write. */
   let detail = $state(true);
-  const nearly = $derived(!exact && !round && detail && resting && laid.all.length ? byways(laid.all, run, { wide, measure }) : []), bywaysOf = $derived.by(() => { const own = new Map<string, Byway[]>(); for (const way of nearly) own.set(way.one.key, [...(own.get(way.one.key) ?? []), way]); return own; });
+  const nearly = $derived(!exact && !round && !alone && detail && resting && laid.all.length ? byways(laid.all, run, { wide, measure }) : []), bywaysOf = $derived.by(() => { const own = new Map<string, Byway[]>(); for (const way of nearly) own.set(way.one.key, [...(own.get(way.one.key) ?? []), way]); return own; });
 
   /** The passage in hand: what "go on", "cut" and the rest are about. */
   const inHand = $derived.by((): Passage | null => {
@@ -484,7 +487,7 @@
       const lit = one.on || lineage.has(one.key), found = sought?.has(one.key) ?? false, a = (far.get(one.key) ?? 0) / most, b = Math.min(1, ((far.get(one.key) ?? 0) + one.lines.length) / most);
       const { at: parts, long } = own, n = parts.length;
       const hue = (line: number) => a + (b - a) * (n > 1 ? line / one.lines.length : line ? 1 : 0);
-      parts.forEach((at, i) => out.push({ key: i ? `loom:${one.key}/${i}` : `loom:${one.key}`, at, lights: Math.min(7000, long[i] * one.half * 1.4), from: hue(one.columns[i].from), to: hue(i < n - 1 ? one.columns[i].to : one.lines.length), world: true, carried: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: 0.001, tail: one.kids.length || i < n - 1 ? 0 : 39, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : lit ? 0.95 : 0.6 }));
+      parts.forEach((at, i) => out.push({ key: i ? `loom:${one.key}/${i}` : `loom:${one.key}`, at, lights: Math.min(7000, long[i] * one.half * 1.4), from: hue(one.columns[i].from), to: hue(i < n - 1 ? one.columns[i].to : one.lines.length), world: true, carried: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: 0.001, tail: one.kids.length || i < n - 1 ? 0 : 39, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : alone ? 0.0001 : lit ? 0.95 : 0.6 }));
     }
     courses = next;
     for (const way of nearly) {
@@ -550,16 +553,34 @@
     for (const { one, was, lines, over } of known) {
       const el = els.get(one.key)!;
       if (one.live) continue;
-      if (passes.has(one.key)) { leaves(el, () => {}); coming_.push(() => [el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.62 }, { opacity: 1 }], { duration: 560, easing: "ease-out" })]); continue; }
       let same = 0;
       while (same < lines.length && same < was!.lines.length && lines[same] === was!.lines[same]) same += 1;
+      if (passes.has(one.key) || !same) { leaves(el, () => {}); hides(one.key, el); continue; }
       const less = same < was!.lines.length, more = same < lines.length, other = over !== was!.over;
       if (!less && !more && !other) continue;
       if (less || other && was!.over) leaves(el, (old) => { let n = 0; for (const line of old.querySelectorAll<HTMLElement>(".column > div")) if (n++ < same) line.style.visibility = "hidden"; for (const mark of old.querySelectorAll<HTMLElement>(".lines > i, .byway, .caret, .under, .pressed")) mark.remove(); if (!other) old.querySelector(".head")?.remove(); });
-      coming_.push(() => { const all: Element[] = more ? [...el.querySelectorAll(".column > div")].slice(same) : [], head = other ? el.querySelector(".head") : null; if (head) all.push(head); return all.map((line) => line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 230, easing: "ease-out", fill: "backwards" })); });
+      coming_.push(() => { const all: Element[] = more ? [...el.querySelectorAll(".column > div")].slice(same) : [...el.querySelectorAll(".lines > i")], head = other ? el.querySelector(".head") : null; if (head) all.push(head); return all.map((line) => line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 230, easing: "ease-out", fill: "backwards" })); });
     }
-    for (const old of going) void old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: "ease-out", fill: "forwards" }).finished.catch(() => {}).then(() => old.remove());
+    // (One that is told otherwise from now on, as an answer that is parted or put together again, goes and comes in the same way.)
+    for (const key of before.keys()) { const el = laid.keys.has(key) ? null : els.get(key); if (el?.isConnected) leaves(el, () => {}); }
+    if (run === "down") { const anew = laid.all.filter((one) => !one.live && !before.has(one.key)); coming_.push(() => { for (const one of anew) { const el = els.get(one.key); if (el) hides(one.key, el); } return []; }); }
+    for (const old of going) void old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "ease-out", fill: "forwards" }).finished.catch(() => {}).then(() => old.remove());
     void tick().then(() => { for (const comes of coming_) comes(); });
+  }
+  /** Those that are on their way past others: each comes in once nothing lies where it is. */
+  const past = new Map<string, { since: number; hidden: Animation }>();
+  function hides(key: string, el: HTMLElement): void { past.get(key)?.hidden.cancel(); past.set(key, { since: performance.now(), hidden: el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: "forwards" }) }); }
+  function comesIn(now: number, still: boolean): void {
+    for (const [key, { since, hidden }] of past) {
+      const one = laid.keys.get(key), el = els.get(key);
+      if (one && el && !still) {
+        const [x, y] = spot(one), own = spots.get(key), free = own !== undefined && Math.abs(own.at[1] - own.to[1]) + Math.abs(own.at[0] - own.to[0]) < 9 && laid.all.every((other) => { if (other === one || past.has(other.key)) return true; const [a, b] = spot(other); return a > x + one.w || a + other.w < x || b - 22 > y + one.h - 4 || b + other.h - 4 < y - 22; });
+        if (now - since < 120 || !free) continue;
+      }
+      past.delete(key);
+      hidden.cancel();
+      el?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 190, easing: "ease-out" });
+    }
   }
   /** What of it is on the screen, and how it is told there. */
   function look(): void {
@@ -594,6 +615,7 @@
     // (The ball is one of glass, and the streams are in it.)
     if (round) { tell(); scene?.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene?.glass({ x: ball.cx, y: ball.cy, r: ball.r * 1.075, clear: true }); } else if (ground) { if (turnTo(dt)) going = true; look(); }
     if (going || shifted) { ran = now; }
+    if (past.size) { comesIn(now, !going && !shifted && now - ran > 60); ran = Math.max(ran, now - 60); }
     if (now - ran < 120) loop = requestAnimationFrame(step);
   }
   let redraw = false;
@@ -619,7 +641,8 @@
           spots.set(one.key, own);
         }
       }
-      for (const key of spots.keys()) if (!keys.has(key)) { spots.delete(key); last.delete(key); }
+      // (One that goes is put where it is once more: the ground may just have gone elsewhere under it.)
+      for (const key of spots.keys()) if (!keys.has(key)) { put(key); spots.delete(key); last.delete(key); }
       // (The ground went elsewhere under all of this: the text and the streams go with it, in the same picture.)
       if (gone) { gone = false; for (const key of spots.keys()) put(key); if (ground) look(); redraw = false; scene?.shift(lay()); }
       if (round) { ball.arrange(tree.first); if (inHand && !still && !keysNow.includes(inHand.key)) ball.go(inHand.key); }
@@ -629,7 +652,7 @@
     });
   });
   // What is lit changes without anything moving.
-  $effect(() => { void lineage; void sought; void over?.way; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
+  $effect(() => { void lineage; void sought; void alone; void over?.way; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
   // (What it is drawn on may come after it has been worked out.)
   $effect(() => { if (scene) untrack(() => { if (tree.first.length) { scene!.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene!.lay(lay(), { seconds: 1.3 }); if (crossing.on) grows(); } }); });
   /** Under words that come from their page the stream runs in from its beginning, in one piece. */
@@ -639,7 +662,7 @@
     scene!.settle();
     const down = run === "down", from = down ? "50% 100%" : "100% 50%", to = down ? "50% 0%" : "0% 50%";
     Object.assign(light.style, { maskImage: `linear-gradient(to ${down ? "bottom" : "right"}, #000 42%, transparent 58%)`, maskSize: down ? "100% 260%" : "260% 100%", maskRepeat: "no-repeat" });
-    void light.animate([{ maskPosition: from }, { maskPosition: to }], { duration: 760, delay: 60, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.catch(() => {}).then(() => { for (const what of ["mask-image", "mask-size", "mask-repeat"]) light.style.removeProperty(what); });
+    void light.animate([{ maskPosition: from }, { maskPosition: to }], { duration: 760, delay: down ? 220 : 60, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" }).finished.catch(() => {}).then(() => { for (const what of ["mask-image", "mask-size", "mask-repeat"]) light.style.removeProperty(what); });
   }
   /** (What it is asked on its way out changes nothing any more.) */
   let ended = false;
@@ -943,7 +966,7 @@
         <div class="passage" class:question={one.asks} class:wrote={base && one.role === "assistant"} class:on={one.on} class:held={one === inHand && chosen !== null} class:thought={one.thought} class:headed={headed(one) || (one.side && one.after > 0)} class:told={label !== undefined} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} use:hung={one.key} style:width="{one.w}px" style:height="{one.h}px" style:--rest="{wide - (one.side ? one.x : 0)}px" style:--figures={one === inHand ? `${figures}px` : undefined}
           role="treeitem" aria-selected={one === inHand} aria-level={1} aria-posinset={kin.indexOf(one) + 1} aria-setsize={kin.length} aria-label={called(one)}>
           <div class="in" data-catch={one.asks ? "" : undefined} in:fadeIn={{ duration: one.live ? 360 : 260, delay: one.live ? 140 : 0 }}>
-            {#if (headed(one) || (one.side && one.after) || away(one)) && near > 0.02}
+            {#if (headed(one) || (one.side && one.after && (one.asks || resting)) || away(one)) && near > 0.02}
               <p class="head">{@render head(one, one.side ? one.after : 0)}</p>
             {/if}
             {#if near > 0.02}

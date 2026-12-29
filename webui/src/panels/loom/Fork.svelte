@@ -38,7 +38,7 @@
   const wayOf = (row: Row): Passage | null => { for (const id of row.own ? [] : row.ids) { const own = taken.get(id); if (own) return own; } return null; };
 </script>
 
-<svelte:window onpointerdowncapture={(event) => { if (!(event.target as Element).closest(".fork, .ways, [role=application]")) onclose(); }} onkeydowncapture={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onclose(); } }} />
+<svelte:window onpointerdowncapture={(event) => { if (!(event.target as Element).closest(".fork, .ways, .writing-bar .go, [role=application]")) onclose(); }} onkeydowncapture={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onclose(); } }} />
 
 <div data-catch class="fork keep {side}" style:left="{x}px" style:top="{y}px" style:max-height="{most}px" in:rise={{ y: side === "over" ? 6 : -6 }} out:fadeOut role="dialog" aria-label="What else could follow here">
   {#if rows.length > 1}

@@ -10,7 +10,10 @@
   let { narrow, tight = false, round = false, onall, onfind, onround }: { narrow: boolean; /** One row, and no room in it for everything. */ tight?: boolean; /** The loom is on its ball. */ round?: boolean; /** On a phone what the loom is looked at with stands here too. */ onall?: () => void; onfind?: () => void; onround?: () => void } = $props();
   const HOW: { value: Long; label: string }[] = [{ value: "short", label: "Short" }, { value: "long", label: "Long" }, { value: "whole", label: "Full" }];
   const FULL = 8;
-  const at = $derived(progress()), n = $derived(ways.count), less = $derived(narrow || tight);
+  let shown = $state.raw(progress());
+  // (Between one of them and the next nothing is written for a moment.)
+  $effect(() => { const now = progress(); if (now) { shown = now; return; } const soon = setTimeout(() => { shown = null; }, 260); return () => clearTimeout(soon); });
+  const at = $derived(shown), n = $derived(ways.count), less = $derived(narrow || tight);
   /** (A base model answers nothing: it goes on with what is there.) */
   const base = $derived(effectiveRawMode());
   const here = $derived(held.part ? (n > 1 ? `${n}${less ? "" : " ways"} from here` : "Go on from here") : held.asks && !base ? (n > 1 ? (less ? `${n} answers` : `Answer ${n} ways`) : "Answer it") : held.whole && base ? (n > 1 ? `${n} other ways` : "Another way") : held.whole ? (n > 1 ? (less ? `${n} others` : `${n} other answers`) : "Another answer") : n > 1 ? `Go on ${n} ways` : "Go on");

@@ -69,6 +69,9 @@ class Crossing {
   #all: Going[] = [];
 
   get on(): boolean { return this.#over !== null; }
+  #then: (() => void) | null = null;
+  /** Once they are there, or something else has come between: only then does what wasn't on the page come. */
+  landed(then: () => void): void { this.#then = then; }
 
   /** `from`: the text as it stands in the view that goes. `to`: as it stands in the one that comes, once it does.
       The lines break elsewhere there. So that no two words lie on each other on their way, first every stretch gets a
@@ -91,8 +94,9 @@ class Crossing {
       one.el.style.opacity = o > 0.995 ? "" : Math.max(0, o).toFixed(3);
     };
     const put = (word: Placed, at: Spot, shown: number, color: string, goes: Placed | null, o = shown): Going => { const el = document.createElement("span"), one: Going = { el, word, from: at, shown, to: goes, at, o }; el.textContent = word.text; el.style.color = color; over.append(el); set(one, at, o); return one; };
-    const colors = new Map<number, string>();
-    this.#all = seen.map(({ word, o }) => { const color = word.color(); colors.set(word.at, color); word.color = () => color; return put(word, word.now(), o, color, null); });
+    // (Everything is asked before anything is put there: the page would be worked out anew for every word.)
+    for (const { word } of seen) { const color = word.color(); word.color = () => color; }
+    this.#all = seen.map(({ word, o }) => put(word, word.now(), o, word.color(), null));
     host.append(over);
     host.dataset.crossing = way;
     this.#over = over;
@@ -100,7 +104,7 @@ class Crossing {
     let there: Stand | null = null, gone = 0, last = performance.now(), runs: Run[] = [], middle = 0, clears = 0, fills = 0;
     const began = last;
     const arrives = (stand: Stand): void => {
-      const comes = stand.words.filter((word) => { const at = word.now(); return stand.seen(at[0], at[1]) > 0.01; }).slice(0, MOST), ends = new Set<number>();
+      const comes = stand.words.filter((word) => { const at = word.now(); return stand.seen(at[0], at[1]) > 0.01; }).slice(0, MOST).map((word): Placed => { const color = word.color(); return { ...word, color: () => color }; }), ends = new Set<number>();
       for (const { at, text } of [...comes, ...seen.map(({ word }) => word)]) { ends.add(at); ends.add(at + text.length); }
       const next = new Map(parted(comes, ends).map((word) => [word.at, word]));
       over.replaceChildren();
@@ -154,7 +158,10 @@ class Crossing {
   end(): void {
     cancelAnimationFrame(this.#loop);
     this.#over?.remove();
-    if (this.#host) delete this.#host.dataset.crossing;
+    const host = this.#host, then = this.#then;
+    this.#then = null;
+    if (host) { host.dataset.crossing = "landed"; setTimeout(() => { if (host.dataset.crossing === "landed") delete host.dataset.crossing; }, 260); }
+    then?.();
     this.#over = this.#host = null;
     this.#all = [];
   }

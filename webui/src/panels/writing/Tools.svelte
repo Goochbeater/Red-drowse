@@ -37,6 +37,8 @@
   const told = (text: string) => (typeof matchMedia === "function" && matchMedia("(hover: hover)").matches ? text : undefined);
   /** The caret stays where it is, by a finger too: what is pressed here goes on from it. */
   const keep = (event: MouseEvent) => event.preventDefault();
+  // (What the page has in this row and the loom hasn't goes before the loom's own rows come, and comes once they are gone.)
+  const COMES = { delay: 150, duration: 160 }, GOES = { duration: 100 };
 </script>
 
 {#snippet back()}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="The model continues your text without the chat format. Press to chat again" onclick={onchat}><span>Raw text</span></button>{/snippet}
@@ -55,18 +57,18 @@
   <button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} aria-label={narrow ? "Steer" : undefined} onclick={steer}><Icon name="sliders" size={16} />{#if !narrow}<span>Steer</span>{/if}{#if steering}<b>{steering}</b>{/if}</button>
   {#if onwrite}{#if raw && !narrow}{@render back()}{/if}
   {:else if narrow}
-    <label class="tool much"><select aria-label="How much it writes at a time" bind:value={page.much}>{#each HOW as { value, label } (value)}<option {value}>{label}</option>{/each}</select><Icon name="down" size={14} /></label>
+    <span class="some" in:fadeIn={COMES} out:fadeOut={GOES}><label class="tool much"><select aria-label="How much it writes at a time" bind:value={page.much}>{#each HOW as { value, label } (value)}<option {value}>{label}</option>{/each}</select><Icon name="down" size={14} /></label></span>
   {:else}
-    <Segmented label="How much it writes at a time" options={HOW} value={page.much} onchange={(much: Long) => { page.much = much; }} />
-    {#if raw}{@render back()}{/if}
+    <span class="some" in:fadeIn={COMES} out:fadeOut={GOES}><Segmented label="How much it writes at a time" options={HOW} value={page.much} onchange={(much: Long) => { page.much = much; }} />
+    {#if raw}{@render back()}{/if}</span>
   {/if}
   {#snippet end()}
     {#if onwrite}<!-- (The ways are written with what stands over it.) -->
     {:else if narrow}
-      <span class="one">{#key here !== null}<span in:fadeIn out:fadeOut>{#if here !== null}{@render from()}{:else}{@render ways()}{/if}</span>{/key}</span>
+      <span class="one" in:fadeIn={COMES} out:fadeOut={GOES}>{#key here !== null}<span in:fadeIn out:fadeOut>{#if here !== null}{@render from()}{:else}{@render ways()}{/if}</span>{/key}</span>
     {:else}
       {#if here !== null}<span in:fadeIn out:fadeOut>{@render from()}</span>{/if}
-      {@render ways()}
+      <span class="some" in:fadeIn={COMES} out:fadeOut={GOES}>{@render ways()}</span>
     {/if}
   {/snippet}
 </Bar>
@@ -83,6 +85,7 @@
   select { appearance: none; -webkit-appearance: none; height: 40px; margin: 0; padding: 0 0 0 12px; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 16px; cursor: pointer; }
   .much:has(:focus-visible) { outline: 2px solid var(--tint); }
   option { background: var(--menu); color: var(--ink); }
+  .some { display: flex; align-items: center; gap: 6px; }
   .one { display: grid; justify-items: end; }
   .one > span { grid-area: 1 / 1; }
   .line { display: flex; padding-bottom: 6px; }

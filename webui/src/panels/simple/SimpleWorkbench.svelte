@@ -327,9 +327,11 @@
   /* (On their way between the page and the loom: lib/writing/crossing.) */
   .simple :global(> .crossing) { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
   .simple :global(> .crossing > span) { position: absolute; left: 0; top: 0; transform-origin: 0 0; white-space: pre; }
-  :global([data-crossing] .writing .words), :global([data-crossing] .loom .passage.on .lines) { visibility: hidden; }
-  :global([data-crossing="loom"] .loom .passage:not(.on) .in), :global([data-crossing="loom"] .loom .passage.on .head), :global([data-crossing="loom"] .loom .byway) { animation: later 260ms 240ms ease-out backwards; }
-  :global([data-crossing="page"] .writing .under), :global([data-crossing] .loom .lines > i) { opacity: 0 !important; }
+  :global([data-crossing="loom"] .writing .words), :global([data-crossing="page"] .writing .words), :global([data-crossing="loom"] .loom .passage.on .lines), :global([data-crossing="page"] .loom .passage.on .lines) { visibility: hidden; }
+  /* (What isn't on the page waits until the words are there.) */
+  :global([data-crossing="loom"] .loom .passage:not(.on)), :global([data-crossing="loom"] .loom .passage.on .head), :global([data-crossing="loom"] .loom .byway), :global([data-crossing="loom"] .loom .held .in::before) { opacity: 0 !important; }
+  :global([data-crossing="landed"] .loom .passage:not(.on)), :global([data-crossing="landed"] .loom .passage.on .head), :global([data-crossing="landed"] .loom .byway), :global([data-crossing="landed"] .loom .held .in::before) { animation: later 220ms ease-out backwards; }
+  :global([data-crossing="page"] .writing .under), :global([data-crossing="loom"] .loom .lines > i) { opacity: 0 !important; }
   :global(.writing .under), :global(.loom .lines > i:not(.caret)) { transition: opacity 220ms ease-out; }
   @keyframes -global-later { from { opacity: 0; } }
 </style>

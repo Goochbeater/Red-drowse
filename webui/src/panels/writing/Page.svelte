@@ -11,6 +11,7 @@
   import { runtimeClient } from "../../lib/runtime/client";
   import { replayCapabilities } from "../../lib/runtime/contracts";
   import { inMenu } from "../../lib/simple/menu";
+  import { unmoved } from "../../lib/simple/pages";
   import type { Place } from "../../lib/simple/place";
   import { heldAgainst } from "../../lib/simple/versus";
   import { formatSteeringSummary } from "../../lib/simple/wordReplace";
@@ -305,7 +306,7 @@
 
 <svelte:window onkeydown={(event) => { begun(event); escape(event); }} onpointerdowncapture={(event) => { by(event); if (menu && !(event.target as Element).closest?.(".more")) menu = false; }} />
 
-<div bind:this={host} bind:clientHeight={high} class="writing" class:fresh class:down in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
+<div bind:this={host} bind:clientHeight={high} class="writing" class:fresh class:down in:fadeIn|global={{ delay: unmoved() ? 0 : 90 }} out:fadeOut|global>
   {#if rests}<Rest top={bed} bottom={high - foot} {foot} beside={beside ? Math.max(0, place.w - place.read.left) + 90 : 0} />{/if}
   <!-- (A press beside the text or under it writes on at its end. By keys the text itself is where one writes.) -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
