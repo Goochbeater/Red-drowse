@@ -25,7 +25,7 @@
   }
 
   /** What stands in the way of saving, in words. (A chat that went on in another tab, or was deleted there, says so itself.) */
-  const said = (error: unknown): string => error instanceof ConversationLibraryError && (error.code === "STALE_RECORD" || error.code === "NOT_FOUND") ? error.message : chatOr("This chat could not be saved. Keep this page open and save a backup.", "This text could not be saved. Keep this page open and save a backup.");
+  const said = (error: unknown): string => error instanceof ConversationLibraryError && (error.code === "STALE_RECORD" || error.code === "NOT_FOUND") ? (error.code === "STALE_RECORD" ? chatOr(error.message, "A newer version of this text is already saved. Open it from what is saved, or save this one as a new text.") : error.message) : chatOr("This chat could not be saved. Keep this page open and save a backup.", "This text could not be saved. Keep this page open and save a backup.");
 
   async function flush(): Promise<void> {
     if (timer !== null) clearTimeout(timer);
