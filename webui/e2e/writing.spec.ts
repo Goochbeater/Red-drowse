@@ -83,6 +83,27 @@ test("what is steered can be held against the same without it", async ({ page })
   await expect(text(page)).toHaveValue(steered);
 });
 
+test("its words go to the loom and back, and it is written on from a word there", async ({ page }) => {
+  await open(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await text(page).fill(BEGINNING);
+  await goOn(page);
+  const flies = page.locator(".crossing > span"), passage = page.locator(".loom .passage.on").last();
+  await press(page, "Loom");
+  await expect(flies.first()).toBeAttached();
+  await expect(flies).toHaveCount(0);
+  await expect(passage.locator(".lines")).toBeVisible();
+  // A word of what the model wrote: what is written from here on comes after it.
+  const at = await passage.locator(".column > div").first().evaluate((line) => { const range = document.createRange(), node = line.firstChild!, { index, 0: word } = [...node.nodeValue!.matchAll(/\S+/g)][2]; range.setStart(node, index); range.setEnd(node, index + word.length); const box = range.getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2, before: node.nodeValue!.slice(0, index + word.length).trim() }; });
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator(".fork")).toBeVisible();
+  await press(page, "Write here");
+  await expect(flies).toHaveCount(0);
+  await expect(text(page)).toHaveValue(new RegExp(`${at.before.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  await expect(text(page)).toBeFocused();
+  await expect(page.getByRole("button", { name: "Bring back", exact: true })).toBeVisible();
+});
+
 test("by keys alone the text is written, gone on with, stopped and taken back", async ({ page }) => {
   await open(page);
   await page.locator("body").press("T");

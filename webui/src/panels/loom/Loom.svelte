@@ -480,6 +480,7 @@
     const well: Point = run === "across" ? [from[0] - 4200, from[1]] : run === "down" ? [from[0], from[1] - 4200] : [from[0], from[1] + 1500];
     out.push({ key: "loom:well", at: along(evenly([well, from], 12), () => FULL * slim), lights: 2600, from: 0, to: 0, world: true, carried: true, loose: 0, gather: 1, grain: 0.62, bed: 0.12, speed: 40, fade: 0.001, light: calm ? 0.3 : 1 });
     for (const one of laid.all) {
+      if (alone && !one.on) continue;
       const [x, y, down] = spot(one), up = one.up ? spot(one.up) : from, sign = `${run}|${slim}|${x.toFixed(1)}|${y.toFixed(1)}|${down.toFixed(1)}|${one.w}|${one.h}|${one.lane.toFixed(2)}|${one.half.toFixed(2)}|${up[0].toFixed(1)}|${up[1].toFixed(1)}|${up[2]?.toFixed(1)}|${one.up?.w}|${one.up?.h}|${one.kids.length > 0}|${one.up?.kids.length}|${one.live || !one.kids.length ? one.lines.at(-1)?.wide.toFixed(0) : ""}`;
       let own = courses.get(one.key);
       if (!own || own.sign !== sign) { const points = streamOf(one, run, from, spot); own = { sign, ...(() => { const parts = partsOf(one, run, points); return { at: parts.map((some) => along(some, () => one.half * slim)), long: parts.map(longOf) }; })() }; }
@@ -487,7 +488,7 @@
       const lit = one.on || lineage.has(one.key), found = sought?.has(one.key) ?? false, a = (far.get(one.key) ?? 0) / most, b = Math.min(1, ((far.get(one.key) ?? 0) + one.lines.length) / most);
       const { at: parts, long } = own, n = parts.length;
       const hue = (line: number) => a + (b - a) * (n > 1 ? line / one.lines.length : line ? 1 : 0);
-      parts.forEach((at, i) => out.push({ key: i ? `loom:${one.key}/${i}` : `loom:${one.key}`, at, lights: Math.min(7000, long[i] * one.half * 1.4), from: hue(one.columns[i].from), to: hue(i < n - 1 ? one.columns[i].to : one.lines.length), world: true, carried: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: 0.001, tail: one.kids.length || i < n - 1 ? 0 : 39, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : alone ? 0.0001 : lit ? 0.95 : 0.6 }));
+      parts.forEach((at, i) => out.push({ key: i ? `loom:${one.key}/${i}` : `loom:${one.key}`, at, lights: Math.min(7000, long[i] * one.half * 1.4), from: hue(one.columns[i].from), to: hue(i < n - 1 ? one.columns[i].to : one.lines.length), world: true, carried: true, loose: 0, gather: 1, grain: 0.62, bed: 0.16, speed: 40, fade: 0.001, tail: one.kids.length || i < n - 1 ? 0 : 39, pale: calm ? (found ? 0 : 0.92) : one.on ? 0 : lit ? 0.12 : 0.62, light: calm ? (found ? 1.1 : 0.3) : one.on ? 1 : lit ? 0.95 : 0.6 }));
     }
     courses = next;
     for (const way of nearly) {
@@ -652,7 +653,8 @@
     });
   });
   // What is lit changes without anything moving.
-  $effect(() => { void lineage; void sought; void alone; void over?.way; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
+  $effect(() => { if (!alone) untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.6, swerve: 0.05 }); }); });
+  $effect(() => { void lineage; void sought; void over?.way; void loomTree.activePath; untrack(() => { if (keysNow) scene?.lay(lay(), { seconds: 0.4, swerve: 0 }); }); });
   // (What it is drawn on may come after it has been worked out.)
   $effect(() => { if (scene) untrack(() => { if (tree.first.length) { scene!.look(cam.view(), Math.pow(cam.now.zoom, 0.45)); scene!.lay(lay(), { seconds: 1.3 }); if (crossing.on) grows(); } }); });
   /** Under words that come from their page the stream runs in from its beginning, in one piece. */
