@@ -15,7 +15,7 @@ export const noticeOut = (_node: Element): TransitionConfig => ({ duration: redu
 export const glass = glazed(undefined, { stays: true });
 
 /** What a notice never lies on: what one writes in or presses, and other notices. */
-const CLEAR = "form.composer, .dock form, .arrival .slot > *, .beside .foot, .generation-actions, .undos > *, .dock, [data-notices]";
+const CLEAR = "form.composer, form.writing-bar, .dock form, .arrival .slot > *, .beside .foot, .generation-actions, .undos > *, .dock, [data-notices]";
 /** Keeps a corner of the window for notices, over whatever stands there now. */
 export const afloat: Attachment<HTMLElement> = (el) => {
   el.dataset.notices = "";
