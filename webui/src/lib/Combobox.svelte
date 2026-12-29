@@ -219,7 +219,7 @@
     color: var(--ink);
     font: var(--type-small);
   }
-  input:disabled, input:disabled + .caret { opacity: 0.4; cursor: default; }
+  input:disabled, input:disabled + .caret { color: var(--ink-off); cursor: default; }
   .caret {
     position: absolute;
     inset-inline-end: 0;

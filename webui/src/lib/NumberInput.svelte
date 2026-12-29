@@ -274,7 +274,7 @@
   }
   .sk-number-step:hover { background: var(--paper); color: var(--ink); }
 
-  .sk-number.is-disabled { opacity: 0.4; }
+  .sk-number.is-disabled { opacity: var(--off); }
 
   @media (max-width: 720px), (pointer: coarse) {
     .sk-number-input { min-height: 44px; padding-inline-end: var(--s3); }

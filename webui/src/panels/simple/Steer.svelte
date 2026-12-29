@@ -249,5 +249,5 @@
   .foot button { height: 44px; padding: 0 18px; border-radius: 22px; }
   .foot button:not(.go) { background: var(--wash2); }
   .foot .go { background: var(--ink); color: var(--paper); }
-  .foot .go:disabled { opacity: 0.5; }
+  .foot .go:disabled { opacity: var(--off); }
 </style>

@@ -29,7 +29,7 @@
     transition: color var(--fast) var(--ease), background-color var(--fast) var(--ease);
   }
   .steer:hover:not(:disabled) { color: var(--ink); background: var(--wash2); }
-  .steer:disabled { opacity: 0.4; cursor: default; }
+  .steer:disabled { color: var(--ink-off); cursor: default; }
   .steer:focus-visible { outline-offset: -2px; }
   @media (max-width: 720px), (pointer: coarse) {
     .steer { height: 44px; }

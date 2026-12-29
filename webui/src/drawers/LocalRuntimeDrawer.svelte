@@ -611,7 +611,7 @@
 
   /* Buttons: the one way forward filled, the rest quiet on paper, a follow-up as text. */
   button:not(:global(.icon)) { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: opacity var(--fast) var(--ease), background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
-  button:not(:global(.icon)):disabled { opacity: 0.4; cursor: default; }
+  button:not(:global(.icon)):disabled { opacity: var(--off); cursor: default; }
   button:not(:global(.icon)):active:not(:disabled) { scale: 0.97; }
   button.primary, button.danger { padding: 0 var(--s5); background: var(--ink); color: var(--paper); }
   button.quiet { padding: 0 var(--s2); background: transparent; color: var(--ink3); }

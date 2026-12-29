@@ -113,7 +113,7 @@
   }
   .sk-radio:active:not(:disabled) { scale: 0.97; }
   .sk-radio.is-selected { color: var(--ink); }
-  .sk-radio.is-disabled { opacity: 0.4; cursor: default; }
+  .sk-radio.is-disabled { color: var(--ink-off); cursor: default; }
   @media (hover: hover) { .sk-radio:hover:not(.is-disabled) { color: var(--ink); } }
   .sk-radio-control {
     display: inline-grid;

@@ -391,7 +391,7 @@
   }
   .sk-select-trigger:hover:not(:disabled),
   .sk-select.is-open .sk-select-trigger { background: var(--field-hover); }
-  .sk-select-trigger:disabled { opacity: 0.4; cursor: default; }
+  .sk-select-trigger:disabled, .sk-select-trigger:disabled :is(.is-placeholder, .sk-select-caret) { color: var(--ink-off); cursor: default; }
   /* Logprob has no red: an invalid field darkens toward ink, and the form says why below it. */
   .sk-select-trigger[data-invalid] { background: color-mix(in oklab, var(--ink) 14%, var(--field)); }
 
@@ -458,7 +458,7 @@
   .sk-select-check { display: grid; flex: none; }
   .sk-select-opt.is-active { color: var(--ink); }
   .sk-select-opt.is-highlight:not(.is-disabled) { background: color-mix(in oklab, var(--ink) 6%, transparent); color: var(--ink); }
-  .sk-select-opt.is-disabled { opacity: 0.4; cursor: default; }
+  .sk-select-opt.is-disabled { color: var(--ink-off); cursor: default; }
 
   @media (max-width: 720px), (pointer: coarse) {
     .sk-select-trigger, .sk-select-opt { min-height: 44px; }

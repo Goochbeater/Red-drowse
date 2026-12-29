@@ -190,7 +190,7 @@
   }
   .item[aria-current="page"] { color: var(--ink); }
   .item:active:not(:disabled) { scale: 0.97; }
-  .item:disabled { opacity: 0.4; cursor: default; }
+  .item:disabled { color: var(--ink-off); cursor: default; }
   .item:focus-visible { outline-offset: -2px; }
   @media (hover: hover) { .item:hover:not(:disabled) { color: var(--ink); background: color-mix(in oklab, var(--tint) 9%, transparent); } }
   .extra { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1); padding: var(--s1) var(--s1) var(--s1) var(--s3); color: var(--ink2); font: var(--type-control); }

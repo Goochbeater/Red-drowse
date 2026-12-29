@@ -239,7 +239,7 @@
   .tokens button { max-width: 100%; padding: 2px 6px; border: 0; border-radius: var(--r-chip); background: var(--paper); color: var(--ink2); font: var(--type-small); white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .passage:not(.branch-point) .tokens button { background: var(--wash); }
   .tokens button:hover:not(:disabled) { color: var(--ink); background: var(--wash2); }
-  .tokens button:disabled { opacity: 0.4; cursor: default; }
+  .tokens button:disabled { color: var(--ink-off); cursor: default; }
   .context { color: var(--ink2); }
   form { display: grid; gap: var(--s3); }
   textarea { width: 100%; min-height: 120px; padding: var(--s3) var(--s4); border: 0; border-radius: var(--r-box); background: var(--wash); color: var(--ink); font: var(--type-body); resize: vertical; }

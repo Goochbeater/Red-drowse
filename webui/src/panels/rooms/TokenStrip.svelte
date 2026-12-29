@@ -189,7 +189,7 @@
   .whole { height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); white-space: nowrap; cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .whole:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
   .whole[aria-pressed="true"] { background: color-mix(in oklab, var(--tint) 16%, var(--paper)); color: var(--ink); }
-  .whole:disabled { cursor: default; opacity: 0.4; }
+  .whole:disabled { color: var(--ink-off); cursor: default; }
   .steps { display: inline-flex; gap: var(--s1); }
   .status { min-width: 0; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
 
