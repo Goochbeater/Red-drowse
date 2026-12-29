@@ -151,7 +151,8 @@
     const { text, typing } = handover.take();
     untrack(() => { if (text && !dirty) write(bufferText + joined(bufferText, text)); if (typing) void tick().then(() => textareaRef?.focus()); });
   });
-  onMount(() => handover.writes(() => (dirty && draft.startsWith(bufferText) ? draft.slice(bufferText.length).trimStart() : "")));
+  // (There a text is one piece, and goes along as a whole: what was written at its end, and what was changed in it.)
+  onMount(() => handover.writes(() => (dirty ? draft : "")));
 
   onMount(() => registerRawBufferController({
     read: () => ({ text: draft, dirty, busy: committing || preparingSelection, selection: selection ? { start: selection.start, end: selection.end } : null }),

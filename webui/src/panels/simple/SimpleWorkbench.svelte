@@ -4,7 +4,7 @@
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { expand, fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import { handover } from "../../lib/handover.svelte";
-  import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, effectiveRawMode, genStatus, setGenUiMode } from "../../lib/stores/chat.svelte";
   import { loomNavigate, loomTree } from "../../lib/stores/loom.svelte";
   import { held } from "../../lib/loom/ways.svelte";
   import { sendFork, sendGenerate, sendStop, sendSubmit, sendTextFork } from "../../lib/stores/ws.svelte";
@@ -51,9 +51,12 @@
   const unfolded = $derived.by(() => { const now = foot; return dock && strip ? dock.clientHeight + Math.max(0, strip.scrollHeight - strip.clientHeight) : now; });
 
   // What was being written when the app opened, or in Technical, is gone on with here.
-  $effect(() => { if (!handover.given) return; const { text, typing } = handover.take(); untrack(() => { if (writes) page.type(page.text + text); else draft ||= text; if (typing) void tick().then(() => (writes ? paper : composer)?.focus()); }); });
+  $effect(() => { if (!handover.given) return; const { text, typing } = handover.take(); untrack(() => { if (writes) { if (text) page.type(text); } else draft ||= text; if (typing) void tick().then(() => (writes ? paper : composer)?.focus()); }); });
   // (What is typed on the page is put into the loom, and is there in every view.)
   onMount(() => handover.writes(() => (writes ? (void page.settle(), "") : draft)));
+
+  /** A chat model that went on with a text is talked to again. */
+  async function chatAgain(): Promise<void> { await page.settle(); setGenUiMode("chat"); await tick(); composer?.focus(); }
 
   const place = $derived(placed(w, h, top, shore));
   onMount(() => keyboard.watch());
@@ -281,7 +284,7 @@
 
   {#if viewMode.surface === "chat" || loomed}
     <div bind:this={dock} class="dock" class:settled={settled && !sizing} in:fadeIn={{ delay: 90 }} out:fadeOut inert={covered} bind:clientHeight={foot} style:top={middle === null ? undefined : `${middle}px`} style:bottom={middle === null ? undefined : "auto"} style:width="{wide + (place.narrow ? 0 : 24)}px" style:translate="{stands - (place.narrow ? 0 : 12)}px {-lift}px" class:lifted={lift > 0}>
-      {#if writes}<Tools narrow={wide < 560} tight={wide < 330} over={overField} onwrite={loomed ? () => void writeHere() : undefined} ongo={(at) => void paper?.go(at)} onways={(event) => void paper?.ways(event)} onstop={() => page.stop()} />
+      {#if writes}<Tools narrow={wide < 560} tight={wide < 330} over={overField} onwrite={loomed ? () => void writeHere() : undefined} ongo={(at) => void paper?.go(at)} onways={(event) => void paper?.ways(event)} onstop={() => page.stop()} onchat={() => void chatAgain()} />
       {:else}<SimpleComposer bind:this={composer} bind:value={draft} over={overField} ask={loomed && !empty ? "Ask from here" : null} {from} onfrom={simpleUi.loomFocusNodeId ? () => { simpleUi.loomFocusNodeId = null; } : undefined} onsend={(text) => void ask(text)} onstop={sendStop} oneditlast={() => conversation?.editLast()} />{/if}
     </div>
   {/if}

@@ -1,11 +1,11 @@
 <script lang="ts">
   // The bar under a text: what steers it, how much is written at a time, several ways on to choose from, and going on.
-  import { tick, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import { Icon, Segmented, expand, fadeIn, fadeOut } from "@stdlogits/logprob";
   import type { Long } from "../../lib/loom/ways.svelte";
   import { ready } from "../../lib/writing/spans";
   import { page } from "../../lib/writing/page.svelte";
-  import { genStatus, setGenUiMode } from "../../lib/stores/chat.svelte";
+  import { genStatus } from "../../lib/stores/chat.svelte";
   import { loomNavigate, loomTree } from "../../lib/stores/loom.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { steerRack } from "../../lib/stores/steering.svelte";
@@ -14,7 +14,7 @@
   import Chips from "../simple/Chips.svelte";
   import Bar from "./Bar.svelte";
 
-  let { narrow, tight = false, over: loom, ongo, onways, onstop, onwrite }: {
+  let { narrow, tight = false, over: loom, ongo, onways, onstop, onwrite, onchat }: {
     /** A phone has no room for all of it. */
     narrow: boolean;
     tight?: boolean;
@@ -24,6 +24,7 @@
     onways: (event: MouseEvent) => void;
     onstop: () => void;
     onwrite?: () => void;
+    onchat: () => void;
   } = $props();
   const HOW: { value: Long; label: string }[] = [{ value: "short", label: "Short" }, { value: "long", label: "Long" }, { value: "whole", label: "Full" }];
   const steering = $derived(steerRack.entries.size + (steerRack.readOnlyRecipe ? 1 : 0)), some = $derived(ready(page.text).trim().length > 0);
@@ -38,7 +39,7 @@
   const keep = (event: MouseEvent) => event.preventDefault();
 </script>
 
-{#snippet back()}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="It goes on with your text and answers nothing. Press to chat again" onclick={async () => { await page.settle(); setGenUiMode("chat"); await tick(); }}><span>Raw text</span></button>{/snippet}
+{#snippet back()}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="It goes on with your text and answers nothing. Press to chat again" onclick={onchat}><span>Raw text</span></button>{/snippet}
 {#snippet from()}<button type="button" class="tool" data-tip={told("Go on from the caret. What stands after it stays in the Loom")} onmousedown={keep} onclick={() => { if (here !== null) ongo(here); }}>From here</button>{/snippet}
 {#snippet ways()}<button type="button" class="tool" disabled={!some || page.busy} data-tip={told("Write three short ways on, to choose from")} onmousedown={keep} onclick={onways}>{#if tight}<Icon name="branch" size={16} /><span class="sr">3 ways</span>{:else}{page.fan ? "3 more" : "3 ways"}{/if}</button>{/snippet}
 
