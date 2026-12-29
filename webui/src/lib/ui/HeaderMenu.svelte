@@ -36,7 +36,7 @@
     if (!open) return;
     up = false;
     await tick();
-    if (menu && button) { const { top, right, bottom } = button.getBoundingClientRect(), high = menu.offsetHeight + 16; up = bottom + high > innerHeight && top > high; hung = { top: bottom, right: document.documentElement.clientWidth - right, bottom: innerHeight - top }; }
+    if (menu && button) { const { top, right, bottom } = button.getBoundingClientRect(), high = menu.offsetHeight + 16; up = bottom + high > innerHeight && top > high; hung = { top: bottom, right: Math.max(8, document.documentElement.clientWidth - right), bottom: innerHeight - top }; }
     menu?.querySelector<HTMLElement>("[role='menuitem']:not(:disabled)")?.focus({ preventScroll: true });
   }
 
