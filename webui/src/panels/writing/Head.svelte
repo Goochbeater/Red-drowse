@@ -43,11 +43,12 @@
   dl div { display: flex; flex-direction: column-reverse; }
   dt { color: var(--ink2); font: 500 14px/20px var(--text); }
   dd { margin: 0; color: var(--ink); font: 600 24px/30px var(--display); font-variant-numeric: tabular-nums; }
-  .facts p { margin-top: 10px; font-size: 15px; line-height: 22px; }
-  .go { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 12px; }
+  .facts p { margin-top: 14px; font-size: 15px; line-height: 22px; }
+  .go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
+  .go :global(.about) { margin-left: 0; }
   .look { height: 40px; padding: 0 18px; border-radius: 20px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink); }
   @media (hover: hover) { .more:hover, .look:hover { color: var(--ink); background: var(--wash); } }
   @media (max-width: 559px) { p { font-size: 16px; line-height: 24px; margin-top: 10px; } }
-  @media (max-height: 560px) { p { margin-top: 4px; font-size: 15px; line-height: 22px; } dl { margin-top: 8px; } }
+  @media (max-height: 560px) { p { margin-top: 4px; font-size: 15px; line-height: 22px; } dl { margin-top: 8px; } .facts p, .go { margin-top: 8px; } }
   @media (max-height: 380px) { .who > p { display: none; } }
 </style>
