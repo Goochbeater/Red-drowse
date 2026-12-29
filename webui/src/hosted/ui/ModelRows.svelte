@@ -139,6 +139,8 @@
   .kind { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 40px 0 8px; color: var(--ink); font: 600 18px/26px var(--display); }
   .kind span { color: var(--ink2); font: 500 14.5px/20px var(--text); }
   .compare { margin-top: 20px; }
+  /* (The table scrolls in its own box: the page never grows to it.) */
+  .compare :global(:is(.expander, .expander > .body)) { grid-template-columns: minmax(0, 1fr); }
   .scroll { overflow-x: auto; padding: 6px 0; }
   table { border-spacing: 0; font: 500 13.5px/20px var(--text); font-variant-numeric: tabular-nums; }
   th, td { padding: 8px 20px 8px 0; color: var(--ink2); text-align: start; white-space: nowrap; }

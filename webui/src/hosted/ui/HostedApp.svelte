@@ -150,7 +150,7 @@
   .skip-link { position: fixed; left: 16px; top: 12px; z-index: 60; padding: 10px 18px; border-radius: 20px; background: var(--ink); color: var(--paper); font: var(--type-control); translate: 0 -80px; }
   .skip-link:focus { translate: 0; }
   .app-shell { min-height: 100dvh; }
-  main { display: grid; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr); }
   /* (The same column as the chats, and the same heading in the same place: going from one to the other, only what is listed changes.) */
   .all { box-sizing: border-box; width: min(100%, calc(880px + 2 * var(--gutter))); margin: 0 auto; padding: clamp(20px, 6vh, 60px) var(--gutter) 112px; }
   .to { display: inline-flex; align-items: center; gap: 6px; height: 40px; margin: 0 0 20px -12px; padding: 0 16px 0 10px; border: 0; border-radius: 20px; background: none; color: var(--ink2); font: var(--type-control); cursor: pointer; }
