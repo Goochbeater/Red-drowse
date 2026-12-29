@@ -647,7 +647,7 @@
     {/if}
   </div>
 
-  <div class="panel" bind:this={panel_} style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{lying ? 24 : margin}px {outer}px">
+  <div class="panel" class:alone={!answer || !lens} bind:this={panel_} style:top="{narrow && !lying && answer && lens ? mh : 0}px" style:width={answer && lens ? `${panel}px` : "100%"} style:padding-inline="{lying ? 24 : margin}px {outer}px">
     {#if !answer}
       <div class="body"><h2>Nothing to follow yet</h2><p class="lead">Ask something. Every word of the answer then stands here with what led to it.</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("chat")}>Ask something</button></div>
     {:else if !lens}
@@ -753,6 +753,10 @@
   header p { margin: 0; color: var(--ink2); font: 500 15px/22px var(--text); font-variant-numeric: tabular-nums; }
   .part { margin: 6px 0 8px -4px; }
   .body { container-type: inline-size; flex: 1; min-height: 0; margin: 0 -10px; padding: 12px 10px 32px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 12px calc(100% - 32px), transparent); mask-image: linear-gradient(transparent, #000 12px calc(100% - 32px), transparent); }
+  /* (With nothing on the map, what there is to say stands in the middle, as in the loom.) */
+  .alone { align-items: center; justify-content: center; }
+  .alone .body { flex: none; box-sizing: border-box; width: min(440px, 100%); margin: 0 0 6vh; padding-block: 12px; -webkit-mask-image: none; mask-image: none; text-align: center; }
+  .alone .lead { margin-bottom: 22px; text-wrap: balance; }
   .lead, .rest { margin: 0 0 26px; color: var(--ink2); font: 400 16px/26px var(--text); text-wrap: pretty; }
   .lead p { margin: 0 0 14px; }
   .body h2 { margin-bottom: 8px; }
