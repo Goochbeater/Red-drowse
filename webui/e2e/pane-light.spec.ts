@@ -33,8 +33,7 @@ test("the edge of a notice has only the light that is beside it now, and none on
   }, `${river}/shed.ts`);
   await expect.poll(() => most(page)).toBeGreaterThan(0.5);
   await scrollTo(page, 3000);
-  await page.waitForTimeout(500);
-  expect(await most(page)).toBe(0);
+  await expect.poll(() => most(page), { timeout: 2000 }).toBe(0);
   expect(await page.evaluate(() => document.getElementById("notice")!.style.getPropertyValue("--shed"))).toBe("");
   // The picture hasn't been told anew: it is only beside the notice again.
   await scrollTo(page, 0);
