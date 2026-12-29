@@ -76,19 +76,24 @@ const FEWER = 0.55;
 const HAZE = 0.125;
 const WIDE = HEAD + SAMPLES, ROWS = 1024, STRIDE = 32, LEVELS = 5;
 
-const compile = (gl: WebGL2RenderingContext, sources: readonly [string, string], captured?: string[]): WebGLProgram => {
+/** Asked for, and not waited for: the browser may build it beside the page until something about it is asked. */
+const build = (gl: WebGL2RenderingContext, sources: readonly [string, string], captured?: string[]): WebGLProgram => {
   const program = gl.createProgram();
   for (const [n, type] of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].entries()) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, sources[n]);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
     gl.attachShader(program, shader);
   }
   if (captured) gl.transformFeedbackVaryings(program, captured, gl.INTERLEAVED_ATTRIBS);
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program) ?? "program");
   return program;
+};
+export type Built = Record<Name, WebGLProgram>;
+const everything = (gl: WebGL2RenderingContext): Built => ({ places: build(gl, [PLACES, NONE], ["place", "tone1"]), lights: build(gl, [LIGHTS, LIGHT]), threads: build(gl, [THREADS, THREAD]), beds: build(gl, [BEDS, BED]), marks: build(gl, [MARKS, MARK]), down: build(gl, [WHOLE, DOWN]), up: build(gl, [WHOLE, UP]), seen: build(gl, [WHOLE, SEEN]), slabs: build(gl, [SLABS, SLAB]), few: build(gl, [WHOLE, FEW]) });
+const checked = (gl: WebGL2RenderingContext, programs: Built): Built => {
+  for (const program of Object.values(programs)) if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error([gl.getProgramInfoLog(program), ...(gl.getAttachedShaders(program) ?? []).map((shader) => gl.getShaderInfoLog(shader))].filter(Boolean).join("\n") || "program");
+  return programs;
 };
 
 export function mulberry(seed: number): () => number {
@@ -223,19 +228,29 @@ export class River {
   room: readonly [number, number, number, number] | null = null;
   edge: readonly [number, number, number, number] = [0, 0, 0, 0];
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** What a river on this canvas is drawn with, built while the page goes on, where the browser can do that. Returns how to give it up. */
+  static ahead(canvas: HTMLCanvasElement, then: (built?: Built) => void): () => void {
+    const gl = hardware(canvas, "high-performance"), beside = gl?.getExtension("KHR_parallel_shader_compile");
+    if (!gl || !beside) { const own = setTimeout(then); return () => clearTimeout(own); }
+    const programs = everything(gl), all = Object.values(programs);
+    const look = () => { if (all.every((program) => gl.getProgramParameter(program, beside.COMPLETION_STATUS_KHR))) then(programs); else timer = setTimeout(look, 30); };
+    let timer = setTimeout(look, 30);
+    return () => { clearTimeout(timer); gl.getExtension("WEBGL_lose_context")?.loseContext(); };
+  }
+
+  constructor(canvas: HTMLCanvasElement, built?: Built) {
     this.canvas = canvas;
     this.gl = hardware(canvas, "high-performance");
     this.paint();
-    this.able = this.gl !== null && this.start();
+    this.able = this.gl !== null && this.start(built);
   }
 
-  private start(): boolean {
+  private start(built?: Built): boolean {
     const gl = this.gl!;
     this.spots.clear();
     this.sharp = null; this.glows = []; this.asked = this.copy = null;
     try {
-      this.programs = { places: compile(gl, [PLACES, NONE], ["place", "tone1"]), lights: compile(gl, [LIGHTS, LIGHT]), threads: compile(gl, [THREADS, THREAD]), beds: compile(gl, [BEDS, BED]), marks: compile(gl, [MARKS, MARK]), down: compile(gl, [WHOLE, DOWN]), up: compile(gl, [WHOLE, UP]), seen: compile(gl, [WHOLE, SEEN]), slabs: compile(gl, [SLABS, SLAB]), few: compile(gl, [WHOLE, FEW]) };
+      this.programs = checked(gl, built ?? everything(gl));
     } catch (error) { console.warn("[river] could not start", error); this.programs = null; return false; }
     const float = gl.getExtension("EXT_color_buffer_float"), half = gl.getExtension("EXT_color_buffer_half_float");
     this.format = float || half ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
@@ -310,17 +325,18 @@ export class River {
     const random = mulberry(model.seed ?? 20261225);
     const per = model.units.map((n) => Math.max(n ? 1 : 0, Math.round(n / this.stands)));
     this.count = model.layers * per.reduce((sum, n) => sum + n, 0);
-    this.fact = new Uint8Array(4 * this.count);
+    const fact = this.fact = new Uint8Array(4 * this.count);
     let i = 0;
     for (let layer = 0; layer < model.layers; layer += 1) {
       for (let kind = 0; kind < 3; kind += 1) for (let n = 0; n < per[kind]; n += 1, i += 1) {
-        this.fact[4 * i] = layer;
-        this.fact[4 * i + 1] = Math.floor(random() * 256);
-        this.fact[4 * i + 3] = kind;
+        fact[4 * i] = layer;
+        fact[4 * i + 1] = random() * 256;
+        fact[4 * i + 3] = kind;
       }
     }
-    this.order = Uint32Array.from({ length: this.count }, (_, n) => n);
-    for (let n = this.count - 1; n > 0; n -= 1) { const m = Math.floor(random() * (n + 1)); [this.order[n], this.order[m]] = [this.order[m], this.order[n]]; }
+    const order = this.order = new Uint32Array(this.count);
+    for (let n = 0; n < this.count; n += 1) order[n] = n;
+    for (let n = this.count - 1; n > 0; n -= 1) { const m = Math.floor(random() * (n + 1)), one = order[n]; order[n] = order[m]; order[m] = one; }
     this.course = new Uint16Array(this.count).fill(NOWHERE);
     this.unlit = new Uint8Array(this.count).fill(1);
     this.there = new Uint8Array(this.count);
@@ -342,7 +358,8 @@ export class River {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.where);
     gl.bufferData(gl.ARRAY_BUFFER, this.course, gl.DYNAMIC_DRAW);
     const random = mulberry(7), first = new Float32Array(this.count * 8), { w, h } = this.size;
-    for (let i = 0; i < this.count; i += 1) first.set([random() * w, random() * h, 0.55, 0, this.fact[4 * i] / Math.max(1, this.model!.layers - 1), 0, 0, 0], 8 * i);
+    const deep = Math.max(1, this.model!.layers - 1), { fact } = this;
+    for (let i = 0, at = 0; i < this.count; i += 1, at += 8) { first[at] = random() * w; first[at + 1] = random() * h; first[at + 2] = 0.55; first[at + 4] = fact[4 * i] / deep; }
     for (const state of this.states) { gl.bindBuffer(gl.ARRAY_BUFFER, state); gl.bufferData(gl.ARRAY_BUFFER, first, gl.DYNAMIC_COPY); }
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     this.known = 1; this.leaps = 2; this.rate = 0;

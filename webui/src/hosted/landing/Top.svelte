@@ -33,7 +33,7 @@
   $effect(() => { const on = canvas; if (on) return untrack(() => run(on)); });
 
   function run(canvas_: HTMLCanvasElement): () => void {
-    let sea: Sea | null = null, eye: Eye = { horizon: 1, lens: 1, high: 4, along: 0 }, box = { w: 1, h: 1 }, grade = 0, frame = 0, last = 0, risen = 0, seen = true, along = 0, clock = 40, late: number[] = [], stop = false;
+    let sea: Sea | null = null, eye: Eye = { horizon: 1, lens: 1, high: 4, along: 0 }, box = { w: 1, h: 1 }, grade = 0, frame = 0, last = 0, risen = 0, seen = true, along = 0, clock = 40, late: number[] = [], uneven = 0, stop = false;
     const still = reducedMotion();
     const small = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
     const style = () => { const own = getComputedStyle(name); return { font: `${own.fontWeight} ${own.fontSize} ${own.fontFamily}`, spacing: own.letterSpacing === "normal" ? "0px" : own.letterSpacing }; };
@@ -63,7 +63,7 @@
     };
     const fade = () => Math.min(140, box.h * 0.115);
     const wake = () => { if (!sea || stop) return; if (still) { sea.draw(clock, eye, fade()); return; } if (!frame && seen && !document.hidden && !away()) { last = 0; frame = requestAnimationFrame(step); } };
-    const weigh = (ms: number) => { late.push(ms); if (late.length < 45) return; const middle = late.sort((a, b) => a - b)[22]; late = []; if (middle > 25 && grade < GRADES.length - 1) { grade += 1; lay(); } };
+    const weigh = (ms: number) => { late.push(ms); if (late.length < 45) return; const middle = late.sort((a, b) => a - b)[22], often = late[33] > 24 && late[33] > middle * 1.5; late = []; uneven = often ? uneven + 1 : 0; if ((middle > 25 || uneven > 1) && grade < GRADES.length - 1) { grade += 1; uneven = 0; lay(); } };
     const start = () => {
       if (!look.plain) try { sea = new Sea(canvas_); if (!sea.able) sea = null; } catch (error) { console.warn("[sea] could not start", error); sea = null; }
       if (sea && !still) { risen = 0; sea.dawn = 0; } else if (!sea && !still) canvas_.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });

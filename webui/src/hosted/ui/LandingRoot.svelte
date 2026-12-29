@@ -10,11 +10,16 @@
   let { controller }: { controller?: HostedShellController } = $props();
   let App = $state.raw<Component<{ controller?: HostedShellController }> | null>(null), home = $state(true), opening = false;
 
-  type Parts = [typeof import("./HostedRoot.svelte"), typeof import("../runtime/networkState"), typeof import("../landing/crossing"), typeof import("../../lib/river/stage.svelte")];
+  type Parts = [typeof import("./HostedRoot.svelte"), typeof import("../runtime/networkState"), typeof import("../landing/crossing"), typeof import("../../lib/river/stage.svelte"), typeof import("./modelShapes"), typeof import("./entryMemory")];
   let loading: Promise<Parts> | null = null;
-  const load = (): Promise<Parts> => (loading ??= Promise.all([import("./HostedRoot.svelte"), import("../runtime/networkState"), import("../landing/crossing"), import("../../lib/river/stage.svelte")]));
+  const load = (): Promise<Parts> => (loading ??= Promise.all([import("./HostedRoot.svelte"), import("../runtime/networkState"), import("../landing/crossing"), import("../../lib/river/stage.svelte"), import("./modelShapes"), import("./entryMemory")]));
   /** Somebody may press it soon: what it takes is fetched, and made ready to draw with. */
-  function near(hand: ReturnType<Home["hand"]>): void { void load().then(([, , , { pictures }]) => { if (home && !opening) { pictures.ready(); hand?.ready?.(); } }).catch(() => { loading = null; }); }
+  function near(hand: ReturnType<Home["hand"]>): void { void load().then(([, , , { pictures }, { shapeOf }, { readEntryMemory }]) => {
+    if (!home || opening) return;
+    // (With the lights of the model that is most likely shown there.)
+    const { layers, each, attention } = shapeOf(readEntryMemory()?.lastModelVariantId ?? (matchMedia("(max-width: 820px), (pointer: coarse)").matches ? "gemma3-270m" : "gemma3-1b"));
+    pictures.take({ layers, units: [each, attention, 0] }); pictures.ready(); hand?.ready?.();
+  }).catch(() => { loading = null; }); }
 
   async function open(parts: Home): Promise<void> {
     if (opening) return;
