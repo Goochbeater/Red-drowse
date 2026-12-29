@@ -5,7 +5,7 @@
 // It draws only while there is something to see move: less often at rest, not at all once nobody has touched the page for a
 // while, when the page is hidden, or for someone who asked for less motion. Where a device can't keep up it is given less.
 import { Soft, reducedMotion } from "@stdlogits/logprob";
-import { River, through, type Built, type Course, type Mark, type Model } from "./engine";
+import { River, through, type Built, type Course, type Field, type Mark, type Model } from "./engine";
 import { plain } from "./plain";
 import { places, type Given } from "./given";
 import { look } from "../look.svelte";
@@ -103,6 +103,14 @@ function quiet(run: () => void): () => void {
   return () => clearTimeout(own);
 }
 
+
+/** A field as it lies on the canvas, which begins farther up and to the left than its scene. (Always the same one, since the engine sees by that whether anything has changed.) */
+const beds = new WeakMap<Field, Field>();
+const moved = (field: Field, left: number, top: number): Field => {
+  const own = beds.get(field) ?? { ...field, cells: field.cells.map((one) => ({ ...one, x: one.x + left, y: one.y + top })) };
+  beds.set(field, own);
+  return own;
+};
 export class Stage {
   /** Whether it draws with light; with plain lines otherwise. Until something has been drawn nobody knows. */
   able = $state<boolean | null>(null);
@@ -252,7 +260,7 @@ export class Stage {
     still.width = this.canvas.width;
     still.height = this.canvas.height;
     try { still.getContext("2d")?.drawImage(this.canvas, 0, 0); } catch { /* (Only a picture on its way out.) */ }
-    Object.assign(still.style, { position: "absolute", inset: "0", width: "100%", height: "100%" });
+    Object.assign(still.style, { position: "absolute", inset: "0", width: "100%", height: "100%", opacity: "var(--light, 1)" });
     scene.still?.remove();
     scene.still = still;
     scene.host.append(still);
@@ -328,7 +336,7 @@ export class Stage {
   private get plain(): boolean { return this.always ? this.always === "lines" : look.plain; }
   private sheet(): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
-    Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
+    Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", opacity: "var(--light, 1)" });
     canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); if (this.canvas === canvas) this.again(); });
     return canvas;
   }
@@ -511,7 +519,7 @@ export class Stage {
       if (course.world || (!left && !top)) return course;
       const at = course.at.slice();
       for (let i = 0; i < at.length; i += 4) { at[i] += left; at[i + 1] += top; }
-      return { ...course, at };
+      return { ...course, at, ...(course.field && { field: moved(course.field, left, top) }) };
     };
     // (Its view is of the scene. The canvas begins farther up and to the left where the light goes out over the scene's sides.)
     const v = scene.view, ground = v && (left || top) ? new Float32Array([v[0] + left * v[2], v[1] + top * v[2], v[2], v[3] + left * v[5], v[4] + top * v[5], v[5], v[6] + left * v[8], v[7] + top * v[8], v[8]]) : v;
@@ -596,4 +604,4 @@ export const lines = new Stage({ large: 0, small: 0 }, undefined, "lines");
 /** A picture on a page that scrolls has one of its own, for as long as it is there: nothing has to be carried from one to the next, and each is drawn only while it is in sight. */
 export const onPage = (model?: Model): Stage => new Stage({ large: 240_000, small: 64_000 }, model, null, true);
 /** What immersive graphics look like, for someone who is choosing. */
-export const sample = new Stage({ large: 26_000, small: 14_000 }, { layers: 1, units: [26_000, 0, 0] }, "light");
+export const sample = new Stage({ large: 26_000, small: 14_000 }, { layers: 12, units: [2_200, 0, 0] }, "light");

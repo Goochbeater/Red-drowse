@@ -42,12 +42,11 @@
 {#if held && children}{@render children()}{/if}
 
 <style>
-  .unit { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  .unit { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; width: 100%; min-height: 56px; padding: 6px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .over { background: color-mix(in oklab, var(--own) 13%, transparent); }
   .mark { display: grid; justify-self: center; transition: opacity var(--glide) var(--ease); }
   .what, .which { transition: color var(--glide) var(--ease); }
-  .what { overflow: hidden; font: 600 16px/22px var(--text); white-space: nowrap; text-overflow: ellipsis; }
-  .held .what { white-space: normal; }
+  .what { overflow-wrap: anywhere; font: 600 16px/22px var(--text); text-wrap: pretty; }
   .quiet { color: var(--ink2); font-weight: 500; }
   .which { display: flex; gap: 8px; color: var(--ink3); font: 500 13.5px/18px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .which b { color: var(--ink); font-weight: 600; }
@@ -55,5 +54,5 @@
   .bar { display: block; width: 64px; height: 6px; transition: opacity var(--glide) var(--ease); }
   .bar i { display: block; height: 100%; border-radius: 3px; background: var(--own); transition: width var(--glide) var(--ease); }
   /* (As tall with a short label, or none yet, as with one of two lines: nothing under it moves when it comes.) */
-  @container (max-width: 540px) { .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; } .unit { grid-template-columns: 18px minmax(0, 1fr) auto; align-content: center; min-height: 76px; row-gap: 1px; } .which { grid-column: 2; grid-row: 2; } .bar { grid-column: 3; grid-row: 1 / span 2; width: 56px; } .mark { grid-row: 1 / span 2; } }
+  @container (max-width: 540px) { .unit { grid-template-columns: 18px minmax(0, 1fr) auto; align-content: center; min-height: 76px; row-gap: 1px; } .which { grid-column: 2; grid-row: 2; } .bar { grid-column: 3; grid-row: 1 / span 2; width: 56px; } .mark { grid-row: 1 / span 2; } }
 </style>

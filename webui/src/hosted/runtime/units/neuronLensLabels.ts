@@ -6,6 +6,7 @@
 // Layers are fetched lazily on demand, held in an in-memory LRU and cached via Cache Storage
 // when available so repeat inspections stay instant and work offline once fetched.
 
+import { whole } from "../../../lib/brief";
 import type { UnitKind } from "../../../lib/unitTerms";
 
 export const NEURON_LENS_ORIGIN = "https://data.neuron-lens.com";
@@ -331,7 +332,8 @@ function poleLabel(
   row: RawUnitRow,
   pole: "+" | "-",
 ): BrowserUnitLabel | null {
-  const text = (pole === "+" ? row[1] : row[2])?.trim() ?? "";
+  // (A layer's table cuts a long name off.)
+  const said = (pole === "+" ? row[1] : row[2])?.trim() ?? "", text = ref.kind === "qk" ? said.split(" → ").map(whole).join(" → ") : whole(said);
   if (!text) return null;
   const flags = row[4] ?? 0;
   const conf = pole === "+" ? (row[5] ?? null) : (row[6] ?? null);
@@ -359,9 +361,9 @@ function headLabel(
   ref: { kind: "head"; layer: number; index: number; deltanet?: boolean },
   row: RawHeadRow,
 ): BrowserUnitLabel | null {
-  const fires = row[3]?.trim() || null;
-  const attends = row[4]?.trim() || null;
-  const writes = row[5]?.trim() || null;
+  const fires = whole(row[3]?.trim() ?? "") || null;
+  const attends = whole(row[4]?.trim() ?? "") || null;
+  const writes = whole(row[5]?.trim() ?? "") || null;
   if (!fires && !attends && !writes) return null;
   const fc = typeof row[6] === "number" ? row[6] : null;
   const ac = typeof row[7] === "number" ? row[7] : null;

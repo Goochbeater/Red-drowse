@@ -256,7 +256,8 @@
   let following = false, looked = false;
   /** Nobody has moved it since it was opened: it still fits itself to the room there is. (The field grows a line as the loom comes.) */
   let fresh = true;
-  $effect(() => { if (scene) { scene.ceiling = place.top + 4; scene.floor = foot ? place.h - foot - 14 : null; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
+  // (What stands at the foot is glass: words end above it, and light goes on under it and comes out on the other side.)
+  $effect(() => { if (scene) { scene.floor = null; scene.ceiling = place.top + 4; scene.wall = beside && !place.narrow ? room.right + 14 : null; wake(); } });
 
   /** Where to look for one column to stand at the window's left, at a zoom. */
   const column = (zoom: number): number => laid.box.left + (middle[0] - margin) / zoom;

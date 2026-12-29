@@ -85,7 +85,7 @@
   .says { display: grid; align-content: start; gap: 6px; max-width: 36em; margin-top: 20px; color: var(--ink2); font: 400 16px/24px var(--text); }
   /* (Its label may come a moment later: the words under it are where they will be already.) */
   .roomy { min-height: 78px; }
-  .says p { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; text-wrap: pretty; }
+  .says p { margin: 0; text-wrap: pretty; }
   .says b { color: var(--ink); font-weight: 600; }
   ul { margin: 0; padding: 0; list-style: none; }
   li { position: absolute; left: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; cursor: default; }

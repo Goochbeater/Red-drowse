@@ -339,8 +339,8 @@
   .group p, .note, .lead { line-height: 26px; }
   .lead { margin-bottom: 28px; }
   .where { width: calc(100% + 20px); margin: 0 -10px; padding: 7px 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink2); font: 400 16px/24px var(--text); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
-  .met { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .where span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .met { max-width: 100%; overflow-wrap: anywhere; text-wrap: pretty; }
+  .where span { display: block; overflow-wrap: anywhere; text-wrap: pretty; }
   mark { margin: 0 1px; padding: 2px 4px; border-radius: 6px; background: color-mix(in oklab, var(--own) var(--by), transparent); color: var(--ink); font-weight: 600; }
   .rows { margin-bottom: 28px; }
   .rows h3 { margin: 0 0 8px; }

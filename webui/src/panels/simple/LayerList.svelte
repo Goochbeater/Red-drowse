@@ -4,6 +4,8 @@
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { peakKey, unitAt, type Bounds, type Kinds, type Peaks } from "../../lib/simple/field";
   import type { UnitKind } from "../../lib/unitTerms";
+  import { brief } from "../../lib/brief";
+  import { textWidth } from "../../lib/ui/textWidth.svelte";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
 
   let { layer, layers, kinds, peaks, bounds, order, selected, over = $bindable(null), scroller, say, told, want, onpick }: {
@@ -25,7 +27,10 @@
     onpick: (id: string, pole: "+" | "-" | null) => void;
   } = $props();
 
-  const HIGH = 46, depth = $derived(layer / Math.max(1, layers - 1));
+  /** (Two lines are what a row holds. The card on the map tells all of it.) */
+  let across = $state(0);
+  const shortly = (text: string): string => brief(text, (some) => textWidth(some, 15, { weight: 600, family: "--text" }) <= 1.8 * (across - 158)) ?? text;
+  const HIGH = 54, depth = $derived(layer / Math.max(1, layers - 1));
   interface Row { kind: UnitKind; index: number; gold: boolean; value: number | null; share: number }
   const rows = $derived.by(() => {
     const out: Row[] = [];
@@ -58,13 +63,13 @@
   $effect(() => { const now = shown.map(({ id, kind }) => ({ unit: id, kind })); clearTimeout(calm); calm = setTimeout(() => want(now), 90); return () => clearTimeout(calm); });
 </script>
 
-<div bind:this={list} class="list" style:height="{rows.length * HIGH}px">
+<div bind:this={list} bind:clientWidth={across} class="list" style:height="{rows.length * HIGH}px">
   {#each shown as { id, kind, index, gold, value, share, pole, at } (id)}
     {@const name = say(id, kind, pole)}{@const tint = (gold ? depthTint2 : depthTint)(depth) ?? "var(--tint)"}
     <button type="button" class:over={over === id} class:on={selected === id} style:top="{at * HIGH}px" style:--own={tint} data-unit={id}
       onpointerenter={(event) => { if (event.pointerType !== "touch") over = id; }} onpointerleave={() => { if (over === id) over = null; }} onclick={() => onpick(id, value ? pole : null)}>
       <UnitMark {kind} {tint} fitted={gold} late={(index % 7) * 0.7} unit={id} size={11} />
-      <b class:quiet={!name.sure}>{name.text}</b>
+      <b class:quiet={!name.sure}>{shortly(name.text)}</b>
       <span>{kind === "mlp" ? "" : `${kind.toUpperCase()} `}{index}</span>
       {#if value !== null}<i role="img" aria-label={told(value, kind)}><em style:width="{Math.max(3, (share / longest) * 100)}%"></em></i>{/if}
     </button>
@@ -73,10 +78,10 @@
 
 <style>
   .list { position: relative; margin: 0 -10px; }
-  button { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
+  button { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 10px; border: 0; border-radius: var(--r-box); background: none; color: var(--ink); text-align: left; cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .over { background: color-mix(in oklab, var(--own) 13%, transparent); }
   .on { background: color-mix(in oklab, var(--own) 20%, transparent); }
-  b { flex: 1; min-width: 0; overflow: hidden; font: 600 15px/22px var(--text); white-space: nowrap; text-overflow: ellipsis; }
+  b { flex: 1; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; font: 600 15px/20px var(--text); }
   .quiet { color: var(--ink2); font-weight: 500; }
   span { color: var(--ink3); font: 500 13px/18px var(--text); font-variant-numeric: tabular-nums; }
   i { flex: none; width: 52px; height: 6px; }
