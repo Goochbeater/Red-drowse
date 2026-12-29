@@ -1,17 +1,17 @@
 <script lang="ts">
   // The one field: a pane of glass at the foot of the page, with the conversation passing under it. What is steering the
-  // next answer stands in it as chips, so nobody is surprised by one. ↑ in an empty field edits the last message.
+  // next answer stands in it as chips (Chips). ↑ in an empty field edits the last message.
   import { tick, type Snippet } from "svelte";
   import { Icon, Pane, expand } from "@stdlogits/logprob";
-  import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { chips as chipsOf } from "../../lib/simple/recipe";
-  import { chatLog, effectiveRawMode, genStatus, setGenUiMode } from "../../lib/stores/chat.svelte";
+  import { genStatus } from "../../lib/stores/chat.svelte";
   import { patchSessionDefaults, samplingState, setSampling } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
-  import { removeSteerEntry, steerRack } from "../../lib/stores/steering.svelte";
+  import { steerRack } from "../../lib/stores/steering.svelte";
   import { simpleUi } from "../../lib/stores/mode.svelte";
   import { glazed, stir } from "../../lib/river/panes";
   import { caretAt } from "../../lib/simple/caret";
+  import Chips from "./Chips.svelte";
 
   let { value = $bindable(""), over, ask = null, from = null, onfrom, onsend, onstop, oneditlast }: {
     value?: string;
@@ -28,11 +28,8 @@
   } = $props();
 
   let field: HTMLTextAreaElement;
-  const base = $derived(effectiveRawMode()), begun = $derived(chatLog.turns.length > 0);
-  const thinks = $derived(Boolean(sessionState.info?.supports_thinking && sessionState.info.thinking_is_optional && !base));
+  const thinks = $derived(Boolean(sessionState.info?.supports_thinking && sessionState.info.thinking_is_optional));
   const thinking = $derived(Boolean(samplingState.thinking));
-  /** A model that answers questions, told in Technical to go on with a text. That is kept, and this is the way back from here. */
-  const raw = $derived(base && sessionState.info?.is_base_model !== true);
   const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture ?? null));
   const steering = $derived(chips.length + (steerRack.readOnlyRecipe ? 1 : 0));
   const ready = $derived(value.trim().length > 0);
@@ -82,22 +79,11 @@
   {#if from}
     <div class="from" transition:expand={{ duration: 200 }}><span>Going on from “{from}”</span>{#if onfrom}<button type="button" aria-label="Go on from the end instead" onclick={onfrom}><Icon name="close" size={13} /></button>{/if}</div>
   {/if}
-  {#if steering && !simpleUi.steerOpen}
-    <div class="chips" transition:expand={{ duration: 200 }}>
-      {#each chips as chip (chip.key)}
-        <span class="chip" data-catch style:--own={(chip.second ? depthTint2(chip.depth) : depthTint(chip.depth)) ?? "var(--tint)"}>
-          <button type="button" class="name" onclick={steer}>{chip.name} <span>{chip.amount}</span></button>
-          <button type="button" class="off" aria-label="Stop steering by {chip.name}" onclick={() => removeSteerEntry(chip.key)}><Icon name="close" size={12} /></button>
-        </span>
-      {/each}
-      {#if steerRack.readOnlyRecipe}<span class="chip" data-catch><button type="button" class="name" onclick={steer}>{steerRack.readOnlyRecipe}</button></span>{/if}
-    </div>
-  {/if}
-  <textarea bind:this={field} bind:value rows="1" placeholder={base ? (begun ? "Add to the text" : "Start writing") : ask ?? "Ask anything"} aria-label={base ? (begun ? "More of the text" : "The beginning of a text") : "Message"} onkeydown={key} oninput={typed}></textarea>
+  <Chips onsteer={steer} />
+  <textarea bind:this={field} bind:value rows="1" placeholder={ask ?? "Ask anything"} aria-label="Message" onkeydown={key} oninput={typed}></textarea>
   <div class="row">
     <button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} onclick={steer}><Icon name="sliders" size={16} /><span>Steer</span>{#if steering}<b>{steering}</b>{/if}</button>
     {#if thinks}<button type="button" class="tool" class:on={thinking} aria-pressed={thinking} data-tip={thinking ? undefined : "The model thinks before it answers"} onclick={think}><span>Think first</span></button>{/if}
-    {#if raw}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="It goes on with your text and answers nothing. Press to chat again" onclick={() => { setGenUiMode("chat"); void tick().then(focus); }}><span>Raw text</span></button>{/if}
     <button type="submit" class="send" class:stop={genStatus.active} disabled={!genStatus.active && !ready} aria-label={genStatus.active ? "Stop" : "Send"}>
       <span class:shown={!genStatus.active}><Icon name="arrowUp" size={18} /></span><span class:shown={genStatus.active}><Icon name="stop" size={16} /></span>
     </button>
@@ -132,15 +118,9 @@
   .send .shown { opacity: 1; scale: 1; }
   .from { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 0 14px; color: var(--ink2); font: var(--type-small); }
   .from span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .from button, .off { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 6px 2px; }
-  .chip { display: inline-flex; align-items: center; height: 32px; border-radius: 16px; background: color-mix(in oklab, var(--own, var(--tint)) 20%, transparent); color: var(--ink); font: var(--type-control); }
-  .name { height: 32px; max-width: 260px; padding: 0 2px 0 12px; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-  .name:last-child { padding-right: 12px; }
-  .name::first-letter { text-transform: uppercase; }
-  @media (pointer: coarse) { .chip, .name { height: 38px; } .chip { border-radius: 19px; } .off, .from button { width: 38px; height: 38px; } }
-  .name span { color: var(--ink2); font-variant-numeric: tabular-nums; }
-  @media (hover: hover) { .off:hover, .from button:hover { background: color-mix(in oklab, var(--tint) 13%, transparent); } }
+  .from button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+  @media (pointer: coarse) { .from button { width: 38px; height: 38px; } }
+  @media (hover: hover) { .from button:hover { background: color-mix(in oklab, var(--tint) 13%, transparent); } }
   /* In a window that is wide and short (a phone on its side, a Duo unfolded) the field and what stands under it are one row. */
   @media (max-height: 620px) and (min-width: 480px) {
     :global(form.composer) { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }

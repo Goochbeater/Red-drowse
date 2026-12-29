@@ -7,16 +7,18 @@
   import { Icon, Segmented, Soft, expand, fadeIn, fadeOut, reducedMotion, rise, stagger } from "@stdlogits/logprob";
   import type { ChatTurn, LoomNodeJSON } from "../../lib/types";
   import { kept as edited } from "../../lib/simple/joined";
-  import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
   import { endBelow, loomBranch, loomNavigate, loomRegenerateNode, loomTree } from "../../lib/stores/loom.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { runtimeClient } from "../../lib/runtime/client";
   import { replayCapabilities } from "../../lib/runtime/contracts";
   import { sendGenerate } from "../../lib/stores/ws.svelte";
   import { closeWordReading, openCircuit, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
-  import { captureTurnTops, firstDiffWordSplit, formatSteeringSummary, regroupTurns } from "../../lib/simple/wordReplace";
+  import { captureTurnTops, formatSteeringSummary, regroupTurns } from "../../lib/simple/wordReplace";
   import type { Place } from "../../lib/simple/place";
   import { sheet } from "../../lib/ink/change";
+  import { inMenu } from "../../lib/simple/menu";
+  import { heldAgainst } from "../../lib/simple/versus";
   import Glows, { type Glow } from "./Glows.svelte";
   import Reply from "./Reply.svelte";
 
@@ -37,7 +39,7 @@
   let copied = $state<number | null>(null);
 
   const turns = $derived(chatLog.turns);
-  const base = $derived(effectiveRawMode()), traces = $derived(replayCapabilities(runtimeClient.instruments).circuit);
+  const traces = $derived(replayCapabilities(runtimeClient.instruments).circuit);
   /** How much of the bottom is covered: by the field, or on a phone by the sheet over it. */
   const under = $derived(place.narrow && simpleUi.reading ? Math.max(foot, place.h - place.read.top) : foot);
   const last = $derived(turns.length - 1);
@@ -254,18 +256,6 @@
     simpleUi.versus = { plain: now.nodeId, steered: waiting };
     waiting = null;
   });
-  /** What two answers held against each other have in common, and the token at which this one leaves the other. */
-  function versus(turn: ChatTurn): { options: { value: string; label: string }[]; said: string; parts: number | null } | null {
-    const pair = simpleUi.versus;
-    if (!pair || !turn.nodeId || (turn.nodeId !== pair.plain && turn.nodeId !== pair.steered)) return null;
-    const plain = loomTree.nodes.get(pair.plain), steered = loomTree.nodes.get(pair.steered);
-    if (!plain || !steered) return null;
-    const { prefix, same } = firstDiffWordSplit(plain.text, steered.text), words = prefix.trim() ? prefix.trim().split(/\s+/).length : 0;
-    let parts: number | null = null, sum = 0;
-    if (!same) for (const [i, { text }] of (turn.tokens ?? []).entries()) { sum += text.length; if (sum > prefix.length && text.trim()) { parts = i; break; } }
-    return { options: [{ value: pair.plain, label: "As it is" }, { value: pair.steered, label: "Steered" }], parts, said: same ? "Word for word the same: this change did nothing here." : words ? `The same for ${words} ${words === 1 ? "word" : "words"}. Then they part.` : "They part at the first word." };
-  }
-
   function read(turnIdx: number, channel: "response" | "thinking", token: number): void {
     const open = simpleUi.reading;
     if (open && open.turnIdx === turnIdx && open.tokenIdx === token && open.channel === channel) closeWordReading();
@@ -274,20 +264,7 @@
   const pressed = (turnIdx: number, channel: "response" | "thinking") => (simpleUi.reading?.turnIdx === turnIdx && simpleUi.reading.channel === channel ? simpleUi.reading.tokenIdx : null);
   const focus = (node: HTMLTextAreaElement) => { node.focus(); node.setSelectionRange(node.value.length, node.value.length); fit(node); };
   const fit = (node: HTMLTextAreaElement) => { node.style.height = "auto"; node.style.height = `${Math.min(320, node.scrollHeight)}px`; };
-  /** The keyboard goes into the menu with it, and up and down in it. */
-  function menuKeys(node: HTMLElement) {
-    const all = (): HTMLElement[] => [...node.querySelectorAll<HTMLElement>("[role='menuitem']:not(:disabled)")];
-    // (It stays in the window and clear of what is above and below the chat: over the button where there is room, else under it, else beside it.)
-    const box = node.getBoundingClientRect(), by = node.parentElement!.getBoundingClientRect(), over = box.right - column.getBoundingClientRect().right, lack = place.top + 6 - box.top;
-    if (over > 0) node.style.left = `${-over}px`;
-    if (lack > 0) node.style.bottom = by.bottom + 12 + box.height < place.h - foot ? `${-box.height - 6}px` : `calc(100% + ${6 - lack}px)`;
-    all()[0]?.focus({ preventScroll: true });
-    node.addEventListener("keydown", (event) => {
-      const items = all(), at = items.indexOf(document.activeElement as HTMLElement), to = event.key === "ArrowDown" ? (at + 1) % items.length : event.key === "ArrowUp" ? (at - 1 + items.length) % items.length : event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : -1;
-      if (to >= 0) { event.preventDefault(); event.stopPropagation(); items[to]?.focus(); }
-      else if (event.key === "Tab") menu = null;
-    });
-  }
+  const menuKeys = (node: HTMLElement) => inMenu(node, { column, top: place.top, bottom: place.h - foot, close: () => { menu = null; } });
   function outside(event: PointerEvent): void { if (menu !== null && !(event.target as Element).closest?.(".more")) menu = null; }
 </script>
 
@@ -306,10 +283,10 @@
                 if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); void save(turn); }
                 if (event.key === "Escape") { event.stopPropagation(); simpleUi.editingNodeId = null; }
               }}></textarea>
-              <div class="acts end"><button type="button" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button><button type="submit" class="go">{base ? "Go on from this" : "Ask this instead"}</button></div>
+              <div class="acts end"><button type="button" onclick={() => { simpleUi.editingNodeId = null; }}>Cancel</button><button type="submit" class="go">Ask this instead</button></div>
             </form>
           {:else}
-            <p data-catch><span>{base ? turn.text.trim() : turn.text}</span></p>
+            <p data-catch><span>{turn.text}</span></p>
             <div class="acts end under">
               {@render pager(turn)}
               {#if !genStatus.active && turn.nodeId}<button type="button" onclick={() => edit(turn)}>Edit</button>{/if}
@@ -318,7 +295,7 @@
         </article>
       {:else if turn.role === "assistant"}
         {@const steered = formatSteeringSummary(turn.appliedSteering)}
-        {@const pair = pending ? null : versus(turn)}
+        {@const pair = pending ? null : heldAgainst(turn, simpleUi.versus, loomTree.nodes)}
         {@const cut = turn.finishReason === "length"}
         <article class="answer" class:newest={turnIdx === lastReply} class:open={menu === turnIdx} data-turn-key="t{turnIdx}" style:min-height={turnIdx === last ? `${Math.max(room, kept)}px` : undefined}>
           {#if turn.thinking || turn.thinkingTokens?.length}
@@ -337,8 +314,8 @@
           {#if !pending && turn.nodeId && turn.text}
             <div class="acts" in:fadeIn>
               {@render pager(turn)}
-              {#if cut || base}<button type="button" class="strong" disabled={genStatus.active} onclick={() => on(turn)}>Go on</button>{/if}
-              <button type="button" disabled={genStatus.active} onclick={() => again(turn)}>{base ? "Write again" : "Ask again"}</button>
+              {#if cut}<button type="button" class="strong" disabled={genStatus.active} onclick={() => on(turn)}>Go on</button>{/if}
+              <button type="button" disabled={genStatus.active} onclick={() => again(turn)}>Ask again</button>
               <button type="button" onclick={() => copy(turnIdx, turn.text)}>{copied === turnIdx ? "Copied" : "Copy"}</button>
               <div class="more">
                 <button type="button" aria-haspopup="menu" aria-expanded={menu === turnIdx} onclick={() => { menu = menu === turnIdx ? null : turnIdx; }}>More</button>
@@ -348,7 +325,7 @@
                     <button type="button" role="menuitem" onclick={() => { menu = null; simpleUi.shareTurnIdx = turnIdx; }}>Share as a picture</button>
                     {#if turn.appliedSteering?.trim()}<button type="button" role="menuitem" disabled={genStatus.active} onclick={() => unsteered(turn)}>Compare without steering</button>{/if}
                     <button type="button" role="menuitem" disabled={genStatus.active} onclick={() => three(turn)}>Write three more ways</button>
-                    {#if !cut && !base}<button type="button" role="menuitem" disabled={genStatus.active} onclick={() => on(turn)}>Go on from the end</button>{/if}
+                    {#if !cut}<button type="button" role="menuitem" disabled={genStatus.active} onclick={() => on(turn)}>Go on from the end</button>{/if}
                     <button type="button" role="menuitem" disabled={genStatus.active} onclick={() => edit(turn)}>Edit the reply</button>
                   </div>
                 {/if}

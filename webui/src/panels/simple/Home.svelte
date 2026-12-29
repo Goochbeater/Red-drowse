@@ -5,7 +5,6 @@
   import { onDestroy } from "svelte";
   import { Icon, expand, fadeIn, fadeOut } from "@stdlogits/logprob";
   import { sessionState } from "../../lib/stores/session.svelte";
-  import { effectiveRawMode } from "../../lib/stores/chat.svelte";
   import { openNeuron } from "../../lib/stores/mode.svelte";
   import { unitsAvailable } from "../../lib/stores/units.svelte";
   import { attentionCount, modelName } from "../../lib/simple/modelName";
@@ -24,7 +23,7 @@
 
   let { place, x, beside, foot, slot = $bindable(null) }: { place: Place; /** The chat's column. */ x: number; /** Something stands beside it. */ beside: boolean; /** How tall the field is. */ foot: number; /** Where the field is to stand, from the top; null: at the foot of the page. */ slot?: number | null } = $props();
 
-  const base = $derived(effectiveRawMode()), shape = $derived(sessionState.info?.architecture ?? null), layers = $derived(shape?.layers ?? 24), each = $derived(shape?.neurons_per_layer ?? 4096);
+  const shape = $derived(sessionState.info?.architecture ?? null), layers = $derived(shape?.layers ?? 24), each = $derived(shape?.neurons_per_layer ?? 4096);
   const here = runtimeClient.mode === "http" ? "It runs on your own machine." : "It runs in this browser. What you write stays on this device.";
   const attention = $derived(shape ? attentionCount(shape) : 0);
   const facts = $derived(shape?.neurons_per_layer ? [{ n: shape.layers * shape.neurons_per_layer, what: "neurons" }, ...(attention ? [{ n: attention, what: "attention neurons" }] : []), { n: shape.layers, what: "layers" }] : []);
@@ -79,7 +78,7 @@
   <River bind:scene edge={{ left: 0, top: 0, right: beside ? OUT : 0, bottom: 0 }} />
   <div class="who" bind:clientHeight={high} in:fadeIn={{ duration: 420 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>
-    <p>{base ? "Start writing and it keeps going. Press any word to see what else it could have said." : "Ask it anything. Press any word in the reply to see what else it could have said."}</p>
+    <p>Ask it anything. Press any word in the reply to see what else it could have said.</p>
     {#if !middle}{@render about()}{/if}
   </div>
   {#snippet river()}
