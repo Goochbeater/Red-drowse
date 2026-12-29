@@ -130,6 +130,7 @@
     {:else if block.kind === "pre"}<pre>{@render set(block.pieces)}</pre>
     {:else if block.kind === "quote"}<blockquote>{@render set(block.pieces)}</blockquote>
     {:else if block.kind === "rule"}<hr />
+    {:else if block.rows}<table class:many={block.rows[0].length > 4}><colgroup>{#each block.wide! as wide, c (c)}<col style:width="{wide.toFixed(2)}%" />{/each}</colgroup><thead><tr>{#each block.rows[0] as cell, c (c)}<th scope="col">{@render set(cell)}</th>{/each}</tr></thead><tbody>{#each block.rows.slice(1) as row, r (r)}<tr>{#each row as cell, c (c)}<td>{@render set(cell)}</td>{/each}</tr>{/each}</tbody></table>
     {:else}<p>{@render set(block.pieces)}</p>{/if}
   {/each}
 </div>
@@ -149,6 +150,11 @@
   /* (Code breaks its lines as the rest does: in a box that is scrolled by itself the mark of a pressed word would stay behind.) */
   pre { padding: var(--s3) var(--s4); border-radius: var(--r-box); background: color-mix(in oklab, var(--wash) 88%, transparent); font: 400 14.5px/23px var(--text); white-space: pre-wrap; tab-size: 2; font-variant-numeric: tabular-nums; }
   blockquote { padding-left: var(--s4); border-left: 3px solid var(--wash2); color: var(--ink2); }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9em; line-height: 1.5; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--wash2); text-align: left; vertical-align: top; }
+  th { color: var(--ink2); font-weight: 600; vertical-align: bottom; }
+  tr > :last-child { padding-right: 0; }
+  tbody tr:last-child > td { border-bottom: 0; }
   hr { width: 72px; height: 2px; border: 0; border-radius: 2px; background: var(--wash2); }
   .b { font-weight: 650; }
   .i { font-style: italic; }
@@ -166,5 +172,5 @@
   /* What marks the pressed word goes from one to the next along the line. */
   .chip { position: absolute; border-radius: 6px; background: var(--tint); pointer-events: none; }
   .chip.goes { transition: left var(--settle) var(--ease), top var(--settle) var(--ease), width var(--settle) var(--ease), height var(--settle) var(--ease); }
-  @media (max-width: 720px) { .reply { font-size: 16.5px; line-height: 27px; } }
+  @media (max-width: 720px) { .reply { font-size: 16.5px; line-height: 27px; } th, td { padding-right: 10px; } .many { font-size: 0.8em; } .many :is(th, td):not(:last-child) { padding-right: 8px; } }
 </style>
