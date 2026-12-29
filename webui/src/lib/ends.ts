@@ -26,12 +26,6 @@ export function endsWell(text: string, fits: (part: string) => boolean, more = f
 /** A piece of a text of so many letters at the most. */
 export const upTo = (text: string, most: number): string => (text.length <= most ? text : endsWell(text.slice(0, most + 40), (part) => part.length <= most, true));
 
-/** A text that comes cut already ("…" at its end), back to its last whole phrase. */
-export function mended(text: string): string {
-  const own = text.replace(/\s*(…|\.{3})$/u, "");
-  return own === text || !/\s/u.test(own) ? text : endsWell(`${own} …`, (part) => part.length <= own.length);
-}
-
 /** What stands around a place in a text, in whole words. */
 export function around(text: string, at: number, length: number, before: number, after: number): [string, string, string] {
   let from = Math.max(0, at - before), to = Math.min(text.length, at + length + after);
@@ -60,4 +54,19 @@ export function ends(node: HTMLElement, given: string | { text: string; /** It i
   set();
   void document.fonts?.ready.then(() => { if (node.isConnected) set(); });
   return { update(next: typeof given) { if (take(next)) set(); }, destroy() { sized.disconnect(); if (holder) delete holder.dataset.tip; } };
+}
+
+/** What a field says while it is empty, as much of it as goes into it. */
+export function hint(node: HTMLInputElement, whole: string) {
+  const pen = document.createElement("canvas").getContext("2d")!;
+  function set(): void {
+    const { font, paddingLeft, paddingRight } = getComputedStyle(node), room = node.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - 2;
+    pen.font = font;
+    node.placeholder = room > 0 ? endsWell(whole, (part) => pen.measureText(part).width <= room) : whole;
+  }
+  const sized = new ResizeObserver(set);
+  sized.observe(node);
+  set();
+  void document.fonts?.ready.then(() => { if (node.isConnected) set(); });
+  return { update(next: string) { whole = next; set(); }, destroy() { sized.disconnect(); } };
 }

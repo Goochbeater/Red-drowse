@@ -23,6 +23,8 @@
   /* The line a thumb runs along. */
   --way: color-mix(in oklab, var(--ink3) 70%, var(--paper));
 }
+/* (Where the page itself never scrolls no room is kept for a scrollbar: the light would end in a straight cut beside it.) */
+:root:has(.shell.is-simple, .arrival) { scrollbar-gutter: auto; }
 /* The wash surfaces that hold fields: the composer, an empty state, the phone's inspector sheet
  * (Workbench) and the composer's role plan (Chat). */
 .dw-compose, .dw-empty, .sheet, .turn-plan { --field: var(--wash2); --field-hover: var(--paper); }

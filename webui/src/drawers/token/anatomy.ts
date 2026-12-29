@@ -14,7 +14,7 @@ import type {
 import { formatP } from "./layers";
 import type { UnitKind } from "../../lib/unitTerms";
 import { unitTitle } from "../../lib/units";
-import { mended } from "../../lib/ends";
+import { whole } from "../../lib/brief";
 
 export type AnatomyColumn = "reads_as" | "attention" | "mlp" | "steering";
 
@@ -303,7 +303,7 @@ export function patternRows(
  *  QK neuron's key and query; the tip holds every part. */
 export function labelText(label: UnitLabelJSON | null | undefined, kind: UnitKind): { text: string; tip: string } | null {
   if (!label) return null;
-  const said = (part: string | null | undefined) => (part ? mended(part) : part);
+  const said = (part: string | null | undefined) => (part ? whole(part) : part);
   const text = said(label.writes ?? (kind === "head" ? label.attends : label.fires) ?? label.fires ?? label.attends ?? label.key ?? label.query) ?? null;
   if (!text) return null;
   const parts = [

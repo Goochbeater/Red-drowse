@@ -15,6 +15,7 @@
   // inspector shows it and arranged as its Neuron Lens page is (UnitView).
   // Without a bound catalog, one link leads to the Artifacts room's unit catalog.
   import { sessionState } from "../../lib/stores/session.svelte";
+  import { hint } from "../../lib/ends";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Icon, IconButton, MorphText, Segmented, Token, tokenParts } from "@stdlogits/logprob";
@@ -238,6 +239,7 @@
   const missing = $derived(q.mode === "id" && q.ref ? absentUnit(q.ref, sessionState.info?.architecture, fitsAttention()) : null);
   /** Two units this model has, as they are typed. */
   const like = $derived(kind === "attention" ? `L14${side}392` : `L14n392 or ${sessionState.info?.architecture?.attention_neurons ? "L3ov165" : "L3Q2"}`);
+  const asked = $derived(narrow.current ? `A word, or L14${kind === "attention" ? side : "n"}392` : `Search a word, or an ID like ${like}`);
   const rows = $derived.by((): Row[] => {
     if (q.mode === "id") {
       if (!q.ref || missing) return [];
@@ -426,7 +428,7 @@
         <Icon name="search" size={18} />
         <label class="sr-only" for="unit-q">Search units</label>
         <input id="unit-q" type="search" autocomplete="off" spellcheck="false" bind:this={search} value={query}
-          placeholder={narrow.current ? `A word, or L14${kind === "attention" ? side : "n"}392` : `Search a word, or an ID like ${like}`}
+          placeholder={asked} use:hint={asked}
           oninput={(e) => typed((e.currentTarget as HTMLInputElement).value)}
           onkeydown={(e) => { if (e.key === "Enter") commit(); if (e.key === "Escape" && query) { e.preventDefault(); clear(); } }} />
         {#if query}

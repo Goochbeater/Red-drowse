@@ -142,7 +142,7 @@
       <button type="button" class="dw-nodeRow" class:dw-indent={row.model} class:after={row.after}
         aria-current={row.node.id === loomTree.active_node_id ? "true" : undefined} onclick={() => void go(row)}>
         <span class="dw-pip" class:is-model={row.model}></span>
-        <span><span class="dw-snip" use:ends={{ text: row.snippet, quiet: true }}></span>{#if row.meta}<span class="meta">{row.meta}</span>{/if}</span>
+        <span><span class="dw-snip" use:ends={{ text: row.snippet, quiet: true }}>{row.snippet}</span>{#if row.meta}<span class="meta">{row.meta}</span>{/if}</span>
       </button>
     {/each}
   </div>
@@ -162,7 +162,7 @@
       {#each earlier as row (row.id)}
         <button type="button" class="dw-nodeRow chat" data-accent={row.accent ?? "purple"} aria-busy={opening === row.id} disabled={genStatus.active} onclick={() => void open(row)}>
           <span class="dw-pip"></span>
-          <span><span class="dw-snip" use:ends={row.name}></span>{#if row.threadCount > 1}<span class="meta">{row.threadCount} branches</span>{/if}</span>
+          <span><span class="dw-snip" use:ends={row.name}>{row.name}</span>{#if row.threadCount > 1}<span class="meta">{row.threadCount} branches</span>{/if}</span>
         </button>
       {/each}
     </div>

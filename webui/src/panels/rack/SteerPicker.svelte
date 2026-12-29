@@ -9,6 +9,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { Icon, Segmented, Tabs, tokenParts } from "@stdlogits/logprob";
   import { apiInstruments, describeError } from "../../lib/runtime/services";
+  import { hint } from "../../lib/ends";
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import { genStatus } from "../../lib/stores/chat.svelte";
   import { openDrawer } from "../../lib/stores/drawers.svelte";
@@ -283,7 +284,7 @@
   {:else}
     <form class="find" onsubmit={submit}>
       <label class="sr-only" for="steer-find">{KINDS.find((k) => k.value === kind)?.label}</label>
-      <input id="steer-find" type="search" autocomplete="off" spellcheck="false" bind:this={field} value={query} {placeholder}
+      <input id="steer-find" type="search" autocomplete="off" spellcheck="false" bind:this={field} value={query} {placeholder} use:hint={placeholder}
         inputmode={kind === "feature" && /^\d*$/u.test(query) ? "numeric" : undefined}
         oninput={(e) => typed((e.currentTarget as HTMLInputElement).value)} />
       {#if kind === "lens" && lensBoth}

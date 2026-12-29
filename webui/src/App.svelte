@@ -8,6 +8,7 @@
   import { onMount, tick } from "svelte";
   import { Icon, IconButton, Segmented, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
+  import { ends } from "./lib/ends";
   import { checkReadingData } from "./lib/stores/readingData.svelte";
   import { APP_MODES } from "./lib/appMode";
   import { registerWorkspaceController } from "./lib/workspaceController";
@@ -569,7 +570,7 @@
           {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
           <button type="button" class="dw-model" aria-current={route.room === "model" ? "page" : undefined}
             aria-label={`${modelName} on ${device || "this device"}: model room`} onclick={() => pickRoom("model")}>
-            <span class="dw-model-name">{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
+            <span class="dw-model-name" use:ends={modelName}>{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
           </button>
           <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
           {#if !phone}<ThemeButton {theme} />{/if}
@@ -702,6 +703,8 @@
   .rooms :global(.seg button) { flex: none; padding: 0 14px; }
   .lying :global(.seg button) { padding: 0 clamp(6px, 2.6vw - 10px, 14px); }
   .lying ~ .dw-top-end .dw-model-name { max-width: 15ch; }
+  /* (With less room than that for its name: the rooms beside it have the model's too.) */
+  @media (max-width: 760px) { .lying ~ .dw-top-end .dw-model { display: none; } }
   .strip { padding: 0 var(--s4) 6px; }
   @media (min-width: 721px) { .strip { padding: 0 var(--s6) var(--s2); } }
   /* (On a phone they have the whole width, all six of them.) */

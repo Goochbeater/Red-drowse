@@ -96,14 +96,13 @@
   .tok {
     justify-self: start;
     max-width: 100%;
-    overflow: hidden;
     padding: 2px var(--s2);
     border-radius: var(--r-chip);
     background: var(--wash);
     color: var(--ink);
     font: var(--type-small);
-    white-space: pre;
-    text-overflow: ellipsis;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     cursor: help;
   }
   .chosen .tok { background: color-mix(in oklch, var(--tint) 22%, var(--paper)); }

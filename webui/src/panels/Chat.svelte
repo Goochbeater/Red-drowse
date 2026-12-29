@@ -1642,6 +1642,8 @@
   /* (Stop comes beside Send: the sampling gives it its room, or the row would break and lift the box.) */
   .tucked .dw-sampling { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   @container (max-width: 620px) { .long { display: none; } .brief { display: inline; } }
+  /* (Beside a low window's conversation there is no room for it next to Send.) */
+  @container (max-width: 270px) { .tucked .dw-sampling { flex: 1 0 100%; } }
   .send { display: inline-flex; align-items: center; gap: var(--s2); margin-left: auto; }
   .stop.held { visibility: hidden; }
   .turn-plan-summary { max-width: 24ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
