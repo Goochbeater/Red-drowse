@@ -64,7 +64,7 @@ try {
   const home = await readFile("src/hosted/ui/HostedHome.svelte", "utf8");
   // One row for a chat, on every list of them.
   const row = await readFile("src/lib/ui/ChatRow.svelte", "utf8");
-  assert.match(row, /class="open"[\s\S]*?<b dir="auto" use:ends=\{chat\.name\}><\/b>[\s\S]*?<span class="ends"><HeaderMenu/);
+  assert.match(row, /class="open"[\s\S]*?<b dir="auto" use:ends=\{chat\.name\}>\{chat\.name\}<\/b>[\s\S]*?<span class="ends"><HeaderMenu/);
   for (const list of [home, await readFile("src/panels/simple/Chats.svelte", "utf8")]) assert.match(list, /<ChatRow \{chat\}/);
 
   // The name: the mark in a header is "drowse" set in type, as the 6.0 dashboard draws it; running

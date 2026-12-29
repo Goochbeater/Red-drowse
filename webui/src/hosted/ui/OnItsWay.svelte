@@ -9,7 +9,7 @@
 
 <div class="dock" in:fadeIn out:fadeOut>
   <Pane radius="28px" pad="0">
-    <button type="button" onclick={onpress}><span class="said"><b use:ends={what}></b><span>{much}</span></span><LightBar {share} label={what} high={16} /></button>
+    <button type="button" onclick={onpress}><span class="said"><b use:ends={what}>{what}</b><span>{much}</span></span><LightBar {share} label={what} high={16} /></button>
   </Pane>
 </div>
 

@@ -51,7 +51,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div use:takes class="ask colors" role="group" aria-label="A color for this chat" onkeydown={(event) => leave(event, () => { asks = null; })} in:fadeIn>{#each CONVERSATION_ACCENTS as accent (accent)}<button type="button" data-accent={accent} aria-label={accent} aria-pressed={(chat.accent ?? "purple") === accent} onclick={() => { asks = null; oncolor(accent); }}><i></i></button>{/each}<button type="button" data-safe class="dw-quiet" onclick={() => { asks = null; }}>Done</button></div>
     {:else}
-      <button type="button" class="open" {disabled} aria-current={now ? "true" : undefined} onclick={onopen}><i class="mark" aria-hidden="true"></i><b dir="auto" use:ends={chat.name}></b><small>{#each facts as fact, n (n)}{n ? " " : ""}<span>{fact}</span>{/each}{@render tag?.()}</small><time datetime={new Date(at).toISOString()}>{time}</time></button>
+      <button type="button" class="open" {disabled} aria-current={now ? "true" : undefined} onclick={onopen}><i class="mark" aria-hidden="true"></i><b dir="auto" use:ends={chat.name}>{chat.name}</b><small>{#each facts as fact, n (n)}{n ? " " : ""}<span>{fact}</span>{/each}{@render tag?.()}</small><time datetime={new Date(at).toISOString()}>{time}</time></button>
       <span class="ends"><HeaderMenu groups={[{ items }]} label="More for “{chat.name}”" icon="more" bare /></span>
     {/if}
   </div>
