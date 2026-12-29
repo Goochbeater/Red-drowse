@@ -143,7 +143,7 @@
   const panel = $derived(narrow ? (lying ? Math.round(place.w * 0.46) : place.w) : Math.round(clamp(place.w * 0.33, 340, 460)) + Math.max(0, place.shore - 32));
   const mw = $derived(lying ? place.w - panel : narrow ? place.w : place.w - panel - margin), mh = $derived(narrow && !lying ? Math.round(clamp(h * 0.55, 240, 620)) : h);
   /** What the way through the answer takes at the foot, and what is left above it. */
-  const foot = $derived(narrow ? 26 : 40), high = $derived(mh - foot), pad = $derived(narrow ? 4 : 8), row = $derived(clamp((high - 2 * pad - HEAD - 16 - FOOT - 14) / layers, lying ? 6 : 9.5, 30));
+  const under = $derived(narrow ? 0 : 14), foot = $derived(narrow ? 26 : 40 + under), high = $derived(mh - foot), pad = $derived(narrow ? 4 : 8), row = $derived(clamp((high - 2 * pad - HEAD - 16 - FOOT - 14) / layers, lying ? 6 : 9.5, 30));
   const WORD = 16.5, SMALL = 13;
   const measure = { word: (text: string) => textWidth(text, WORD, { weight: 500, family: "--text" }), read: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }), box: (text: string) => textWidth(text, SMALL, { weight: 500, family: "--text" }) + 20, name: (text: string) => textWidth(text, 13.5, { weight: 500, family: "--text" }) + 17 };
 
@@ -637,7 +637,7 @@
     {#if tip}<div class="tip" data-catch class:below={tip.y < 46} style:left="{clamp(tip.x, 110, mw - 110)}px" style:top="{tip.y}px" in:fadeIn={{ duration: 120 }}><b>{tip.text}</b><span>{tip.more}</span></div>{/if}
     {#if answer && lens && !needs && !words.length}<div class="wait"><Waits what="{genStatus.active ? 'Waiting for' : 'Reading'} the {piece}" /></div>{/if}
     {#if words.length}
-      <div class="way keep" style:height="{foot}px" in:fadeIn>
+      <div class="way keep" style:height="{foot}px" style:padding-bottom="{under}px" in:fadeIn>
         <!-- (For a keyboard there are the arrow keys, on the map.) -->
         <div class="strip" class:whole={window_[0] < 0.01 && window_[1] > 0.99} style:width="{Math.min(words.length * (narrow ? 7 : 9), mw - (narrow ? 60 : 190))}px" aria-hidden="true" onpointerdown={along_} onpointermove={along_}>
           {#each strokes as { lit, at }, i (i)}<i class:lit class:at class:in={(i + 0.5) / strokes.length >= window_[0] && (i + 0.5) / strokes.length <= window_[1]}></i>{/each}
@@ -734,7 +734,7 @@
   .tip b { max-width: 100%; overflow-wrap: anywhere; color: var(--ink); font: 600 14px/19px var(--text); text-wrap: balance; }
   .tip span { color: var(--ink2); font: 500 13px/17px var(--text); font-variant-numeric: tabular-nums; }
   .wait { position: absolute; left: 50%; top: 46%; width: 268px; translate: -50% -50%; }
-  .way { position: absolute; left: 0; right: 0; bottom: 0; display: grid; place-items: center; cursor: default; }
+  .way { position: absolute; left: 0; right: 0; bottom: 0; box-sizing: border-box; display: grid; place-items: center; cursor: default; }
   .strip { display: flex; align-items: center; height: 100%; cursor: pointer; touch-action: none; transition: opacity var(--glide) var(--ease); }
   .strip.whole { opacity: 0; pointer-events: none; }
   .strip i { flex: 1; min-width: 0; height: 3px; margin: 0 1px; border-radius: 1.5px; background: color-mix(in oklab, var(--ink) 13%, transparent); transition: background-color var(--glide) var(--ease), height var(--glide) var(--ease); }
