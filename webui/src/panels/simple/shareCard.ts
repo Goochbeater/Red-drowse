@@ -62,14 +62,20 @@ export function drawCard(canvas: HTMLCanvasElement, card: Card): void {
   const said = wrap(ctx, unmarked(card.answer), W - 2 * PAD, 18);
   // (With plain lines chosen, the words are all of it.)
   const own = look.plain ? null : river(card), low = own ? FOOT : 44;
-  const askH = asked.length ? asked.length * 46 + 44 : 0, sayH = said.reduce((sum, line) => sum + (line ? 55 : 28), 0), H = Math.max(own ? 900 : 640, PAD + askH + (askH ? 52 : 0) + sayH + 56 + (card.steered ? 84 : 48) + low);
+  const askH = asked.length ? asked.length * 46 + 44 : 0, sayH = said.reduce((sum, line) => sum + (line ? 55 : 28), 0), H = Math.max(own ? 900 : 640, PAD + askH + (askH ? 52 : 0) + sayH + 56 + (card.steered ? 84 : 48) + low + (own ? 18 : 0));
   canvas.width = 2 * W;
   canvas.height = 2 * H;
   ctx.setTransform(2, 0, 0, 2, 0, 0);
   ctx.fillStyle = tone("--paper") || (card.dark ? "#0c0d12" : "#fff");
   ctx.fillRect(0, 0, W, H);
 
-  if (own) ctx.drawImage(own, 0, H - FOOT, W, FOOT);
+  if (own) {
+    ctx.drawImage(own, 0, H - FOOT, W, FOOT);
+    // (Its uppermost lights go out by and by: the card's edge of them isn't seen.)
+    const veil = ctx.createLinearGradient(0, H - FOOT, 0, H - FOOT + 54), paper = tone("--paper") || (card.dark ? "#0c0d12" : "#ffffff");
+    veil.addColorStop(0, paper); veil.addColorStop(1, `${paper}00`);
+    ctx.fillStyle = veil; ctx.fillRect(0, H - FOOT, W, 54);
+  }
 
   let y = PAD;
   ctx.textBaseline = "alphabetic";
@@ -89,7 +95,7 @@ export function drawCard(canvas: HTMLCanvasElement, card: Card): void {
   for (const line of said) { if (line) ctx.fillText(line, PAD, y + 37); y += line ? 55 : 28; }
 
   // (Whose words they are stands clear over the lights.)
-  const foot = H - low - 8;
+  const foot = H - low - (own ? 26 : 8);
   ctx.font = `600 36px ${DISPLAY}`;
   ctx.fillText(card.model, PAD, card.steered ? foot - 38 : foot);
   ctx.font = `500 27px ${TEXT}`;
