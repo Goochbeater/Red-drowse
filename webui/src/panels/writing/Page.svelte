@@ -111,20 +111,24 @@
     watch.observe(node);
     return { destroy: () => watch.disconnect() };
   };
-  /** They go where they stand, while the text already goes on below its end with the one that was chosen. The page has its height until the end of the text has come to where it is to be read. */
-  let listed: { top: number; high: number } | null = null, room: ReturnType<typeof setTimeout> | undefined;
-  $effect.pre(() => { void page.fan; void page.spans; const list = column?.querySelector<HTMLElement>(".listed"); if (list) listed = { top: list.offsetTop, high: sheetOf().offsetHeight }; });
+  /** They go where they stand, while the text already goes on with the one that was chosen. Where the text had been scrolled away over them, its end is there again at once and comes in through them. */
+  let listed = 0;
+  $effect.pre(() => { void page.fan; void page.spans; const list = column?.querySelector<HTMLElement>(".listed"); if (list) listed = list.offsetTop; });
   function leaves(node: HTMLElement): ReturnType<typeof fadeOut> {
-    if (listed) { Object.assign(node.style, { position: "absolute", inset: `${listed.top}px 0 auto`, margin: "0", pointerEvents: "none" }); kept = listed.high; }
-    clearTimeout(room);
-    room = setTimeout(() => {
-      const own = [...sheetOf().children].filter((el) => getComputedStyle(el).position !== "absolute").at(-1) as HTMLElement | undefined, over = own ? kept - own.offsetTop - own.offsetHeight : 0, ends = scroller.scrollHeight - scroller.clientHeight - Math.max(0, over), far = scroller.scrollTop > ends;
-      if (far) follow.glide(ends);
-      room = setTimeout(() => { if (!genStatus.active) kept = 0; }, far ? 700 : 0);
-    }, 200);
+    Object.assign(node.style, { position: "absolute", inset: `${listed}px 0 auto`, margin: "0", pointerEvents: "none" });
+    void tick().then(() => {
+      if (!node.isConnected) return;
+      follow.stop();
+      const was = scroller.scrollTop;
+      node.style.display = "none";
+      const by = was - scroller.scrollTop;
+      node.style.display = "";
+      if (by < 2) return;
+      node.style.top = `${listed - by}px`;
+      text.fades();
+    });
     return fadeOut(node, { duration: 160 });
   }
-  onDestroy(() => clearTimeout(room));
 
   // A text that is opened is opened at its end, and stays there until somebody does something: its lines may still find their width.
   let opened: string | null = null, still = false;

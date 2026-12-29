@@ -3,7 +3,7 @@
   // the model's in its light. The field lies over them see-through and has the caret, the selection and the keys, so that
   // it is written in as any text is. A word of the model's opens when it is pressed.
   import { onMount, untrack } from "svelte";
-  import { fadeIn, fadeOut } from "@stdlogits/logprob";
+  import { fadeIn, fadeOut, reducedMotion } from "@stdlogits/logprob";
   import { sheet, type Taken } from "../../lib/ink/change";
   import { shine } from "../../lib/river/panes";
   import type { TokenScore } from "../../lib/types";
@@ -199,6 +199,8 @@
   /** Where the last letter stands. */
   export function end(): DOMRect { return tail.getBoundingClientRect(); }
   export function element({ turn, token }: Word): HTMLElement | null { return words?.querySelector<HTMLElement>(`[data-w="${turn}:${token}"]`) ?? null; }
+  /** It comes in where something else stood a moment ago. */
+  export function fades(): void { words.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMotion() ? 1 : 220, delay: 50, fill: "backwards", easing: "ease-out" }); }
   export function box(): DOMRect { return host.getBoundingClientRect(); }
   export function selects(): boolean { return field.selectionStart !== field.selectionEnd; }
   /** The word of the model's that the caret stands in or after. */
