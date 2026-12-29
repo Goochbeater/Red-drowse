@@ -110,7 +110,10 @@ vec3 day(vec4 point, vec3 near, vec3 veil){
   return seen;
 }
 void main(){
-  vec2 page = vec2(uv.x, 1. - uv.y)*frame.xy; vec4 l = texture(sharp, uv), b1 = texture(soft1, uv), b2 = texture(soft2, uv), b3 = texture(soft3, uv);
+  vec2 page = vec2(uv.x, 1. - uv.y)*frame.xy; float up = eye.y - page.y;
+  // (High over the water there is nothing but the night, and that is a good part of the picture.)
+  if(up > 200. && said <= 0.){ paint = vec4(paper + (hash(gl_FragCoord.xy + fract(clock)*61.) - .5)/255., 1.); return; }
+  vec4 l = texture(sharp, uv), b1 = texture(soft1, uv), b2 = texture(soft2, uv), b3 = texture(soft3, uv);
   // The light comes on at the horizon, and from there toward the shore: the strongest lights are seen first.
   float near = clamp((page.y - eye.y)/max(frame.y - eye.y, 1.), 0., 1.), on1 = smoothstep(0., 1., (dawn*1.7 - near*.7)); on1 *= on1; l *= on1; b1 *= on1; b2 *= on1; b3 *= on1;
   vec3 light = l.rgb*1.3 + (b1.rgb*.72 + b2.rgb*.6 + b3.rgb*.5)*glow;
@@ -279,8 +282,11 @@ export class Sea {
     gl.bindFramebuffer(gl.FRAMEBUFFER, whole.id); gl.viewport(0, 0, whole.w, whole.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     const { lights, soften, seen } = this.programs;
     this.lay(lights, now, eye);
+    // (Its light is softened no higher over the water than it is looked at.)
+    const high = this.letter ? 1 : Math.min(1, (this.h - eye.horizon + 290) / this.h); gl.enable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND); gl.useProgram(soften.id); gl.uniform1i(soften.at("from"), 0); let from = whole;
-    for (let i = 0; i < soft.length; i += 2) for (const to of [soft[i], soft[i + 1]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.id); gl.viewport(0, 0, to.w, to.h); gl.bindTexture(gl.TEXTURE_2D, from.tex); gl.uniform2f(soften.at("step1"), 1.4 / from.w, 1.4 / from.h); gl.drawArrays(gl.TRIANGLES, 0, 3); from = to; }
+    for (let i = 0; i < soft.length; i += 2) for (const to of [soft[i], soft[i + 1]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.id); gl.viewport(0, 0, to.w, to.h); gl.scissor(0, 0, to.w, Math.ceil(to.h * high)); gl.bindTexture(gl.TEXTURE_2D, from.tex); gl.uniform2f(soften.at("step1"), 1.4 / from.w, 1.4 / from.h); gl.drawArrays(gl.TRIANGLES, 0, 3); from = to; }
+    gl.disable(gl.SCISSOR_TEST);
     this.tell(seen, now, eye); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     [whole.tex, soft[1].tex, soft[3].tex, soft[5].tex, this.letters].forEach((tex, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); }); ["sharp", "soft1", "soft2", "soft3", "letters"].forEach((name, i) => gl.uniform1i(seen.at(name), i));
     gl.uniform3fv(seen.at("paper"), c.paper); gl.uniform3fv(seen.at("ink"), c.ink); gl.uniform1f(seen.at("glow"), this.glow); gl.uniform1f(seen.at("shown"), this.shown); gl.uniform1f(seen.at("dawn"), this.dawn); gl.uniform1f(seen.at("said"), this.letter); gl.uniform4f(seen.at("ends"), 0, ends, 0, 0);
