@@ -7,7 +7,7 @@ import { getHostedController, getRuntimeClient } from "../runtime/registry";
 import { userFacingError } from "../runtime/userFacingError";
 import { invalidateTokenReadoutCache } from "../runtime/tokenReadoutCache";
 import { neuronsWanted, wantNeurons } from "../neuronFiles";
-import { sessionState } from "./session.svelte";
+import { sessionState } from "./sessionState.svelte";
 
 type State = "unknown" | "missing" | "running" | "here";
 export const readingData: { state: State; /** Bytes still to come, of `total`. */ missing: number; total: number; /** On the GPU, once the files are here: 0 to 1. */ loaded: number | null; waiting: boolean; error: string | null } =

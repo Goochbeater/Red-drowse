@@ -1,7 +1,7 @@
 import type { RuntimeProgressEvent, TokenAnatomyOptions } from "./contracts";
 import type { TokenAttention, TokenAttentionOptions } from "../attention";
 import type { Circuit, CircuitOptions } from "../circuit";
-import { apiInstruments } from "./services";
+import { getRuntimeClient } from "./registry";
 import type { InstrumentFamily, MeasurementsEnvelopeJSON } from "../types";
 
 type TokenReadoutOptions = {
@@ -32,6 +32,9 @@ interface CacheEntry {
   /** The runtime call, with the check its answer must pass. */
   call: (entry: CacheEntry) => Promise<TokenReadoutResponse>;
 }
+
+/** Asked for at each call: Settings loads this before a model, and with it the runtime, is there. */
+const instruments = () => getRuntimeClient().instruments;
 
 const MAX_TOKEN_READOUTS = 96;
 const MAX_PENDING_TOKEN_READOUTS = 96;
@@ -79,9 +82,9 @@ export function cachedTokenAnatomy(
     fixed.raw ?? false,
   ]);
   const call = async (entry: CacheEntry): Promise<TokenReadoutResponse> => {
-    const read = apiInstruments.tokenAnatomy;
+    const read = instruments().tokenAnatomy;
     if (!read) throw new Error("This runtime has no token anatomy.");
-    const value = await read.call(apiInstruments, entry.nodeId, entry.rawIndex, fixed, undefined, (event) => notify(entry, event));
+    const value = await read.call(instruments(), entry.nodeId, entry.rawIndex, fixed, undefined, (event) => notify(entry, event));
     if (!value.measurements.anatomy) throw new Error("No anatomy came back for this token. Select it again to retry.");
     return value;
   };
@@ -97,9 +100,9 @@ export async function cachedTokenAttention(
 ): Promise<TokenAttention> {
   const fixed = { ...options }, key = JSON.stringify(["attention", epochs.lens, nodeId, rawIndex, fixed.words ?? null, fixed.looks ?? null, fixed.steered ?? true, fixed.raw ?? false]);
   const call = async (entry: CacheEntry): Promise<TokenReadoutResponse> => {
-    const read = apiInstruments.tokenAttention;
+    const read = instruments().tokenAttention;
     if (!read) throw new Error("This runtime has no token attention.");
-    return await read.call(apiInstruments, entry.nodeId, entry.rawIndex, fixed, undefined, (event) => notify(entry, event));
+    return await read.call(instruments(), entry.nodeId, entry.rawIndex, fixed, undefined, (event) => notify(entry, event));
   };
   const { attention } = (await queued(key, "lens", nodeId, rawIndex, {}, call, undefined, priority)).measurements as { attention?: TokenAttention };
   if (!attention) throw new Error("No attention came back for this token. Select it again to retry.");
@@ -110,9 +113,9 @@ export async function cachedTokenAttention(
 export async function cachedCircuit(nodeId: string, options: CircuitOptions, priority: TokenReadoutPriority = "interactive"): Promise<Circuit> {
   const fixed = { ...options }, key = JSON.stringify(["circuit", epochs.lens, nodeId, fixed.position, fixed.layer ?? null, fixed.site ?? "out", fixed.tokenId ?? null, fixed.steps ?? null, fixed.units ?? null, fixed.words ?? null, fixed.matches ?? null, fixed.steered ?? true, fixed.raw ?? false]);
   const call = async (entry: CacheEntry): Promise<TokenReadoutResponse> => {
-    const read = apiInstruments.circuit;
+    const read = instruments().circuit;
     if (!read) throw new Error("This runtime can't trace a word.");
-    return { measurements: { circuit: await read.call(apiInstruments, entry.nodeId, fixed, undefined, (event) => notify(entry, event)) } as unknown as MeasurementsEnvelopeJSON };
+    return { measurements: { circuit: await read.call(instruments(), entry.nodeId, fixed, undefined, (event) => notify(entry, event)) } as unknown as MeasurementsEnvelopeJSON };
   };
   return ((await queued(key, "lens", nodeId, fixed.position, {}, call, undefined, priority)).measurements as unknown as { circuit: Circuit }).circuit;
 }
@@ -174,7 +177,7 @@ function queued(
 }
 
 async function readoutCall(entry: CacheEntry): Promise<TokenReadoutResponse> {
-  const value = await apiInstruments.tokenReadout(
+  const value = await instruments().tokenReadout(
     entry.family,
     entry.nodeId,
     entry.rawIndex,

@@ -522,6 +522,16 @@ test("the first page is one screen, and everything else opens from it and closes
   }
 });
 
+// A module that fails while it loads stays failed until the page is loaded anew, and the app shares these: Settings opened
+// before a model once kept every model from opening.
+test("what the first page opens loads without a runtime", async ({ page }) => {
+  await page.goto(`${devUrl}/outside-the-workbench`);
+  for (const part of ["SettingsOver", "DeviceSettings"]) {
+    const url = `/@fs/${resolve(`src/hosted/ui/${part}.svelte`)}`;
+    expect(await page.evaluate(async (from) => import(/* @vite-ignore */ from).then(() => "loaded", (error) => String(error)), url), part).toBe("loaded");
+  }
+});
+
 test("hosted onboarding presents model load failures as retryable failures", async ({ page }) => {
   await mountHostedApp(page);
   await updateSnapshot(page, {

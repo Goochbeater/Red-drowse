@@ -12,26 +12,12 @@ import { userFacingError } from "../runtime/userFacingError";
 import type {
   InstrumentFamily,
   InstrumentFamilyBlock,
-  SessionInfo,
 } from "../types";
 import { hydrateSamplingFromInfo } from "./sampling.svelte";
 import { rehydrateInstrumentsFromSession } from "./instruments.svelte";
+import { sessionState, type SessionState } from "./sessionState.svelte";
 
-export interface SessionState {
-  /** Loaded.  Set by ``refreshSession``; null while bootstrapping. */
-  info: SessionInfo | null;
-  /** Last refresh timestamp (ms since epoch).  Used by panels to gate
-   * spinners against stale-but-valid data. */
-  lastRefresh: number | null;
-  /** Last fetch error, if any; cleared on next successful refresh. */
-  error: string | null;
-}
-
-export const sessionState: SessionState = $state({
-  info: null,
-  lastRefresh: null,
-  error: null,
-});
+export { sessionState, type SessionState };
 
 /** One read family's block from session info's ``instruments`` list — the
  *  one representation of instrument state to read from. */
