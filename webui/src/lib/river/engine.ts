@@ -430,7 +430,13 @@ export class River {
     const random = mulberry(7), first = new Float32Array(this.count * 8), { w, h } = this.size;
     const deep = Math.max(1, this.model!.layers - 1), { fact } = this;
     for (let i = 0, at = 0; i < this.count; i += 1, at += 8) { first[at] = random() * w; first[at + 1] = random() * h; first[at + 2] = 0.55; first[at + 4] = fact[4 * i] / deep; }
-    for (const state of this.states) { gl.bindBuffer(gl.ARRAY_BUFFER, state); gl.bufferData(gl.ARRAY_BUFFER, first, gl.DYNAMIC_COPY); }
+    // (Sent over once: the other three are copies the graphics card makes itself.)
+    const [one, ...rest] = this.states;
+    gl.bindBuffer(gl.ARRAY_BUFFER, one);
+    gl.bufferData(gl.ARRAY_BUFFER, first, gl.DYNAMIC_COPY);
+    gl.bindBuffer(gl.COPY_READ_BUFFER, one);
+    for (const state of rest) { gl.bindBuffer(gl.ARRAY_BUFFER, state); gl.bufferData(gl.ARRAY_BUFFER, first.byteLength, gl.DYNAMIC_COPY); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, first.byteLength); }
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     this.known = 1; this.leaps = 2; this.rate = 0;
     this.fresh = true;
