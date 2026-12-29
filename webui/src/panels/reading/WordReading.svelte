@@ -127,7 +127,7 @@
     for (let to = at + by; to >= 0 && to < tokens.length; to += by) if (tokens[to].text.trim() && stands(turnIdx, channel, to)) { openWordReading(turnIdx, to, { channel, tab, step: true }); return; }
   }
   function keys(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as Element).tagName ?? "")) return;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || (/^(INPUT|TEXTAREA|SELECT)$/.test((event.target as Element).tagName ?? "") && !(event.target as Element).hasAttribute("data-steps"))) return;
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") { event.preventDefault(); step(event.key === "ArrowRight" ? 1 : -1); }
   }
 
