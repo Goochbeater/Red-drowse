@@ -196,7 +196,8 @@
 </section>
 
 <style>
-  .arrival { --own: min(696px, calc(100% - 2 * var(--gutter))); position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(100svh - 72px); }
+  /* (Safari tells the first page of a new tab that its small height is the whole screen: what is lowest here would stand behind the address bar.) */
+  .arrival { --own: min(696px, calc(100% - 2 * var(--gutter))); position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(min(100svh, 100dvh) - 72px); }
   /* (As wide as the app's own field, in one column and in two: lib/simple/place.) */
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait) { .arrival { --own: min(680px, calc(100% - 2 * var(--gutter))); } }
   .who, .slot { position: relative; z-index: 2; width: var(--own); }
@@ -237,7 +238,7 @@
   .down > * { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 20px; border: 0; background: none; color: var(--ink2); font: 500 15px/22px var(--text); text-decoration: none; cursor: pointer; }
   .down > *::before { content: ""; position: absolute; z-index: -1; inset: -10px -18px -8px; background: radial-gradient(closest-side, color-mix(in oklab, var(--paper) 86%, transparent), color-mix(in oklab, var(--paper) 58%, transparent) 50%, transparent); }
   @media (hover: hover) { .down > *:hover { color: var(--ink); } }
-  @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(100svh - 64px); } .line { font-size: 16px; line-height: 24px; } }
+  @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(min(100svh, 100dvh) - 64px); } .line { font-size: 16px; line-height: 24px; } }
   /* (Where the app has its field at the foot of the page, so has this one: lib/simple/place and panels/simple/Home.) */
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 611px) {
     .room { order: 1; }
