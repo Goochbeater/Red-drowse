@@ -128,7 +128,8 @@
 
   .narrow .coming { padding-bottom: 12px; }
   @media (max-width: 420px) { p { font-size: 16px; line-height: 24px; } dd { font-size: 21px; } }
-  @media (max-height: 560px) { .who { padding-top: 2px; } h2 { font-size: 32px; } p { margin-top: 4px; font-size: 15px; line-height: 22px; } .first { margin-top: 0; } }
+  @media (max-height: 560px) { .who { padding-top: 2px; } h2 { font-size: 32px; } p { margin-top: 4px; font-size: 15px; line-height: 22px; } .first { margin-top: 0; }
+    .first .facts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 12px; } .first dl { margin-block: 2px 0; } .facts p { flex: 0 0 100%; text-align: center; } .first .look { margin-block: 4px; } }
   @media (max-width: 559px) and (max-height: 700px) { h2 { font-size: 36px; } .who { padding-top: 6px; } }
   @media (max-height: 380px) { p { display: none; } }
 </style>
