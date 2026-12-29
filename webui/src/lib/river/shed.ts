@@ -174,7 +174,7 @@ export function flat(on: ArrayLike<number>, rim: readonly Place[], shadow: strin
 /** What light falls on: whatever has a ground of its own. What there is everywhere is named here, and all else says so itself (`data-catch`, or `data-catch="of"` for a layer that catches it for what it lies in). */
 const ALWAYS = "[data-catch], .seg, .icon, .dw-quiet", BODIES = `${ALWAYS}, .glide-thumb, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current="true"]`;
 /** And what has a ground of its own only at times, or in some places: its style is asked. (A word in a text or a cell of a chart is not a thing that lies on the page.) */
-const MAYBE = ':is(button, a, label, pre, textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [role="alert"], [role="status"]):not(.tok, [role="gridcell"], [data-w], [data-shines])';
+const MAYBE = ':is(button, a, label, pre, details[open], textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [role="alert"], [role="status"]):not(.tok, [role="gridcell"], [data-w], [data-shines])';
 /** What one of them holds, or a pane of glass or a sheet, is covered by it: no light comes there but from a picture that is in it too, and of the others less, from the side that it has it from itself. */
 const HOLDS = '[data-catch], .pane-field, [role="dialog"], [role="menu"]', COVERED = 0.5, OPAQUE = '[role="dialog"], [role="menu"], [role="listbox"]';
 interface Body { box: Box; rim: readonly Place[]; /** What it lies in, that covers it, from the inside out. */ over: Element | null; /** Nobody can use it, or it isn't on the page any more: no light falls on it. */ gone: boolean; /** It can be seen. */ seen: boolean;
@@ -188,7 +188,7 @@ let listed = -1e9, placed = -1e9, copies = 0, sight: IntersectionObserver | null
 /** Whether something has a ground of its own, as long as it is what it is now. (Under a pointer much gets one that has none.) */
 const CLEAR = /^(transparent|rgba\(0, 0, 0, 0\))$|\/ 0\)$/, grounds = new WeakMap<HTMLElement, { as: string; has: boolean; since: number; read: number }>();
 function grounded(el: HTMLElement, now: number): boolean {
-  const as = `${el.className}|${el.ariaPressed}|${el.ariaCurrent}|${el.ariaSelected}|${el.ariaExpanded}|${(el as HTMLButtonElement).disabled ?? ""}`, had = grounds.get(el);
+  const as = `${el.className}|${el.ariaPressed}|${el.ariaCurrent}|${el.ariaSelected}|${el.ariaExpanded}|${(el as HTMLButtonElement).disabled ?? (el as HTMLDetailsElement).open ?? ""}`, had = grounds.get(el);
   // (A ground that comes slowly is still clear at first.)
   const since = had?.as === as ? had.since : now;
   if (had && had.as === as && had.read - since > 700) return had.has;
