@@ -423,8 +423,8 @@ export class Stage {
     if (!river || !canvas || river.asking || now - this.told < (much ? 40 : 90)) return;
     const bodies = standing(canvas);
     this.owed = false;
-    if (!bodies.length) { dim(this); return; }
     this.told = now;
+    if (!bodies.length) { dim(this); return; }
     river.ask(Math.max(12, Math.min(24, Math.ceil(Math.max(this.box.w, this.box.h) / 60))), (glow) => { if (this.river === river && this.top && !this.hidden) shed(this, glow, bodies); });
   }
   private told = -1e4;
