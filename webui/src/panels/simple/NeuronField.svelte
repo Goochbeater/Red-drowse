@@ -18,9 +18,11 @@
   import type { UnitKind } from "../../lib/unitTerms";
   import { parseUnit } from "../../lib/units";
 
-  let { w, h, rim, narrow, shape, side, layer, selected, over = $bindable(null), peaks, bounds, unit: per, picked, say, want, onpick, onlayer, onleave, children }: {
+  let { w, h, spare, rim, narrow, shape, side, layer, selected, face, over = $bindable(null), peaks, bounds, unit: per, picked, say, want, onpick, onlayer, onleave, children }: {
     w: number;
     h: number;
+    /** The room to its right, into which its light may run: none on a phone, whose page must not be wider than its window. */
+    spare: number;
     /** How far the field keeps from the edges at its sides. */
     rim: number;
     narrow: boolean;
@@ -30,6 +32,8 @@
     layer: number | null;
     /** The neuron that was chosen. */
     selected: string | null;
+    /** The side of it that is read beside the map. */
+    face: "+" | "-" | null;
     /** The one that is pointed at, here or in the list. */
     over?: string | null;
     /** How hard each fired in the last answer, once that is known. */
@@ -97,7 +101,9 @@
   }
   const loudest = $derived(picked ? picked.map((id) => known(id)).filter((one): one is Known => one !== null) : peaks ? loud(peaks, blocks, bounds, narrow ? 14 : layer === null ? 26 : 20, layer === null ? 2 : Infinity).map(({ unit }) => known(unit)!) : []);
   $effect(() => { if (loudest.length) want(loudest.map(({ id }) => ({ unit: id }))); });
-  const chosen = $derived(known(selected)), pointed = $derived(known(over)), at = $derived(pointed ?? chosen);
+  /** Chosen on the side it fired on, once that is known. */
+  function pick(id: string): void { const own = known(id); onpick(id, own?.value ? own.pole : null); }
+  const chosen = $derived(known(selected, face)), pointed = $derived(known(over, over === selected ? face : null)), at = $derived(pointed ?? chosen);
   $effect(() => { if (at) want([{ unit: at.id }]); });
   const spots = $derived.by(() => {
     const out = new Map<string, Spot>(), put = (one: Known, size: number, light: number) => out.set(one.id, { key: one.id, x: one.x, y: one.y, size, kind: MARK[one.kind], depth: depth(one.layer), second: one.block.gold, light, set: true });
@@ -203,7 +209,7 @@
     }
     const id = moved && touch ? over : find(x, y);
     if (touch) over = null;
-    if (id) { const own = known(id); onpick(id, own?.value ? own.pole : null); }
+    if (id) pick(id);
   }
   function cancel(): void { if (press?.timer) clearTimeout(press.timer); press = null; over = null; }
 
@@ -214,16 +220,16 @@
     if (!way && !leap) return;
     event.preventDefault();
     const from = chosen ?? loudest[0] ?? null;
-    if (!from) { if (blocks[0]) onpick(nameOf(blocks[0], 0), null); return; }
+    if (!from) { if (blocks[0]) pick(nameOf(blocks[0], 0)); return; }
     const to = leap || (layer === null && (way === "left" || way === "right")) ? from.layer + (leap || (way === "left" ? -1 : 1)) : null;
     if (to !== null) {
       if (to < 0 || to >= layers) return;
       const kind = wholeField(shape, side, box, between).find((one) => one.layer === to && one.kind === from.kind);
-      if (kind) onpick(nameOf(kind, Math.min(kind.n - 1, from.index)), null); else onlayer(to);
+      if (kind) pick(nameOf(kind, Math.min(kind.n - 1, from.index))); else onlayer(to);
       return;
     }
     const next = beside(from.block, from.index, way!);
-    if (next !== null) onpick(nameOf(from.block, next), null);
+    if (next !== null) pick(nameOf(from.block, next));
   }
 
   // ---- the layers at its foot --------------------------------------------------------------------------------------------
@@ -237,7 +243,7 @@
 <div bind:this={map} class="map" class:narrow style:width="{w}px" style:height="{h}px" role="application" tabindex="0"
   aria-label={layer === null ? "All neurons, layer by layer. Left and right go from layer to layer, up and down from neuron to neuron. Enter opens the layer." : `The neurons of layer ${layer}. The arrow keys go from neuron to neuron, Page Up and Page Down from layer to layer. Escape goes back.`}
   onkeydown={keys} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel} onpointerleave={() => { if (!press) over = null; }} oncontextmenu={(event) => { if (press?.touch) event.preventDefault(); }}>
-  <River bind:scene edge={{ left: 0, top: narrow ? 30 : 12, right: 20, bottom: narrow ? 44 : 0 }} />
+  <River bind:scene edge={{ left: 0, top: narrow ? 30 : 12, right: Math.min(20, spare), bottom: narrow ? 44 : 0 }} />
 
   {#if layer === null && hovered !== null}<div class="column" style:left="{box.left + hovered * step}px" style:width="{step}px" style:top="{bar - 4}px" style:bottom="{foot - 4}px" style:--own={depthTint(depth(hovered))} transition:fadeIn={{ duration: 120 }}></div>{/if}
   {#each captions as { kind, y, told } (kind)}<p class="caption" class:under={at !== null && card !== null && about !== null && !about.awaited && card.top < y && card.top + high > y - caption && card.left < box.left + 200} style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
@@ -245,7 +251,7 @@
   {#if chosen && !fine}<i class="ring" style:left="{chosen.x}px" style:top="{chosen.y}px" style:--size="{Math.max(20, cell * 1.9)}px" in:fadeIn></i>{/if}
   {#if at && card && about && !about.awaited}
     <div class="card {card.side}" style:left="{card.left}px" style:top="{card.top}px" style:width="{card.wide}px" style:--own={tintOf(at.block)} aria-hidden="true" in:fadeIn={{ duration: 140 }} out:fadeOut={{ duration: 120 }}>
-      <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
+      <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value && (at.value < 0) === (at.pole === "-") ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
     </div>
   {/if}
 

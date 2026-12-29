@@ -210,7 +210,7 @@
 
 <section class="neurons" class:narrow class:lying>
   {#if shape}
-    <NeuronField w={mw} h={mh} {rim} {narrow} {shape} side={half} {layer} selected={ref && inside ? ref.id : null} bind:over {peaks} {bounds} unit={strength} picked={listed.length ? listed : null} {say}
+    <NeuronField w={mw} h={mh} spare={place.w - mw} {rim} {narrow} {shape} side={half} {layer} selected={ref && inside ? ref.id : null} face={pole} bind:over {peaks} {bounds} unit={strength} picked={listed.length ? listed : null} {say}
       want={(units) => labels.want(units)} onpick={open} onlayer={into} onleave={out}>
       {#if hasAttention(shape)}<Segmented label="Which neurons" options={HALVES} value={half} onchange={turn} />{/if}
     </NeuronField>
