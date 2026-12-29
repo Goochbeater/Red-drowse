@@ -29,7 +29,7 @@
   const facts = $derived(shape?.neurons_per_layer ? [{ n: shape.layers * shape.neurons_per_layer, what: "neurons" }, ...(attention ? [{ n: attention, what: "attention neurons" }] : []), { n: shape.layers, what: "layers" }] : []);
   let more = $state(false);
   /** Beside a panel its light goes out over this many px, and is gone where the panel's words begin. */
-  const OUT = 90;
+  const OUT = 180;
 
   let host: HTMLElement | null = $state(null), room: HTMLElement | null = $state(null), gap: HTMLElement | null = $state(null);
   let w = $state(0), h = $state(0), band = $state({ top: 0, high: 0 }), high = $state(0);
@@ -48,8 +48,8 @@
   let scene = $state<Scene | null>(null);
   /** The river comes up to the field, which lies in the edge of its light. */
   const crest = $derived(middle && slot !== null ? slot + foot - 14 : band.top);
-  // (In light it runs out of the page at both sides. In plain lines every layer stands on it.)
-  const out = $derived(look.plain ? 0 : 70), at = $derived(bed({ left: -out, right: w + out, top: crest + (band.top + band.high - crest) * 0.14, bottom: band.top + band.high * 0.86 + (middle ? 0 : foot * 0.62) }, clamp(band.high * 0.13, 11, 62)));
+  // (In light it runs out of the page at both sides, and beside a panel on past where its light has gone out. In plain lines every layer stands on it.)
+  const out = $derived(look.plain ? 0 : 70), at = $derived(bed({ left: -out, right: w + out + (beside && out ? OUT : 0), top: crest + (band.top + band.high - crest) * 0.14, bottom: band.top + band.high * 0.86 + (middle ? 0 : foot * 0.62) }, clamp(band.high * 0.13, 11, 62)));
   $effect(() => { if (scene && (band.high > 30 || more)) { scene.ceiling = middle ? crest - foot * 0.45 : band.top + 40; scene.lay([{ key: "river", units: true, lights: 0, sway: clamp(band.high * 0.02, 2, 9), gather: 1, come: 1, at }]); } });
   const hold = new Holding(unitsAvailable());
   const r = $derived(clamp(band.high * 0.27, 44, 98));
