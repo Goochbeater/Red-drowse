@@ -140,7 +140,7 @@
   /** What is said of the one that is pointed at, or else of the one that was chosen: beside the glass where there is room. */
   const card = $derived.by(() => {
     if (!at) return null;
-    const wide = Math.min(304, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
+    const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
     if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - 72)), wide, side: right ? "right" : "left" };
     const over = at.y - far - 66 > 4;
     return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: over ? at.y - far - 66 : at.y + far, wide, side: over ? "above" : "below" };
