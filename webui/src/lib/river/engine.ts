@@ -811,6 +811,8 @@ export class River {
     let last = sharp!;
     for (const pane of glows) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, pane.frame);
+      // (All of it is drawn anew: a phone need not fetch what was there.)
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
       gl.viewport(0, 0, pane.w, pane.h);
       gl.bindTexture(gl.TEXTURE_2D, last.texture);
       gl.uniform2f(this.at(down, "px"), 1 / last.w, 1 / last.h);

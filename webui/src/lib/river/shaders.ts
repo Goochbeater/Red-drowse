@@ -650,6 +650,8 @@ void main() {
   vec4 out_ = clamp(vec4(room.xy - p, p - room.zw)/max(edge, vec4(.5)), 0., 1.);
   out_ = 1. - out_*out_*(3. - 2.*out_);
   float there = out_.x*out_.y*out_.z*out_.w;
+  // (Most of a picture is empty. So little light as this comes to nothing below.)
+  if (lens.w <= 0. && (dark > .5 ? max(point.r + near.r*haze, max(point.g + near.g*haze, point.b + near.b*haze)) : max(point.a, max(near.a, texture(far, uv).a)))*there < 1e-4) { o = vec4(0.); return; }
   vec3 seen = dark > .5 ? 1. - exp(-(point.rgb + near.rgb*haze)*there) : pow(day(point*there, near*there, texture(far, uv)*there), vec3(2.2));
   if (lens.w > 0.) {
     vec2 q = (p - lens.xy)/lens.z;
@@ -727,7 +729,7 @@ vec4 of(sampler2D from, vec2 at) {
   vec4 out_ = clamp(vec4(room.xy - at, at - room.zw)/max(edge, vec4(.5)), 0., 1.);
   out_ = 1. - out_*out_*(3. - 2.*out_);
   vec4 it = texture(from, vec2(at.x/res.x, 1. - at.y/res.y));
-  return gain.x*vec4(pow(max(it.rgb, vec3(0.)), vec3(gain.y)), it.a)*(out_.x*out_.y*out_.z*out_.w);
+  return gain.x*vec4(gain.y == 1. ? max(it.rgb, vec3(0.)) : pow(max(it.rgb, vec3(0.)), vec3(gain.y)), it.a)*(out_.x*out_.y*out_.z*out_.w);
 }
 // Its color, and how much of it there is.
 vec4 seen(vec4 g, float by) {
@@ -749,6 +751,8 @@ void main() {
   vec3 c = ground;
   // What is behind it, soft in its body and drawn together toward the rim.
   c = with(c, seen(of(far, p - e*18.*k*k*k), dark > .5 ? .055 : .1), mix(.62, .3, dark < .5 ? 1. : 0.)*(1. - .35*k));
+  // (In its middle it mirrors nothing.)
+  if (k <= 0. || lit <= 0.) { o = vec4(c, 1.)*here*much; return; }
   // What it mirrors: near the words what is close by, along the rim what is farther away.
   vec4 g = vec4(0.); float all = 0.;
   for (int i = -3; i <= 3; i += 1) { float w = exp(-.2*float(i*i)); g += w*of(wide, clamp(p + e*(10. + reach*k*(.45 + .55*k) + 15.*k*float((i*5 + 21) % 7 - 3)) + side*float(i)*(8. + 26.*k), from, to)); all += w; }
