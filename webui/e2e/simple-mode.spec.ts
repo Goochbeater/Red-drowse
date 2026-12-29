@@ -288,6 +288,17 @@ test("on a phone the reading of a word comes up without horizontal overflow", as
   await noOverflow(page);
 });
 
+test("the menu of an answer stays in a small window and clear of the header", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  await page.getByRole("button", { name: "More", exact: true }).last().click();
+  const menu = page.getByRole("menu", { name: "More for this reply", exact: true }), [box, header] = [(await menu.boundingBox())!, (await page.getByRole("group", { name: "View", exact: true }).boundingBox())!];
+  expect(box.x + box.width).toBeLessThanOrEqual(352);
+  expect(box.y).toBeGreaterThanOrEqual(header.y + header.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(640);
+});
+
 test("on a phone a word at the end of a long chat comes above the sheet when it is pressed", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openSimple(page);
