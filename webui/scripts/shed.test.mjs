@@ -82,10 +82,10 @@ try {
   }
 
   // Safari never tells a ::after of a change to a registered property that isn't handed down by itself, however the layer asks for it: the light would stay as it was at first.
-  const sheet = readFileSync(new URL("../src/lib/style/drowse.css", import.meta.url), "utf8");
-  assert.match(sheet, /@property --shed \{ syntax: "\*"; inherits: true; \}/);
-  assert.match(sheet, /:where\(\[data-shed\]\) > \* \{ --shed: initial; \}/, "what stands in a lit thing doesn't take its light, and isn't worked out anew with it");
-  assert.doesNotMatch(sheet.replace(/\/\*[\s\S]*?\*\//g, ""), /--[\w-]+: inherit/);
+  const css = readFileSync(new URL("../src/lib/style/drowse.css", import.meta.url), "utf8");
+  assert.match(css, /@property --shed \{ syntax: "\*"; inherits: true; \}/);
+  assert.match(css, /:where\(\[data-shed\]\) > \* \{ --shed: initial; \}/, "what stands in a lit thing doesn't take its light, and isn't worked out anew with it");
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /--[\w-]+: inherit/);
 } finally {
   await server.close();
 }
