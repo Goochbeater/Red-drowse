@@ -317,20 +317,23 @@ layout(location=2) in vec4 k;
 uniform vec2 res, lean;
 uniform float dpr, alpha, beatBy, blur, dim, paper;
 uniform float beats[${BEATS}];
-uniform int part;
+uniform int part, beating;
 flat out vec4 c;
 flat out float s, kind, reach, ring;
 ${TONE}
 ${LENS}
 void main() {
+  gl_Position = vec4(2., 2., 0., 1.); gl_PointSize = 1.;
   vec2 pos = place.xy + lean*tone1.z, seen;
+  // (Part 4 is all of them in one, where the colors don't part. Those that aren't this part's, or are out, need no more.)
+  bool under = lens.w > 0. && length(pos - lens.xy) < lens.z;
+  if (place.w*alpha < .0005 || (part == 0 ? under : part < 4 && !under)) return;
   // (On paper the colors don't part: there they would leave brown edges.)
   float apart = paper > .5 ? 0. : .07, size = place.z*(1. + .16*clamp(tone1.z, -2., 2.)), light = place.w, grow, bend = part == 1 ? 1. - apart : part == 3 ? 1. + apart : 1.;
   float near = through(pos, bend, seen, grow);
-  bool under = lens.w > 0. && length(pos - lens.xy) < lens.z;
   if (under) { pos = seen; size = mix(size, clamp(size*grow*.92, size, 10.5), near); light *= mix(1., .5 + .5*min(grow, 2.), near); }
   float beat = 0., h = mod(tone1.x, 2.);
-  for (int i = 0; i < ${BEATS}; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
+  for (int i = 0; i < beating; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
   light *= (1. + beatBy*min(beat, 1.6))*alpha;
   if (dim > 0.) light *= 1. - dim*(under ? 0. : 1.);
   // (By day the lights of a stream are threads in it, and only its stars are lights.)
@@ -341,14 +344,15 @@ void main() {
   float px = size*dpr, open = px + out_*dpr;
   s = max(open, .5);
   light *= min(1., (px*px)/(s*s)*(1. + 1.6*step(.01, out_)));
+  if (light < .003) return;
   ring = clamp(out_*dpr/6., 0., 1.);
-  reach = s + 1.;
+  // (Nothing of a light reaches farther out than half a px past its side, but for a diamond's corners.)
+  reach = kind > 1.5 && s >= 1.6 ? s + 1. : s;
   vec3 hue = tone(tone1.x, tone1.y);
-  vec3 only = part == 0 ? vec3(1.) : part == 1 ? vec3(1., 0., 0.) : part == 2 ? vec3(0., 1., 0.) : vec3(0., 0., 1.);
+  vec3 only = part == 0 || part == 4 ? vec3(1.) : part == 1 ? vec3(1., 0., 0.) : part == 2 ? vec3(0., 1., 0.) : vec3(0., 0., 1.);
   c = vec4(hue*only, light);
   gl_PointSize = min(2.*reach + 1., 64.);
-  bool mine = part == 0 ? !under : under;
-  gl_Position = !mine || c.a < .003 ? vec4(2., 2., 0., 1.) : vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
+  gl_Position = vec4(pos.x/res.x*2. - 1., 1. - pos.y/res.y*2., 0., 1.);
 }`;
 
 export const LIGHT = `#version 300 es
@@ -361,7 +365,7 @@ uniform float paper;
 out vec4 o;
 void main() {
   vec2 p = (gl_PointCoord - .5)*(2.*reach + 1.);
-  float cov, share = part == 0 ? 1. : 1./3.;
+  float cov, share = part == 0 || part == 4 ? 1. : 1./3.;
   if (s < 1.6) cov = clamp(s + .5 - abs(p.x), 0., 1.)*clamp(s + .5 - abs(p.y), 0., 1.);
   else if (kind < .5 || ring > 0.) cov = clamp(s + .5 - length(p), 0., 1.);
   else { // an attention neuron is a rounded square, a query neuron a diamond
@@ -388,6 +392,7 @@ layout(location=1) in vec4 tone1;
 uniform vec2 res, lean;
 uniform float dpr, alpha, beatBy, dim;
 uniform float beats[${BEATS}];
+uniform int beating;
 flat out vec4 c;
 out vec2 p;
 ${TONE}
@@ -399,7 +404,7 @@ void main() {
   vec2 pos = place.xy + lean*tone1.z, t = vec2(cos(way), sin(way)), at = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2. - 1.;
   if (lens.w > 0. && length(pos - lens.xy) < lens.z) return;
   float beat = 0., h = mod(tone1.x, 2.);
-  for (int i = 0; i < ${BEATS}; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
+  for (int i = 0; i < beating; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
   float wide = .5;
   p = at*vec2(1., 2.4);
   c = vec4(tone(tone1.x, tone1.y), light*(1. + beatBy*min(beat, 1.6))*alpha*(1. - dim)*.14);

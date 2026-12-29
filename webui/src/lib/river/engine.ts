@@ -760,12 +760,13 @@ export class River {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * (3 * (SAMPLES - 1) + 1), this.rows);
       const beats = new Float32Array(BEATS).fill(-9);
       beats.set(this.beats);
-      if (!this.dark) {
+      // (A model's own units are no threads.)
+      if (!this.dark && (this.u < 1 || [...this.kept.values()].some(({ course }) => !course.units || course.braid))) {
         const threads = this.use("threads");
         gl.uniform2f(this.at(threads, "res"), w, h);
         gl.uniform2f(this.at(threads, "lean"), ...this.lean);
         for (const [name, value] of [["dpr", dpr], ["alpha", this.alpha], ["beatBy", 1.3], ["dim", this.dim]] as const) gl.uniform1f(this.at(threads, name), value);
-        gl.uniform1fv(this.at(threads, "beats"), beats);
+        gl.uniform1fv(this.at(threads, "beats"), beats); gl.uniform1i(this.at(threads, "beating"), this.beats.length);
         this.toned(threads); this.lens(threads);
         gl.bindVertexArray(this.threads[this.now]);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
@@ -779,10 +780,12 @@ export class River {
       gl.uniform1f(this.at(lights, "blur"), this.blur);
       gl.uniform1f(this.at(lights, "dim"), this.dim);
       gl.uniform1f(this.at(lights, "paper"), this.dark ? 0 : 1);
-      gl.uniform1fv(this.at(lights, "beats"), beats);
+      gl.uniform1fv(this.at(lights, "beats"), beats); gl.uniform1i(this.at(lights, "beating"), this.beats.length);
       this.toned(lights); this.lens(lights);
       gl.bindVertexArray(this.vaos[this.now]);
-      for (let part = 0; part < (this.glass.strength > 0 && this.glass.r > 1 ? 4 : 1); part += 1) { gl.uniform1i(this.at(lights, "part"), part); gl.drawArrays(gl.POINTS, 0, this.count); }
+      // (Only in the dark do the colors part under the glass: there each is drawn by itself.)
+      const under = this.glass.strength > 0 && this.glass.r > 1;
+      for (const part of !under ? [0] : this.dark ? [0, 1, 2, 3] : [4]) { gl.uniform1i(this.at(lights, "part"), part); gl.drawArrays(gl.POINTS, 0, this.count); }
     }
     if (this.marks.length) {
       const all = new Float32Array(12 * this.marks.length), marks = this.use("marks");
