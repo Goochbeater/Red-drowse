@@ -34,7 +34,7 @@
   // (Another word on it is wider or narrower: the button goes over to that with it, from its right edge.)
   let said: string | undefined;
   $effect.pre(() => {
-    if (said !== undefined && label !== said && go) { const from = go.offsetWidth; void tick().then(() => { const to = (/* (The word before stands there until it is gone.) */ [...go.children] as HTMLElement[]).slice(-2).reduce((most, { offsetWidth }) => Math.max(most, offsetWidth), 0) + 2 * Number.parseFloat(getComputedStyle(go).paddingLeft); if (!reducedMotion()) go.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 260, easing: "cubic-bezier(.3,0,.1,1)" }); }); }
+    if (said !== undefined && label !== said && go) { const from = go.offsetWidth, before = [...go.children].slice(0, -1); void tick().then(() => { const to = (/* (The word before stands there until it is gone.) */ [...go.children] as HTMLElement[]).filter((one) => !before.includes(one)).reduce((most, { offsetWidth }) => Math.max(most, offsetWidth), 0) + 2 * Number.parseFloat(getComputedStyle(go).paddingLeft); if (!reducedMotion()) go.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 260, easing: "cubic-bezier(.3,0,.1,1)" }); }); }
     said = label;
   });
   function submit(event: Event): void {
@@ -71,7 +71,7 @@
   :global(form.writing-bar .chips) { padding: 0 0 8px; }
   .row { display: flex; align-items: center; gap: 6px; min-height: 40px; }
   .left { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .go { display: grid; place-items: center; flex: none; height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--ink); color: var(--paper); font: 600 15px/22px var(--text); cursor: pointer; transition: background-color var(--glide) var(--ease), color var(--glide) var(--ease), scale var(--fast) var(--ease); }
+  .go { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; flex: none; height: 40px; padding: 0 20px; border: 0; border-radius: 20px; background: var(--ink); color: var(--paper); font: 600 15px/22px var(--text); cursor: pointer; transition: background-color var(--glide) var(--ease), color var(--glide) var(--ease), scale var(--fast) var(--ease); }
   .go:active:not(:disabled) { scale: 0.97; }
   .go:disabled { background: color-mix(in oklab, var(--ink3) 20%, transparent); color: var(--ink3); cursor: default; }
   .go.waits { background: color-mix(in oklab, var(--tint) 24%, transparent); color: var(--ink); }

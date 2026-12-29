@@ -12,7 +12,7 @@
   const FULL = 8;
   let shown = $state.raw(progress());
   // (Between one of them and the next nothing is written for a moment.)
-  $effect(() => { const now = progress(); if (now) { shown = now; return; } const soon = setTimeout(() => { shown = null; }, 260); return () => clearTimeout(soon); });
+  $effect(() => { const now = progress(); if (now) { tell(now); return; } const soon = setTimeout(() => tell(null), 260); return () => clearTimeout(soon); });
   const at = $derived(shown), n = $derived(ways.count), less = $derived(narrow || tight);
   /** (A base model answers nothing: it goes on with what is there.) */
   const base = $derived(effectiveRawMode());
@@ -23,8 +23,8 @@
 
   // (On a phone it is a row less while they are written: what stands over it follows.)
   let own: HTMLElement, high = 0;
+  function tell(next: ReturnType<typeof progress>): void { high = own?.offsetHeight ?? 0; shown = next; }
   const writes = $derived(at !== null);
-  $effect.pre(() => { void writes; high = own?.offsetHeight ?? 0; });
   $effect(() => {
     void writes;
     untrack(() => { const to = own.offsetHeight; if (high && Math.abs(to - high) > 2) own.animate([{ height: `${high}px`, overflow: "clip" }, { height: `${to}px`, overflow: "clip" }], { duration: reducedMotion() ? 1 : 220, easing: "cubic-bezier(.3,0,.1,1)" }); });
