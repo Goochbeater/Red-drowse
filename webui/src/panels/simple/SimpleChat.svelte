@@ -429,5 +429,5 @@
   .edit textarea { width: 100%; padding: 12px 18px; border: 0; border-radius: 22px; background: var(--wash); color: var(--ink); font: 400 16.5px/25px var(--text); resize: none; outline: 2px solid color-mix(in oklab, var(--tint) 60%, transparent); outline-offset: 0; }
   @media (max-width: 859px) { .column { padding-top: 32px; } .acts button { padding: 0 9px; } }
   /* (A finger needs more to press than a pointer.) */
-  @media (hover: none) { .acts { min-height: 44px; } .acts button { height: 44px; padding: 0 10px; } .pager button { width: 38px; padding: 0; } }
+  @media (hover: none) { .acts { min-height: 44px; } .acts button { height: 44px; padding: 0 10px; } .acts .menu button { height: 44px; } .pager button { width: 38px; padding: 0; } }
 </style>

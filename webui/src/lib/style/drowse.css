@@ -268,9 +268,11 @@ button.icon.icon:disabled { opacity: 1; color: var(--ink-off); }
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
   }
+  /* (A row that scrolls would cut the targets of its tabs.) */
+  .tabs.scroll { padding-block: 6px; margin-block: -6px; }
   /* (On these the light lies in ::after.) */
-  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again), :is(.does, .gold, .heads, .acts, .end, .hand, .words) > button) { position: relative; }
-  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again), :is(.does, .gold, .heads, .acts, .end, .hand, .words) > button)::before {
+  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again, .where, .back, .theme), :is(.does, .gold, .heads, .acts, .end, .hand, .words, .find, .instead .row, .tabs.scroll) > button) { position: relative; }
+  :where(button:is(.icon, .tool, .send, .more, .look, .toggle, .switch, .again, .where, .back, .theme), :is(.does, .gold, .heads, .acts, .end, .hand, .words, .find, .instead .row, .tabs.scroll) > button)::before {
     content: ""; position: absolute; left: 50%; top: 50%;
     width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%;
   }
