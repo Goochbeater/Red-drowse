@@ -38,8 +38,10 @@ const grainOf = (key: string): number => { let n = 2166136261; for (let i = 0; i
 
 /** How long the lights run on for someone who isn't touching anything, in ms. */
 const PATIENCE = 75_000;
-/** What a device is given, best first: the share of the lights, and at most how many px of the canvas to one of the page's. */
-const GRADES = [{ lights: 1, dpr: 2, rate: 60 }, { lights: 0.6, dpr: 1.5, rate: 60 }, { lights: 0.36, dpr: 1.25, rate: 40 }, { lights: 0.2, dpr: 1, rate: 30 }] as const;
+/** What a device is given, best first: the share of the lights, and at most how many px of the canvas to one of the page's. (First it is drawn less finely, which is hardly seen. With fewer lights all of them have to be laid anew.) */
+const GRADES = [{ lights: 1, dpr: 2, rate: 60 }, { lights: 1, dpr: 1.5, rate: 60 }, { lights: 1, dpr: 1, rate: 60 }, { lights: 0.5, dpr: 1, rate: 40 }, { lights: 0.2, dpr: 1, rate: 30 }] as const;
+/** How many px a picture has at most, however large the window. */
+const MOST = 8_000_000;
 
 const outward = (u: number) => 1 - (1 - u) ** 3;
 /** A leap: it goes a little past its place and comes back to it. */
@@ -195,7 +197,7 @@ export class Stage {
     this.readying = this.soon(() => {
       this.readying = null;
       const { river } = this;
-      if (!this.top) { river?.night(night()); river?.resize(innerWidth, innerHeight, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1)); river?.warm(); }
+      if (!this.top) { river?.night(night()); river?.resize(innerWidth, innerHeight, this.fine(innerWidth, innerHeight)); river?.warm(); }
     });
   }
 
@@ -274,7 +276,7 @@ export class Stage {
       const w = scene.host.clientWidth || 1, h = scene.host.clientHeight || 1, dpr = devicePixelRatio || 1, same = w === this.box.w && h === this.box.h && dpr === this.dpr;
       this.box = { w, h };
       this.dpr = dpr;
-      this.river?.resize(w, h, Math.min(GRADES[this.grade].dpr, dpr));
+      this.river?.resize(w, h, this.fine(w, h));
       if (this.river) this.river.blur = Math.min(3, Math.max(1.3, Math.min(w, h) / 240));
       this.wake(scene);
       // (A canvas is empty once its size has changed, and this comes just before the page is shown: it is drawn again at once.)
@@ -473,18 +475,26 @@ export class Stage {
     if (!this.frame && this.canvas && !document.hidden && !this.hidden) { this.last = performance.now(); this.frame = requestAnimationFrame(this.step); }
   }
 
-  /** A device that can't keep up is given less to do. */
+  /** How finely a picture of this size is drawn. */
+  private fine(w: number, h: number, grade = this.grade): number { return Math.min(GRADES[grade].dpr, devicePixelRatio || 1, Math.max(1, Math.sqrt(MOST / (w * h)))); }
+  /** A device that can't keep up is given less to do. (Before a picture is drawn: a canvas is empty once it has another size.) */
   private weigh(ms: number): void {
     if (this.busy || document.hidden) { this.late.length = 0; return; }
     this.late.push(ms);
-    if (this.late.length < 40) return;
-    const middle = this.late.sort((a, b) => a - b)[20];
+    if (this.late.length < 24) return;
+    const middle = this.late.sort((a, b) => a - b)[12], { w, h } = this.box, now = GRADES[this.grade], dpr = this.fine(w, h);
     this.late.length = 0;
-    if (middle < 1000 / GRADES[this.grade].rate + 9 || this.grade >= GRADES.length - 1) return;
-    this.grade += 1;
+    if (middle < 1000 / now.rate + 9) return;
+    // (The next that changes anything here, and one more where it is far behind. In a field every neuron has a light of its own: there they all stay.)
+    let to = this.grade;
+    for (let steps = middle > 48 ? 2 : 1; steps > 0 && to < GRADES.length - 1; ) { to += 1; if (GRADES[to].lights < now.lights || this.fine(w, h, to) < dpr) steps -= 1; }
+    while (to > this.grade && GRADES[to].lights < now.lights && this.top?.courses.some(({ field }) => field)) to -= 1;
+    if (to === this.grade) return;
+    this.grade = to;
+    this.river?.resize(w, h, this.fine(w, h));
+    if (GRADES[to].lights === now.lights) return;
     this.fill();
-    this.river?.resize(this.box.w, this.box.h, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1));
-    this.turn = { seconds: 0.5, swerve: 0, fresh: false };
+    this.turn ??= { seconds: 0.5, swerve: 0, fresh: false };
   }
 
   private step = (now: number): void => {
@@ -533,6 +543,7 @@ export class Stage {
     const hurried = river.busy || this.slid || this.turn !== null || leaping || riding || sliding || closing || glazing || this.stale;
     const every = this.busy ? 32 : hurried ? 1000 / GRADES[this.grade].rate - 4 : 28;
     if (now - this.seen >= every) {
+      if (hurried && now - this.seen < 200) this.weigh(now - this.seen);
       const at = scene.host.getBoundingClientRect(), from = this.corner;
       if (this.turn) {
         const shift = from ? ([from[0] - at.left, from[1] - at.top] as const) : ([0, 0] as const), courses = scene.courses.map(placed), own = courses.find(({ units }) => units), given = own && !still ? this.given?.() : null;
@@ -564,7 +575,6 @@ export class Stage {
       if (hurried || this.pace > 0.01) this.owed = true;
       if (this.owed) this.sheds(now, hurried);
       river.draw(Math.min(0.05, since / 1000));
-      if (hurried && since < 200) this.weigh(since);
       this.seen = now;
     }
     this.last = now;
