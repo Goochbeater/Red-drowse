@@ -36,7 +36,7 @@
   } = $props();
 
   let host: HTMLElement, scroller: HTMLElement, column: HTMLElement, text: Text;
-  let high = $state(0), headHigh = $state(0), away = $state(false), menu = $state(false), copied = $state(false);
+  let down = $state(false), high = $state(0), headHigh = $state(0), away = $state(false), menu = $state(false), copied = $state(false);
   const spans = $derived(page.spans), wrote = $derived(page.busy ? null : page.wrote), traces = $derived(replayCapabilities(runtimeClient.instruments).circuit);
   const pair = $derived(wrote ? heldAgainst(wrote, simpleUi.versus, loomTree.nodes) : null), steered = $derived(formatSteeringSummary(wrote?.appliedSteering));
 
@@ -48,7 +48,7 @@
   $effect.pre(() => { const root = loomTree.root_id; untrack(() => { if (had !== undefined && root !== had) page.forget(); if (root && root !== had) page.returns(); had = root; }); });
   $effect(() => { void chatLog.turns; void page.end?.text; void genStatus.active; untrack(() => page.arrived()); });
   $effect(() => { void spans; if (!genStatus.active) untrack(stillThere); });
-  onDestroy(() => { void page.settle(); });
+  onDestroy(() => { void page.settle(); page.caret = null; });
 
   // ---- its first page ------------------------------------------------------------------------------------------------
 
@@ -83,6 +83,9 @@
   onDestroy(() => follow.stop());
   /** How much of the bottom is covered: by the bar, or on a phone by the sheet over it. */
   const under = $derived(place.narrow && simpleUi.reading ? Math.max(foot, place.h - place.read.top) : foot);
+  /** (Room that is made there is made at once, for the page may have to go on into it now, as over a phone's keyboard. It closes slowly.) */
+  let grows = $state(false), reached = 0;
+  $effect.pre(() => { const now = under; untrack(() => { grows = now > reached; reached = now; }); });
   /** (Another way is written over the room of the one it takes the place of, so the page doesn't jump up.) */
   let kept = $state(0), seen = 0, writing = false;
   const sheetOf = () => column.querySelector<HTMLElement>(".page")!;
@@ -123,12 +126,15 @@
   }
   onDestroy(() => clearTimeout(room));
 
-  // A text that is opened is opened at its end.
-  let opened: string | null = null;
+  // A text that is opened is opened at its end, and stays there until somebody does something: its lines may still find their width.
+  let opened: string | null = null, still = false;
+  $effect(() => { void long; void under; void high; if (still && !simpleUi.reading && !genStatus.active) untrack(() => { const by = ends(); if (by > 0) scroller.scrollTop += by; }); });
+  onMount(() => { const moves = () => { still = false; }; for (const what of ["pointerdown", "wheel", "keydown", "touchstart"]) addEventListener(what, moves, { capture: true, passive: true }); return () => { for (const what of ["pointerdown", "wheel", "keydown", "touchstart"]) removeEventListener(what, moves, { capture: true }); }; });
   $effect(() => {
     const root = loomTree.root_id;
     if (!high || !root || root === opened) return;
     opened = root;
+    still = true;
     untrack(() => void tick().then(tick).then(() => { if (simpleUi.reading || genStatus.active) return; const by = ends(); if (by > 0) scroller.scrollTop += by; }));
   });
 
@@ -138,7 +144,7 @@
     if (!at || !text.holds() || genStatus.active) return;
     const line = text.line(at.to), own = host.getBoundingClientRect();
     if (!line) return;
-    const low = line.bottom - (own.bottom - under - 14), up = Math.max(own.top, visualViewport?.offsetTop ?? 0) + 34 - line.top;
+    const low = line.bottom - (own.bottom - under - 38), up = Math.max(own.top, visualViewport?.offsetTop ?? 0) + 34 - line.top;
     if (low > 0) scroller.scrollTop += low; else if (up > 0) scroller.scrollTop -= up;
   }
   $effect(() => { void page.caret; void page.text; void under; void tick().then(sight); });
@@ -263,13 +269,13 @@
 
 <svelte:window onkeydown={(event) => { begun(event); escape(event); }} onpointerdowncapture={(event) => { by(event); if (menu && !(event.target as Element).closest?.(".more")) menu = false; }} />
 
-<div bind:this={host} bind:clientHeight={high} class="writing" class:fresh in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
+<div bind:this={host} bind:clientHeight={high} class="writing" class:fresh class:down in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
   {#if rests}<Rest top={bed} bottom={high - foot} {foot} beside={beside ? Math.max(0, place.w - place.read.left) + 90 : 0} />{/if}
   <!-- (A press beside the text or under it writes on at its end. By keys the text itself is where one writes.) -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <div bind:this={scroller} class="scroller" role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => follow.scrolled()} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) follow.up(); }} ontouchmove={() => { if (genStatus.active && ends() > 28) follow.up(); }}
+  <div bind:this={scroller} class="scroller" role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => { follow.scrolled(); down = scroller.scrollTop > 6; }} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) follow.up(); }} ontouchmove={() => { if (genStatus.active && ends() > 28) follow.up(); }}
     onclick={(event) => { if ((event.target === scroller || event.target === column) && getSelection()?.isCollapsed) text.write(); }}>
-    <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 48}px">
+    <div bind:this={column} class="column" class:grows style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 48}px">
       {#if fresh}<div class="head" bind:clientHeight={headHigh} out:fadeOut={{ duration: 180 }}><Head /></div>{/if}
       <div class="page" style:min-height={kept ? `${kept}px` : undefined} style:--size="{size.font}px" style:--line="{size.line}px">
         <div bind:clientHeight={long}>
@@ -324,9 +330,11 @@
   .writing { position: absolute; inset: 0; }
   .scroller { position: absolute; inset: 0; overflow: hidden auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--wash2) transparent; -webkit-mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); mask-image: linear-gradient(transparent, #000 40px calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); cursor: text; }
   /* (Its first page has the model under it, which is pressed where nothing is written.) */
-  .fresh .scroller { pointer-events: none; -webkit-mask-image: linear-gradient(#000 calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); mask-image: linear-gradient(#000 calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); }
+  .fresh .scroller { pointer-events: none; }
+  .fresh:not(.down) .scroller { -webkit-mask-image: linear-gradient(#000 calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); mask-image: linear-gradient(#000 calc(100% - var(--foot) - 44px), transparent calc(100% - var(--foot) - 12px)); }
   .fresh .head, .fresh .page { pointer-events: auto; }
   .column { position: relative; box-sizing: border-box; min-height: 100%; transition: translate var(--shift) var(--ease), padding-bottom var(--shift) var(--ease); }
+  .column.grows { transition: translate var(--shift) var(--ease); }
   :global(.sizing) .column { transition: none; }
   .head { position: absolute; left: 0; top: 0; width: 100%; cursor: auto; }
   .page { position: relative; }

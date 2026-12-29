@@ -34,7 +34,7 @@
   // (Another word on it is wider or narrower: the button goes over to that with it, from its right edge.)
   let said: string | undefined;
   $effect.pre(() => {
-    if (said !== undefined && label !== said && go) { const from = go.offsetWidth; void tick().then(() => { const to = [...go.querySelectorAll<HTMLElement>("span:not(.gone)")].reduce((most, { offsetWidth }) => Math.max(most, offsetWidth), 0) + 2 * Number.parseFloat(getComputedStyle(go).paddingLeft); if (!reducedMotion()) go.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 260, easing: "cubic-bezier(.3,0,.1,1)" }); }); }
+    if (said !== undefined && label !== said && go) { const from = go.offsetWidth; void tick().then(() => { const to = (/* (The word before stands there until it is gone.) */ [...go.children] as HTMLElement[]).slice(-2).reduce((most, { offsetWidth }) => Math.max(most, offsetWidth), 0) + 2 * Number.parseFloat(getComputedStyle(go).paddingLeft); if (!reducedMotion()) go.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: 260, easing: "cubic-bezier(.3,0,.1,1)" }); }); }
     said = label;
   });
   function submit(event: Event): void {
@@ -53,7 +53,7 @@
     <div class="left">{@render children?.()}</div>
     {@render end?.()}
     <!-- (A press leaves the caret where it is.) -->
-    <button bind:this={go} type="submit" class="go" class:stop={going && !waits} class:waits={going && waits} class:quiet aria-pressed={waits ? true : undefined} disabled={!going && !able} data-tip={going && waits ? "Don't go on by itself" : tip} onpointerdown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}>{#key label}<span class:shown={!going} aria-hidden={going} in:fadeIn={{ duration: 200, delay: 60 }} out:fadeOut={{ duration: 120 }} onoutrostart={(event) => event.currentTarget.classList.add("gone")}>{label}{#if keys}<kbd aria-hidden="true">{keys[0]}</kbd>{/if}</span>{/key}<span class:shown={going} aria-hidden={!going}>{waits ? "Waiting" : "Stop"}{#if keys}<kbd aria-hidden="true">{keys[1]}</kbd>{/if}</span></button>
+    <button bind:this={go} type="submit" class="go" class:stop={going && !waits} class:waits={going && waits} class:quiet aria-pressed={waits ? true : undefined} disabled={!going && !able} data-tip={going && waits ? "Don't go on by itself" : tip} onpointerdown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }}>{#key label}<span class:shown={!going} aria-hidden={going} in:fadeIn={{ duration: 200, delay: 60 }} out:fadeOut={{ duration: 120 }}>{label}{#if keys}<kbd aria-hidden="true">{keys[0]}</kbd>{/if}</span>{/key}<span class:shown={going} aria-hidden={!going}>{waits ? "Waiting" : "Stop"}{#if keys}<kbd aria-hidden="true">{keys[1]}</kbd>{/if}</span></button>
   </div>
 </Pane>
 
