@@ -104,7 +104,7 @@
 </div>
 
 <style>
-  .sample { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr); gap: 0 clamp(32px, 6vw, 88px); align-items: start; }
+  .sample { --under: var(--paper); display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1fr); gap: 0 clamp(32px, 6vw, 88px); align-items: start; }
   .talk { position: relative; display: grid; gap: 22px; }
   .asked { display: flex; justify-content: flex-end; margin: 0; }
   .asked span { max-width: 88%; padding: 11px 18px; border-radius: 22px; border-bottom-right-radius: 7px; background: color-mix(in oklab, var(--tint) 13%, var(--wash)); color: var(--ink); font: 400 16.5px/25px var(--text); }
