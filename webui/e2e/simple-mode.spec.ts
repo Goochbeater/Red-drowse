@@ -396,3 +396,18 @@ test("a message that is being written goes along to Technical and back", async (
   await interfaceTo("Simple");
   await expect(beginning).toHaveValue("Once upon a time there was");
 });
+
+test("a chat model told to go on with raw text in Technical chats again from Simple", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const interfaceTo = (name: string) => page.getByRole("group", { name: "Interface", exact: true }).getByRole("button", { name, exact: true }).click();
+
+  await openSimple(page);
+  await expect(page.getByRole("button", { name: "Raw text", exact: true })).toHaveCount(0);
+  await interfaceTo("Technical");
+  await page.getByRole("group", { name: "Format", exact: true }).getByRole("button", { name: "Raw", exact: true }).click();
+  await interfaceTo("Simple");
+  await expect(page.getByRole("textbox", { name: /The beginning of a text|More of the text/ })).toBeVisible();
+  await page.getByRole("button", { name: "Raw text", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Raw text", exact: true })).toHaveCount(0);
+});

@@ -5,7 +5,7 @@
   import { Icon, Pane, expand } from "@stdlogits/logprob";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
   import { chips as chipsOf } from "../../lib/simple/recipe";
-  import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
+  import { chatLog, effectiveRawMode, genStatus, setGenUiMode } from "../../lib/stores/chat.svelte";
   import { patchSessionDefaults, samplingState, setSampling } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { removeSteerEntry, steerRack } from "../../lib/stores/steering.svelte";
@@ -31,6 +31,8 @@
   const base = $derived(effectiveRawMode()), begun = $derived(chatLog.turns.length > 0);
   const thinks = $derived(Boolean(sessionState.info?.supports_thinking && sessionState.info.thinking_is_optional && !base));
   const thinking = $derived(Boolean(samplingState.thinking));
+  /** A model that answers questions, told in Technical to go on with a text. That is kept, and this is the way back from here. */
+  const raw = $derived(base && sessionState.info?.is_base_model !== true);
   const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture ?? null));
   const steering = $derived(chips.length + (steerRack.readOnlyRecipe ? 1 : 0));
   const ready = $derived(value.trim().length > 0);
@@ -95,6 +97,7 @@
   <div class="row">
     <button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} onclick={steer}><Icon name="sliders" size={16} /><span>Steer</span>{#if steering}<b>{steering}</b>{/if}</button>
     {#if thinks}<button type="button" class="tool" class:on={thinking} aria-pressed={thinking} data-tip={thinking ? undefined : "The model thinks before it answers"} onclick={think}><span>Think first</span></button>{/if}
+    {#if raw}<button type="button" class="tool on" aria-pressed="true" disabled={genStatus.active} data-tip="It goes on with your text and answers nothing. Press to chat again" onclick={() => { setGenUiMode("chat"); void tick().then(focus); }}><span>Raw text</span></button>{/if}
     <button type="submit" class="send" class:stop={genStatus.active} disabled={!genStatus.active && !ready} aria-label={genStatus.active ? "Stop" : "Send"}>
       <span class:shown={!genStatus.active}><Icon name="arrowUp" size={18} /></span><span class:shown={genStatus.active}><Icon name="stop" size={16} /></span>
     </button>
