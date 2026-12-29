@@ -223,6 +223,8 @@ button.icon.icon:disabled { opacity: 1; color: var(--ink-off); }
 .dw-empty p { color: var(--ink2); font: var(--type-small); }
 /* A tip has the ground and the edge of a menu: on the dark page frosted glass alone would be lost. */
 .tip { z-index: 110; padding: 9px 14px; border-radius: 14px; background: var(--menu); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 0 0 1px var(--pane-edge), var(--float); }
+/* (Over a low window a long one is wide instead of tall, or its last lines would be below the window's edge.) */
+@media (max-height: 520px) { .tip { max-width: min(520px, 100vw - 24px) !important; } }
 
 /* On a wash, the pieces that sit on a wash step up to wash2. */
 .dw-empty .dw-quiet { background: var(--wash2); }
