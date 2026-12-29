@@ -40,7 +40,7 @@
     unit: (value: number, kind: UnitKind) => string;
     /** The ones that are to stand out instead of the loudest: what was looked for, or was turned. */
     picked: readonly string[] | null;
-    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean };
+    say: (id: string, kind: UnitKind, pole: "+" | "-") => { text: string; sure: boolean; /** Its name is on its way. */ awaited: boolean };
     want: (units: readonly { unit: string }[]) => void;
     onpick: (id: string, pole: "+" | "-" | null) => void;
     onlayer: (layer: number | null) => void;
@@ -243,7 +243,7 @@
   {#each captions as { kind, y, told } (kind)}<p class="caption" style:left="{box.left}px" style:top="{y - caption}px"><b>{told[0]}</b> {told[1]}</p>{/each}
   {#each names as one (one.id)}<span class="name" class:dim={at !== null} style:left="{one.x}px" style:top="{one.y}px" style:width="{one.wide}px" style:--own={one.tint} in:fadeIn={{ duration: 240, delay: 260 }}>{one.text}</span>{/each}
   {#if chosen && !fine}<i class="ring" style:left="{chosen.x}px" style:top="{chosen.y}px" style:--size="{Math.max(20, cell * 1.9)}px" in:fadeIn></i>{/if}
-  {#if at && card && about}
+  {#if at && card && about && !about.awaited}
     <div class="card {card.side}" style:left="{card.left}px" style:top="{card.top}px" style:width="{card.wide}px" style:--own={tintOf(at.block)} aria-hidden="true" in:fadeIn={{ duration: 140 }} out:fadeOut={{ duration: 120 }}>
       <span bind:offsetHeight={high}><b class:quiet={!about.sure}>{about.text}</b><small>Layer {at.layer}, {NOUN[at.kind]} {at.index}{at.value ? ` · ${per(at.value, at.kind)}` : ""}</small></span>
     </div>

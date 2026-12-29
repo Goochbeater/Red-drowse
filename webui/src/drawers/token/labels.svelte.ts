@@ -43,12 +43,18 @@ export class UnitLabels {
     return own.some((row) => row !== undefined) && own.every((row) => !labelText(row, kind));
   }
 
+  /** Whether it has a label, and which, is known. */
+  known(unit: string, kind: UnitKind, pole: "+" | "-" | null): boolean {
+    return this.#none || !apiInstruments.unitLabels || this.#rows.has(keyOf(unit, isPoled(kind) ? pole : null));
+  }
+
   /** Ask for the units not asked yet, as many at a time as a request may name. */
   want(units: readonly { unit: string }[]): void {
     const read = apiInstruments.unitLabels;
     if (!read || Date.now() - this.#unboundAt < RETRY_UNBOUND_MS) return;
     const all = [...new Set(units.map(u => u.unit))].filter(unit => !this.#asked.has(unit));
     for (const unit of all) this.#asked.add(unit);
+    const none = (units: string[]): void => { for (const unit of units) for (const pole of ["+", "-", null] as const) if (!this.#rows.has(keyOf(unit, pole))) this.#rows.set(keyOf(unit, pole), null); };
     for (let at = 0; at < all.length; at += MAX_PER_REQUEST) {
       const fresh = all.slice(at, at + MAX_PER_REQUEST);
       read.call(apiInstruments, fresh)
@@ -63,9 +69,11 @@ export class UnitLabels {
           this.credit = answer.catalog.credit;
           this.#none = false;
           for (const row of answer.labels) this.#rows.set(keyOf(row.unit, row.pole), row.label);
+          none(fresh);
         })
         .catch(() => {
           // Labels are optional: a failed read leaves the rows unlabelled and is not retried.
+          none(fresh);
         });
     }
   }
