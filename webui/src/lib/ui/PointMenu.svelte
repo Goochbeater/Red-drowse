@@ -15,7 +15,9 @@
   let { ask, onclose }: { ask: MenuAsk; onclose: () => void } = $props();
   let whole: HTMLElement, menu: HTMLElement, w = $state(0), h = $state(0), W = $state(globalThis.innerWidth ?? 1280), H = $state(globalThis.innerHeight ?? 800);
   const left = $derived(Math.max(12, ask.at.end || ask.at.x + w > W - 12 ? ask.at.x - w : ask.at.x)), top = $derived(Math.max(12, Math.min(ask.at.y, H - h - 12)));
-  const before = document.activeElement as HTMLElement | null;
+  /** (One that is asked for again while it still fades is the same menu: where the focus was is asked each time.) */
+  let before: HTMLElement | null = null;
+  $effect.pre(() => { void ask; before = document.activeElement as HTMLElement | null; });
 
   const all = (): HTMLElement[] => [...menu.querySelectorAll<HTMLElement>("[role='menuitem']:not(:disabled)")];
   function close(): void { onclose(); before?.focus?.({ preventScroll: true }); }
@@ -25,7 +27,8 @@
     else if (to >= 0) { event.preventDefault(); event.stopPropagation(); items[to]?.focus(); }
   }
   // It belongs to the page, not to the pane it was asked from, which may cut off what goes past its edge.
-  onMount(() => { document.body.append(whole); all()[0]?.focus({ preventScroll: true }); return () => whole.remove(); });
+  onMount(() => { document.body.append(whole); return () => whole.remove(); });
+  $effect(() => { void ask; all()[0]?.focus({ preventScroll: true }); });
 </script>
 
 <svelte:window bind:innerWidth={W} bind:innerHeight={H} />
