@@ -174,6 +174,7 @@ export class Sea {
     this.half = gl.getExtension("EXT_color_buffer_float") !== null || gl.getExtension("EXT_color_buffer_half_float") !== null; gl.getExtension("OES_texture_float_linear");
     this.programs = { lights: this.program(LIGHTS_VS, LIGHTS_FS), soften: this.program(QUAD, SOFTEN), seen: this.program(QUAD, SEEN) };
     this.mask = gl.createTexture()!; this.letters = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.letters); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   }
 
   private program(vs: string, fs: string, kept?: string[]): Program {
@@ -202,8 +203,8 @@ export class Sea {
     set(); const all = pen.measureText(name.text), low = pen.measureText("o"), pad = (low.actualBoundingBoxAscent + low.actualBoundingBoxDescent) * 0.5, box = { x: name.x - pad, y: name.base - all.actualBoundingBoxAscent - pad, w: all.width + 2 * pad, h: 0 };
     box.h = Math.max(name.base + pad, name.button ? name.button.y + name.button.h + pad * 0.6 : 0) - box.y; this.stands = [box.x, box.y, box.w, box.h];
     const draw = (scale: number, colour: string) => { pen.canvas.width = Math.round(box.w * scale); pen.canvas.height = Math.round(box.h * scale); pen.setTransform(scale, 0, 0, scale, -box.x * scale, -box.y * scale); set(); pen.fillStyle = colour; pen.fillText(name.text, name.x, name.base); };
-    // The letters at the page's own fineness; and the same smaller, for the water to mirror, with the button.
-    draw(Math.min(this.dpr, 4096 / box.w), "#f00"); this.load(this.letters, pen.canvas, false);
+    // The letters at the page's own fineness, where they are drawn here; and the same smaller, for the water to mirror, with the button.
+    if (this.letter) { draw(Math.min(this.dpr, 4096 / box.w), "#f00"); this.load(this.letters, pen.canvas, false); }
     draw(Math.min(1, 1024 / box.w), "#f00"); if (name.button) { pen.globalCompositeOperation = "lighter"; pen.fillStyle = "#00f"; pen.beginPath(); pen.roundRect(name.button.x, name.button.y, name.button.w, name.button.h, name.button.r); pen.fill(); }
     this.load(this.mask, pen.canvas, true);
   }
