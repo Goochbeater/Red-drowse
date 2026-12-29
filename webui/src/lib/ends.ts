@@ -26,12 +26,6 @@ export function endsWell(text: string, fits: (part: string) => boolean, more = f
 /** A piece of a text of so many letters at the most. */
 export const upTo = (text: string, most: number): string => (text.length <= most ? text : endsWell(text.slice(0, most + 40), (part) => part.length <= most, true));
 
-/** A text that comes cut already ("…" at its end), back to its last whole phrase. */
-export function mended(text: string): string {
-  const own = text.replace(/\s*(…|\.{3})$/u, "");
-  return own === text || !/\s/u.test(own) ? text : endsWell(`${own} …`, (part) => part.length <= own.length);
-}
-
 /** What stands around a place in a text, in whole words. */
 export function around(text: string, at: number, length: number, before: number, after: number): [string, string, string] {
   let from = Math.max(0, at - before), to = Math.min(text.length, at + length + after);
