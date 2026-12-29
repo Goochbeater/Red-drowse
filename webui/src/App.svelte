@@ -8,6 +8,7 @@
   import { onMount, tick } from "svelte";
   import { Icon, IconButton, Segmented, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
+  import { ends } from "./lib/ends";
   import { checkReadingData } from "./lib/stores/readingData.svelte";
   import { APP_MODES } from "./lib/appMode";
   import { registerWorkspaceController } from "./lib/workspaceController";
@@ -567,7 +568,7 @@
           {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
           <button type="button" class="dw-model" aria-current={route.room === "model" ? "page" : undefined}
             aria-label={`${modelName} on ${device || "this device"}: model room`} onclick={() => pickRoom("model")}>
-            <span class="dw-model-name">{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
+            <span class="dw-model-name" use:ends={modelName}>{modelName}</span>{#if device && !phone}<span class="meta">{device}</span>{/if}
           </button>
           <IconButton icon="search" label="Search everything (⌘K)" onclick={openPalette} />
           {#if !phone}<ThemeButton {theme} />{/if}

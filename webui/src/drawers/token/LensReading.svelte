@@ -188,7 +188,8 @@
   .lrow.lead, .lrow[aria-expanded="true"] { background: var(--token-fill); }
   .lnum { display: flex; align-items: center; gap: 6px; color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   .dot { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--tint); }
-  .reads { display: flex; gap: var(--s1); min-width: 0; overflow: hidden; }
+  /* (One line high: a word with no room left in it isn't shown.) */
+  .reads { display: flex; flex-wrap: wrap; gap: var(--s1); min-width: 0; max-height: 24px; overflow: hidden; }
   .chip {
     flex: none;
     max-width: 100%;
