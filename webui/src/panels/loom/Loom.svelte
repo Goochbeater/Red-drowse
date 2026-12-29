@@ -42,7 +42,7 @@
   import { look as looks } from "../../lib/look.svelte";
   import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
   import { currentLoomTreeSnapshot, loomDelete, loomNavigate, loomNodeIntersectsGeneration, loomNote, loomStar, loomTree, refreshLoomTree } from "../../lib/stores/loom.svelte";
-  import { endsWell } from "../../lib/ends";
+  import { endsWell, upTo } from "../../lib/ends";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { madeIn } from "../../lib/units";
   import { apiTree } from "../../lib/runtime/services";
@@ -115,7 +115,7 @@
     say(one.share !== null && percent(one.share));
     say(after > 0 && `${after} more after it`);
     say(hidden > 0 && `${hidden} folded after it`);
-    say(one.steered && formatSteeringSummary(one.steered), one.steered && madeIn(one.steered, sessionState.info?.architecture) ? "by made" : "by");
+    say(one.steered && upTo(formatSteeringSummary(one.steered), 48), one.steered && madeIn(one.steered, sessionState.info?.architecture) ? "by made" : "by");
     if (one.numbers) {
       const end = one.kids.length && !one.ends.length ? null : endOf(one), own = end ? node(end) : null, seed = own?.recipe?.sampling?.seed ?? own?.recipe?.seed;
       say(one.words.some(({ id }) => id !== null) && (one.from ? (one.from + 1 === one.to ? `token ${one.to}` : `tokens ${one.from + 1}–${one.to}`) : `${one.to} ${one.to === 1 ? "token" : "tokens"}`));
@@ -124,7 +124,7 @@
       say(own && seed != null && `seed ${seed}`);
       say(own && bench?.reading(own));
     }
-    say(one.note, "note");
+    say(one.note && upTo(one.note, 48), "note");
     return out;
   }
   let chosen = $state<string | null>(null);

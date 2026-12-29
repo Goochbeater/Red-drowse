@@ -71,7 +71,7 @@
   .least { display: flex; flex-wrap: wrap; gap: var(--s1); }
   .least button { display: inline-flex; align-items: baseline; gap: 7px; max-width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: var(--r-col); background: color-mix(in oklab, var(--tint) var(--much), var(--wash)); color: var(--ink); font: 500 14px/20px var(--text); cursor: pointer; transition: background-color var(--fast) var(--ease); }
   .least button > span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
-  .least small { color: var(--ink3); font: var(--type-meta); font-variant-numeric: tabular-nums; }
+  .least small { color: var(--ink2); font: var(--type-meta); font-variant-numeric: tabular-nums; }
   @media (hover: hover) { .least button:hover { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); } }
   @media (max-width: 720px), (pointer: coarse) { .least button { min-height: 40px; padding: 10px 12px; } }
 </style>
