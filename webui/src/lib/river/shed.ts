@@ -136,7 +136,7 @@ export function lean(out: Float32Array, { x, y, light }: Lamp, rim: readonly Pla
 }
 
 /** How much of the light that reaches a rim is seen on it; and by day an eye tells a little color as well as it tells a little light in the dark. */
-const MUCH = 12, DAY = 0.5, FULL = 0.55;
+const MUCH = 12, DAY = 0.5, FULL = 0.55, PALE = 0.3;
 const seen = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 /** What reaches a rim, as it is seen there: place by place red, green and blue, each as strong as it shows, and how much that covers. */
 export function shown(light: ArrayLike<number>, dark: boolean): Float32Array {
@@ -146,9 +146,11 @@ export function shown(light: ArrayLike<number>, dark: boolean): Float32Array {
     if (much <= 0) continue;
     // (Where two colors meet, as gold and blue do, their middle would be gray: it stays as full as they are, as far as it can.)
     const full = Math.min(2.4, Math.max(1, (FULL * much) / Math.max(top - low, 1e-6))), mid = dark ? top : (top + low) / 2, a = dark ? 0 : (1 - Math.exp(-much * MUCH)) ** DAY;
+    // (Strong light turns pale, as on a film, but only so far that its color can still be told: a violet edge is violet however near the light is.)
+    const most = Math.max(mid + (top - mid) * full, 1e-9), all = dark ? 1 - Math.exp(-most * MUCH) : 0;
     for (let c = 0; c < 3; c += 1) {
       const own = Math.max(0, mid + (light[i + c] - mid) * full);
-      out[i + c] = dark ? seen(1 - Math.exp(-own * MUCH)) : a * Math.min(1, own / much);
+      out[i + c] = dark ? seen(PALE * (1 - Math.exp(-own * MUCH)) + (1 - PALE) * all * (own / most)) : a * Math.min(1, own / much);
     }
     out[i + 3] = dark ? Math.max(out[i], out[i + 1], out[i + 2]) : a;
   }

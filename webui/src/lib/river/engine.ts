@@ -430,7 +430,13 @@ export class River {
     const random = mulberry(7), first = new Float32Array(this.count * 8), { w, h } = this.size;
     const deep = Math.max(1, this.model!.layers - 1), { fact } = this;
     for (let i = 0, at = 0; i < this.count; i += 1, at += 8) { first[at] = random() * w; first[at + 1] = random() * h; first[at + 2] = 0.55; first[at + 4] = fact[4 * i] / deep; }
-    for (const state of this.states) { gl.bindBuffer(gl.ARRAY_BUFFER, state); gl.bufferData(gl.ARRAY_BUFFER, first, gl.DYNAMIC_COPY); }
+    // (Sent over once: the other three are copies the graphics card makes itself.)
+    const [one, ...rest] = this.states;
+    gl.bindBuffer(gl.ARRAY_BUFFER, one);
+    gl.bufferData(gl.ARRAY_BUFFER, first, gl.DYNAMIC_COPY);
+    gl.bindBuffer(gl.COPY_READ_BUFFER, one);
+    for (const state of rest) { gl.bindBuffer(gl.ARRAY_BUFFER, state); gl.bufferData(gl.ARRAY_BUFFER, first.byteLength, gl.DYNAMIC_COPY); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, first.byteLength); }
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
     this.known = 1; this.leaps = 2; this.rate = 0;
     this.fresh = true;
@@ -472,10 +478,12 @@ export class River {
   private share(courses: readonly Course[]): void {
     const { count, course, order, unlit, there } = this;
     if (!count) return;
-    const had = course.slice(), came = this.u >= 1;
+    // (Plain loops over plain arrays: there are up to a quarter of a million lights, and this is done whenever a picture is laid.)
+    const had = course.slice(), came = this.u >= 1, over = this.u > 0.5;
     // (One that was given up only just now is still to be seen on its way out.)
-    for (let i = 0; i < count; i += 1) if (course[i] !== NOWHERE) unlit[i] = 0; else if (this.u > 0.5) unlit[i] = 1;
-    const want = new Int32Array(ROWS), lit: number[] = [], out: number[] = [];
+    for (let i = 0; i < count; i += 1) if (course[i] !== NOWHERE) unlit[i] = 0; else if (over) unlit[i] = 1;
+    const want = new Int32Array(ROWS), lit = new Uint32Array(count), out = new Uint32Array(count);
+    let lits = 0, outs = 0;
     let river = NOWHERE, asked = 0;
     for (const one of courses) {
       const { row } = this.kept.get(one.key)!;
@@ -485,33 +493,36 @@ export class River {
     }
     const most = count * (river === NOWHERE ? 1 : 0.6);
     if (asked > most) for (let row = 0; row < ROWS; row += 1) want[row] = Math.floor((want[row] * most) / asked);
-    for (const i of order) {
-      const row = course[i];
+    for (let k = 0; k < count; k += 1) {
+      const i = order[k], row = course[i];
       if (row !== NOWHERE && row !== river && want[row] > 0) want[row] -= 1;
-      else (this.unlit[i] ? out : lit).push(i);
+      else if (unlit[i]) { out[outs] = i; outs += 1; } else { lit[lits] = i; lits += 1; }
     }
     // Those that shine already are shared out among all that want any: no stream takes them all and leaves the next to those that have to come from nowhere.
-    const missing = want.reduce((sum, one) => sum + Math.max(0, one), 0), part = Math.min(1, lit.length / Math.max(1, missing));
+    const missing = want.reduce((sum, one) => sum + Math.max(0, one), 0), part = Math.min(1, lits / Math.max(1, missing));
     let n = 0, m = 0, owed = 0;
     for (const one of courses) {
       if (one.units) continue;
       const { row } = this.kept.get(one.key)!;
-      for (; want[row] > 0 && (n < lit.length || m < out.length); want[row] -= 1) {
+      for (; want[row] > 0 && (n < lits || m < outs); want[row] -= 1) {
         owed += part;
-        if (n < lit.length && (owed >= 1 || m >= out.length)) { course[lit[n]] = row; n += 1; owed -= 1; } else if (m < out.length) { course[out[m]] = row; m += 1; }
+        if (n < lits && (owed >= 1 || m >= outs)) { course[lit[n]] = row; n += 1; owed -= 1; } else if (m < outs) { course[out[m]] = row; m += 1; }
       }
     }
-    for (; n < lit.length; n += 1) course[lit[n]] = river;
-    for (; m < out.length; m += 1) course[out[m]] = river;
+    for (; n < lits; n += 1) course[lit[n]] = river;
+    for (; m < outs; m += 1) course[out[m]] = river;
     // (One that was still on its way goes on to find its own.)
     const rode = new Uint8Array(ROWS);
     for (const one of this.kept.values()) if (one.rode && !one.going) rode[one.row] = 1;
-    for (let i = 0; i < count; i += 1) there[i] = course[i] !== NOWHERE && course[i] === had[i] && (came || (there[i] && rode[course[i]])) ? 1 : 0;
-    const each = new Int32Array(this.rows);
-    for (const row of course) if (row !== NOWHERE) each[row] += 1;
+    const each = new Int32Array(this.rows), sent = new Uint16Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const row = course[i], on = row !== NOWHERE && row === had[i] && (came || (there[i] && rode[row])) ? 1 : 0;
+      there[i] = on; sent[i] = on ? row | THERE : row;
+      if (row !== NOWHERE) each[row] += 1;
+    }
     for (const one of this.kept.values()) if (!one.going) one.count = each[one.row];
     const { gl } = this;
-    if (gl && this.programs) { gl.bindBuffer(gl.ARRAY_BUFFER, this.where); gl.bufferSubData(gl.ARRAY_BUFFER, 0, course.map((row, i) => (there[i] ? row | THERE : row))); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
+    if (gl && this.programs) { gl.bindBuffer(gl.ARRAY_BUFFER, this.where); gl.bufferSubData(gl.ARRAY_BUFFER, 0, sent); gl.bindBuffer(gl.ARRAY_BUFFER, null); }
   }
 
   /** Change the picture: the lights go from where they are to these courses, in `seconds`; or they run in along them from their beginnings (`pour`). `shift`: how far what they were in has moved. */
