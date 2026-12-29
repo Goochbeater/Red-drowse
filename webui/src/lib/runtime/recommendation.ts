@@ -451,7 +451,7 @@ const MANUAL_ONLY_ADVISORIES = new Set([
 
 function isFourBModel(model: CatalogModel, variant: ModelVariant): boolean {
   return [model.id, model.displayName, variant.id].some((value) =>
-    /(^|[^a-z0-9])4b([^a-z0-9]|$)/i.test(value)
+    /(^|[^a-z0-9.])4b([^a-z0-9]|$)/i.test(value)
   );
 }
 

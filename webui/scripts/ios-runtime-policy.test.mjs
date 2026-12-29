@@ -657,7 +657,8 @@ try {
   const oneB = model("gemma3-1b-instruct", "Gemma 3 1B", "balanced");
   const fourB = model("gemma3-4b-instruct", "Gemma 3 4B", "quality");
   const iosCapabilities = runtimeCapabilities();
-  const unproven = recommendationModule.rankCatalogModels([oneB, fourB], {
+  const smaller = model("olmicro-1.4b-base", "Olmicro 1.4B Base", "balanced");
+  const unproven = recommendationModule.rankCatalogModels([oneB, fourB, smaller], {
     capabilities: iosCapabilities,
     contextTokens: 2048,
     preference: "speed",
@@ -669,6 +670,7 @@ try {
   assert.equal(oneBAssessment.eligible, true);
   assert.equal(oneBAssessment.recommended, false);
   assert.ok(oneBAssessment.advisories.some(({ code }) => code === "PROFILE_UNMEASURED"));
+  assert.equal(unproven.find(({ model }) => model.id === smaller.id).eligible, true, "1.4B is not 4B");
   assert.equal(fourBAssessment.eligible, false);
   assert.ok(fourBAssessment.hardFailures.some(
     ({ code }) => code === "APPLE_MOBILE_MODEL_TOO_LARGE",
