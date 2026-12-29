@@ -7,6 +7,7 @@
     arrivals.track(pending?.thinkingTokens ?? [], genStatus.active, "thinking");
   });
   import { tokenInspectorUi } from "../lib/stores/drawers.svelte";
+  import { selection as inspected } from "../lib/stores/selection.svelte";
   // Flat completion buffer — the chat surface for base (non-chat)
   // models.  No bubbles, no role labels: the loom active path is joined
   // into a single continuous editable text surface, ``white-space:
@@ -46,7 +47,7 @@
   import { apiTree } from "../lib/runtime/services";
   import { completionAnchor } from "../lib/completionSelection";
   import { userFacingError } from "../lib/runtime/userFacingError";
-  import { Segmented } from "@stdlogits/logprob";
+  import { Segmented, reducedMotion, GLIDE } from "@stdlogits/logprob";
   import Select from "../lib/Select.svelte";
   import TokenLogitsPopover from "../lib/ui/TokenLogitsPopover.svelte";
   import { completionTokenViews, projectEditedTokens, type RawTokenView } from "../lib/rawTokenInspection";
@@ -569,6 +570,28 @@
     tokenPopup = { view, anchor };
   }
 
+  /** This token is the one being read, in its own card or in the Inspector. */
+  function isInspected(v: RawTokenView, i: number): boolean {
+    if (tokenPopup) return tokenPopup.anchor.dataset.tokenViewIndex === String(i);
+    const current = inspected.current;
+    if (current.kind !== "token" || v.turnIdx === null) return false;
+    const at = current.params as { turnIdx?: number; tokenIdx?: number; isThinking?: boolean } | null;
+    return at?.turnIdx === v.turnIdx && at?.tokenIdx === v.tokenIdx && Boolean(at?.isThinking) === v.isThinking;
+  }
+
+  // It stays in view, as in the conversation: on a phone the sheet rises under it and shrinks the text.
+  $effect(() => {
+    if (mode !== "inspect" || inspected.current.kind !== "token") return;
+    const timer = setTimeout(() => {
+      const token = logRef?.querySelector<HTMLElement>('[aria-expanded="true"]');
+      if (!token || !logRef) return;
+      const view = logRef.getBoundingClientRect(), at = token.getBoundingClientRect();
+      if (at.top >= view.top && at.bottom <= view.bottom) return;
+      token.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    }, reducedMotion() ? 0 : GLIDE + 40);
+    return () => clearTimeout(timer);
+  });
+
   function hoverToken(v: RawTokenView): void {
     if (!v.tok) return;
     beginTokenHover(v.tok, v.nodeId ?? undefined);
@@ -634,6 +657,7 @@
               {...{ "aria-description": (v.source === "draft" ? "Unsaved user edit · no recorded probabilities" : v.source === "model" ? "Model text · no recorded probabilities" : "User text · no recorded probabilities") }}>{v.text}</span>
           {:else}
             {@const parts = tokenLead(v.text)}
+            {@const chosen = isInspected(v, i)}
             {parts.lead}<span
               class="seg tok clickable"
               class:origin-user={v.source === "user"}
@@ -642,14 +666,14 @@
               data-cursor="inspect"
               class:tinted={highlightState.target !== null}
               class:has-alts={(v.tok?.topAlts?.length ?? 0) > 0}
-              style={v.tok ? highlightStyleString(v.tok) : ""}
+              style={v.tok && !chosen ? highlightStyleString(v.tok) : ""}
               {...{ "aria-description": (inspectTooltip(v)) }}
               role="button"
               tabindex={i === focusedTokenViewIndex ? 0 : -1}
               data-token-view-index={i}
               aria-label={tokenAccessibleName(v)}
               aria-haspopup="dialog"
-              aria-expanded={tokenPopup?.anchor.dataset.tokenViewIndex === String(i)}
+              aria-expanded={chosen}
               onpointerenter={() => hoverToken(v)}
               onpointerleave={endTokenHover}
               onfocus={() => hoverToken(v)}

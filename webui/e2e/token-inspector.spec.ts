@@ -45,6 +45,20 @@ test("a token opens from the keyboard and Escape closes it before anything else"
   await expect(composer(page)).toBeVisible();
 });
 
+test("the raw text marks the token that is being read, in place of its color", async ({ page }) => {
+  await open(page);
+  await page.getByRole("group", { name: "Format" }).first().getByRole("button", { name: "Raw", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect tokens", exact: true }).click();
+  const word = page.locator("[data-token-view-index]").filter({ hasText: /^deterministic\s*$/ }).first(), other = page.locator("[data-token-view-index]").filter({ hasText: /^local\s*$/ }).first();
+  const ground = (at: typeof word) => at.evaluate(el => getComputedStyle(el).backgroundColor), ink = () => page.evaluate(() => { const probe = document.body.appendChild(document.createElement("i")); probe.style.background = "var(--ink)"; const color = getComputedStyle(probe).backgroundColor; probe.remove(); return color; });
+  await word.click();
+  await expect(inspector(page).getByRole("heading", { name: "deterministic" })).toBeVisible();
+  await expect.poll(() => ground(word)).toBe(await ink());
+  await inspector(page).getByRole("button", { name: "Next token", exact: true }).click();
+  await expect.poll(() => ground(other)).toBe(await ink());
+  expect(await ground(word)).not.toBe(await ink());
+});
+
 test("the token view passes automated WCAG checks", async ({ page }) => {
   await open(page);
   await inspectToken(page, "deterministic");

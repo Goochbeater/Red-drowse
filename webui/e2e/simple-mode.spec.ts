@@ -288,6 +288,29 @@ test("on a phone the reading of a word comes up without horizontal overflow", as
   await noOverflow(page);
 });
 
+test("on a phone an answer beside the one that is read comes to the left of the window when it is taken up", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  await reply(page).locator(".w").nth(2).click();
+  await reading(page).getByRole("textbox", { name: "Put in a word of your own", exact: true }).fill("steam");
+  await reading(page).getByRole("button", { name: "Go on", exact: true }).click();
+  await expect(reply(page)).toContainText("This is steam", { timeout: 15_000 });
+  await expect(reply(page)).toContainText("runtime fixture.");
+  await page.keyboard.press("Escape");
+  await view(page, "Loom");
+  const passages = page.getByRole("tree", { name: "Passages", exact: true }).getByRole("treeitem"), left = (one: ReturnType<Page["locator"]>) => one.evaluate(el => Math.round(el.getBoundingClientRect().left));
+  const read = passages.filter({ hasText: "steam" }), other = passages.filter({ hasText: "a deterministic local Drowse" }).filter({ hasNotText: "steam" });
+  await expect(other).toHaveCount(1);
+  await page.waitForTimeout(1200);
+  const from = await left(read);
+  const at = (await other.boundingBox())!;
+  await page.mouse.click(at.x + 90, at.y + at.height / 2);
+  await page.waitForTimeout(1600);
+  await expect(other).toHaveAttribute("aria-selected", "true");
+  expect(Math.abs(await left(other) - from)).toBeLessThan(6);
+});
+
 test("a message that is being written goes along to Technical and back", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const interfaceTo = (name: string) => page.getByRole("group", { name: "Interface", exact: true }).getByRole("button", { name, exact: true }).click();
