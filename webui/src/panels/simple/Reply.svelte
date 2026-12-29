@@ -146,7 +146,8 @@
   .li + .li { margin-top: -6px; }
   .mark { position: relative; color: var(--ink3); font-variant-numeric: tabular-nums; }
   .mark:not(.num)::before { content: ""; position: absolute; left: 3px; top: 12px; width: 5px; height: 5px; border-radius: 50%; background: color-mix(in oklch, var(--deep), var(--late)); }
-  pre { padding: var(--s3) var(--s4); overflow-x: auto; border-radius: var(--r-box); background: color-mix(in oklab, var(--wash) 88%, transparent); font: 400 14.5px/23px var(--text); white-space: pre; overflow-wrap: normal; tab-size: 2; font-variant-numeric: tabular-nums; }
+  /* (Code breaks its lines as the rest does: in a box that is scrolled by itself the mark of a pressed word would stay behind.) */
+  pre { padding: var(--s3) var(--s4); border-radius: var(--r-box); background: color-mix(in oklab, var(--wash) 88%, transparent); font: 400 14.5px/23px var(--text); white-space: pre-wrap; tab-size: 2; font-variant-numeric: tabular-nums; }
   blockquote { padding-left: var(--s4); border-left: 3px solid var(--wash2); color: var(--ink2); }
   hr { width: 72px; height: 2px; border: 0; border-radius: 2px; background: var(--wash2); }
   .b { font-weight: 650; }
