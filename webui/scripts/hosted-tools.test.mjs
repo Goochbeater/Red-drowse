@@ -25,11 +25,15 @@ const dir = await mkdtemp(join(tmpdir(), "drowse-catalog-test-"));
   await writeFile(join(dist, "runtime-assets.json"), JSON.stringify({ assets: ["/assets/App-New1.js"] }));
   await writeFile(at("App-New1.js"), "new");
   const answer = (body, type) => new Response(body, { headers: { "content-type": type } });
-  const out = { "https://a.test": ["/assets/App-New1.js", "/assets/browser.worker-Old1.js"], "https://b.test": ["/assets/melatonin_wasm_bg-Old2.wasm"], "https://c.test": ["/assets/gone-Old3.js"], "https://d.test": ["/../index.html"] };
-  const get = async (url) => { const { origin, pathname } = new URL(url); return pathname === "/runtime-assets.json" ? answer(JSON.stringify({ assets: out[origin] }), "application/json") : pathname.includes("gone") ? answer("<!doctype html>", "text/html") : answer(`${origin}${pathname}`, pathname.endsWith(".js") ? "text/javascript" : "application/wasm"); };
+  const out = { "https://a.test": ["/assets/App-New1.js", "/assets/browser.worker-Old1.js"], "https://b.test": ["/assets/melatonin_wasm_bg-Old2.wasm"], "https://c.test": ["/assets/gone-Old3.js"], "https://d.test": ["/../index.html"], "https://e.test": ["/assets/App-Old6.js"] };
+  const before = { "https://e.test": { "/assets/App-Old4.js": "2026-12-01T00:00:00.000Z", "/assets/App-Old5.js": "2026-01-01T00:00:00.000Z" } }, now = new Date("2026-12-29T00:00:00.000Z");
+  const get = async (url) => { const { origin, pathname } = new URL(url); return pathname === "/kept-assets.json" ? (before[origin] ? answer(JSON.stringify({ kept: before[origin] }), "application/json") : answer("<!doctype html>", "text/html")) : pathname === "/runtime-assets.json" ? answer(JSON.stringify({ assets: out[origin] }), "application/json") : pathname.includes("gone") ? answer("<!doctype html>", "text/html") : answer(`${origin}${pathname}`, pathname.endsWith(".js") ? "text/javascript" : "application/wasm"); };
   assert.deepEqual(await keepLiveEngine(dist, ["https://a.test", "https://b.test"], get), ["/assets/browser.worker-Old1.js", "/assets/melatonin_wasm_bg-Old2.wasm"]);
   assert.equal(await readFile(at("App-New1.js"), "utf8"), "new");
   assert.equal(await readFile(at("browser.worker-Old1.js"), "utf8"), "https://a.test/assets/browser.worker-Old1.js");
+  // What a version that is out was keeping is kept on, up to half a year.
+  assert.deepEqual(await keepLiveEngine(dist, ["https://e.test"], get, now), ["/assets/App-Old6.js", "/assets/App-Old4.js"]);
+  assert.deepEqual(JSON.parse(await readFile(join(dist, "kept-assets.json"), "utf8")).kept, { "/assets/App-Old6.js": now.toISOString(), "/assets/App-Old4.js": "2026-12-01T00:00:00.000Z" });
   await assert.rejects(keepLiveEngine(dist, ["https://c.test"], get), /is not there/u);
   await assert.rejects(keepLiveEngine(dist, ["https://d.test"], get), /isn't one of the app's/u);
 }

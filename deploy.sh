@@ -57,7 +57,7 @@ export DROWSE_PUBLIC_ORIGIN=https://drowse.ai
 npm run build:hosted:release
 
 # Whoever has been on the site before gets the page their browser kept, and that one asks for its own
-# engine. KEEP_ALSO names earlier deployments to keep the engine of too.
+# engine. What the live site was keeping is kept on. KEEP_ALSO names further deployments.
 node ./scripts/keep-live-engine.mjs dist-hosted "$DROWSE_PUBLIC_ORIGIN" ${KEEP_ALSO:-}
 
 [[ "$dry_run" == 1 ]] && exit 0
