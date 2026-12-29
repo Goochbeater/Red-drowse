@@ -32,6 +32,10 @@
   const thirdParty = "/third-party-licenses";
   // Sources follow browser-runtime/runtime-lock.json. Licenses follow the hosted model closure checks.
   const catalogModels: Credit[] = [
+    { name: "Sprout 1.1", by: "Standard Logits", href: "https://huggingface.co/stdlogits/sprout-1.1",
+      note: "Pico, Nano and Micro, with bilinear attention.", license: { label: "MIT", href: "https://github.com/stdlogits/core/blob/main/packages/sprout/LICENSE" } },
+    { name: "Olmicro", by: "Ai2", href: "https://huggingface.co/collections/allenai/olmicro-6afa148b120d5e7cae0286e1",
+      note: "275M, 450M, 810M, 1.4B and 2.7B base.", license: { label: "Apache 2.0", href: thirdParty } },
     { name: "Gemma 3", by: "Google", href: "https://ai.google.dev/gemma",
       note: "270M, 1B and 4B instruction-tuned, and 1B base. Instruction-tuned weights come from Unsloth's copies. Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.",
       license: { label: "Gemma Terms of Use", href: "https://ai.google.dev/gemma/terms" } },

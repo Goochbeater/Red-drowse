@@ -5,7 +5,7 @@
 // It draws only while there is something to see move: less often at rest, not at all once nobody has touched the page for a
 // while, when the page is hidden, or for someone who asked for less motion. Where a device can't keep up it is given less.
 import { Soft, reducedMotion } from "@stdlogits/logprob";
-import { River, through, type Course, type Mark, type Model } from "./engine";
+import { River, through, type Built, type Course, type Mark, type Model } from "./engine";
 import { plain } from "./plain";
 import { places, type Given } from "./given";
 import { look } from "../look.svelte";
@@ -93,6 +93,13 @@ export class Scene {
   close(): void { this.#stage.close(this); }
 }
 
+/** When the page has a moment. Returns how to call it off. */
+function quiet(run: () => void): () => void {
+  if ("requestIdleCallback" in window) { const own = requestIdleCallback(run, { timeout: 900 }); return () => cancelIdleCallback(own); }
+  const own = setTimeout(run, 60);
+  return () => clearTimeout(own);
+}
+
 export class Stage {
   /** Whether it draws with light; with plain lines otherwise. Until something has been drawn nobody knows. */
   able = $state<boolean | null>(null);
@@ -171,12 +178,25 @@ export class Stage {
   /** Until when the lights it was given are on their way. */
   private flying = 0;
   goOn(from: (() => Given | null) | null): void { this.given = from; }
+  /** At a moment when the page has nothing else to do, and in more than one: starting takes as long as several frames. */
+  private soon(then: (/** It was not started by somebody else meanwhile. */ own: boolean) => void): () => void {
+    const start = (canvas?: HTMLCanvasElement, built?: Built) => { const own = !this.canvas; if (own) this.start(canvas, built); then(own); };
+    let leave = quiet(() => {
+      if (this.canvas || this.plain) return start();
+      const canvas = this.sheet();
+      leave = River.ahead(canvas, (built) => { leave = quiet(() => start(canvas, built)); });
+    });
+    return () => leave();
+  }
+  private readying: (() => void) | null = null;
   /** What it draws with is there before there is anything to draw. */
   ready(): void {
-    if (this.canvas) return;
-    this.start();
-    const { river } = this;
-    river?.night(night()); river?.resize(innerWidth, innerHeight, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1)); river?.warm();
+    if (this.canvas || this.readying) return;
+    this.readying = this.soon(() => {
+      this.readying = null;
+      const { river } = this;
+      if (!this.top) { river?.night(night()); river?.resize(innerWidth, innerHeight, Math.min(GRADES[this.grade].dpr, devicePixelRatio || 1)); river?.warm(); }
+    });
   }
 
   /** What a page that is being made ready behind the one that is shown has opened. */
@@ -240,9 +260,7 @@ export class Stage {
     this.hidden = away();
     // (One that is still to come into sight is made ready when there is a moment for it.)
     if (this.own && this.hidden && !this.canvas) {
-      const idle = "requestIdleCallback" in window, ready = () => { this.stop?.(); this.stop = null; if (this.top === scene && !this.canvas) { this.start(); this.enter(scene, going); } };
-      const soon = idle ? requestIdleCallback(ready, { timeout: 900 }) : setTimeout(ready, 60);
-      this.stop = () => { if (idle) cancelIdleCallback(soon as number); else clearTimeout(soon as ReturnType<typeof setTimeout>); };
+      this.stop = this.soon((own) => { this.stop = null; if (this.top === scene && own) this.enter(scene, going); });
       return;
     }
     if (!this.canvas) this.start();
@@ -304,12 +322,16 @@ export class Stage {
     this.marked(scene);
   }
 
-  private start(): void {
+  private get plain(): boolean { return this.always ? this.always === "lines" : look.plain; }
+  private sheet(): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
     Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
     canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); if (this.canvas === canvas) this.again(); });
+    return canvas;
+  }
+  private start(canvas = this.sheet(), built?: Built): void {
     this.canvas = canvas;
-    if (this.always ? this.always === "lines" : look.plain) this.river = null; else try { this.river = new River(canvas); } catch (error) { console.warn("[river] could not start", error); this.river = null; }
+    if (this.plain) this.river = null; else try { this.river = new River(canvas, built); } catch (error) { console.warn("[river] could not start", error); this.river = null; }
     if (this.river && !this.river.able) this.river = null;
     this.able = this.river !== null;
     if (!this.river) { this.canvas = document.createElement("canvas"); this.canvas.style.cssText = canvas.style.cssText; }

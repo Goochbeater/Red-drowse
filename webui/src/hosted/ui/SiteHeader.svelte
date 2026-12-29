@@ -30,7 +30,8 @@
     </nav>
   {/if}
   <div class="header-end">
-    {#if !phone}<ThemeButton {theme} />{/if}
+    <!-- (By the width of the window and not by script: on a phone it would be seen until the script is there.) -->
+    <span class="wide"><ThemeButton {theme} /></span>
     {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open Drowse</a>{/if}
     <HeaderMenu {groups} extra={phone ? extra : undefined} />
   </div>
@@ -51,6 +52,8 @@
     margin: 0 auto;
     padding: var(--s4) var(--gutter);
   }
+  .wide { display: contents; }
+  @media (max-width: 720px) { .wide { display: none; } }
   .page-leading { grid-area: leading; display: flex; align-items: center; gap: var(--s2); min-width: 0; }
   .page-header.home { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nav end"; }
   .page-brand { color: var(--ink); font: var(--type-mark); letter-spacing: -0.02em; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; view-transition-name: drowse-mark; }

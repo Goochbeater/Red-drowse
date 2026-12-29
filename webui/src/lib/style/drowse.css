@@ -54,6 +54,14 @@
   pointer-events: none;
 }
 
+/* ---------- where the model's name stands on the page that lets into the app, and what stands there until it is known */
+
+:root { --name-top: clamp(16px, 9vh, 112px); --name-size: clamp(38px, 4.6vw, 68px); }
+@media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 611px) { :root { --name-top: clamp(14px, 5vh, 40px); } }
+@media (max-height: 560px) { :root { --name-top: 2px; --name-size: 32px; } }
+@media (max-width: 559px) and (max-height: 700px) { :root { --name-top: 6px; --name-size: 36px; } }
+@media (min-width: 860px) and (min-height: 612px) and (max-height: 730px) { :root { --name-top: clamp(4px, 2.4vh, 20px); } }
+
 /* ---------- a notice: glass over the page (lib/ui/notice). Its parts come to light, never the whole, or the glass would
  * be blind until it is there. Its edge gathers what light there is behind it; what stands beside it is told by `data-shed`. */
 

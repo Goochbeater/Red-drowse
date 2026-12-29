@@ -257,7 +257,8 @@ silenced and an output neuron can be pushed. No attention pack is published yet.
 
 GPT-2 and Pythia serve unit activity, probes and steering but ship no lens packs, so
 they have no token anatomy, writes or reads. Qwen3.5 2B Base has no units until a
-core pack with its neutral statistics is published.
+core pack with its neutral statistics is published. Olmicro and Sprout 1.1 ship lens
+packs and no units pack, and Olmicro 2.7B Base has no lens packs yet.
 
 ## Sparse autoencoders
 

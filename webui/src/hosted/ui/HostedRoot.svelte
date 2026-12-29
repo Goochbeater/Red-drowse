@@ -740,8 +740,8 @@
 
   .entry-loading { min-height: 100dvh; }
   /* (Where the model's name is going to stand.) */
-  .entry-loading main { padding: clamp(16px, 9vh, 112px) var(--gutter) 0; }
-  .entry-loading h1 { margin: 0; color: var(--ink); font: 600 clamp(38px, 4.6vw, 68px)/1.06 var(--display); letter-spacing: -0.02em; text-align: center; outline: 0; }
+  .entry-loading main { padding: var(--name-top) var(--gutter) 0; }
+  .entry-loading h1 { margin: 0; color: var(--ink); font: 600 var(--name-size)/1.06 var(--display); letter-spacing: -0.02em; text-align: center; outline: 0; }
 
   /* A dialog over the page: the dashboard's scrim and a paper sheet, no line or shadow. */
   .runtime-dialog-backdrop {

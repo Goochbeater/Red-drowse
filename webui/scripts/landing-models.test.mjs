@@ -37,7 +37,7 @@ try {
   assert.ok(html.includes(`A model takes ${range} and its neurons`), `FAQ states ${range}`);
   const modelsSection = html.match(/<section class="models[\s\S]*?<\/section>\s*<section class="guide/)[0];
   assert.doesNotMatch(modelsSection, /GB/, "the model roster stays free of download sizes");
-  assert.match(html, /Gemma 3 270M keeps 16-bit weights where the larger models use 4-bit, so its download is nearly the size of Gemma 3 1B(?:’|&#39;|')s\./);
+  assert.match(html, /Gemma 3 270M and Olmicro 275M keep 16-bit weights where the larger models use 4-bit\. Each download is nearly the size of Gemma 3 1B(?:’|&#39;|')s\./);
 
   // The prerendered requirement is neutral and visible; the WebGPU probe only adds whether this browser meets it.
   assert.match(html, /<h3[^>]*>A browser with WebGPU<\/h3> *<p[^>]*>Up-to-date Chrome, Edge, Brave or Arc\. Safari from version 26\. Firefox support is a preview\.(?:<!--[^>]*-->| )*<span class="requirement[^"]*" data-webgpu="unknown">(?:<!--[^>]*-->)*<\/span>/);
