@@ -19,7 +19,8 @@
   const directionLabel = (alpha: number) => alpha === 0 ? "Unsteered" : alpha < 0 ? "Less welcoming" : "More welcoming";
   const valueText = $derived(`${directionLabel(run.alpha)}, strength ${run.alpha.toFixed(2)}`);
   const modelNames: Record<string, string> = { "gemma3-4b-instruct": "Gemma 3 4B" };
-  const recordedOn = new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(new Date(recording.recordedAt));
+  // (By hand: making a formatter for this one date held a phone up while the page was opening.)
+  const [year, month, day] = recording.recordedAt.split(/\D/).map(Number), recordedOn = `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][month - 1]} ${day}, ${year}`;
   const provenance = `Recorded with ${modelNames[recording.modelId] ?? recording.modelId} in the Drowse browser runtime on ${recordedOn} · seed ${recording.sampling.seed} · temperature ${recording.sampling.temperature}. Real output, not edited.`;
   let announcement = $state("");
   // Announce once when a new setting is committed, not on every drag tick: drowse's Slider fires
