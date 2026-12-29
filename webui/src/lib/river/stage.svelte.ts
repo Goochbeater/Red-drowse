@@ -525,7 +525,9 @@ export class Stage {
     if (still || this.anew()) for (const one of [this.pointed, this.held, this.leaf]) one.snap([...one.to]);
     const sliding = [this.pointed, this.held, this.leaf].map((one) => one.step(dt)).some(Boolean);
     // Where there is more room for the light than there was it has it at once. Where there is less, what still stands there goes out first.
-    const wanted = [left, top + (scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null ? this.box.h - bottom : top + scene.floor] as [number, number, number, number], was = this.room ?? wanted, narrowing = 1 - Math.exp(-Math.min(200, now - this.last) / 170);
+    // (Lights that come from another picture, over all of the page, have all of it until most of them are where they are going.)
+    const over = this.given !== null || now < this.flying - 500;
+    const wanted = [left, top + (over ? 0 : scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null || over ? this.box.h - bottom : top + scene.floor] as [number, number, number, number], was = this.room ?? wanted, narrowing = 1 - Math.exp(-Math.min(200, now - this.last) / 170);
     // (Unless the light has just come over from another picture: then what lay beyond that one's edge comes to light by and by.)
     this.room = wanted.map((to, i) => (((i < 2 ? to <= was[i] : to >= was[i]) && now - this.passed > 900) || still || Math.abs(to - was[i]) < 0.7 ? to : was[i] + (to - was[i]) * narrowing)) as [number, number, number, number];
     const closing = this.room.some((at, i) => at !== wanted[i]), glazing = this.glaze(scene, now, dt);

@@ -33,7 +33,7 @@
     startHostedNetworkStateTracking();
     App = Root;
     await tick();
-    parts.shell.style.top = `${-down}px`;
+    parts.shell.style.top = `${-down}px`; parts.shell.style.setProperty("--down", `${down}px`);
     scrollTo({ top: 0, behavior: "instant" });
     await cross(parts, parts.shell.parentElement!);
     home = false;

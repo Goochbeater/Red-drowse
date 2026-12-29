@@ -358,7 +358,7 @@
     </section>
 
     <section class="closing" aria-label="Open the app">
-      <Later early={4600} load={() => import("../landing/Rest.svelte")} props={{}} />
+      <Later early={4600} waits load={() => import("../landing/Rest.svelte")} props={{}} />
       <div class="closing-action" use:comes>
         <a class="primary-action" href="/app">Open drowse</a>
         <p>You choose a model inside.</p>
@@ -376,7 +376,8 @@
   .skip-link:focus { translate: 0 0; }
   .landing-shell { position: relative; display: flex; flex-direction: column; min-height: 100svh; overflow-x: clip; }
   @media screen { .landing-shell :global(.to-come) { opacity: 0; } }
-  .going { position: fixed; inset: 0; overflow: clip; pointer-events: none; }
+  /* (The page is at its top then. A fixed layer would end at Safari's address bar, and the sea goes on under that.) */
+  .going { position: absolute; inset: 0 0 auto; height: calc(100lvh + var(--down, 0px)); overflow: clip; pointer-events: none; }
   .going main > :not(.hero), .going > :global(footer) { visibility: hidden; }
   main { --in: max(var(--gutter), calc((100vw - var(--page)) / 2 + var(--gutter))); flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(88px, 13vh, 168px); }
   main:focus { outline: none; }
