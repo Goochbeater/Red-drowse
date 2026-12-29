@@ -27,7 +27,7 @@
   const rgb = (text: string): Rgb => { const pen = new OffscreenCanvas(1, 1).getContext("2d")!; pen.fillStyle = text; pen.fillRect(0, 0, 1, 1); const [r, g, b] = pen.getImageData(0, 0, 1, 1).data; return [r / 255, g / 255, b / 255]; };
 
   function lines(on: HTMLCanvasElement, w: number, h: number, horizon: number): void {
-    const dpr = Math.min(3, devicePixelRatio || 1), pen = on.getContext("2d")!, dark = night(); on.width = Math.round(w * dpr); on.height = Math.round(h * dpr); pen.scale(dpr, dpr); pen.clearRect(0, 0, w, h);
+    const dpr = Math.min(3, devicePixelRatio || 1), pen = on.getContext("2d"), dark = night(); if (!pen) return; on.width = Math.round(w * dpr); on.height = Math.round(h * dpr); pen.scale(dpr, dpr); pen.clearRect(0, 0, w, h);
     const rows = 13, css = ([r, g, b]: Rgb, a: number) => `rgb(${r * 255} ${g * 255} ${b * 255} / ${a})`;
     for (let i = 0; i < rows; i += 1) { const u = i / (rows - 1), y = horizon + (h - horizon - 30) * u ** 1.9, high = 1 + 15 * u, long = 90 + 420 * u; pen.beginPath(); for (let x = -10; x <= w + 10; x += 6) pen.lineTo(x, y + high * (Math.sin(x / long * 6.283 + i * 1.7) * 0.6 + Math.sin(x / long * 2.9 + i * 0.6) * 0.4)); pen.strokeStyle = css(ramp(u, dark), 0.75); pen.lineWidth = 1.25 + 1.1 * u; pen.stroke(); }
   }
@@ -69,8 +69,10 @@
     const fade = () => Math.min(140, box.h * 0.115);
     const wake = () => { if (!sea || stop) return; if (still) { sea.draw(clock, eye, fade()); return; } if (!frame && seen && !document.hidden && !away()) { last = 0; frame = requestAnimationFrame(step); } };
     const weigh = (ms: number) => { late.push(ms); if (late.length < 45) return; const middle = late.sort((a, b) => a - b)[22], often = late[33] > 24 && late[33] > middle * 1.5; late = []; uneven = often ? uneven + 1 : 0; if ((middle > 25 || uneven > 1) && grade < GRADES.length - 1) { grade += 1; uneven = 0; lay(); } };
+    // (A canvas light was refused on, as it would be drawn on the processor, takes no lines either.)
+    const afresh = () => { const other = canvas_.cloneNode() as HTMLCanvasElement; view.unobserve(canvas_); canvas_.replaceWith(other); canvas_ = other; view.observe(canvas_); };
     const start = () => {
-      if (!look.plain) try { sea = new Sea(canvas_); if (sea.able) sea.letter = 0; else sea = null; } catch (error) { console.warn("[sea] could not start", error); sea = null; }
+      if (!look.plain) try { sea = new Sea(canvas_); if (sea.able) sea.letter = 0; else { sea = null; afresh(); } } catch (error) { console.warn("[sea] could not start", error); sea = null; }
       if (sea && !still) { risen = 0; sea.dawn = 0; } else if (!sea && !still) canvas_.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
       colours(); lay();
     };
@@ -90,7 +92,7 @@
     addEventListener("pageshow", come);
     // (A phone takes away what a page draws with while it sleeps, and gives it back.)
     const lost = (event: Event) => { event.preventDefault(); if (stop) return; sea = null; }, found = () => { if (!stop) start(); }; canvas_.addEventListener("webglcontextlost", lost); canvas_.addEventListener("webglcontextrestored", found);
-    return () => { onhand(null); ended = true; stop = true; dull(lamp); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); };
+    return () => { onhand(null); ended = true; stop = true; dull(lamp); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); canvas_.remove(); };
   }
 </script>
 

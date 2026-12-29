@@ -6,6 +6,7 @@
 // Lengths on the water are in metres of a sea 4 m under the eye. The eye goes slowly on over it, and a light stays where it
 // is on the water until it is passed.
 
+import { hardware } from "../../lib/river/context";
 import { SLAB, SLABS } from "../../lib/river/shaders";
 import type { Slab } from "../../lib/river/engine";
 
@@ -166,7 +167,7 @@ export class Sea {
   mirrors: [name: number, button: number] = [1, 1];
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
+    const gl = hardware(canvas, "high-performance", false);
     this.able = gl !== null; if (!gl) return; this.gl = gl;
     this.half = gl.getExtension("EXT_color_buffer_float") !== null || gl.getExtension("EXT_color_buffer_half_float") !== null; gl.getExtension("OES_texture_float_linear");
     this.programs = { lights: this.program(LIGHTS_VS, LIGHTS_FS), soften: this.program(QUAD, SOFTEN), seen: this.program(QUAD, SEEN) };
