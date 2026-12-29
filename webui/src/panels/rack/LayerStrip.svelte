@@ -19,6 +19,7 @@
     share,
     selected,
     scope,
+    made = false,
     onchange,
   }: {
     /** The model's depth. */
@@ -31,6 +32,8 @@
     selected: readonly number[];
     /** Its clause as written (``workspace`` shows as the band the server resolved). */
     scope: LayerScope;
+    /** The term was made for the model: its bars are gold. */
+    made?: boolean;
     /** Writes the clause. */
     onchange: (scope: LayerScope) => void;
   } = $props();
@@ -41,7 +44,7 @@
   const cells = $derived(Array.from({ length: nLayers }, (_, L) => {
     const at = fitted.indexOf(L);
     const height = at < 0 ? 0 : top > 0 ? Math.max(8, Math.round(((share[at] ?? 0) / top) * 880) / 10) : 88;
-    return { layer: L, fitted: at >= 0, on: selected.includes(L), height, colour: layerTint(L, nLayers) };
+    return { layer: L, fitted: at >= 0, on: selected.includes(L), height, colour: layerTint(L, nLayers, made) };
   }));
   const allFitted = $derived(scope == null);
   const none = $derived(Array.isArray(scope) && scope.length === 0);

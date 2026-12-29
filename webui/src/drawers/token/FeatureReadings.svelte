@@ -97,7 +97,7 @@
       .sort((a, b) => byId ? a.id - b.id : b.activation - a.activation);
   });
   const many = $derived((data?.features.length ?? 0) > 8);
-  const tint = $derived(data && data.layer >= 0 ? depthTint(data.layer, lastLayer ?? data.layer) : undefined);
+  const tint = $derived(data && data.layer >= 0 ? depthTint(data.layer, lastLayer ?? data.layer, true) : undefined);
 </script>
 
 <section class="dw-sec" aria-label="Features" style:--tint={tint}>

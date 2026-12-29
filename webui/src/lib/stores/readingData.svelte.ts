@@ -10,8 +10,8 @@ import { neuronsWanted, wantNeurons } from "../neuronFiles";
 import { sessionState } from "./sessionState.svelte";
 
 type State = "unknown" | "missing" | "running" | "here";
-export const readingData: { state: State; /** Bytes still to come, of `total`. */ missing: number; total: number; /** On the GPU, once the files are here: 0 to 1. */ loaded: number | null; waiting: boolean; error: string | null } =
-  $state({ state: "unknown", missing: 0, total: 0, loaded: null, waiting: false, error: null });
+export const readingData: { state: State; /** Bytes still to come, of `total`. */ missing: number; total: number; /** Whether the model comes with a lens, by which a word can be steered: not yet known, yes or no. */ words: boolean | null; /** On the GPU, once the files are here: 0 to 1. */ loaded: number | null; waiting: boolean; error: string | null } =
+  $state({ state: "unknown", missing: 0, total: 0, words: null, loaded: null, waiting: false, error: null });
 
 let of: string | null = null, begun: string | null = null, timer: ReturnType<typeof setTimeout> | null = null;
 const instruments = () => getRuntimeClient().instruments;
@@ -25,6 +25,9 @@ export const readingPercent = (): string => {
   return `${Math.min(99, Math.max(0, Math.floor(share * 100)))}%`;
 };
 
+/** Whether the model has a lens, or may have one: some are published without. A word is steered by it, and followed back through it. */
+export const hasLens = (): boolean => (sessionState.info?.instruments ?? []).some(({ family, source }) => family === "lens" && (source !== null || readingData.words !== false));
+
 /** Whether what a reading needs has to be fetched first. */
 export const readingDataMissing = (): boolean => readingData.state === "missing" || (readingData.state === "running" && readingData.missing > 0);
 
@@ -32,13 +35,13 @@ export const readingDataMissing = (): boolean => readingData.state === "missing"
 export async function checkReadingData(again = false): Promise<void> {
   const model = sessionState.info?.model_id ?? null, read = instruments().readingFiles;
   if (model === null || (of === model && !again && readingData.state !== "unknown")) return;
-  if (of !== model) { if (timer) clearTimeout(timer); timer = null; Object.assign(readingData, { state: "unknown", missing: 0, total: 0, loaded: null, waiting: false, error: null }); }
+  if (of !== model) { if (timer) clearTimeout(timer); timer = null; Object.assign(readingData, { state: "unknown", missing: 0, total: 0, words: null, loaded: null, waiting: false, error: null }); }
   of = model;
   if (!read) { readingData.state = "here"; return; }
   try {
-    const { missingBytes, totalBytes } = await read.call(instruments());
+    const { missingBytes, totalBytes, words } = await read.call(instruments());
     if (of !== model) return;
-    readingData.missing = missingBytes; readingData.total = totalBytes;
+    readingData.missing = missingBytes; readingData.total = totalBytes; readingData.words = words;
     if (readingData.state !== "running") readingData.state = missingBytes > 0 ? "missing" : "here";
   } catch { if (of === model && readingData.state === "unknown") readingData.state = "here"; /* (What needs it says what went wrong itself.) */ }
   const own = variant();

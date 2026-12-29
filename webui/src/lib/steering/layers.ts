@@ -6,6 +6,7 @@
 // joined by ``,`` with no spaces; ``workspace`` lower-case; every fitted layer writes no clause.
 // The server's parser is the only parser, so nothing here reads a clause back.
 
+import { tintAt } from "../charts/depth";
 import type { LayerScope } from "../types";
 
 /** Sorted, distinct, non-negative integer layers. */
@@ -64,11 +65,10 @@ export function paintLayer(selected: readonly number[], layer: number, on: boole
   return on ? sortedLayers([...selected, layer]) : selected.filter(L => L !== layer);
 }
 
-/** The depth ramp's colour at ``layer`` of a model ``nLayers`` deep (Logprob's accent mix). */
-export function layerTint(layer: number, nLayers: number): string {
-  const last = Math.max(1, nLayers - 1);
-  const depth = Math.max(0, Math.min(1, layer / last));
-  return `color-mix(in oklch, var(--deep) ${Math.round((1 - depth) * 100)}%, var(--late))`;
+/** The depth ramp's colour at ``layer`` of a model ``nLayers`` deep (Logprob's accent mix); on the gold ramp for what was
+ *  ``made`` for the model. */
+export function layerTint(layer: number, nLayers: number, made = false): string {
+  return tintAt(layer / Math.max(1, nLayers - 1), made)!;
 }
 
 /** Where a term acts over the model's depth, for a chip's span: the stretch from its first to its
@@ -76,6 +76,7 @@ export function layerTint(layer: number, nLayers: number): string {
 export function depthSpan(
   layers: readonly number[],
   nLayers: number,
+  made = false,
 ): { left: number; width: number; background: string } | null {
   const pick = sortedLayers(layers).filter(L => L < nLayers);
   if (pick.length === 0 || nLayers <= 0) return null;
@@ -83,8 +84,8 @@ export function depthSpan(
   const last = pick[pick.length - 1];
   const round = (value: number) => Math.round(value * 10) / 10;
   const background = first === last
-    ? layerTint(first, nLayers)
-    : `linear-gradient(90deg, ${layerTint(first, nLayers)}, ${layerTint(last, nLayers)})`;
+    ? layerTint(first, nLayers, made)
+    : `linear-gradient(90deg, ${layerTint(first, nLayers, made)}, ${layerTint(last, nLayers, made)})`;
   return { left: round((first / nLayers) * 100), width: round(((last - first + 1) / nLayers) * 100), background };
 }
 

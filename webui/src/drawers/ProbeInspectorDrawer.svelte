@@ -26,7 +26,9 @@
   import Bar from "../lib/charts/Bar.svelte";
   import Trace from "../lib/charts/Trace.svelte";
   import TraceDetail from "../lib/charts/TraceDetail.svelte";
-  import { depthTint, layerDepth, peakLayer, readingText } from "../lib/charts/depth";
+  import { depthTint, layerDepth, peakLayer, readingText, tintAt } from "../lib/charts/depth";
+  import { isMade } from "../lib/units";
+  import { sessionState } from "../lib/stores/session.svelte";
   import { coordOpacity, offSurface, offSurfaceNote } from "../lib/charts/geometryTrust";
   import { nodeCoordExtent, parseProbeTarget } from "../lib/tokens";
   import { polesOf } from "../lib/concepts";
@@ -202,7 +204,7 @@
     layerList.reduce<ProbeLayerGeometry | null>((best, l) => (best === null || Math.abs(l.mahalanobis_share) > Math.abs(best.mahalanobis_share) ? l : best), null)?.layer ?? null,
   );
   /** The probe's place on the ramp: its measured depth, else the layer its fit carries most. */
-  const tint = $derived(depthTint(depthCom ?? (bestShareLayer === null ? null : layerDepth(bestShareLayer, geomDeepest))));
+  const tint = $derived(tintAt(depthCom ?? (bestShareLayer === null ? null : layerDepth(bestShareLayer, geomDeepest)), isMade(probeName, sessionState.info?.architecture)));
 
   const rankLabel = $derived.by(() => {
     const r = activeGeom?.rank ?? geo?.intrinsic_dim ?? 0;

@@ -13,12 +13,16 @@ export function depthTint(depth: number | null | undefined): string | null {
   return `color-mix(in oklch, var(--deep) ${Math.round((1 - d) * 100)}%, var(--late))`;
 }
 
-/** The second depth ramp (brass to pale gold) for OV attention neurons and gated channels. */
+/** The second depth ramp, brass to pale gold: for whatever was trained or fitted to stand for part of a model, the
+ *  synthetic neurons of its attention and the features of a sparse autoencoder. What the model has of its own is on the first. */
 export function depthTint2(depth: number | null | undefined): string | null {
   if (depth == null || !Number.isFinite(depth)) return null;
   const d = Math.max(0, Math.min(1, depth));
   return `color-mix(in oklch, var(--deep2) ${Math.round((1 - d) * 100)}%, var(--late2))`;
 }
+
+/** The ramp's colour at a depth, on the ramp a thing belongs to. */
+export const tintAt = (depth: number | null | undefined, made: boolean): string | null => (made ? depthTint2 : depthTint)(depth);
 
 /** A layer's depth among the layers a reading covers, by index over the deepest one seen (the
  *  client does not know the model's depth, so the deepest fitted layer stands in for the last). */

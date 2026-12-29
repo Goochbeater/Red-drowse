@@ -352,8 +352,8 @@ export class ConversationLibrary {
       if (current && current.snapshot.tree.rev > snapshot.tree.rev) {
         throw new ConversationLibraryError("INVALID_RECORD", "A newer version of this chat is already saved. Open it from Your chats, or save this version as new.");
       }
-      if (current && current.snapshot.tree.rev === snapshot.tree.rev && (modelType === undefined || current.modelType === modelType) && JSON.stringify({ ...current.snapshot, savedAt: "" }) === JSON.stringify({ ...snapshot, savedAt: "" })) {
-        return structuredClone(current);
+      if (current && current.snapshot.tree.rev === snapshot.tree.rev && (modelType === undefined || current.modelType === modelType) && sameSnapshot(current.snapshot, snapshot)) {
+        return current;
       }
       const timestamp = this.now();
       const id = current?.id ?? this.randomId();
@@ -370,14 +370,14 @@ export class ConversationLibrary {
         ...((modelType ?? current?.modelType) === undefined ? {} : { modelType: modelType ?? current?.modelType }),
         createdAt: current?.createdAt ?? timestamp,
         updatedAt: timestamp,
-        snapshot: structuredClone(snapshot),
+        snapshot,
       };
-      // (The snapshot was read through on the way in.)
+      // (The snapshot was read through on the way in. It is the caller's own copy, and the store makes one for itself: a long chat takes so long to copy that no more of them are made than that.)
       validateRecordHeader(record);
       validateRecordSize(record);
       await this.store.write(record);
       this.revision += 1;
-      return structuredClone(record);
+      return record;
     });
   }
 
@@ -638,10 +638,19 @@ function validateRecordHeader(value: unknown): asserts value is SavedConversatio
   }
 }
 
+/** Whether two snapshots say the same, whenever they were taken. (All but the chat first: that is little, and the chat need not be read where it differs, as when a dial has been turned.) */
+function sameSnapshot(one: ConversationSnapshotV8, other: ConversationSnapshotV8): boolean {
+  const about = (own: ConversationSnapshotV8) => JSON.stringify({ ...own, savedAt: "", tree: null });
+  return about(one) === about(other) && JSON.stringify(one.tree) === JSON.stringify(other.tree);
+}
+
 function validateRecordSize(value: SavedConversationRecord): void {
   let bytes: number;
   try {
-    bytes = new TextEncoder().encode(JSON.stringify(value)).byteLength;
+    const text = JSON.stringify(value);
+    // (No letter takes more than three bytes.)
+    if (text.length * 3 <= MAX_RECORD_BYTES) return;
+    bytes = new TextEncoder().encode(text).byteLength;
   } catch {
     throw invalid("Saved conversation cannot be serialized");
   }

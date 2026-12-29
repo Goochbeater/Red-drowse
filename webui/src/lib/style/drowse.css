@@ -13,6 +13,8 @@
   --field-hover: var(--wash2);
   /* Fallback for the second depth ramp (OV neurons, gated attention channels, steered branches). */
   --tint2: var(--deep2);
+  /* What was made for a model, where no depth is told: the middle of the gold ramp. */
+  --made: color-mix(in oklch, var(--deep2) 45%, var(--late2));
 }
 /* The wash surfaces that hold fields: the composer, an empty state, the phone's inspector sheet
  * (Workbench) and the composer's role plan (Chat). */

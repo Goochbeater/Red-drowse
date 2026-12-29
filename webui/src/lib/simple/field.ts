@@ -30,9 +30,9 @@ function block(kinds: Kinds, layer: number, { left, top, right, bottom }: Box, s
   return { ...kinds, layer, x: left, y: top, w, h: square ? rows * ch : h, cols, cw, ch };
 }
 
-/** Every layer, side by side. */
-export function wholeField(shape: ModelArchitectureJSON, side: Side, box: Box): Block[] {
-  const step = (box.right - box.left) / shape.layers, gap = Math.min(9, step * 0.2), out: Block[] = [], tall = box.bottom - box.top, between = 14;
+/** Every layer, side by side. Between two bands lie `between` px, where the lower one's caption stands. */
+export function wholeField(shape: ModelArchitectureJSON, side: Side, box: Box, between = 40): Block[] {
+  const step = (box.right - box.left) / shape.layers, gap = Math.min(9, step * 0.2), out: Block[] = [], tall = box.bottom - box.top;
   // (The kinds keep their heights from layer to layer, so that each lies in a band of its own across the model.)
   const most = (of: (own: Kinds[]) => number) => Math.max(0, ...Array.from({ length: shape.layers }, (_, layer) => of(kindsOf(shape, side, layer))));
   const count = (own: Kinds[], ...kinds: UnitKind[]) => own.filter(({ kind }) => kinds.includes(kind)).reduce((sum, { n }) => sum + n, 0);

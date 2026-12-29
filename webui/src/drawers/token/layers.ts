@@ -2,13 +2,14 @@
 // probability builds over depth in the lens readout, the layer it leads from, and which layers
 // the folded table shows. Pure functions over the readout, so the view only draws.
 
+import { tintAt } from "../../lib/charts/depth";
+
 export interface LensCell { id: number; token: string; logprob: number }
 export interface LensLayer { layer: number; tokens: LensCell[] }
 
-/** A layer's colour on the depth ramp: --deep at the first layer, --late at the last. */
-export function depthTint(layer: number, last: number): string {
-  const share = last > 0 ? Math.min(1, Math.max(0, layer / last)) : 1;
-  return `color-mix(in oklch, var(--deep) ${Math.round(100 - share * 100)}%, var(--late))`;
+/** A layer's colour on the depth ramp: --deep at the first layer, --late at the last; on the gold ramp for what was made for the model. */
+export function depthTint(layer: number, last: number, made = false): string {
+  return tintAt(last > 0 ? layer / last : 1, made)!;
 }
 
 /** The deepest layer a readout names (the ramp's end when the model's depth is not known). */

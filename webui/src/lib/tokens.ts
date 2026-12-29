@@ -91,8 +91,8 @@ export function entropyScore(
 }
 
 /** Which ramp a tint reads in.  ``signed`` is the probe ramp (the depth
- *  tint for the + pole, faint ink for the − pole); ``surprise`` and ``sae``
- *  read in the depth tint. */
+ *  tint for the + pole, faint ink for the − pole); ``surprise`` reads in the
+ *  depth tint, and ``sae`` in gold, as features do everywhere. */
 export type TintHue = "signed" | "surprise" | "sae";
 
 /* Ramp poles and the ceiling. A tint is Logprob's: the depth accent (or, for
@@ -102,7 +102,7 @@ export type TintHue = "signed" | "surprise" | "sae";
 const TINT_POS = "var(--tint)";
 const TINT_NEG = "var(--ink)";
 const TINT_SURPRISE = "var(--tint)";
-const TINT_SAE = "var(--tint)";
+const TINT_SAE = "var(--made)";
 export const TINT_MAX_ALPHA = 0.22;
 
 /** Map a probe score to a CSS color background (stronger score =

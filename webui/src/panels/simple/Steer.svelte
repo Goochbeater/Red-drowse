@@ -6,7 +6,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { Icon, IconButton, fadeIn } from "@stdlogits/logprob";
   import type { ManifoldInfo, SteerEntry, Variant } from "../../lib/types";
-  import { depthTint, depthTint2 } from "../../lib/charts/depth";
+  import { tintAt } from "../../lib/charts/depth";
   import { fitGeometry } from "../../lib/manifolds/fitKind";
   import { manifoldSelectorOptions, selectedManifoldOption } from "../../lib/manifolds/selectors";
   import { runtimeClient } from "../../lib/runtime/client";
@@ -19,11 +19,11 @@
   import { openNeuron, simpleUi } from "../../lib/stores/mode.svelte";
   import { fitsAttention } from "../../lib/stores/units.svelte";
   import { canPush, canSilence, isPoled, UNIT_PUSH_MAX } from "../../lib/unitTerms";
-  import { isFitted, parseUnit } from "../../lib/units";
+  import { isFitted, isMade, parseUnit } from "../../lib/units";
   import { capital } from "../../lib/simple/explore";
   import { Named } from "../../lib/simple/named.svelte";
   import { Finder } from "../../lib/simple/finder.svelte";
-  import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
+  import { checkReadingData, hasLens, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
   import ReadingData from "../../lib/ui/ReadingData.svelte";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { load, pressed, strengthOf, wordStrength } from "../../lib/simple/strengths";
@@ -61,7 +61,7 @@
   });
 
   /** A word can be kept in mind where the model's lens says what a layer has of it: some models are published without one. */
-  const hasWords = $derived((sessionState.info?.instruments ?? []).some(({ family, source }) => family === "lens" && (source !== null || readingData.state === "unknown" || readingData.total > 0)));
+  const hasWords = $derived(hasLens());
   const hasUnits = unitReadsAvailable(runtimeClient);
   const labels = new UnitLabels();
 
@@ -152,7 +152,7 @@
     const all = at.share.reduce((sum, share) => sum + share, 0) || 1;
     return at.fitted.reduce((sum, layer, i) => sum + layer * at.share[i], 0) / all;
   }
-  const tintOf = (key: string) => { const at = middle(key), unit = parseUnit(key); return (at === null ? null : (unit && isFitted(unit, sessionState.info?.architecture) ? depthTint2 : depthTint)(depthOf(at))) ?? "var(--tint)"; };
+  const tintOf = (key: string) => { const at = middle(key), made = isMade(key, sessionState.info?.architecture); return (at === null ? null : tintAt(depthOf(at), made)) ?? (made ? "var(--made)" : "var(--tint)"); };
   $effect(() => { if (finder.left && readingData.state !== "missing") untrack(() => finder.search(hasUnits)); });
   onMount(() => { void checkReadingData(); if (!steerRack.catalog.length && !steerRack.loading) void refreshManifoldList(); if (active.length) labels.want(active.flatMap(([key]) => { const unit = parseUnit(key); return unit ? [{ unit: unit.id, kind: unit.kind, layer: unit.layer, index: unit.index }] : []; }) as never); });
   onDestroy(() => finder.stop());
