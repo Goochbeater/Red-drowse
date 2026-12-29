@@ -352,7 +352,7 @@ button.icon.icon:disabled { opacity: 1; color: var(--ink-off); }
 :root[data-look="plain"] :is(*, *::before, *::after) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 :root[data-look="plain"] .notice::before { background: var(--wash); }
 /* What is chosen is told as a chosen tab is. */
-:root[data-look="plain"] :is(.heads, .does, .many, .hand) button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+:root[data-look="plain"] :is(.heads, .does, .many, .hand:not([role="application"])) button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 /* (Where the system draws everything in its own few colors, a fill is gone and only an edge tells a control.) */
 @media (forced-colors: active) { :is(button, input, textarea, select, .seg):not(:disabled) { border: 1px solid ButtonBorder; } }
 
