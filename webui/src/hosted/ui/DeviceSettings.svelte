@@ -7,6 +7,7 @@
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import { neuronsWanted, wantNeurons } from "../../lib/neuronFiles";
   import { fetchReadingData, forgetReadingData, pauseReadingData, readingData } from "../../lib/stores/readingData.svelte";
+  import { deleteAllConversations } from "../../lib/stores/savedConversations.svelte";
   import { bytesText } from "../../lib/bytes";
   import LightBar from "../../lib/ui/LightBar.svelte";
   import type { HostedController, ModelHoldings, RuntimeCapabilities, RuntimeSnapshot } from "../../lib/runtime/contracts";
@@ -50,7 +51,7 @@
   }, "The neurons could not be removed. Try again.");
   const bring = (id: string) => { wantNeurons(id, true); onwanted?.(id, true); wanted = { ...wanted, [id]: true }; if (id === open) void fetchReadingData(); };
   const remove = (id: string) => run(`model:${id}`, () => controller!.deleteModel(id), "The model could not be removed. Close other Drowse tabs and try again.");
-  const clear = () => run("everything", () => controller!.clearAll(), "Not everything could be removed. Close other Drowse tabs and try again.");
+  const clear = () => run("everything", () => deleteAllConversations(() => controller!.clearAll()), "Not everything could be removed. Close other Drowse tabs and try again.");
   const protect = () => run("protect", async () => { refused = !(await controller!.requestPersistence()); }, "The browser did not answer. Try again.");
 </script>
 

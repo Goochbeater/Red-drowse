@@ -230,6 +230,26 @@ test("model reset preserves chats and restores defaults after reopening", async 
   await expect(page.locator('.chat[aria-label="Chat"]')).toContainText("Keep this conversation after reset.");
 });
 
+// (The open chat saves itself once more as it closes, so it could come back after everything is removed.)
+test("removing everything in Settings removes the chats, the open one too", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "Persistent worker storage requires OPFS.");
+  await openFixtureWorkbench(page);
+  await sendMessage(page, "A chat to be removed");
+  const kept = () => page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => { const open = indexedDB.open("drowse-saved-conversations"); open.onsuccess = () => resolve(open.result); });
+    const count = await new Promise<number>((resolve) => { const all = database.transaction("conversations").objectStore("conversations").count(); all.onsuccess = () => resolve(all.result); });
+    database.close();
+    return count;
+  });
+  await expect.poll(kept).toBe(1);
+  await openMenuItem(page, "Settings");
+  await page.getByRole("button", { name: "Remove all", exact: true }).click();
+  await page.locator(".ask").getByRole("button", { name: "Remove all", exact: true }).click();
+  await expect.poll(kept).toBe(0);
+  await page.waitForTimeout(1500);
+  expect(await kept()).toBe(0);
+});
+
 test("model settings end with the versioned Drowse footer", async ({ page }) => {
   test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });

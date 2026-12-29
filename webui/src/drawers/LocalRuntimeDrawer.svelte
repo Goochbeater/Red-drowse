@@ -8,6 +8,7 @@
     getRuntimeCapabilities,
   } from "../lib/runtime/registry";
   import { initialRuntimeSnapshot } from "../lib/runtime/state";
+  import { deleteAllConversations } from "../lib/stores/savedConversations.svelte";
   import { userFacingError } from "../lib/runtime/userFacingError";
   import { formatEtaRange } from "../lib/runtime/eta";
   import { optionalPackHardwareBlock } from "../hosted/runtime/optionalPackCompatibility";
@@ -351,7 +352,7 @@
       url.searchParams.delete("reopen");
       url.searchParams.set("choose", "1");
       window.history.replaceState(window.history.state, "", url);
-      await controller.clearAll();
+      await deleteAllConversations(() => controller.clearAll());
     });
   }
 </script>

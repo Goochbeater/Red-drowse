@@ -153,6 +153,10 @@ try {
   assert.equal(store.rows.has("future-chat"), true, "invalid data must never be deleted during reads");
   assert.deepEqual((await summaryLibrary.listSummaries()).issues, withIssue.issues);
   assert.equal(await library.delete("future-chat"), true, "explicit deletion remains available");
+  store.rows.set("future-chat", { id: "future-chat", schemaVersion: 99, name: "Future" });
+  assert.equal(store.rows.has("chat-b"), true);
+  await library.deleteAll();
+  assert.equal(store.rows.size, 0, "deleting every chat leaves none, damaged ones included");
   const onlyInvalid = new ConversationLibrary({
     samplingKeys: Object.keys(samplingState), store: memoryStore(new Map([["invalid", null]])),
   });

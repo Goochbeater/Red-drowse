@@ -16,11 +16,18 @@
   let timer: ReturnType<typeof setTimeout> | null = null;
   let tail: Promise<void> = Promise.resolve();
   let disposed = false;
+  /** The chat whose saving is stopped, because it is being deleted with all the others. */
+  let held: string | null = null;
+  async function hold(): Promise<() => void> {
+    await tail.catch(() => undefined);
+    held = loomTree.root_id;
+    return () => { held = null; };
+  }
 
   async function flush(): Promise<void> {
     if (timer !== null) clearTimeout(timer);
     timer = null;
-    if (!loomTree.loaded || genStatus.active) return tail;
+    if (!loomTree.loaded || genStatus.active || held === loomTree.root_id) return tail;
     let snapshot;
     try { snapshot = captureConversationSnapshot(); }
     catch (error) {
@@ -80,13 +87,13 @@
    *  over the older record. */
   function keepPendingWorkspace(): void {
     if (timer === null && savedConversationState.status !== "saving") return;
-    if (!loomTree.loaded || genStatus.active) return;
+    if (!loomTree.loaded || genStatus.active || held === loomTree.root_id) return;
     try { saveWorkspaceDraft(captureWorkspaceSnapshot()); } catch {}
   }
 
   onMount(() => {
     disposed = false;
-    const unregister = registerConversationAutosave(flush);
+    const unregister = registerConversationAutosave(flush, hold);
     const saveWhenHidden = () => {
       if (!document.hidden) return;
       keepPendingWorkspace();

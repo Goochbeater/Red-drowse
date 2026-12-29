@@ -397,6 +397,16 @@ export class ConversationLibrary {
     });
   }
 
+  /** Every chat, those that can't be read any more too. */
+  async deleteAll(): Promise<void> {
+    await this.initialize();
+    await this.runExclusive(async () => {
+      const ids = this.store.map ? await this.store.map(({ key }) => key) : (await this.store.list()).map(({ key }) => key);
+      for (const id of ids) await this.store.delete(id);
+      this.revision += 1;
+    });
+  }
+
   close(): void {
     this.store.close?.();
     this.initialization = null;

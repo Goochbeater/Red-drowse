@@ -24,6 +24,7 @@ export const savedConversationState: {
 });
 
 let flushHandler: (() => Promise<void>) | null = null;
+let holdHandler: (() => Promise<() => void>) | null = null;
 const libraryListeners = new Set<() => void | Promise<void>>();
 
 export async function notifyConversationLibraryChanged(): Promise<void> {
@@ -35,13 +36,25 @@ export function onConversationLibraryChanged(listener: () => void | Promise<void
   return () => libraryListeners.delete(listener);
 }
 
-export function registerConversationAutosave(handler: () => Promise<void>): () => void {
+/** ``hold`` stops saving the chat that is open, once what is being written is written, and gives back a way to go on. */
+export function registerConversationAutosave(handler: () => Promise<void>, hold: () => Promise<() => void>): () => void {
   flushHandler = handler;
-  return () => { if (flushHandler === handler) flushHandler = null; };
+  holdHandler = hold;
+  return () => { if (flushHandler === handler) flushHandler = null; if (holdHandler === hold) holdHandler = null; };
 }
 
 export async function flushConversationAutosave(): Promise<void> {
   await flushHandler?.();
+}
+
+/** Deletes every chat in this browser once ``rest`` (models, settings) is gone. The open chat saves itself when it closes, which
+ *  would bring it back, so its saving stops first; it goes on if ``rest`` fails, and nothing of the chats is touched then. */
+export async function deleteAllConversations(rest: () => Promise<void>): Promise<void> {
+  const resume = await holdHandler?.();
+  try { await rest(); } catch (error) { resume?.(); throw error; }
+  await conversationLibrary.deleteAll();
+  Object.assign(savedConversationState, { activeId: null, activeName: null, avatarSeed: null, accent: "purple", status: "idle", error: null });
+  await notifyConversationLibraryChanged();
 }
 
 export async function requestPersistentConversationStorage(): Promise<boolean | null> {
