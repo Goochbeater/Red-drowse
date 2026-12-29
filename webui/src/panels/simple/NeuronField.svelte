@@ -55,10 +55,12 @@
 
   // ---- where everything lies -------------------------------------------------------------------------------------
 
-  const bar = $derived(narrow ? 46 : 52), foot = $derived(narrow ? 40 : 48), caption = 24;
+  const bar = 52, foot = $derived(narrow ? 40 : 48), caption = 28;
+  /** The room between two bands: above a caption the light of the band over it goes out, and under it lies a line's breath. */
+  const between = $derived(caption + (narrow ? 8 : 14));
   const box = $derived({ left: rim, right: Math.max(rim + 40, w - rim), top: bar + (side === "attention" ? caption : 6), bottom: Math.max(bar + 60, h - foot - 8) });
   const step = $derived((box.right - box.left) / layers);
-  const blocks = $derived<Block[]>(layer === null ? wholeField(shape, side, box) : layerField(shape, side, layer, box, 20 + caption));
+  const blocks = $derived<Block[]>(layer === null ? wholeField(shape, side, box, between) : layerField(shape, side, layer, box, 18 + caption));
   const cell = $derived(Math.min(...blocks.map(({ cw, ch }) => Math.min(cw, ch)), 99));
   /** The lights are too small to be pressed one by one: a glass goes over them. */
   const fine = $derived(cell < 7.5);
@@ -116,7 +118,7 @@
   const names = $derived.by(() => {
     const out: { id: string; text: string; x: number; y: number; wide: number; tint: string }[] = [], room = narrow ? (layer === null ? 5 : 6) : 15, widest = narrow ? 128 : layer === null ? 200 : 240;
     const taken: [number, number, number, number][] = card ? [[card.left, card.top, card.left + card.wide, card.top + 66]] : [];
-    for (const { y, kind } of captions) taken.push([box.left, y - caption, box.left + (kind === "mlp" ? 0 : 210), y - 4]);
+    for (const { y, kind } of captions) taken.push([box.left, y - caption, box.left + Math.ceil(textWidth(CAPTIONS[kind]!.join("  "), 13.5, { weight: 600, family: "--text" })) + 8, y - 4]);
     if (at) taken.push([at.x - (fine ? r : 12), at.y - (fine ? r : 12), at.x + (fine ? r : 12), at.y + (fine ? r : 12)]);
     for (const one of loudest) {
       if (out.length >= room) break;
@@ -205,7 +207,7 @@
     const to = leap || (layer === null && (way === "left" || way === "right")) ? from.layer + (leap || (way === "left" ? -1 : 1)) : null;
     if (to !== null) {
       if (to < 0 || to >= layers) return;
-      const kind = wholeField(shape, side, box).find((one) => one.layer === to && one.kind === from.kind);
+      const kind = wholeField(shape, side, box, between).find((one) => one.layer === to && one.kind === from.kind);
       if (kind) onpick(nameOf(kind, Math.min(kind.n - 1, from.index)), null); else onlayer(to);
       return;
     }
@@ -263,8 +265,8 @@
   .map { position: absolute; left: 0; top: 0; outline: 0; cursor: crosshair; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .map:focus-visible::after { content: ""; position: absolute; inset: 4px; border-radius: var(--r-row); box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
   .column { position: absolute; border-radius: 10px; background: color-mix(in oklab, var(--own) 12%, transparent); pointer-events: none; }
-  .caption { position: absolute; margin: 0; color: var(--ink3); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
-  .caption b { margin-right: 4px; color: var(--ink2); font-weight: 600; }
+  .caption { position: absolute; margin: 0; color: var(--ink2); font: 500 13.5px/18px var(--text); white-space: nowrap; pointer-events: none; }
+  .caption b { margin-right: 4px; color: var(--ink); font-weight: 600; }
   .name { position: absolute; box-sizing: border-box; translate: 0 -50%; overflow: hidden; padding: 0 7px; border-radius: 9px; background: color-mix(in oklab, var(--own) 9%, color-mix(in oklab, var(--paper) 84%, transparent)); color: var(--ink); font: 500 13.5px/21px var(--text); white-space: nowrap; text-overflow: ellipsis; pointer-events: none; transition: opacity var(--fast) var(--ease); }
   .dim { opacity: 0.72; }
   .ring { position: absolute; width: var(--size); height: var(--size); translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink); pointer-events: none; }

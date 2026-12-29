@@ -141,7 +141,7 @@ try {
 
   const units = await server.ssrLoadModule("/src/lib/units.ts");
   const {
-    parseUnit, absentUnit, isFitted, unitTitle, lensText, orderedHalves, mergedTokens, withAgreement, unitFacts, labelText, scaleText,
+    parseUnit, absentUnit, isFitted, isMade, madeIn, unitTitle, lensText, orderedHalves, mergedTokens, withAgreement, unitFacts, labelText, scaleText,
     firesOn, peakIndex, decodeFloat16, strongCuts, shadeOf, strongestColumns, fieldGeometry, parseQuery,
     peakPole,
   } = units;
@@ -189,6 +189,9 @@ try {
   const mapped = { ...gated, query_neurons: [0, 512], key_neurons: [0, 256] };
   assert.deepEqual(["L1/q3", "L1/k3", "L1/ov3", "L1/qk3", "L1/n3", "L0/q3", "L0/ov3"].map((id) => isFitted(parseUnit(id), mapped)), [false, false, false, false, false, true, true]);
   assert.deepEqual(["q", "k", "ov"].map((kind) => isFitted({ kind, layer: 1 }, dense)), [true, true, true], "a model without any");
+  // Gold is for what was made for a model: features of a sparse autoencoder and synthetic neurons, not its own neurons or a word its lens reads.
+  assert.deepEqual(["sae/12", "L0/ov3", "L1/ov3", "L1/n3", "jlens/ocean", "drowse/warm.clinical"].map((name) => isMade(name, mapped)), [true, true, false, false, false, false]);
+  assert.deepEqual(["0.5 sae/12", "2 L0/ov3 + 0.3 sae/4", "0.5 sae/12 + 0.2 jlens/ocean", "0.2 jlens/ocean@when:sae/12", "2 L1/ov3", ""].map((recipe) => madeIn(recipe, mapped)), [true, true, false, false, false, false]);
   assert.equal(absent("L1q511", mapped), null);
   assert.match(absent("L1k256", mapped), /A layer has 256 key neurons, 0 to 255/);
   assert.match(absent("L1qk3", mapped), /neurons each by itself, like L1q0 and L1k0/);

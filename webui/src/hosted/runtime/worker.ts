@@ -577,7 +577,9 @@ export class HostedRuntimeWorker {
     try {
       this.requireReady();
       const { missing, totalBytes } = this.readingFiles(await this.contentStore.listInstalls());
-      this.success(requestId, { missingBytes: missing.reduce((sum, { file }) => sum + file.bytes, 0), totalBytes });
+      // (A word is steered by the lens: a model may bring neurons to fetch and no lens at all.)
+      const words = this.loadedSelection?.optionalPacks.some(({ pack }) => pack.kind === "jlens") === true;
+      this.success(requestId, { missingBytes: missing.reduce((sum, { file }) => sum + file.bytes, 0), totalBytes, words });
     } catch (error) {
       this.error(requestId, asFailure(error));
     }

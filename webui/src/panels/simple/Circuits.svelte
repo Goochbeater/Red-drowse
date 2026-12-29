@@ -26,7 +26,7 @@
   import { chatLog, effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { lensGrid } from "../../lib/stores/lensGrid.svelte";
   import { openCircuit, openNeuron, setSimpleSurface, simpleUi, viewMode } from "../../lib/stores/mode.svelte";
-  import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
+  import { checkReadingData, hasLens, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { setUnitTerm, steerRack } from "../../lib/stores/steering.svelte";
   import { replayIndex } from "../../lib/tokenRows";
@@ -57,7 +57,7 @@
     const thought = turn.thinkingTokens ?? [], thinking = simpleUi.circuit.thinking && thought.length > 0;
     return { ...own, thinks: thought.length > 0, thinking, tokens: thinking ? thought : turn.tokens, all: thought.length + turn.tokens.length };
   });
-  const raw = $derived(effectiveRawMode()), needs = $derived(readingDataMissing()), ready = $derived(answer !== null && readingData.state !== "unknown" && !needs);
+  const raw = $derived(effectiveRawMode()), lens = $derived(hasLens()), needs = $derived(lens && readingDataMissing()), ready = $derived(answer !== null && lens && readingData.state !== "unknown" && !needs);
   const piece = $derived(raw ? "text" : answer?.thinking ? "thinking" : "answer");
   const PARTS = [{ value: "thinking" as const, label: "Thinking" }, { value: "answer" as const, label: "Answer" }];
   onMount(() => void checkReadingData());
@@ -635,7 +635,7 @@
       </div>
     </div>
     {#if tip}<div class="tip" data-catch class:below={tip.y < 46} style:left="{clamp(tip.x, 110, mw - 110)}px" style:top="{tip.y}px" in:fadeIn={{ duration: 120 }}><b>{tip.text}</b><span>{tip.more}</span></div>{/if}
-    {#if answer && !needs && !words.length}<div class="wait"><Waits what="{genStatus.active ? 'Waiting for' : 'Reading'} the {piece}" /></div>{/if}
+    {#if answer && lens && !needs && !words.length}<div class="wait"><Waits what="{genStatus.active ? 'Waiting for' : 'Reading'} the {piece}" /></div>{/if}
     {#if words.length}
       <div class="way keep" style:height="{foot}px" in:fadeIn>
         <!-- (For a keyboard there are the arrow keys, on the map.) -->
@@ -650,6 +650,8 @@
   <div class="panel" bind:this={panel_} style:top="{narrow && !lying ? mh : 0}px" style:width="{panel}px" style:padding-inline="{lying ? 24 : margin}px {outer}px">
     {#if !answer}
       <div class="body"><h2>Nothing to follow yet</h2><p class="lead">Ask something. Every word of the answer then stands here with what led to it.</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("chat")}>Ask something</button></div>
+    {:else if !lens}
+      <div class="body"><h2>No lens yet</h2><p class="lead">What led to a word is followed back through a lens. There is none for this model here yet. How hard its neurons fired can be seen without one.</p><button type="button" class="dw-button" onclick={() => setSimpleSurface("neurons")}>See its neurons</button></div>
     {:else if needs}
       <div class="body"><ReadingData /></div>
     {:else if spot || pressed}

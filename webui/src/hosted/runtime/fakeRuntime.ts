@@ -267,7 +267,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
         clone(this.preparations[this.preparedFamily(family)]),
       cancelPreparation: async (family: InstrumentFamily) =>
         this.cancelPreparation(family),
-      readingFiles: async () => ({ missingBytes: 0, totalBytes: 0 }),
+      readingFiles: async () => ({ missingBytes: 0, totalBytes: 0, words: (options.instrumentPacks ?? []).some(({ kind }) => kind === "jlens") }),
       tokenReadout: async (family: InstrumentFamily) => ({
         measurements: this.tokenReadout(family),
       }),

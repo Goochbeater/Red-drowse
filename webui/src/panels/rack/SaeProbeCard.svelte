@@ -7,8 +7,9 @@
   // Unpinned (a feature the live readout found), its marker pins it. Push (``onpush``) adds a push
   // along the feature to the recipe's strip.
   import { Meter, MorphText } from "@stdlogits/logprob";
-  import { readingText } from "../../lib/charts/depth";
+  import { depthTint2, readingText } from "../../lib/charts/depth";
   import { detachProbe, highlightState, openDrawer, setHighlightTarget } from "../../lib/stores.svelte";
+  import { sessionState } from "../../lib/stores/session.svelte";
   import { pushToast } from "../../lib/stores/toasts.svelte";
   import { userFacingError } from "../../lib/runtime/userFacingError";
   import InstrumentRow from "./InstrumentRow.svelte";
@@ -58,6 +59,9 @@
   const rawValue = $derived(valueIsStrength && maxAct != null ? value * maxAct : value);
   const share = $derived(strength ?? rawValue / Math.max(fallbackScale, 1));
 
+  /** Gold, as whatever was made for the model is, at the depth of the layer it reads. */
+  const tint = $derived(depthTint2(layer === null ? 0.5 : layer / Math.max(1, (sessionState.info?.architecture?.layers ?? 2 * layer + 1) - 1)));
+
   let unpinBusy = $state(false);
 
   async function onUnpin(): Promise<void> {
@@ -82,7 +86,7 @@
   }
 </script>
 
-<InstrumentRow pressed={pinned && isHighlight} onselect={pinned ? choose : undefined} title={name}>
+<InstrumentRow pressed={pinned && isHighlight} onselect={pinned ? choose : undefined} {tint} title={name}>
   {#snippet lead()}
     <span class="n is-id">{title}</span>
   {/snippet}

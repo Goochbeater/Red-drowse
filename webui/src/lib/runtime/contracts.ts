@@ -619,9 +619,10 @@ export interface RuntimeInstrumentsService {
   /**
    * How much of what a word's reading fetches is still to download on this
    * device, of how much (the files `startPreparation("lens")` would bring).
+   * `words`: whether a lens is among them, by which a word can be steered.
    * Optional: a runtime whose lenses are all local may leave it undefined.
    */
-  readingFiles?(id?: string): Promise<{ missingBytes: number; totalBytes: number }>;
+  readingFiles?(id?: string): Promise<{ missingBytes: number; totalBytes: number; words: boolean }>;
   tokenReadout(
     family: InstrumentFamily,
     nodeId: string,

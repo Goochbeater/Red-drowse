@@ -36,7 +36,7 @@
     { term: "Synthetic neuron", def: "An ordinary attention head has no neurons of its own. These are independent components fitted to its queries, keys and output on ordinary text. Added together they are exactly what the head computes. They are drawn in gold.", topic: "privileged-basis" },
     { term: "R lens", def: "A fitted projection of a layer's activations onto the tokens the model is disposed to say, as probabilities. The strength shown is the mean across fitted layers. The sampler's own probability can differ.", topic: "r-lens" },
     { term: "S lens", def: "A fitted projection of a layer's activations onto the tokens it has taken in from the input. It works best in early layers, where the R lens is weakest." },
-    { term: "SAE feature", def: "A learned activation pattern. Its label is an interpretation and can be wrong. Normalized strength compares its activation with a reference maximum and can exceed 1.", topic: "sparse-autoencoder" },
+    { term: "SAE feature", def: "One pattern learned by a sparse autoencoder, a network trained beside the model to take its activations apart. Features are drawn in gold, like synthetic neurons. A label is an interpretation and can be wrong. Normalized strength compares the activation with a reference maximum and can exceed 1.", topic: "sparse-autoencoder" },
     { term: "Captured or replayed", def: "Captured readings were recorded during the original run. Replayed ones are computed later and show their source and steering beside them. An unsteered replay is a separate measurement." },
   ];
 

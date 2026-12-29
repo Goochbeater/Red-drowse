@@ -3834,7 +3834,7 @@ try {
 
   test("says what a word's reading still has to download, and a unit read fetches its own layer's files", async () => {
     const { scope, downloads, calls, instruments, eventually } = await lensPreparationFixture();
-    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 256, totalBytes: 256 });
+    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 256, totalBytes: 256, words: true });
     assert.equal(downloads.length, 0);
     const read = instruments("unitRead", "L0/n2", { hideHubs: true });
     await eventually(() => downloads.length === 1);
@@ -3857,14 +3857,14 @@ try {
     }
     await read;
     assert.deepEqual(calls, ["unitRead"]);
-    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 128 - 64, totalBytes: 256 });
+    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 128 - 64, totalBytes: 256, words: true });
     // A head also reads at the output before its layer.
     const head = instruments("unitRead", "L1/Q0");
     await eventually(() => downloads.length === 4);
     assert.deepEqual(downloads[3].paths, ["packs/jlens/mid.layer-1.safetensors"]);
     downloads[3].finish();
     await head;
-    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 0, totalBytes: 256 });
+    assert.deepEqual(await instruments("readingFiles"), { missingBytes: 0, totalBytes: 256, words: true });
   });
 
   test("a cancelled or failed lens fetch answers the word that waits for it, and the next one starts another", async () => {

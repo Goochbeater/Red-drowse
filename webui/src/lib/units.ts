@@ -67,6 +67,20 @@ export function isFitted(ref: Pick<UnitRef, "kind" | "layer">, shape: ModelArchi
   return own !== null && !own?.[ref.layer];
 }
 
+/** Whether what a name stands for was trained or fitted beside the model, and so is gold wherever it is shown: a feature of
+ *  a sparse autoencoder, or a synthetic neuron. */
+export function isMade(name: string, shape: ModelArchitectureJSON | null | undefined): boolean {
+  if (name.startsWith("sae/")) return true;
+  const unit = parseUnit(name);
+  return unit !== null && isFitted(unit, shape);
+}
+
+/** Whether a recipe turns something that was made for the model, and nothing of the model's own. */
+export function madeIn(recipe: string, shape: ModelArchitectureJSON | null | undefined): boolean {
+  const names = recipe.replace(/@when:\S+/g, "").match(/sae\/\d+|L\d+\/?(?:n|ov|qk|q|k|Q|V|N)\d+|[a-z][\w.-]*\/[\w.-]+/g) ?? [];
+  return names.length > 0 && names.every((name) => isMade(name, shape));
+}
+
 /** What a model of this shape has none of, in a sentence; null where it has the unit, or where its shape doesn't tell.
  *  `fits`: this runtime has neurons that were fitted to the layers without any. */
 export function absentUnit(ref: UnitRef, shape: ModelArchitectureJSON | null | undefined, fits = false): string | null {

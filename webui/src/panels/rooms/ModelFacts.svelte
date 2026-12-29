@@ -6,7 +6,7 @@
   // model keeps the rows without their columns.
   import { onMount } from "svelte";
   import { Icon } from "@stdlogits/logprob";
-  import { depthTint } from "../../lib/charts/depth";
+  import { tintAt } from "../../lib/charts/depth";
   import { documentsText, familyWeights, lensKindName, originText, rangeText, siteSeries, unloaded, type LensFamily } from "../../lib/lensRoom";
   import { goto, sectionShown, ROOM_SECTIONS } from "../../lib/stores/rooms.svelte";
   import { instrumentFamily, lensSourceState, refreshLensSources } from "../../lib/stores.svelte";
@@ -59,7 +59,7 @@
         <span class="name"><b>{row.name}</b><button type="button" class="dw-text" onclick={() => goto("artifacts", row.section)}>{row.action}<Icon name="right" size={14} /></button></span>
         {#if n > 0}
           <span class="cells" style:--n={n} role="img" aria-label="{row.name}: {row.cells.filter((c) => c > 0).length} of {n} layers">
-            {#each row.cells as much, layer (layer)}<i class:none={much === 0} data-tip={row.tip(layer)} style:--tint={depthTint(n > 1 ? layer / (n - 1) : 0)} style:--much="{Math.round(much * 100)}%"></i>{/each}
+            {#each row.cells as much, layer (layer)}<i class:none={much === 0} data-tip={row.tip(layer)} style:--tint={tintAt(n > 1 ? layer / (n - 1) : 0, row.key === "sae")} style:--much="{Math.round(much * 100)}%"></i>{/each}
           </span>
         {/if}
         <span class="meta what">{row.what}</span>

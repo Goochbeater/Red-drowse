@@ -42,6 +42,8 @@
   import { look as looks } from "../../lib/look.svelte";
   import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
   import { currentLoomTreeSnapshot, loomDelete, loomNavigate, loomNodeIntersectsGeneration, loomNote, loomStar, loomTree, refreshLoomTree } from "../../lib/stores/loom.svelte";
+  import { sessionState } from "../../lib/stores/session.svelte";
+  import { madeIn } from "../../lib/units";
   import { apiTree } from "../../lib/runtime/services";
   import { closeWordReading, openWordReading, setSimpleSurface, simpleUi } from "../../lib/stores/mode.svelte";
   import Find from "./Find.svelte";
@@ -102,7 +104,7 @@
     }
     return passages(knots, (id) => (bench ? (bench.folded.has(id) ? [] : bench.kids(id)) : loomTree.children_of.get(id) ?? []), root, new Set(loomTree.activePath), exact);
   });
-  interface About { text: string; as?: "by" | "pick" | "note" }
+  interface About { text: string; as?: "by" | "by made" | "pick" | "note" }
   /** What stands over a passage: whose it is, how likely it was, what steered it, its numbers, a note. */
   function about(one: Passage, after = 0): About[] {
     const out: About[] = [], say = (text: string | false | null | undefined, as?: About["as"]) => { if (text) out.push({ text, as }); }, hidden = away(one);
@@ -112,7 +114,7 @@
     say(one.share !== null && percent(one.share));
     say(after > 0 && `${after} more after it`);
     say(hidden > 0 && `${hidden} folded after it`);
-    say(one.steered && formatSteeringSummary(one.steered), "by");
+    say(one.steered && formatSteeringSummary(one.steered), one.steered && madeIn(one.steered, sessionState.info?.architecture) ? "by made" : "by");
     if (one.numbers) {
       const end = one.kids.length && !one.ends.length ? null : endOf(one), own = end ? node(end) : null, seed = own?.recipe?.sampling?.seed ?? own?.recipe?.seed;
       say(one.words.some(({ id }) => id !== null) && (one.from ? (one.from + 1 === one.to ? `token ${one.to}` : `tokens ${one.from + 1}–${one.to}`) : `${one.to} ${one.to === 1 ? "token" : "tokens"}`));
@@ -966,6 +968,7 @@
   .head b { overflow: hidden; color: var(--tint); font-weight: 500; text-overflow: ellipsis; }
   .head em { overflow: hidden; font-style: normal; text-overflow: ellipsis; }
   .question .head { left: 14px; }
+  .head .made { color: var(--made); }
   .head .pick { color: var(--ink); }
   .bench .head { max-width: 480px; }
   /* Down one column what has no room beside the rest is left out: it would come on a second line. */

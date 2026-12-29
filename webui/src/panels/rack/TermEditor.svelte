@@ -40,6 +40,7 @@
   import { isPoled, unitKindOf } from "../../lib/unitTerms";
   import { formatTerm } from "../../lib/expression";
   import { layerClause, layerRunsText, layerTint, peakLayer } from "../../lib/steering/layers";
+  import { isMade } from "../../lib/units";
   import { placeOf } from "../../lib/steering/termLayers.svelte";
   import {
     DEFAULT_WINDOW_TOKENS,
@@ -98,12 +99,13 @@
     return [mark?.noun ?? termSource(name, entry), termKind(entry, info), at, unitLabel].filter(Boolean).join(" · ");
   });
 
-  // The term's colour: the depth where its share peaks among the layers it acts on.
+  const made = $derived(isMade(name, sessionState.info?.architecture));
+  // The term's colour: the depth where its share peaks among the layers it acts on, in gold where it was made for the model.
   const tint = $derived.by(() => {
     if (mark) return mark.tint;
     if (!where) return null;
     const peak = unitAt ?? peakLayer(where.fitted, where.share, place.selected.length ? place.selected : undefined);
-    return peak === null ? null : layerTint(peak, where.nLayers);
+    return peak === null ? null : layerTint(peak, where.nLayers, made);
   });
 
   // ---------- strength
@@ -437,7 +439,7 @@
   {/if}
 
   {#if entry.mode === "unit"}<!-- (It acts at its own layer, which its name says.) -->{:else if where}
-    <LayerStrip nLayers={where.nLayers} fitted={where.fitted} share={where.share} selected={place.selected}
+    <LayerStrip {made} nLayers={where.nLayers} fitted={where.fitted} share={where.share} selected={place.selected}
       {scope} onchange={(next) => setSteerLayers(name, next)} />
   {:else if place.status === "loading"}
     <div class="waiting" aria-hidden="true"></div>

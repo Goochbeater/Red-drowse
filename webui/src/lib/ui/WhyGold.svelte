@@ -6,16 +6,21 @@
   import { topicPage } from "../standardLogits";
   import UnitMark from "./UnitMark.svelte";
 
-  let { some = false, among = false, one = false, open = $bindable(false) }: { some?: boolean; among?: boolean; /** Only one is spoken of. */ one?: boolean; open?: boolean } = $props();
+  let { some = false, among = false, one = false, features = false, open = $bindable(false) }: { some?: boolean; among?: boolean; /** Only one is spoken of. */ one?: boolean; /** Of a sparse autoencoder's features. */ features?: boolean; open?: boolean } = $props();
 </script>
 
 <div class="gold">
-  <button type="button" aria-expanded={open} onclick={() => { open = !open; }}><UnitMark kind="qk" tint={depthTint2(0.55) ?? ""} fitted size={11} late={1.6} />{one ? "Why it is gold" : some || among ? "Why some are gold" : "Why these are gold"}<i class:open><Icon name="down" size={14} /></i></button>
+  <button type="button" aria-expanded={open} onclick={() => { open = !open; }}><UnitMark kind={features ? "mlp" : "qk"} tint={depthTint2(0.55) ?? ""} fitted size={11} late={1.6} />{one ? "Why it is gold" : some || among ? "Why some are gold" : "Why these are gold"}<i class:open><Icon name="down" size={14} /></i></button>
   {#if open}
     <div class="because" transition:expand>
+      {#if features}
+      <p>Features are not the model's own. A sparse autoencoder is a second network, trained to rewrite what one layer holds as a few of many learned patterns. Each of them is a feature.</p>
+      <a href={topicPage("sparse-autoencoder")} target="_blank" rel="noopener">Standard Logits on sparse autoencoders<Icon name="external" size={14} /></a>
+      {:else}
       <p>{some ? "This model's attention has neurons of its own for what it brings back. They have the colors of their layers. For what it looks for it has none." : "This model's attention has no neurons of its own. Each head mixes everything it holds."}</p>
       <p>{one ? "This one is synthetic. It was" : "The gold ones are synthetic. They were"} made by taking apart what every head does on ordinary text. Added back together, {one ? "a head's synthetic neurons" : "they"} give exactly what the head computed.</p>
       <a href={topicPage("privileged-basis")} target="_blank" rel="noopener">Standard Logits shows why<Icon name="external" size={14} /></a>
+      {/if}
     </div>
   {/if}
 </div>

@@ -31,6 +31,7 @@
   import { isPoled, unitKindOf } from "../lib/unitTerms";
   import UnitMark from "../lib/ui/UnitMark.svelte";
   import { depthSpan, layerRunsText } from "../lib/steering/layers";
+  import { isMade } from "../lib/units";
   import { placeOf } from "../lib/steering/termLayers.svelte";
   import { chipStrength, termSource, termTitle, triggerWord, wrapPieces } from "../lib/steering/terms";
   import type { SteerEntry } from "../lib/types";
@@ -68,7 +69,7 @@
         unit: entry.mode === "unit",
         mark: entry.mode === "unit" ? unitMark(name) : null,
         source: unitChipLabel(name, entry) ?? (entry.mode === "unit" ? unitMark(name)?.noun : null) ?? termSource(name, entry),
-        span: place.where ? depthSpan(place.selected, place.where.nLayers) : null,
+        span: place.where ? depthSpan(place.selected, place.where.nLayers, isMade(name, sessionState.info?.architecture)) : null,
         meta: [layers, triggerWord(entry)].filter(Boolean).join(" · "),
       };
     }));
