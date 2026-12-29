@@ -5,9 +5,9 @@
 const CALM = 700;
 const SIGNS = ["scroll", "resize", "pointerdown", "pointerup", "pointerover", "keydown", "focusin", "input", "transitionrun", "transitionend", "animationstart"] as const;
 let last = -1e9, scrolled = -1e9;
-const told = new Set<() => void>();
+const told = new Set<() => void>(), signs = new Set<() => void>();
 if (typeof addEventListener === "function") {
-  for (const sign of SIGNS) addEventListener(sign, () => { last = performance.now(); if (sign === "scroll" || sign === "resize") { scrolled = last; for (const tell of told) tell(); } }, { capture: true, passive: true });
+  for (const sign of SIGNS) addEventListener(sign, () => { last = performance.now(); if (sign === "scroll" || sign === "resize") { scrolled = last; for (const tell of told) tell(); } else for (const tell of signs) tell(); }, { capture: true, passive: true });
 }
 
 export const unsettled = (now: number): boolean => now - last < CALM;
@@ -17,3 +17,10 @@ export const passing = (now: number): boolean => now - scrolled < 60;
 export function onPassing(tell: () => void): () => void { told.add(tell); return () => { told.delete(tell); }; }
 /** Whether it is time to look again at what was looked at `then`: once for each picture of the page at most, whoever asks. */
 export const due = (now: number, then: number, seldom = 250): boolean => now - then > (unsettled(now) ? 5 : seldom);
+/** Be told of every other sign of life. */
+export function onSign(tell: () => void): () => void { signs.add(tell); return () => { signs.delete(tell); }; }
+/** Something that is to be seen, so much later as the page tells time: a film moves its clock by hand. */
+export function later(ms: number, tell: () => void): () => void {
+  let from = -1, frame = requestAnimationFrame(function on(now) { if (from < 0) from = now; if (now - from >= ms) tell(); else frame = requestAnimationFrame(on); });
+  return () => cancelAnimationFrame(frame);
+}

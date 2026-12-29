@@ -5,7 +5,7 @@ import { createServer } from "vite";
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
 
 try {
-  const { FAR, around, lit, reach, shown, told } = await server.ssrLoadModule("/src/lib/river/shed.ts");
+  const { around, gather, lamp, lean, lit, reach, shown, sided, told } = await server.ssrLoadModule("/src/lib/river/shed.ts");
   const button = { x: 400, y: 300, w: 120, h: 40, round: 20 }, bar = { x: 100, y: 500, w: 900, h: 60, round: 28 }, cell = 16;
   /** Lights of one color, as `lit` gives them. */
   const lights = (list, color = [0.2, 0.5, 1]) => Float32Array.from(list.flatMap(([x, y, much = 1]) => [x, y, ...color.map((c) => c * much), much]));
@@ -29,7 +29,7 @@ try {
 
   // Light from above falls on the top, and from below on the bottom.
   const rim = around(button), mx = button.x + button.w / 2, my = button.y + button.h / 2;
-  const from = (list, color) => reach(lights(list, color), cell, button, rim), top = (p) => p.ny < -0.9, foot = (p) => p.ny > 0.9, left = (p) => p.nx < -0.9, right = (p) => p.nx > 0.9;
+  const from = (list, color) => reach(gather(lights(list, color), cell, { x: 0, y: 0 }, { w: 2000, h: 1200 }), button, rim), top = (p) => p.ny < -0.9, foot = (p) => p.ny > 0.9, left = (p) => p.nx < -0.9, right = (p) => p.nx > 0.9;
   const above = from([[mx, my - 90]]), below = from([[mx, my + 90]]);
   assert.ok(sum(above, rim, top) > 6 * sum(above, rim, foot) && Math.abs(sum(above, rim, top) - sum(below, rim, foot)) < 1e-6);
   assert.ok(Math.abs(sum(above, rim, left) - sum(above, rim, right)) < 1e-6);
@@ -39,6 +39,26 @@ try {
   assert.ok(sum(from([[mx, my - 220]]), rim, top) < 0.4 * sum(above, rim, top));
   const both = from([[mx, my - 90], [mx - 200, my]]);
   both.forEach((v, k) => assert.ok(Math.abs(v - above[k] - beside[k]) < 1e-6));
+  // It is one law from beside the light to the other side of the window: always less, never a jump, and nothing at last of a small one.
+  const peak = (light) => Math.max(...shown(light, true).filter((_, i) => i % 4 === 3)), far = [80, 160, 320, 640, 960, 1280].map((d) => peak(from([[mx + 60 + d, my, 12]])));
+  assert.ok(far.every((v, i) => i === 0 || v < far[i - 1]) && far[0] > 0.5 && far.at(-1) < 0.4 * far[1]);
+  for (let d = 20; d < 1200; d += 8) assert.ok(Math.abs(peak(from([[mx + 60 + d, my, 12]])) - peak(from([[mx + 68 + d, my, 12]]))) < 0.05);
+  assert.ok(peak(from([[mx + 1100, my, 0.02]])) < 0.05);
+  // What stands between takes it away.
+  const all_ = lights([[mx, my - 90]]), window_ = { w: 2000, h: 1200 };
+  assert.equal(gather(all_, cell, { x: 0, y: 0 }, window_, [{ x: mx - 50, y: my - 140, w: 100, h: 100 }]).cells.length, 0);
+  // A thing in a sheet is lit from the side the sheet is, and less.
+  const sheet = { x: 200, y: 150, w: 600, h: 500, round: 30 }, from_ = lamp(gather(lights([[1200, 400, 12]]), cell, { x: 0, y: 0 }, window_), sheet), inside = new Float32Array(4 * rim.length);
+  lean(inside, from_, rim, 0.5);
+  assert.ok(sum(inside, rim, right) > 0 && sum(inside, rim, left) === 0 && lamp(gather(new Float32Array(0), cell, { x: 0, y: 0 }, window_), sheet) === null);
+  // Light from everywhere alike is no outline, and light from one side stays as it is.
+  assert.ok(sided(new Float32Array(16).fill(0.3)).every((v) => Math.abs(v) < 1e-6));
+  assert.deepEqual([...sided(Float32Array.from(beside))], [...beside]);
+  // Gold and blue meet without a gray between them.
+  for (const dark of [true, false]) {
+    const gold = [0.9, 0.55, 0.08], blue = [0.1, 0.4, 0.95], mix = shown(Float32Array.from([...gold.map((v, i) => 0.05 * (v + 0.8 * blue[i])), 0.09]), dark), one = [...mix.slice(0, 3)];
+    assert.ok((Math.max(...one) - Math.min(...one)) / Math.max(...one) > 0.12, String(one));
+  }
   // What a body lies on doesn't light it.
   assert.ok(from([[mx, my], [mx + 30, my + 4]]).every((v) => v === 0));
 
