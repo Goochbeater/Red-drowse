@@ -322,7 +322,7 @@
             {#if steered && !pair}<button type="button" class="steered" onclick={(event) => act(unsteered, event)}>{steered}</button>{/if}
           </div>
         {:else if page.gone && !page.busy && !page.typed}
-          <div class="acts under" in:rise={{ y: 4 }}><button type="button" onclick={(event) => act(() => page.forth(), event)}>Bring back</button></div>
+          <div class="acts under" in:rise={{ y: 4, delay: 480 }}><button type="button" onclick={(event) => act(() => page.forth(), event)}>Bring back</button></div>
         {/if}
       </div>
     </div>

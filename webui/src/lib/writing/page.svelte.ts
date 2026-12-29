@@ -136,6 +136,8 @@ class Page {
   private ask(parent: string, from: string, more: { max_tokens?: number; seed?: number | null; steering?: string | null } = {}): Promise<void> {
     this.last = "model";
     this.gone = null;
+    // (It stands at the end of what is written, once that is there.)
+    this.caret = null;
     this.left = from;
     const max_tokens = most(this.much);
     return sendGenerate({ parent_node_id: parent, append_same_role: false, generate_seat: "assistant", raw: true, label: "more of the text", ...(max_tokens === undefined ? {} : { max_tokens }), ...more });
@@ -262,6 +264,7 @@ class Page {
     this.fan = null;
     this.trying = null;
     this.began = false;
+    this.caret = null;
     this.taken = { from: turn.nodeId, text: text + option.text, spans: [...before, ...(left.length ? [{ ...here, tokens: left, text: left.map((one) => one.text).join("") }] : []), { by: "model", text: option.text, tokens: null, turn: null, node: null }] };
     const maxTokens = most(this.much);
     try { await sendFork(turn.nodeId, raw, option.id, false, maxTokens === undefined ? {} : { maxTokens }); }

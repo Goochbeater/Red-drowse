@@ -75,8 +75,9 @@
   .go.waits { background: color-mix(in oklab, var(--tint) 24%, transparent); color: var(--ink); }
   .go.quiet:not(:disabled) { background: color-mix(in oklab, var(--tint) 14%, transparent); color: var(--ink); }
   @media (hover: hover) { .go.quiet:not(:disabled):hover { background: color-mix(in oklab, var(--tint) 24%, transparent); } }
-  .go span { white-space: nowrap; grid-area: 1 / 1; opacity: 0; transition: opacity var(--glide) var(--ease); }
-  .go .shown { opacity: 1; }
+  .go span { white-space: nowrap; grid-area: 1 / 1; opacity: 0; transition: opacity 80ms linear; }
+  /* (One word goes before the other comes: they stand in the same place.) */
+  .go .shown { opacity: 1; transition: opacity 200ms var(--ease) 80ms; }
   kbd { display: none; margin-left: 9px; opacity: 0.56; font: 500 13px/22px var(--text); }
   @media (hover: hover) and (min-width: 860px) { kbd { display: inline; } }
   @media (max-width: 420px) { .go { padding: 0 16px; } }
