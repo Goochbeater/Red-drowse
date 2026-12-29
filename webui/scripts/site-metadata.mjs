@@ -11,7 +11,7 @@ export const themeColors = { dark: "#0b0d12", light: "#ffffff" };
 // whatever has kept the last one asks again.
 export const socialTitle = siteName;
 export const socialDescription = "Run a language model in your browser and look inside it while it writes.";
-export const socialImagePath = "/social/drowse.jpg?v=sea";
+export const socialImagePath = "/social/drowse.jpg?v=blue-sea";
 export const socialImageType = "image/jpeg";
 export const socialImageAlt = "The name drowse over a sea of light at night, mirrored in its waves.";
 export const projectOwner = { "@type": "Person", name: "a9lim", url: "https://github.com/a9lim" };

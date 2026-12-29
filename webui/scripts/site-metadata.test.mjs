@@ -62,7 +62,7 @@ test("SEO and social metadata use the requested description and Logprob's colour
   // The link card is the site's own sea with the name over it, and beside it stand the name and one line.
   assert.equal(socialTitle, siteName);
   assert.ok(socialDescription.length <= 90, "one line beside the card");
-  assert.equal(socialImagePath, "/social/drowse.jpg?v=sea");
+  assert.equal(socialImagePath, "/social/drowse.jpg?v=blue-sea");
   assert.equal(socialImageType, "image/jpeg");
   assert.match(socialImageAlt, /^The name drowse over a sea/);
   await assert.rejects(readFile("public-hosted/social/drowse.png"), { code: "ENOENT" }, "one share image");
