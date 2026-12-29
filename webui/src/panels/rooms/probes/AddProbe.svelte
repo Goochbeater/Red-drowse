@@ -98,6 +98,8 @@
   .field input { width: 190px; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: var(--type-control); }
   .field input::placeholder { color: var(--ink3); }
   .wrong { margin: 0; color: var(--ink2); }
+  /* (With the room for it they stand in columns.) */
+  @media (min-width: 1200px) { .fits { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); justify-self: stretch; } .fit { overflow: hidden; text-align: start; white-space: nowrap; text-overflow: ellipsis; } }
   @media (max-width: 720px), (pointer: coarse) { .fit, .field { height: 44px; } .field input { font-size: 16px; } }
   @media (max-width: 720px) { .add { justify-items: stretch; } .field { flex: 1 1 100%; } .field input { flex: 1; width: auto; } .add > :global(.seg) { display: flex; } .add > :global(.seg button) { flex: 1; padding-inline: 6px; } }
 </style>
