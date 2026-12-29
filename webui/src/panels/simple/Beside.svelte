@@ -30,8 +30,8 @@
   });
   const slide = (_node: Element): { duration: number; css: (t: number, u: number) => string; easing?: (t: number) => number } => (reducedMotion() ? { duration: 120, css: (t) => `opacity: ${t}` } : place.narrow ? { duration: 360, easing: ease, css: (_t, u) => `translate: 0 calc(${u * 100}% + ${(1 - u) * pull}px)` } : { duration: 280, easing: ease, css: (t, u) => `opacity: ${t}; translate: ${u * 18}px 0` });
 
-  /** One gives way to the other: it is gone before the next is read, where both stand in the same place. */
-  const enter = (node: Element) => ({ ...slide(node), delay: !place.narrow && document.querySelectorAll(".beside").length > 1 ? 90 : 0 });
+  /** One gives way to the other: it is gone before the next is read, where both stand in the same place. The page too has moved over by then. */
+  const enter = (node: Element) => ({ ...slide(node), delay: place.narrow ? 0 : document.querySelectorAll(".beside").length > 1 ? 90 : reducedMotion() ? 0 : 130 });
   const leave = (node: Element) => (place.narrow ? slide(node) : fadeOut(node));
 
   let from: { y: number; at: number; id: number } | null = null;
