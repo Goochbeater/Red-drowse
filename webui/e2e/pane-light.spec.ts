@@ -40,8 +40,7 @@ test("the edge of a notice has only the light that is beside it now, and none on
   await scrollTo(page, 0);
   await expect.poll(() => most(page)).toBeGreaterThan(0.5);
   await page.evaluate(() => (window as unknown as { gone(): void }).gone());
-  await page.waitForTimeout(500);
-  expect(await most(page)).toBe(0);
+  await expect.poll(() => most(page), { timeout: 2000 }).toBe(0);
 });
 
 test("nothing is asked of the page or told to it while light and notice stay where they are", async ({ page }) => {

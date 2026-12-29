@@ -45,7 +45,7 @@
 /* (A field has no layer to lay it on, and that of something that scrolls would go with what is in it.) */
 [data-shed="flat"] { box-shadow: var(--shed); }
 /* (By day light is a deeper color, which can't be seen on ink.) */
-:root[data-theme="light"] { --on-ink: brightness(1.45); }
+:root[data-theme="light"] { --on-ink: brightness(1.45); --in-picture: 0.26; }
 :is(.dw-button, .glide-thumb, .send, .go, .primary, .primary-action)[data-shed=""]::after { filter: var(--on-ink, none); }
 @media (forced-colors: active) { [data-shed]::after { display: none; } [data-shed="flat"] { box-shadow: none; } }
 [data-shed=""]::after {
@@ -99,11 +99,11 @@
 }
 .notice { --round: 30px; position: relative; isolation: isolate; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; box-sizing: border-box; padding: 12px 12px 12px 22px; border-radius: var(--round); color: var(--ink2); font: var(--type-small); pointer-events: auto; }
 .notice > *, .notice::before, .notice::after { opacity: var(--here); }
-.notice::before { content: ""; position: absolute; z-index: -2; inset: 0; border-radius: inherit; background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); box-shadow: inset 0 0 0 1px var(--pane-edge), var(--float); transition: background-color 0.09s linear; }
+.notice::before { content: ""; position: absolute; z-index: -2; inset: 0; border-radius: inherit; background: var(--pane-bg); -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); box-shadow: inset 0 0 0 1px var(--pane-edge), var(--float); transition: background-color 0.09s linear; transition: background-color 0.65s linear(0, 0.55 14%, 0.78 36%, 1); }
 /* (Drawn by the picture behind it, it only blurs what of the page may lie between the two: its edge and its light are the picture's.) */
 .notice { transition: box-shadow 0.4s var(--ease); }
 .notice[data-lit] { box-shadow: var(--lit-shadow), inset 0 0 0 1px var(--pane-edge); }
-.notice[data-lit]::before { inset: 3px; border-radius: calc(var(--round) - 3px); background: transparent; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: none; transition-duration: 0.24s; }
+.notice[data-lit]::before { inset: 3px; border-radius: calc(var(--round) - 3px); background: transparent; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: none; transition: background-color 0.24s linear; }
 .notice::after { transition: opacity 0.6s var(--ease); }
 .notice[data-lit]::after { opacity: 0; }
 .notice .says { display: grid; flex: 1 1 210px; gap: 2px; min-width: 0; padding-block: 4px; overflow-wrap: anywhere; text-wrap: pretty; }
