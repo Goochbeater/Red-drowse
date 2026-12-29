@@ -29,6 +29,8 @@
   const attention = $derived(shape ? attentionCount(shape) : 0);
   const facts = $derived(shape?.neurons_per_layer ? [{ n: shape.layers * shape.neurons_per_layer, what: "neurons" }, ...(attention ? [{ n: attention, what: "attention neurons" }] : []), { n: shape.layers, what: "layers" }] : []);
   let more = $state(false);
+  /** Beside a panel its light goes out over this many px, and is gone where the panel's words begin. */
+  const OUT = 90;
 
   let host: HTMLElement | null = $state(null), room: HTMLElement | null = $state(null), gap: HTMLElement | null = $state(null);
   let w = $state(0), h = $state(0), band = $state({ top: 0, high: 0 }), high = $state(0);
@@ -73,8 +75,8 @@
   </div>
 {/snippet}
 
-<section bind:this={host} bind:clientWidth={w} bind:clientHeight={h} class="home" class:narrow={place.narrow} class:middle style:--x="{x}px" style:--own="{place.own}px" style:right={beside ? `${Math.max(0, place.w - place.read.left + 8)}px` : undefined} style:padding-bottom="{middle ? 0 : foot}px" onoutrostart={unlit} in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
-  <River bind:scene edge={{ left: 0, top: 0, right: beside ? 90 : 0, bottom: 0 }} />
+<section bind:this={host} bind:clientWidth={w} bind:clientHeight={h} class="home" class:narrow={place.narrow} class:middle style:--x="{x}px" style:--own="{place.own}px" style:right={beside ? `${Math.max(0, place.w - place.read.left) + OUT}px` : undefined} style:padding-bottom="{middle ? 0 : foot}px" onoutrostart={unlit} in:fadeIn|global={{ delay: 90 }} out:fadeOut|global>
+  <River bind:scene edge={{ left: 0, top: 0, right: beside ? OUT : 0, bottom: 0 }} />
   <div class="who" bind:clientHeight={high} in:fadeIn={{ duration: 420 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>
     <p>{base ? "Write the beginning of something and press any word it adds." : "Ask it something and press any word it writes."}</p>
@@ -115,12 +117,14 @@
   .more i { display: grid; transition: rotate var(--glide) var(--ease); }
   .more .up { rotate: 180deg; }
   .facts { display: grid; justify-items: center; width: 100%; }
+  /* (Under the field it lies over the model's light, and has the ground of what tells of a neuron there.) */
+  .middle .facts { width: min(100%, 540px); margin-top: 6px; padding: 14px 24px 12px; border-radius: var(--r-pane); background: color-mix(in oklab, var(--paper) 92%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 0 0 1px var(--pane-edge); }
   dl { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); width: min(100%, 460px); margin: 8px 0 4px; }
   dl div { display: flex; flex-direction: column-reverse; text-align: center; }
   dt { color: var(--ink2); font: 500 14px/20px var(--text); }
   dd { margin: 0; color: var(--ink); font: 600 24px/30px var(--display); font-variant-numeric: tabular-nums; }
   .facts p { margin-top: 6px; font-size: 15px; line-height: 22px; }
-  .look { margin-top: 8px; padding: 0 18px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink); }
+  .look { margin: 8px 0; padding: 0 18px; background: color-mix(in oklab, var(--tint) var(--much), var(--ground, var(--wash))); color: var(--ink); }
 
   .narrow .coming { padding-bottom: 12px; }
   @media (max-width: 420px) { p { font-size: 16px; line-height: 24px; } dd { font-size: 21px; } }
