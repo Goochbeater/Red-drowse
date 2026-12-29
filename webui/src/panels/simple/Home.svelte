@@ -51,7 +51,7 @@
   const crest = $derived(middle && slot !== null ? slot + foot - 14 : band.top);
   // (In light it runs out of the page at both sides. In plain lines every layer stands on it.)
   const out = $derived(look.plain ? 0 : 70), at = $derived(bed({ left: -out, right: w + out, top: crest + (band.top + band.high - crest) * 0.14, bottom: band.top + band.high * 0.86 + (middle ? 0 : foot * 0.62) }, clamp(band.high * 0.13, 11, 62)));
-  $effect(() => { if (scene && band.high > 30) { scene.ceiling = middle ? crest - foot * 0.45 : band.top + 40; scene.lay([{ key: "river", units: true, lights: 0, sway: clamp(band.high * 0.02, 2, 9), gather: 1, come: 1, at }]); } });
+  $effect(() => { if (scene && (band.high > 30 || more)) { scene.ceiling = middle ? crest - foot * 0.45 : band.top + 40; scene.lay([{ key: "river", units: true, lights: 0, sway: clamp(band.high * 0.02, 2, 9), gather: 1, come: 1, at }]); } });
   const hold = new Holding(unitsAvailable());
   const r = $derived(clamp(band.high * 0.27, 44, 98));
   $effect(() => { hold.lies(at, layers, each, r); });
