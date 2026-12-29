@@ -15,8 +15,9 @@ export function outputTokenLimitForRuntime(
   return contextTokens ?? MAX_OUTPUT_TOKEN_COUNT;
 }
 
-export function defaultOutputTokenCount(runtimeClass?: BrowserRuntimeClass): number {
-  return runtimeClass === "apple-mobile-webkit" ? 256 : 1024;
+/** How much a model writes in one go, unless told otherwise: never more than a quarter of what it can hold, or a base model that writes on and on (GPT-2 holds 1,024 tokens) leaves no room to go on from there. */
+export function defaultOutputTokenCount(runtimeClass?: BrowserRuntimeClass, contextTokens = Infinity): number {
+  return Math.min(runtimeClass === "apple-mobile-webkit" ? 256 : 1024, Math.max(1, Math.floor(contextTokens / 4)));
 }
 
 export function outputTokenLimitForSignals(
