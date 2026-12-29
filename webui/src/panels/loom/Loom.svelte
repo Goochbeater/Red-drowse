@@ -42,6 +42,7 @@
   import { look as looks } from "../../lib/look.svelte";
   import { chatLog, genStatus } from "../../lib/stores/chat.svelte";
   import { currentLoomTreeSnapshot, loomDelete, loomNavigate, loomNodeIntersectsGeneration, loomNote, loomStar, loomTree, refreshLoomTree } from "../../lib/stores/loom.svelte";
+  import { endsWell } from "../../lib/ends";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { madeIn } from "../../lib/units";
   import { apiTree } from "../../lib/runtime/services";
@@ -462,7 +463,7 @@
     return out;
   }
 
-  interface Tag { one: Passage; x: number; y: number; /** How far it is at the front. */ o: number; wide: number }
+  interface Tag { one: Passage; x: number; y: number; /** How far it is at the front. */ o: number; wide: number; text: string }
   let tags = $state.raw<Tag[]>([]), card = $state(0);
   const TAG = 13 / 16 * 1.03;
   /** What of it is told on the ball: what is in hand in full, and about it as much as there is room for, the nearest first. */
@@ -470,16 +471,16 @@
     const before = new Set(tags.map(({ one }) => one.key)), hand = inHand, taken: Bounds[] = [], next: Tag[] = [];
     const list = tree.all.flatMap((one) => { const at = ball.seen(one.key); return at && at.z > (before.has(one.key) || one === hand ? 0.36 : 0.42) ? [{ one, at, rank: one === hand ? -9 : -2.4 * at.z - (one.role === "user" ? 0.7 : 0) - (one.on ? 0.5 : 0) - (before.has(one.key) ? 0.35 : 0) }] : []; }).sort((a, b) => a.rank - b.rank);
     for (const { one, at } of list) {
-      const own = one === hand, asks = one.role === "user" && !own, wide = own ? CARD : Math.min(150, Math.ceil(measure(one.text.slice(0, 60).replace(/\n/g, " ")) * TAG) + (asks ? 22 : 18));
+      const own = one === hand, asks = one.role === "user" && !own, past = asks ? 22 : 18, text = own ? one.text : endsWell(one.text.slice(0, 80).replace(/\n/g, " "), (part) => measure(part) * TAG <= 150 - past), wide = own ? CARD : Math.min(150, Math.ceil(measure(text) * TAG) + past);
       if (!own && (!/[\p{L}\p{N}]{2}/u.test(one.text) || next.length > 44)) continue;
       const box = own ? { left: at.x - wide / 2 - 8, right: at.x + wide / 2 + 8, top: at.y - card - 24, bottom: at.y + 6 } : { left: at.x - wide / 2 - 5, right: at.x + wide / 2 + 5, top: at.y - (asks ? 13 : 27), bottom: at.y + (asks ? 13 : -5) };
       if (!own && taken.some((it) => it.left < box.right && it.right > box.left && it.top < box.bottom && it.bottom > box.top)) continue;
       taken.push(box);
-      next.push({ one, x: at.x, y: at.y, o: own ? smooth((at.z - 0.26) / 0.34) : 1, wide });
+      next.push({ one, x: at.x, y: at.y, o: own ? smooth((at.z - 0.26) / 0.34) : 1, wide, text });
     }
     tags = next;
   }
-  const CARD = $derived(Math.min(360, place.w - 40));
+  const CARD = $derived(Math.min((inHand?.text.length ?? 0) > 420 ? 600 : 360, place.w - 40));
 
   /** Whole passages from near by, their beginnings from far off. One goes before the other comes, whatever the zoom does meanwhile, so that no two texts ever lie on each other; and it takes a little more than a touch of the wheel to go back. */
   let close = true, told01 = 1;
@@ -820,7 +821,12 @@
     const eye = run === "down" ? place.h : place.h - (beside || crowded ? foot + 14 : 28) - 36 * (place.h - foot > 380 ? 6 : 4) - 18;
     return { x: clamp(Math.max(right, left + 150), 172, room.right - (top > eye ? 82 : 12)), y: Math.max(place.top + 40, top - 8 - (headed(one) ? 24 * cam.now.zoom : 0)) };
   });
-  const preview = $derived.by(() => { void moved; const one = over && !round && near < 0.4 ? laid.keys.get(over.key) : null; if (!one) return null; const [x, y] = spot(one), [sx, sy] = cam.screen(x + one.w / 2, y); const half = Math.min(190, place.w / 2 - 12); return { x: clamp(sx, half + 12, place.w - half - 12), y: sy, under: sy < place.top + 150, text: one.text.length > 900 ? `${one.text.slice(0, 898)}…` : one.text, role: one.role }; });
+  /** All of a passage where the window has the height for it, and else as many whole phrases as it has. */
+  const inRoom = (text: string, wide: number, high: number, type: number): string => { const row = wide / (type * 0.56); return endsWell(text, (part) => part.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / row)), 0) <= high, true); };
+  const free = $derived(place.h - foot - place.top - 24), broad = (text: string): number => Math.min(text.length > 420 ? 600 : 380, place.w - 24);
+  let tall = $state(0);
+  const previewed = $derived(over && !round && near < 0.4 ? laid.keys.get(over.key) ?? null : null), previewText = $derived(previewed ? inRoom(previewed.text, broad(previewed.text) - 32, Math.floor((free - 24) / 21), 14.5) : "");
+  const preview = $derived.by(() => { void moved; const one = previewed; if (!one) return null; const [x, y] = spot(one), [sx, sy] = cam.screen(x + one.w / 2, y), wide = broad(one.text), half = wide / 2, top = place.top + 10, over_ = sy - 12 - tall; return { x: clamp(sx, half + 12, place.w - half - 12), y: over_ >= top ? over_ : clamp(sy + 18, top, Math.max(top, top + free - tall)), wide, text: previewText }; });
   const siblings = (one: Passage) => (one.up ? one.up.kids : tree.first);
 
   onMount(() => { void document.fonts?.ready.then(() => { face += 1; }); void tick().then(() => host?.focus({ preventScroll: true })); });
@@ -839,14 +845,14 @@
   <River bind:scene stage={exact ? lines : threads} />
   {#if round}
     <div class="round" class:walled={beside && !place.narrow} style:--top="{place.top}px" style:--foot="{foot}px" style:--wall="{room.right + 14}px" role="tree" aria-label="Passages" in:fadeIn={{ duration: 420 }} out:fadeOut>
-      {#each tags as { one, x, y, o, wide } (one.key)}
+      {#each tags as { one, x, y, o, wide, text } (one.key)}
         {#if one === inHand}
           <div class="card" data-catch class:asks={one.role === "user"} bind:clientHeight={card} style:width="{wide}px" style:opacity={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {Math.max(place.top + 10, y - card - 18).toFixed(1)}px)" role="treeitem" aria-selected="true" tabindex="-1" in:fadeIn>
             {#if headed(one)}<p class="head">{@render head(one)}</p>{/if}
-            <p class="said">{one.text}</p>
+            <p class="said">{inRoom(one.text, wide - 32, Math.floor((free - 50) / 23), 15)}</p>
           </div>
         {:else}
-          <div class="tag" data-catch class:asks={one.role === "user"} class:on={one.on} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} style:width="{wide}px" style:--o={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - (one.role === 'user' ? 12 : 25)).toFixed(1)}px)" role="treeitem" aria-selected="false" tabindex="-1" in:fadeIn={{ duration: 160 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 80)}</div>
+          <div class="tag" data-catch class:asks={one.role === "user"} class:on={one.on} class:over={over?.key === one.key} class:dim={sought !== null && !sought.has(one.key)} style:width="{wide}px" style:--o={o} style:transform="translate({(x - wide / 2).toFixed(1)}px, {(y - (one.role === 'user' ? 12 : 25)).toFixed(1)}px)" role="treeitem" aria-selected="false" tabindex="-1" in:fadeIn={{ duration: 160 }} out:fadeOut={{ duration: 120 }}>{text}</div>
         {/if}
       {/each}
     </div>
@@ -869,7 +875,7 @@
             {#each bywaysOf.get(one.key) ?? [] as way (way.key)}<div class="byway" class:over={over?.way?.key === way.key} style:translate="{way.x + OFF}px {lineOf(one) + UNDER - 27}px" in:fadeIn={{ duration: 420, delay: 260 }} out:fadeOut={{ duration: 120 }}>{way.text}<small>{percent(way.p)}</small></div>{/each}
             {#if searched && near > 0.3 && sought?.has(one.key)}{#each hitsIn(one) as { x, y, w }, i (i)}<span class="hit" style:left="{x - 2}px" style:top="{y}px" style:width="{w + 4}px"></span>{/each}{/if}
             {#if over?.way?.one.key === one.key}{@const box = boxAt(one, over.way.n)}{#if box}<span class="under" style:left="{box.x - 3}px" style:top="{box.y}px" style:width="{box.w + 6}px"></span>{/if}{/if}
-            {#if label}<div class="brief" style:width="{label.wide}px" style:--lines={label.lines} style:--over="{label.over}px" style:--inset="{label.inset}px" in:fadeIn={{ duration: 180 }} out:fadeOut={{ duration: 120 }}>{one.text.slice(0, 160)}</div>{/if}
+            {#if label}<div class="brief" style:width="{label.wide}px" style:--lines={label.lines} style:--over="{label.over}px" style:--inset="{label.inset}px" in:fadeIn={{ duration: 180 }} out:fadeOut={{ duration: 120 }}>{label.text}</div>{/if}
             {#if one === inHand && parted !== null}{@const box = boxAt(one, parted)}{#if box}<i class="caret" style:left="{box.x + box.w + 1}px" style:top="{box.y + 2}px" in:fadeIn></i>{/if}{/if}
             {#if pressed?.key === one.key}{@const box = boxAt(one, pressed.n)}{#if box}<span class="pressed" style:left="{box.x - 2}px" style:top="{box.y - 1}px" style:width="{box.w + 4}px">{box.text}</span>{/if}
             {:else if over?.key === one.key && over.word !== null}{@const box = boxAt(one, over.word)}{#if box}<span class="under" style:left="{box.x - 3}px" style:top="{box.y}px" style:width="{box.w + 6}px"></span>{/if}{/if}
@@ -884,7 +890,7 @@
     <div class="none" in:fadeIn style:left="{middle[0]}px" style:top="{middle[1]}px"><h2>Nothing has been said yet</h2><p>{bench ? "Every way the conversation goes is kept here. You can go back to any of them." : "Ask something below. Every way the answer goes is kept here. You can go back to any of them."}</p></div>
   {/if}
 
-  {#if preview}<div class="preview" data-catch class:below={preview.under} style:left="{preview.x}px" style:top="{preview.y}px" transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
+  {#if preview}<div class="preview" data-catch bind:clientHeight={tall} style:left="{preview.x}px" style:top="{preview.y}px" style:max-width="{preview.wide}px" style:visibility={tall ? null : "hidden"} transition:fadeIn={{ duration: 120 }}>{preview.text}</div>{/if}
 
   {#if fork}
     {@const { one, n } = fork}
@@ -988,7 +994,7 @@
   .tag.asks.on { background: color-mix(in oklab, var(--tint) 18%, var(--wash)); }
   .card { padding: 12px 16px 13px; border-radius: 20px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); color: var(--ink); }
   .card .head { position: static; margin-bottom: 4px; opacity: 1; }
-  .said { display: -webkit-box; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; font: 400 15px/23px var(--text); white-space: pre-line; }
+  .said { margin: 0; font: 400 15px/23px var(--text); white-space: pre-line; }
   .rest { opacity: 0.6; }
   /* A word the model nearly wrote another in the place of, and the one a way differs by. */
   .undecided { position: absolute; height: 2px; border-radius: 1px; background: var(--tint); opacity: calc(var(--much) * 0.8); }
@@ -1012,6 +1018,5 @@
   .eye { flex-direction: column; }
   .cut { gap: 12px; padding: 6px 6px 6px 18px; translate: -50% 0; color: var(--ink); font: var(--type-control); }
   .cut button { height: 36px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--ink); color: var(--paper); font: inherit; cursor: pointer; }
-  .preview { position: absolute; z-index: 21; box-sizing: border-box; width: max-content; max-width: min(380px, 100% - 24px); margin-top: -12px; padding: 12px 16px; translate: -50% -100%; border-radius: 16px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); font: 400 14.5px/21px var(--text); white-space: pre-wrap; pointer-events: none; }
-  .preview.below { translate: -50% 0; margin-top: 18px; }
+  .preview { position: absolute; z-index: 21; box-sizing: border-box; width: max-content; padding: 12px 16px; translate: -50% 0; border-radius: 16px; background: var(--pane-bg); box-shadow: 0 0 0 1px var(--pane-edge), var(--float); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); font: 400 14.5px/21px var(--text); white-space: pre-wrap; pointer-events: none; }
 </style>

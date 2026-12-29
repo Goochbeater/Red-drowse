@@ -3,6 +3,7 @@
   // and the rest goes dim, so where it lies is seen before anything is pressed.
   import { onMount, tick } from "svelte";
   import { Icon, IconButton, fadeOut, rise } from "@stdlogits/logprob";
+  import { around, upTo } from "../../lib/ends";
   import type { Place } from "../../lib/simple/place";
   import type { Passage } from "../../lib/loom/delta";
 
@@ -33,9 +34,7 @@
   /** The piece of a passage around what was looked for. */
   function piece(one: Passage): [string, string, string] {
     const flat = one.text.replace(/\s+/g, " "), i = want ? flat.toLowerCase().indexOf(want) : -1;
-    if (i < 0) return [one.note || flat.slice(0, 90), "", ""];
-    const from = Math.max(0, i - 28);
-    return [`${from ? "…" : ""}${flat.slice(from, i)}`, flat.slice(i, i + want.length), flat.slice(i + want.length, i + want.length + 60)];
+    return i < 0 ? [one.note || upTo(flat, 90), "", ""] : around(flat, i, want.length, 28, 60);
   }
   function key(event: KeyboardEvent): void {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onclose(); return; }
@@ -70,7 +69,7 @@
   li:last-child { padding-bottom: 14px; }
   li button { display: flex; gap: 8px; width: 100%; padding: 9px 14px; border: 0; border-radius: 16px; background: none; color: var(--ink2); font: 400 14.5px/21px var(--text); text-align: left; cursor: pointer; }
   li button :global(svg) { flex: none; margin-top: 4px; color: var(--tint); }
-  li span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  li span { min-width: 0; overflow-wrap: anywhere; }
   .at { background: color-mix(in oklab, var(--tint) 11%, transparent); color: var(--ink); }
   @media (hover: hover) { li button:hover { background: color-mix(in oklab, var(--tint) 7%, transparent); color: var(--ink); } }
   mark { background: none; color: color-mix(in oklab, var(--tint) 80%, var(--ink)); font-weight: 600; }

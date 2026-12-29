@@ -1,3 +1,5 @@
+import { around, upTo } from "./ends";
+
 export function searchableLoomText(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -11,14 +13,9 @@ export function loomSearchExcerpt(text: string, query: string): { before: string
   const readable = text.replace(/\s+/g, " ").trim();
   const needle = searchableLoomText(query);
   const index = needle ? readable.toLowerCase().indexOf(needle) : -1;
-  if (index < 0) return { before: readable.slice(0, 150), match: "", after: readable.length > 150 ? "…" : "" };
-  const start = Math.max(0, index - 45);
-  const end = Math.min(readable.length, index + needle.length + 90);
-  return {
-    before: (start > 0 ? "…" : "") + readable.slice(start, index),
-    match: readable.slice(index, index + needle.length),
-    after: readable.slice(index + needle.length, end) + (end < readable.length ? "…" : ""),
-  };
+  if (index < 0) return { before: upTo(readable, 150), match: "", after: "" };
+  const [before, match, after] = around(readable, index, needle.length, 45, 90);
+  return { before, match, after };
 }
 
 /** A node's text on one line for a list row, or what stands in for it: a reply that is all

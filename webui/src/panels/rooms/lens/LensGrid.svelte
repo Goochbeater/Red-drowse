@@ -268,7 +268,7 @@
   .peek p:first-child { margin-bottom: 5px; color: var(--ink3); }
   .peek b { color: var(--ink); font-weight: 600; }
   .peek .one { display: flex; justify-content: space-between; gap: 12px; color: var(--ink); font: 500 13px/20px var(--text); }
-  .peek .one span { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+  .peek .one span { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .peek .one i { color: var(--ink3); font-style: normal; }
   .peek .one em { color: var(--ink2); font-style: normal; font-variant-numeric: tabular-nums; }
 

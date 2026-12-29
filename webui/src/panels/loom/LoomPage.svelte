@@ -371,7 +371,7 @@
   .found { display: flex; align-items: center; gap: var(--s2); min-height: 36px; }
   .found p { flex: none; margin: 0 var(--s2) 0 var(--s4); color: var(--ink2); font: var(--type-small); font-variant-numeric: tabular-nums; }
   .excerpt { flex: 1; min-width: 0; padding: 8px 14px; border: 0; border-radius: var(--r-box); background: var(--wash); color: var(--ink2); font: var(--type-small); text-align: start; cursor: pointer; }
-  .excerpt span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+  .excerpt span { overflow-wrap: anywhere; }
   .excerpt:hover { background: var(--wash2); }
   mark { background: none; color: var(--tint); font-weight: 600; }
   .help { padding: var(--s3) var(--s4); border-radius: var(--r-box); background: var(--wash); }
