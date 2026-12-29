@@ -427,7 +427,7 @@ export function labels(all: readonly Passage[], { zoom: z, run, measure, first, 
   const weight = (one: Passage) => (one.role === "user" ? (one.on ? 0 : 3) : one === first ? 1 : one.starred || one.note ? 2 : one.on ? 4 : 6 - (one.share ?? 1)) + (one.kids.length || one.role === "user" ? 0 : -0.4);
   const flat = (one: Passage) => one.text.slice(0, 200).replace(/\n/g, " ");
   /** Half a stream's width on the screen. */
-  const half = (one: Passage) => Math.max(1, one.half * slim * z), over = (one: Passage) => half(one) + 2.5;
+  const half = (one: Passage) => Math.max(1, one.half * slim * z), over = (one: Passage) => half(one) + 5;
   /** (Clear of its own stream, where that comes down to it from above.) */
   const inset = (one: Passage) => (!column && one.up && one.up.y + lineOf(one.up) < one.y + lineOf(one) - 1 ? 7 : 0);
   if (!column) for (const one of all) {
