@@ -20,6 +20,8 @@ export const unreadable = (error: unknown): string | null => {
 };
 
 const MESSAGES: Array<[RegExp, ErrorMessage]> = [
+  [/^CONTEXT_WINDOW_EXCEEDED$/u,
+    "This is as much as the model can hold. Start a new chat, or press an earlier word to go another way from there."],
   [/MODEL_LOAD_TIMEOUT/u,
     "The model took too long to load. Reload this page and try a smaller model. Your saved chats and downloads have not been removed."],
   [/APP_MODULE_UNAVAILABLE/u,

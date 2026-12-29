@@ -815,6 +815,10 @@ try {
       "There is not enough free space on this device. Free some storage or choose a smaller model.",
     );
     assert.equal(
+      userErrors.userFacingError({ code: "CONTEXT_WINDOW_EXCEEDED", message: "The prompt is 1028 tokens; this session holds 1024", status: 500 }),
+      "This is as much as the model can hold. Start a new chat, or press an earlier word to go another way from there.",
+    );
+    assert.equal(
       userErrors.userFacingError(new Error("TypeError: failed\n    at worker.ts:12")),
       "Drowse could not complete that action. Try again or reopen the model.",
     );

@@ -32,7 +32,7 @@ export function browserSession(
       top_p: 0.9,
       top_k: null,
       max_tokens: Math.min(
-        defaultOutputTokenCount(request.runtimeClass),
+        defaultOutputTokenCount(request.runtimeClass, request.contextTokens),
         outputTokenLimitForRuntime(request.runtimeClass, request.contextTokens),
       ),
       system_prompt: null,

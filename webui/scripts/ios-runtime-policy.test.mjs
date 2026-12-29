@@ -374,6 +374,8 @@ try {
     ),
     "desktop-gecko",
   );
+  // (Never more than a quarter of what the model holds, so there is room to go on.)
+  assert.deepEqual([["desktop-chromium", 4096], ["desktop-chromium", 1024], ["apple-mobile-webkit", 2048], ["apple-mobile-webkit", 512]].map((one) => outputTokenPolicy.defaultOutputTokenCount(...one)), [1024, 256, 256, 128]);
   assert.equal(
     outputTokenPolicy.outputTokenLimitForRuntime("apple-mobile-webkit", 4096),
     4096,
