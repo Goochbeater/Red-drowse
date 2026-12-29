@@ -319,14 +319,15 @@
     cam.go({ zoom: z, x: near(part[0] - 20, part[1], aim.x, half[0]), y: near(one.y - 30, one.y + one.tall + (one.live ? 14 : 0), aim.y, half[1]), fx: middle[0], fy: middle[1] });
     wake();
   }
-  /** Where the eye goes when the loom is opened: all of it if that can be read, else what is being read and what is about it. */
+  /** Where the eye goes when the loom is opened: all of it if that reads well, else what is being read and what is about it. */
   function first(): void {
     const one = inHand;
     if (!one) return;
     if (run === "down") { frame(laid.box, { most: 1, least: 1 }); return; }
     const fits = Math.min((room.right - room.left - 128) / Math.max(1, laid.box.right - laid.box.left), (room.bottom - room.top - 80) / Math.max(1, laid.box.bottom - laid.box.top));
-    if (fits > READS) { frame(laid.box, { most: 1 }); return; }
-    const about = boxOf([one, ...(one.up ? [endBox(one.up), ...one.up.kids] : []), ...one.kids]), least = place.w >= 900 ? 0.84 : 0.74;
+    const least = place.w >= 900 ? 0.84 : 0.74;
+    if (fits > least) { frame(laid.box, { most: 1 }); return; }
+    const about = boxOf([one, ...(one.up ? [endBox(one.up), ...one.up.kids] : []), ...one.kids]);
     // (In a low window what a long passage answers is far under its beginning: then it is seen by itself.)
     frame(one.up && one.up.y > about.top + (room.bottom - room.top) / least ? boxOf([one]) : about, { most: 1, least });
   }
