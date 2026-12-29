@@ -1,5 +1,6 @@
 // The light of a picture on what stands about it (lib/river/shed): which side of a button is lit, by how much and in what color.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer } from "vite";
 
 const server = await createServer({ appType: "custom", logLevel: "silent", server: { middlewareMode: true, watch: null } });
@@ -79,6 +80,12 @@ try {
     const [r, g, b] = all.reduce((best, s) => (s[3] > best[3] ? s : best));
     assert.ok(b > g && g > r);
   }
+
+  // Safari never tells a ::after of a change to a registered property that isn't handed down by itself, however the layer asks for it: the light would stay as it was at first.
+  const sheet = readFileSync(new URL("../src/lib/style/drowse.css", import.meta.url), "utf8");
+  assert.match(sheet, /@property --shed \{ syntax: "\*"; inherits: true; \}/);
+  assert.match(sheet, /:where\(\[data-shed\]\) > \* \{ --shed: initial; \}/, "what stands in a lit thing doesn't take its light, and isn't worked out anew with it");
+  assert.doesNotMatch(sheet.replace(/\/\*[\s\S]*?\*\//g, ""), /--[\w-]+: inherit/);
 } finally {
   await server.close();
 }

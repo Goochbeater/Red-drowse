@@ -46,7 +46,9 @@
 
 /* ---------- the light of a picture on what stands about it: what falls where on a rim is told by lib/river/shed */
 
-@property --shed { syntax: "*"; inherits: false; }
+/* (Handed down to the layer that shows it, and no further. Safari never tells a layer of a change to what isn't handed down by itself: its `inherit` stays what it was at first.) */
+@property --shed { syntax: "*"; inherits: true; }
+:where([data-shed]) > * { --shed: initial; }
 :where([data-catch], .seg, .glide-thumb, .icon, .dw-quiet, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow, [data-shed=""]) { position: relative; isolation: isolate; }
 /* (A field has no layer to lay it on, and that of something that scrolls would go with what is in it.) */
 [data-shed="flat"] { box-shadow: var(--shed); }
@@ -55,7 +57,6 @@
 :is(.dw-button, .glide-thumb, .send, .go, .primary, .primary-action)[data-shed=""]::after { filter: var(--on-ink, none); }
 @media (forced-colors: active) { [data-shed]::after { display: none; } [data-shed="flat"] { box-shadow: none; } }
 [data-shed=""]::after {
-  --shed: inherit;
   --rim: linear-gradient(#000 0 0);
   --in: min(26px, 40%);
   --glow: rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.2) calc(0.26 * var(--in)), rgb(0 0 0 / 0.07) calc(0.6 * var(--in)), transparent var(--in) calc(100% - var(--in)), rgb(0 0 0 / 0.07) calc(100% - 0.6 * var(--in)), rgb(0 0 0 / 0.2) calc(100% - 0.26 * var(--in)), rgb(0 0 0 / 0.42);
