@@ -460,15 +460,15 @@ function requiresExactBrowserProof(
 
 function unmeasuredProfileMessage(capabilities: RuntimeCapabilities): string {
   if (capabilities.signals.appleMobile === true) {
-    return "This model has not yet completed a successful load on this iPhone or iPad";
+    return "It hasn't run on this iPhone or iPad yet.";
   }
   if (capabilities.signals.runtimeClass === "desktop-webkit") {
-    return "This model has not yet completed a successful load in Safari on this Mac";
+    return "It hasn't run in Safari on this Mac yet.";
   }
   if (capabilities.signals.runtimeClass === "desktop-gecko") {
-    return "This model has not yet completed a successful load in Firefox on this computer";
+    return "It hasn't run in Firefox on this computer yet.";
   }
-  return "This context profile has not passed a physical-device benchmark";
+  return "It hasn't been tried on a device like this yet.";
 }
 
 function recommendationReason(

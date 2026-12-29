@@ -90,7 +90,7 @@ const SOFTEN = `${HEAD}in vec2 uv; out vec4 paint; uniform sampler2D from; unifo
 void main(){ vec4 s = texture(from, uv)*4.; s += texture(from, uv + step1*vec2(1., 1.))*2.; s += texture(from, uv + step1*vec2(-1., 1.))*2.; s += texture(from, uv + step1*vec2(1., -1.))*2.; s += texture(from, uv + step1*vec2(-1., -1.))*2.; s += texture(from, uv + step1*vec2(2., 0.)); s += texture(from, uv - step1*vec2(2., 0.)); s += texture(from, uv + step1*vec2(0., 2.)); s += texture(from, uv - step1*vec2(0., 2.)); paint = s/16.; }`;
 
 const SEEN = `${HEAD}in vec2 uv; out vec4 paint;
-uniform sampler2D sharp, soft1, soft2, soft3, letters; uniform vec4 frame, ends; uniform vec3 paper, ink, star, deep, late; uniform float glow, shown, said;
+uniform sampler2D sharp, soft1, soft2, soft3, letters; uniform vec4 frame, ends; uniform vec3 paper, ink, star, deep, late; uniform float glow, shown, said, dawn;
 ${WATER}${MIRROR}
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
 /** Light thrown up from the water: bright where the waves gather it. */
@@ -103,15 +103,17 @@ vec3 day(vec4 point, vec3 near, vec3 veil){
 }
 void main(){
   vec2 page = vec2(uv.x, 1. - uv.y)*frame.xy; vec4 l = texture(sharp, uv), b1 = texture(soft1, uv), b2 = texture(soft2, uv), b3 = texture(soft3, uv);
+  // The light comes on at the horizon, and from there toward the shore: the strongest lights are seen first.
+  float near = clamp((page.y - eye.y)/max(frame.y - eye.y, 1.), 0., 1.), on1 = smoothstep(0., 1., (dawn*1.7 - near*.7)); on1 *= on1; l *= on1; b1 *= on1; b2 *= on1; b3 *= on1;
   vec3 light = l.rgb*1.3 + (b1.rgb*.72 + b2.rgb*.6 + b3.rgb*.5)*glow;
   // Where the sea meets the night there is a breath of light.
-  float over = eye.y - page.y, haze = exp(-abs(over)/(over > 0. ? 34. : 60.)); light += mix(deep, late, .35)*haze*.055*smoothstep(0., .25, uv.x)*smoothstep(1., .75, uv.x);
+  float over = eye.y - page.y, haze = exp(-abs(over)/(over > 0. ? 34. : 60.)); light += mix(deep, late, .35)*haze*.055*on1*smoothstep(0., .25, uv.x)*smoothstep(1., .75, uv.x);
   float most = max(light.r, max(light.g, light.b)) + 1e-4, held = 1. - exp(-most*1.25); vec3 hue = light/most; hue = mix(hue, vec3(1.), .55*smoothstep(1.1, 3.6, most)); vec3 seen = paper + hue*held*(vec3(1.) - paper*.5); if(frame.w < .5) seen = day(l, b1.rgb, b2.rgb*.5 + b3.rgb*.5);
   // The letters, with the water's light on them.
   vec2 at = (page - stands.xy)/stands.zw; float on = at.x > 0. && at.x < 1. && at.y > 0. && at.y < 1. ? texture(letters, at).r*said : 0.;
   if(on > 0.){
     float low = smoothstep(stands.y, eye.y, page.y), net = thrown(page/(eye.x*.045), clock*.55);
-    vec3 lit = mix(ink, mix(deep, late, low)*.5 + ink*.5, frame.w > .5 ? low*low*(.1 + .22*net) : low*(.12 + .3*net));
+    vec3 lit = mix(ink, mix(deep, late, low)*.5 + ink*.5, (frame.w > .5 ? low*low*(.1 + .22*net) : low*(.12 + .3*net))*smoothstep(.15, 1., dawn));
     seen = mix(seen, lit, on);
   }
   float out1 = smoothstep(frame.y - ends.y*.12, frame.y - ends.y*2.1, page.y); seen = mix(paper, seen, out1*shown);
@@ -153,6 +155,8 @@ export class Sea {
   colours: Colours = { night: true, paper: [0.043, 0.051, 0.071], ink: [0.93, 0.945, 0.97], deep: [0.47, 0.33, 0.95], late: [0.2, 0.78, 0.92], star: [0.9, 0.97, 1] };
   /** From 0, nothing, to 1, all of it; and how much of the name's letters it draws. */
   shown = 1; glow = 1; letter = 1;
+  /** How far its light has come on, from the horizon to the shore. */
+  dawn = 1;
   /** How much of the name, and of the button, the water has to mirror. */
   mirrors: [name: number, button: number] = [1, 1];
 
@@ -257,7 +261,7 @@ export class Sea {
     for (let i = 0; i < soft.length; i += 2) for (const to of [soft[i], soft[i + 1]]) { gl.bindFramebuffer(gl.FRAMEBUFFER, to.id); gl.viewport(0, 0, to.w, to.h); gl.bindTexture(gl.TEXTURE_2D, from.tex); gl.uniform2f(soften.at("step1"), 1.4 / from.w, 1.4 / from.h); gl.drawArrays(gl.TRIANGLES, 0, 3); from = to; }
     this.tell(seen, now, eye); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     [whole.tex, soft[1].tex, soft[3].tex, soft[5].tex, this.letters].forEach((tex, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, tex); }); ["sharp", "soft1", "soft2", "soft3", "letters"].forEach((name, i) => gl.uniform1i(seen.at(name), i));
-    gl.uniform3fv(seen.at("paper"), c.paper); gl.uniform3fv(seen.at("ink"), c.ink); gl.uniform1f(seen.at("glow"), this.glow); gl.uniform1f(seen.at("shown"), this.shown); gl.uniform1f(seen.at("said"), this.letter); gl.uniform4f(seen.at("ends"), 0, ends, 0, 0);
+    gl.uniform3fv(seen.at("paper"), c.paper); gl.uniform3fv(seen.at("ink"), c.ink); gl.uniform1f(seen.at("glow"), this.glow); gl.uniform1f(seen.at("shown"), this.shown); gl.uniform1f(seen.at("dawn"), this.dawn); gl.uniform1f(seen.at("said"), this.letter); gl.uniform4f(seen.at("ends"), 0, ends, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
   }
 

@@ -52,11 +52,11 @@ test("Credits lists the team and thanks, reflows, and links to ways to contribut
   await expect(page.getByRole("link", { name: "Website a9l.im", exact: true })).toHaveAttribute("href", "https://a9l.im");
   await expect(page.getByRole("link", { name: "Website logits.ml", exact: true })).toHaveAttribute("href", "https://logits.ml");
   await expect(page.getByRole("link", { name: "@transkatgirl", exact: true })).toHaveAttribute("href", "https://x.com/transkatgirl");
-  await expect(page.getByRole("link", { name: "@motion_so", exact: true })).toHaveAttribute("href", "https://x.com/motion_so");
-  await expect(page.locator(".thanks-list li").nth(1).getByRole("link", { name: "@voooooogel", exact: true })).toHaveAttribute("href", "https://x.com/voooooogel");
+  await expect(page.locator(".thanks-list li").first().getByRole("link", { name: "@_lyraaaa_", exact: true })).toHaveAttribute("href", "https://x.com/_lyraaaa_");
+  await expect(page.locator(".thanks-list li").nth(2).getByRole("link", { name: "@voooooogel", exact: true })).toHaveAttribute("href", "https://x.com/voooooogel");
   await expect(page.locator('.team-member .verification-badge[data-status="blue"]')).toHaveCount(2);
   await expect(page.locator('.thanks-list a[href="https://x.com/transkatgirl"] .verification-badge')).toHaveAttribute("data-status", "blue");
-  await expect(page.locator('.thanks-list a[href="https://x.com/motion_so"] .verification-badge')).toHaveAttribute("data-status", "gold");
+  await expect(page.locator('.thanks-list a[href="https://x.com/_lyraaaa_"] .verification-badge')).toHaveAttribute("data-status", "blue");
   await expect.poll(() => page.locator(".portrait, .thanks-portrait").evaluateAll(
     images => images.every(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0),
   )).toBe(true);

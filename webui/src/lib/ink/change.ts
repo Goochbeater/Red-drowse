@@ -178,8 +178,12 @@ class Sheet {
     if (!this.lively) { change(); return; }
     // (One that is still on its way to something else goes on from there: it is done first.)
     this.drop(el);
-    const carrier = this.with(host), from = this.stood(el, host);
+    const carrier = this.with(host), from = this.stood(el, host), held = this.carried.get(host)!, was = host.getBoundingClientRect();
     change();
+    // (What stands in the middle begins elsewhere once it is longer: what it said stays where that was.)
+    const now = host.getBoundingClientRect();
+    held.x += now.left - was.left; held.y += now.top - was.top;
+    this.carry(held);
     const to = this.stood(el, host);
     if (!from && !to || from?.text === to?.text) return;
     const at = this.ink!.time, own: Word = from && to ? { kind: "turn", from, to, start: at, takes, with: carrier, heat, done: this.hide(el) } : to ? { kind: "set", to, start: at, takes, with: carrier, heat, done: this.hide(el) } : { kind: "go", from: from!, start: at, takes, with: carrier, heat };

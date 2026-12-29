@@ -375,8 +375,7 @@
   .hero h1 i { display: inline-block; width: 0; height: 0; }
   .hero.lit h1 { color: transparent; }
   .hero .primary-action { position: relative; z-index: 1; margin-top: clamp(14px, 3.4svh, 40px); }
-  .primary-action { display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 26px; background: var(--ink); color: var(--paper); font: 600 17px/24px var(--text); white-space: nowrap; }
-  .primary-action:active { scale: 0.97; }
+  .primary-action { display: inline-flex; align-items: center; height: 52px; padding: 0 28px; border-radius: 26px; background: var(--ink); color: var(--paper); font: 600 17px/24px var(--text); white-space: nowrap; transition: none; }
 
   .reading { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.44fr); align-items: stretch; justify-self: stretch; box-sizing: border-box; min-height: clamp(340px, 46vh, 560px); margin: 0; padding-inline: var(--in); text-align: start; }
   .sentence { position: relative; z-index: 1; align-self: center; justify-self: start; padding-bottom: 6vh; }
@@ -439,8 +438,8 @@
   .closing-action p { color: var(--ink2); font: 500 16px/24px var(--text); }
 
   @media (hover: hover) {
-    .primary-action:hover { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
     .trust-line a:hover, .faq a:hover { text-decoration-color: var(--ink3); }
+    .primary-action:hover { background: color-mix(in oklab, var(--ink) 86%, var(--paper)); }
     .model-row:hover, summary:hover { background: var(--wash); }
     .model-row:hover > :global(svg:last-child) { translate: 4px 0; }
     .row:hover .word { translate: 5px 0; }

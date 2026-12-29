@@ -299,7 +299,7 @@ export class Stage {
     }
     this.river?.fire(scene.act);
     // (Said first: a canvas that gets another size here is not drawn before its lights have been brought along.)
-    this.turn = { seconds: 1.1, swerve: 1, fresh: !going };
+    this.turn = { seconds: going ? 1.1 : 1.5, swerve: 1, fresh: !going };
     size(); theme(); touch();
     this.marked(scene);
   }
@@ -353,7 +353,7 @@ export class Stage {
     if (performance.now() < this.flying && scene.courses.some(({ units }) => units)) { this.moved(scene); return; }
     // (Where a window gets another size, everything on it is at its new place at once.)
     if (this.anew() && !this.turn?.fresh && this.river && !this.river.empty) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); return; }
-    this.turn = { seconds: Math.max(seconds, this.turn?.fresh ? 1.1 : 0), swerve, fresh: this.turn?.fresh ?? false };
+    this.turn = { seconds: Math.max(seconds, this.turn?.fresh ? 1.5 : 0), swerve, fresh: this.turn?.fresh ?? false };
     this.wake(scene);
     // (Where lights are brought along, they are to be seen at every moment.)
     if (this.bare && this.frame && !this.turn.fresh) this.atOnce();

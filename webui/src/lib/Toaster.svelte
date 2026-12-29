@@ -6,8 +6,9 @@
   // toast from kickoff to completion via ``updateToast``.
 
   import { onDestroy } from "svelte";
-  import { Icon, fadeOut, rise } from "@stdlogits/logprob";
+  import { Icon } from "@stdlogits/logprob";
   import { dismissToast, toasts } from "./stores.svelte";
+  import { afloat, noticeIn, noticeOut } from "./ui/notice";
 
   // Track which toast ids have an active timer so we don't re-schedule
   // dismissal every time the entries array reshuffles.  Sticky entries
@@ -81,105 +82,51 @@
   });
 </script>
 
-{#if toasts.entries.length > 0}
-  <div class="toaster" role="region" aria-label="Notifications">
-    {#each toasts.entries as t (t.id)}
-      <div
-        class="toast"
-        class:warning={t.kind === "warning"}
-        class:error={t.kind === "error"}
-        role={t.kind === "error" ? "alert" : "status"}
-        aria-live={t.kind === "error" ? "assertive" : "polite"}
-        aria-atomic="true"
-        in:rise
-        out:fadeOut
-        onpointerenter={() => pause(t.id)}
-        onpointerleave={() => resume(t.id)}
-        onfocusin={() => pause(t.id)}
-        onfocusout={(event) => {
-          if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
-            resume(t.id);
-          }
-        }}
-      >
-        <div class="body">
-          <span class="msg">{t.message}</span>
-          {#if t.detail}
-            <span class="detail">{t.detail}</span>
-          {/if}
-        </div>
-        <button
-          type="button"
-          class="dismiss"
-          aria-label={`Dismiss notification: ${t.message}`}
-          onclick={() => finish(t.id)}
-        ><Icon name="close" /></button>
+<div class="toaster" role="region" aria-label="Notifications" {@attach afloat}>
+  {#each toasts.entries as t (t.id)}
+    <div
+      class="notice toast"
+      data-catch
+      class:warning={t.kind === "warning"}
+      class:error={t.kind === "error"}
+      role={t.kind === "error" ? "alert" : "status"}
+      aria-live={t.kind === "error" ? "assertive" : "polite"}
+      aria-atomic="true"
+      in:noticeIn
+      out:noticeOut
+      onpointerenter={() => pause(t.id)}
+      onpointerleave={() => resume(t.id)}
+      onfocusin={() => pause(t.id)}
+      onfocusout={(event) => {
+        if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+          resume(t.id);
+        }
+      }}
+    >
+      <i class="edge" aria-hidden="true"></i>
+      <div class="says">
+        <strong>{t.message}</strong>
+        {#if t.detail}
+          <span>{t.detail}</span>
+        {/if}
       </div>
-    {/each}
-  </div>
-{/if}
+      <button
+        type="button"
+        class="dismiss"
+        aria-label={`Dismiss notification: ${t.message}`}
+        onclick={() => finish(t.id)}
+      ><Icon name="close" /></button>
+    </div>
+  {/each}
+</div>
 
 <style>
-  /* Toasts: flat wash2 surfaces stacked at the bottom right, no line and no shadow. An error is told
-   * by its role and its words, not a colour (Logprob has none for it). */
-  .toaster {
-    position: fixed;
-    inset-inline-end: calc(var(--s5) + env(safe-area-inset-right, 0px));
-    bottom: calc(var(--s5) + env(safe-area-inset-bottom, 0px));
-    z-index: 70;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: var(--s2);
-    width: min(400px, calc(100vw - var(--s5) * 2));
-    pointer-events: none;
-  }
-  .toast {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--s3);
-    max-width: 100%;
-    padding: var(--s3) var(--s2) var(--s3) var(--s4);
-    border: 0;
-    border-radius: var(--r-box);
-    background: var(--wash2);
-    color: var(--ink);
-    font: var(--type-small);
-    pointer-events: auto;
-  }
-  .body {
-    display: grid;
-    flex: 1 1 auto;
-    gap: 2px;
-    min-width: 0;
-    padding-block: var(--s1);
-  }
-  .msg { color: var(--ink); font: var(--type-control); overflow-wrap: anywhere; }
-  .toast.warning .msg, .toast.error .msg { font-weight: 600; }
-  .detail { color: var(--ink2); font: var(--type-meta); overflow-wrap: anywhere; }
-  .dismiss {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--r-pill);
-    background: transparent;
-    color: var(--ink3);
-    cursor: pointer;
-    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease);
-  }
-  .dismiss:hover { background: var(--paper); color: var(--ink); }
+  /* An error is told by its role and its words, not a colour (Logprob has none for it). */
+  .toaster { z-index: 70; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); pointer-events: none; }
+  .toast { flex-wrap: nowrap; gap: 8px; max-width: 100%; }
+  .toast .says { flex: 1 1 auto; }
+  .dismiss { position: relative; display: grid; flex: none; place-items: center; align-self: start; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink2); cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .dismiss:hover { background: color-mix(in oklab, var(--ink) 10%, transparent); color: var(--ink); }
   .dismiss:active { scale: 0.97; }
-  @media (forced-colors: active) {
-    .toast { border: 1px solid CanvasText; }
-  }
-  @media (max-width: 720px) {
-    .toaster { inset-inline: var(--s4); bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); width: auto; align-items: stretch; }
-  }
-  @media (max-width: 720px), (pointer: coarse) {
-    .dismiss { width: 44px; height: 44px; margin-block: calc(var(--s2) * -1); }
-  }
+  @media (max-width: 720px), (pointer: coarse) { .dismiss { width: 44px; height: 44px; } }
 </style>

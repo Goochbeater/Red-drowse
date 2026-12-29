@@ -2,9 +2,9 @@
   import { Icon, MorphText, tips } from "@stdlogits/logprob";
   import a9limPortrait from "../../assets/credits/a9lim.jpg";
   import treetownPortrait from "../../assets/credits/treetown.jpg";
+  import lyraPortrait from "../../assets/credits/lyra.webp";
   import katPortrait from "../../assets/credits/transkatgirl.jpg";
   import vogelPortrait from "../../assets/credits/voooooogel.jpg";
-  import motionPortrait from "../../assets/credits/motion_so.jpg";
   import VerificationBadge from "./VerificationBadge.svelte";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
@@ -16,15 +16,15 @@
   const sourceRevision = typeof __DROWSE_SOURCE_REVISION__ === "string" ? __DROWSE_SOURCE_REVISION__ : "preview";
   const version = typeof __DROWSE_VERSION__ === "string" ? __DROWSE_VERSION__ : "5.3.0";
   const repositoryUrl = "https://github.com/stdlogits/drowse.ai";
-  // X profile verification snapshot, checked 2026-09-06 (voooooogel: 2026-09-07).
+  // X profile verification snapshot, checked 2026-09-06 (voooooogel: 2026-09-07, _lyraaaa_: 2026-12-28).
   const team = [
     { name: "a9lim", handle: "@_a9lim", profile: "https://x.com/_a9lim", website: "a9l.im", portrait: a9limPortrait, verification: "blue" },
     { name: "treetown", handle: "@treetowntree", profile: "https://x.com/treetowntree", website: "logits.ml", portrait: treetownPortrait, verification: "blue" },
   ] as const;
   const thanks = [
+    { handle: "@_lyraaaa_", profile: "https://x.com/_lyraaaa_", portrait: lyraPortrait, verification: "blue" },
     { handle: "@transkatgirl", profile: "https://x.com/transkatgirl", portrait: katPortrait, verification: "blue" },
     { handle: "@voooooogel", profile: "https://x.com/voooooogel", portrait: vogelPortrait, verification: "blue" },
-    { handle: "@motion_so", profile: "https://x.com/motion_so", portrait: motionPortrait, verification: "gold" },
   ] as const;
 
   type License = { label: string; href: string };

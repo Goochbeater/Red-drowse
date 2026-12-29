@@ -60,7 +60,8 @@
     return out;
   });
 
-  const hasWords = $derived((sessionState.info?.instruments ?? []).some(({ family }) => String(family).includes("lens")));
+  /** A word can be kept in mind where the model's lens says what a layer has of it: some models are published without one. */
+  const hasWords = $derived((sessionState.info?.instruments ?? []).some(({ family, source }) => family === "lens" && (source !== null || readingData.state === "unknown" || readingData.total > 0)));
   const hasUnits = unitReadsAvailable(runtimeClient);
   const labels = new UnitLabels();
 
@@ -161,7 +162,7 @@
   {#snippet head()}
     <div class="top"><h2>Steer</h2><div class="ends"><IconButton icon="close" label="Close (Esc)" onclick={() => { simpleUi.steerOpen = false; }} /></div></div>
     <p>Turn something up and ask again. <About topic="steering-vector" text="About steering" small={place.w < 420} /></p>
-    <div class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={search} aria-label="Find something to turn" placeholder={hasUnits ? place.w < 420 ? "A trait, a word, or a neuron" : "A trait, a word, or a neuron like L14n392" : "Find a trait"} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.query = ""; search(); }}><Icon name="close" size={14} /></button>{/if}</div>
+    <div class="find" data-catch><Icon name="search" size={16} /><input bind:value={finder.query} oninput={search} aria-label="Find something to turn" placeholder={!hasUnits ? "Find a trait" : !hasWords ? "A trait or a neuron like L4n392" : place.w < 420 ? "A trait, a word, or a neuron" : "A trait, a word, or a neuron like L14n392"} autocomplete="off" autocapitalize="off" spellcheck="false" />{#if finder.query}<button type="button" aria-label="Clear the search" onclick={() => { finder.query = ""; search(); }}><Icon name="close" size={14} /></button>{/if}</div>
   {/snippet}
   {#snippet picture()}
     <div bind:this={list} class="list">
@@ -202,7 +203,7 @@
         </section>
       {/each}
       {#if finder.left}<div class="note"><ReadingData /></div>{:else if finder.looking}<div class="note">{#if readingDataMissing()}<ReadingData small />{:else}<Waits what="Looking for neurons that write “{word}”" />{/if}</div>{:else if nothing ?? finder.nothing}<p class="note" in:fadeIn>{nothing ?? finder.nothing}</p>
-      {:else if !shown.length}<p class="note">{steerRack.loading ? "Getting its traits ready" : finder.query.trim() ? "Nothing by that name." : "No traits have been measured for this model. Search for a word or a neuron."}</p>{/if}
+      {:else if !shown.length}<p class="note">{steerRack.loading ? "Getting its traits ready" : finder.query.trim() ? "Nothing by that name." : hasWords ? "No traits have been measured for this model. Search for a word or a neuron." : "No traits have been measured for this model. Search for a neuron by its name."}</p>{/if}
       {#if steerRack.readOnlyRecipe}<p class="note">Steering by a recipe: <code>{steerRack.readOnlyRecipe}</code></p>{/if}
     </div>
     {#if active.length || steerRack.readOnlyRecipe}

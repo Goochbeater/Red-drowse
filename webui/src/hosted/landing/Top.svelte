@@ -16,6 +16,8 @@
   const GRADES = [{ lights: 1, dpr: 2 }, { lights: 0.6, dpr: 1.5 }, { lights: 0.4, dpr: 1.25 }, { lights: 0.25, dpr: 1 }];
   /** How fast the water comes on. */
   const SPEED = 1.15;
+  /** How long its light takes to come on, in ms. */
+  const DAWN = 2200;
   /** Every neuron of Gemma 3 1B; on a phone every one of GPT-2's. */
   const LARGE = 26 * 6912, SMALL = 12 * 3072;
 
@@ -31,7 +33,7 @@
   $effect(() => { const on = canvas; if (on) return untrack(() => run(on)); });
 
   function run(canvas_: HTMLCanvasElement): () => void {
-    let sea: Sea | null = null, eye: Eye = { horizon: 1, lens: 1, high: 4, along: 0 }, box = { w: 1, h: 1 }, grade = 0, frame = 0, last = 0, seen = true, along = 0, clock = 40, late: number[] = [], stop = false;
+    let sea: Sea | null = null, eye: Eye = { horizon: 1, lens: 1, high: 4, along: 0 }, box = { w: 1, h: 1 }, grade = 0, frame = 0, last = 0, risen = 0, seen = true, along = 0, clock = 40, late: number[] = [], stop = false;
     const still = reducedMotion();
     const small = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
     const style = () => { const own = getComputedStyle(name); return { font: `${own.fontWeight} ${own.fontSize} ${own.fontFamily}`, spacing: own.letterSpacing === "normal" ? "0px" : own.letterSpacing }; };
@@ -54,6 +56,8 @@
     const step = (now: number) => {
       frame = 0; if (stop || !sea || !seen || document.hidden || away()) return;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; if (last) weigh(now - last); last = now; clock += dt; along += dt * SPEED;
+      // (By the time that has been drawn: a frame that took long doesn't cut it short.)
+      if (risen < DAWN) { risen += 1000 * dt; const u = Math.min(1, risen / DAWN); sea.dawn = u * (2 - u); }
       if (goes) { const gone = Math.min(1, (now - left) / goes); sea.shown = 1 - gone; sea.mirrors = [1 - gone, 1 - gone]; }
       sea.draw(clock, { ...eye, along }, fade()); if (sea.shown > 0) frame = requestAnimationFrame(step);
     };
@@ -62,6 +66,7 @@
     const weigh = (ms: number) => { late.push(ms); if (late.length < 45) return; const middle = late.sort((a, b) => a - b)[22]; late = []; if (middle > 25 && grade < GRADES.length - 1) { grade += 1; lay(); } };
     const start = () => {
       if (!look.plain) try { sea = new Sea(canvas_); if (!sea.able) sea = null; } catch (error) { console.warn("[sea] could not start", error); sea = null; }
+      if (sea && !still) { risen = 0; sea.dawn = 0; } else if (!sea && !still) canvas_.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
       colours(); lay(); onready(sea !== null);
     };
     // Rings where it is touched, and along the way of a pointer over it.
