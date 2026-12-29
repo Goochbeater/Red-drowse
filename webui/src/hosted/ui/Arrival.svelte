@@ -70,6 +70,16 @@
   /** (As wide as its column in the app: lib/simple/place.) */
   const at_ = $derived(place(w || innerWidth, tall, 72, shore)), column = $derived(at_.own), letters = $derived(at_.narrow ? { font: 18, line: 30 } : { font: 20, line: 34 });
   const typed = (now: string) => { door.text(now); };
+  /** The line that is written on stays in sight over the bar, which stands on a phone's keyboard. */
+  let bar: HTMLElement | null = $state(null), desk = $state(0), caret = $state.raw<{ from: number; to: number } | null>(null);
+  function sight(): void {
+    const line = caret && page?.holds() ? page.line(caret.to) : null;
+    if (!line || !bar) return;
+    // (Measured against the bar: with its keyboard up Safari counts from what is seen, others from the page under it.)
+    const { top, bottom } = bar.getBoundingClientRect(), low = line.bottom + 14 - top, up = bottom + 22 - (visualViewport?.height ?? innerHeight) - line.top;
+    if (low > 0) scrollBy({ top: low, behavior: "instant" }); else if (up > 0) scrollBy({ top: -up, behavior: "instant" });
+  }
+  $effect(() => { void caret; void door.message; void keyboard.covers; void tick().then(sight); });
   const keys = [/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl ↵", "Esc"] as const;
 
   // ---- the field ----------------------------------------------------------------------------------------------
@@ -155,10 +165,10 @@
   });
   const crest = $derived(along(course, reached, 1) - along(course, reached, 2));
   /** How much is here stands at the light's front, where there is room for it. */
-  const partly = $derived(lit > 0.002 && lit < 0.999 && step !== "opening"), marked = $derived(partly && high > 60);
+  const partly = $derived(lit > 0.002 && lit < 0.999 && step !== "opening"), marked = $derived(!keyboard.high && partly && high > 60);
 </script>
 
-<section class="arrival" class:base class:paper class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title" style:--column={base ? `${column}px` : undefined} style:--gap={paper ? `${at_.h < 620 ? 14 : at_.narrow ? 24 : 36}px` : undefined} style:--nudge={base ? `${at_.alone - (at_.w - column) / 2}px` : undefined}>
+<section class="arrival" class:base class:paper class:halted={step === "paused" || step === "failed"} class:failed={step === "failed"} bind:clientWidth={w} aria-labelledby="models-title" style:--over={paper && keyboard.high ? `${keyboard.high}px` : undefined} style:--column={base ? `${column}px` : undefined} style:--gap={paper ? `${at_.h < 620 ? 14 : at_.narrow ? 24 : 36}px` : undefined} style:--nudge={base ? `${at_.alone - (at_.w - column) / 2}px` : undefined}>
   {#if live}<River bind:scene />{/if}
   <i class="shore" bind:clientWidth={shore} aria-hidden="true"></i>
   <div class="who">
@@ -168,8 +178,9 @@
 
   <div class="slot" bind:this={slot}>
     {#if paper}
-      <div class="sheet" in:arrives|global style:--size="{letters.font}px" style:--line="{letters.line}px" style:min-height="{letters.line * (tall < 632 ? 1.6 : 3)}px">
-        <Text bind:this={page} {spans} {touch} turned={false} ontype={typed} onkey={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); door.waits(true); } else if (event.key === "Escape" && door.queued) { event.preventDefault(); door.waits(false); } }} />
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the text in it takes the keys) -->
+      <div class="sheet" onclick={(event) => { if (event.target === event.currentTarget) page?.write(); }} in:arrives|global style:--size="{letters.font}px" style:--line="{letters.line}px" style:min-height="{letters.line * (tall < 632 ? 1.6 : 3)}px">
+        <Text bind:this={page} {spans} {touch} turned={false} ontype={typed} oncaret={(at) => { caret = at; }} onkey={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); door.waits(true); } else if (event.key === "Escape" && door.queued) { event.preventDefault(); door.waits(false); } }} />
       </div>
     {:else if writes && !chat}
       {#if door.queued}
@@ -214,10 +225,12 @@
     {#if door.error}<p class="note" role="alert" transition:expand>{door.error}</p>{/if}
   </div>
 
-  <div bind:this={room} bind:clientHeight={high} class="room" role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(door.share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions (as on the app's own page, a press on empty room writes) -->
+  <div bind:this={room} bind:clientHeight={high} class="room" onclick={() => { if (paper) page?.write(); }} role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(door.share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
   {#if marked}<b class="front" data-catch style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
   {#if paper}
-    <div class="desk" style:bottom={keyboard.covers ? `${keyboard.covers + 8}px` : undefined} in:arrives|global>
+    <!-- (On a phone's keyboard it stands by itself: under a page that has one over it Safari makes room of its own, and it would go up with that.) -->
+    <div class="desk" style:height={keyboard.high ? `${desk}px` : undefined} in:arrives|global><div bind:this={bar} class="on" class:up={keyboard.high > 0} style:bottom={keyboard.high ? `${keyboard.covers + 8}px` : undefined} bind:offsetHeight={desk}>
       <Bar able={door.message.trim() !== ""} going={door.queued} waits {keys} onsubmit={() => { door.waits(!door.queued); if (touch && door.queued) page?.leave(); }}>
         {#snippet over()}{#if step === "failed"}<p class="why" role="alert" transition:expand>{door.snapshot.download.reason}</p>{/if}{/snippet}
         <span class="how">{#if partly && !marked}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status || "Opening it"}</span>
@@ -226,14 +239,14 @@
           {:else if step === "paused" || step === "failed"}<button type="button" class="dw-quiet" onclick={() => void door.get(true)}>Resume</button>{/if}
         {/snippet}
       </Bar>
-    </div>
+    </div></div>
   {/if}
   {#if writes && !paper && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
 </section>
 
 <style>
   /* (Safari tells the first page of a new tab that its small height is the whole screen: what is lowest here would stand behind the address bar.) */
-  .arrival { --own: min(696px, calc(100% - 2 * var(--gutter))); position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(min(100svh, 100dvh) - 72px); }
+  .arrival { --own: min(696px, calc(100% - 2 * var(--gutter))); position: relative; display: flex; flex-direction: column; align-items: center; min-height: calc(min(100svh, 100dvh) - 72px + var(--over, 0px)); padding-bottom: var(--over, 0px); }
   /* (As wide as the app's own field, in one column and in two: lib/simple/place.) */
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait) { .arrival { --own: min(680px, calc(100% - 2 * var(--gutter))); } }
   .who, .slot { position: relative; z-index: 2; width: var(--own); }
@@ -286,6 +299,8 @@
   .line :is(a, button)::after { content: ""; position: absolute; inset: -10px 0; }
   @media (hover: hover) { .line :is(a, button):hover { color: var(--ink); } }
   .desk { position: sticky; z-index: 3; bottom: max(18px, env(safe-area-inset-bottom)); width: calc(var(--column) + 24px); margin: 0 0 max(18px, env(safe-area-inset-bottom)) calc(2 * var(--nudge)); }
+  .on { width: inherit; }
+  .on.up { position: fixed; }
   .how { min-width: 0; padding-left: 12px; color: var(--ink2); font: 500 15px/20px var(--text); font-variant-numeric: tabular-nums; }
   .how b { margin-right: 4px; color: var(--ink); font-weight: 600; }
   .why { margin: 0; padding: 6px 12px 10px; color: var(--ink2); font: var(--type-small); }
@@ -302,7 +317,7 @@
   .down > * { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 20px; border: 0; background: none; color: var(--ink2); font: 500 15px/22px var(--text); text-decoration: none; cursor: pointer; }
   .down > *::before { content: ""; position: absolute; z-index: -1; inset: -10px -18px -8px; background: radial-gradient(closest-side, color-mix(in oklab, var(--paper) 86%, transparent), color-mix(in oklab, var(--paper) 58%, transparent) 50%, transparent); }
   @media (hover: hover) { .down > *:hover { color: var(--ink); } }
-  @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(min(100svh, 100dvh) - 64px); } .line { font-size: 16px; line-height: 24px; } }
+  @media (max-width: 720px), (max-height: 520px) { .arrival { min-height: calc(min(100svh, 100dvh) - 64px + var(--over, 0px)); } .line { font-size: 16px; line-height: 24px; } }
   /* (Where the app has its field at the foot of the page, so has this one: lib/simple/place and panels/simple/Home.) */
   @media (max-width: 859px), (max-width: 939px) and (orientation: portrait), (max-height: 611px) {
     .room { order: 1; }
