@@ -2493,7 +2493,8 @@ try {
 
     // A server that stays busy is given up on in the end, and a wait can be cut short.
     const patient = new downloader.VerifiedArtifactDownloader(new FakeContentStore(), { scheduler: noIntervalScheduler, maxParallelDownloads: 1, pause: async () => {}, fetch: async () => refused(429, {}) });
-    await rejectsCode(() => patient.download(fixture.catalog, fixture.variant.id, { checkQuota: () => true }), "DOWNLOAD_HTTP_REJECTED");
+    await rejectsCode(() => patient.download(fixture.catalog, fixture.variant.id, { checkQuota: () => true }), "DOWNLOAD_HOST_BUSY");
+    assert.match(userErrors.userFacingError({ code: "DOWNLOAD_HOST_BUSY", message: "busy" }), /in a few minutes/u);
     const stopped = new downloader.VerifiedArtifactDownloader(new FakeContentStore(), { scheduler: noIntervalScheduler, maxParallelDownloads: 1, fetch: async () => { setTimeout(() => stopped.cancel(), 5); return refused(429, { "Retry-After": "60" }); } });
     await rejectsCode(() => stopped.download(fixture.catalog, fixture.variant.id, { checkQuota: () => true }), "DOWNLOAD_CANCELLED");
   });

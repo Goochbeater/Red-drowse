@@ -71,6 +71,8 @@ const MESSAGES: Array<[RegExp, ErrorMessage]> = [
     "These model tools need more graphics memory than Drowse can safely reserve at once. Remove one installed tool, or choose a smaller model or tool."],
   [/OPTIONAL_PACK_|INSTRUMENT_|JLENS_|SAE_|EXACT_(?:JLENS|SAE|READOUT)|MEASUREMENT_|BUNDLED_MEASUREMENT/u,
     "A model tool is incomplete or incompatible. Remove that tool in Model settings, download it again, and retry."],
+  [/DOWNLOAD_HOST_BUSY/u,
+    "The model host has too much to do at the moment. Your progress is saved. Resume the download in a few minutes."],
   [/DOWNLOAD_(?:HTTP_REJECTED|REDIRECT_REJECTED)|ARTIFACT_ROUTE_UNAVAILABLE/u,
     "The model host did not provide an approved download. Refresh the page and try again later."],
   [/ARTIFACT_|VERIFIED_ARTIFACT_|UNVERIFIED_ARTIFACT|CHECKSUM|HASH|INTEGRITY|SIZE_MISMATCH|SAFETENSORS/u,
@@ -142,7 +144,7 @@ export function userFacingError(
  *  be fetched isn't the model's own download stopping. */
 export function readingError(error: unknown, fallback: string): string {
   const raw = errorMessage(error), code = errorCode(error) || inferredCode(raw);
-  if (/NETWORK|FETCH|OFFLINE|RANGE_|DOWNLOAD_(?!CANCELLED|REQUEST_CANCELLED|HTTP_REJECTED|REDIRECT_REJECTED)/u.test(code)) {
+  if (/NETWORK|FETCH|OFFLINE|RANGE_|DOWNLOAD_(?!CANCELLED|REQUEST_CANCELLED|HOST_BUSY|HTTP_REJECTED|REDIRECT_REJECTED)/u.test(code)) {
     return "Reading this takes a file that isn't on this device yet, and it can't be reached. Check your connection and try again.";
   }
   return userFacingError(error, fallback);

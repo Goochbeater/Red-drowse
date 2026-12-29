@@ -62,6 +62,7 @@ export type ArtifactDownloadErrorCode =
   | "DOWNLOAD_QUOTA_CHECK_FAILED"
   | "DOWNLOAD_NETWORK_ERROR"
   | "DOWNLOAD_REDIRECT_REJECTED"
+  | "DOWNLOAD_HOST_BUSY"
   | "DOWNLOAD_HTTP_REJECTED"
   | "DOWNLOAD_RANGE_INVALID"
   | "DOWNLOAD_BODY_MISSING"
@@ -1165,7 +1166,7 @@ export class VerifiedArtifactDownloader {
         tracker.setNetworkActive(false);
         await cancelBody(response);
         throw downloadError(
-          "DOWNLOAD_HTTP_REJECTED",
+          BUSY.has(response.status) ? "DOWNLOAD_HOST_BUSY" : "DOWNLOAD_HTTP_REJECTED",
           validation.reason ?? `The server rejected ${artifactLabel(file)}`,
           502,
           true,
