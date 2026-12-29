@@ -4,10 +4,10 @@
 /** For how long after a sign of life, in ms: what somebody does may move something a little later. */
 const CALM = 700;
 const SIGNS = ["scroll", "resize", "pointerdown", "pointerup", "pointerover", "keydown", "focusin", "input", "transitionrun", "transitionend", "animationstart"] as const;
-let last = -1e9, scrolled = -1e9;
+let last = -1e9, scrolled = -1e9, sized = -1e9;
 const told = new Set<() => void>(), signs = new Set<() => void>();
 if (typeof addEventListener === "function") {
-  for (const sign of SIGNS) addEventListener(sign, () => { last = performance.now(); if (sign === "scroll" || sign === "resize") { scrolled = last; for (const tell of told) tell(); } else for (const tell of signs) tell(); }, { capture: true, passive: true });
+  for (const sign of SIGNS) addEventListener(sign, () => { last = performance.now(); if (sign === "scroll" || sign === "resize") { scrolled = last; if (sign === "resize") sized = last; for (const tell of told) tell(); } else for (const tell of signs) tell(); }, { capture: true, passive: true });
 }
 
 /** For a film, whose clock is moved by hand: all there is to be seen is reckoned anew at every picture of the page, and at once, so that the same moments give the same pictures. */
@@ -16,6 +16,8 @@ export const film = { exact: false };
 export const unsettled = (now: number): boolean => now - last < CALM;
 /** It goes by under what stays where it is. */
 export const passing = (now: number): boolean => now - scrolled < 60;
+/** It gets another size. */
+export const sizing = (now: number): boolean => now - sized < 60;
 /** Be told each time the page goes by, or gets another size. */
 export function onPassing(tell: () => void): () => void { told.add(tell); return () => { told.delete(tell); }; }
 /** Whether it is time to look again at what was looked at `then`: once for each picture of the page at most, whoever asks. */

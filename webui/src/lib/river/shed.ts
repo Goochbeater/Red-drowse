@@ -8,7 +8,7 @@
 import { reducedMotion } from "@stdlogits/logprob";
 import { look as looks } from "../look.svelte";
 import { night, onNight } from "../night";
-import { due, film, onPassing, onSign, passing, unsettled } from "./moves";
+import { due, film, onPassing, onSign, passing, sizing, unsettled } from "./moves";
 
 /** A small copy of a picture's light: red, green, blue and how dense it is on paper, cell by cell and row by row, the upper left one first. */
 export interface Glow { cell: number; cols: number; rows: number; light: Float32Array }
@@ -51,6 +51,8 @@ export function lit({ cell, cols, rows, light }: Glow, left: number, top: number
 /** What shines in a picture and can be seen, in groups: for each its middle (where most of its light is), how much of each color and of all, and which of the cells are its own. */
 export interface Lights { cells: Float32Array; groups: Float32Array; cell: number }
 const GROUP = 8, SPAN = 128;
+/** How far beyond the window's edge light still counts, in px, the less the farther: a picture that comes in lights the edge of a thing that stands there before it is all there. */
+const OUT = 160;
 /** The cells of a picture that stands `at`, in the window's px, without what has been scrolled out of it and what lies under something. */
 export function gather(cells: Float32Array, cell: number, at: { x: number; y: number; wide?: number; high?: number }, window_: { w: number; h: number }, covers: readonly Pick<Box, "x" | "y" | "w" | "h">[] = []): Lights {
   // (`wide`, `high`: how much larger the picture is than when it was read, as while a window is resized.)
@@ -58,7 +60,7 @@ export function gather(cells: Float32Array, cell: number, at: { x: number; y: nu
   let n = 0;
   for (let i = 0; i < cells.length; i += 6) {
     const x = cells[i] * wide + at.x, y = cells[i + 1] * high + at.y;
-    if (Math.max(-x, x - window_.w, -y, y - window_.h) >= 60 || covers.some((one) => x > one.x && y > one.y && x < one.x + one.w && y < one.y + one.h)) continue;
+    if (Math.max(-x, x - window_.w, -y, y - window_.h) >= OUT || covers.some((one) => x > one.x && y > one.y && x < one.x + one.w && y < one.y + one.h)) continue;
     const key = Math.floor(cells[i] / SPAN) * 512 + Math.floor(cells[i + 1] / SPAN), own = by.get(key);
     if (own) own.push(i); else by.set(key, [i]);
     n += 6;
@@ -69,7 +71,7 @@ export function gather(cells: Float32Array, cell: number, at: { x: number; y: nu
     let sum = 0;
     groups[g + 6] = to;
     for (const i of own) {
-      const x = cells[i] * wide + at.x, y = cells[i + 1] * high + at.y, here = Math.min(1, 1 - Math.max(-x, x - window_.w, -y, y - window_.h) / 60);
+      const x = cells[i] * wide + at.x, y = cells[i + 1] * high + at.y, here = Math.min(1, 1 - Math.max(-x, x - window_.w, -y, y - window_.h) / OUT);
       all[to] = x; all[to + 1] = y;
       for (let c = 2; c < 6; c += 1) { all[to + c] = cells[i + c] * here; groups[g + c] += all[to + c]; }
       const much = Math.max(all[to + 2], all[to + 3], all[to + 4], all[to + 5]);
@@ -130,6 +132,23 @@ export function sided(on: Float32Array): Float32Array {
   if (least > 0 && least < Infinity) for (let i = 0; i < on.length; i += 4) { const part = 1 - least / Math.max(on[i], on[i + 1], on[i + 2], on[i + 3]); for (let c = 0; c < 4; c += 1) on[i + c] *= part; }
   return on;
 }
+/** Warm light and cool light on one rim: together as strong as both, and at each place in the color of the stronger, more than half and half would be. Gold and cyan added up would be gray, or green. */
+export function blend(warm: Float32Array, cool: Float32Array): Float32Array {
+  const out = new Float32Array(warm.length);
+  for (let i = 0; i < out.length; i += 4) {
+    const w = Math.max(warm[i], warm[i + 1], warm[i + 2], warm[i + 3]), c = Math.max(cool[i], cool[i + 1], cool[i + 2], cool[i + 3]);
+    if (!w || !c) { for (let k = i; k < i + 4; k += 1) out[k] = warm[k] + cool[k]; continue; }
+    const part = w ** 4 / (w ** 4 + c ** 4), a = ((w + c) * part) / w, b = ((w + c) * (1 - part)) / c;
+    for (let k = i; k < i + 4; k += 1) out[k] = a * warm[k] + b * cool[k];
+  }
+  return out;
+}
+/** The warm places of a picture, and the cool ones. */
+export function apart(cells: Float32Array): readonly [Float32Array, Float32Array] {
+  const warm: number[] = [], cool: number[] = [];
+  for (let i = 0; i < cells.length; i += 6) (cells[i + 2] > cells[i + 4] ? warm : cool).push(...cells.subarray(i, i + 6));
+  return [Float32Array.from(warm), Float32Array.from(cool)];
+}
 /** What a lamp sheds on a rim that lies in what it shines on. */
 export function lean(out: Float32Array, { x, y, light }: Lamp, rim: readonly Place[], part: number): void {
   for (let k = 0; k < rim.length; k += 1) { const face = x * rim[k].nx + y * rim[k].ny; if (face > 0) for (let c = 0; c < 4; c += 1) out[4 * k + c] += part * face * face * light[c]; }
@@ -176,27 +195,27 @@ export function flat(on: ArrayLike<number>, rim: readonly Place[], shadow: strin
 /** What light falls on: whatever has a ground of its own. What there is everywhere is named here, and all else says so itself (`data-catch`, or `data-catch="of"` for a layer that catches it for what it lies in). */
 const ALWAYS = "[data-catch], .seg, .icon, .dw-quiet", BODIES = `${ALWAYS}, .glide-thumb, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current="true"]`;
 /** And what has a ground of its own only at times, or in some places: its style is asked. (A word in a text or a cell of a chart is not a thing that lies on the page.) */
-const MAYBE = ':is(button, a, label, pre, textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [role="alert"], [role="status"]):not(.tok, [role="gridcell"], [data-w], [data-shines])';
+const MAYBE = ':is(button, a, label, pre, details[open], textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [role="alert"], [role="status"]):not(.tok, [role="gridcell"], [data-w], [data-shines])';
 /** What one of them holds, or a pane of glass or a sheet, is covered by it: no light comes there but from a picture that is in it too, and of the others less, from the side that it has it from itself. */
 const HOLDS = '[data-catch], .pane-field, [role="dialog"], [role="menu"]', COVERED = 0.5, OPAQUE = '[role="dialog"], [role="menu"], [role="listbox"]';
 interface Body { box: Box; rim: readonly Place[]; /** What it lies in, that covers it, from the inside out. */ over: Element | null; /** Nobody can use it, or it isn't on the page any more: no light falls on it. */ gone: boolean; /** It can be seen. */ seen: boolean;
   /** It takes the light off what lies under it. */ opaque: boolean; /** It is lit by a shadow, along with this one of its own. */ flat: string | null;
-  /** What each picture sheds on it, and which of its copies that was reckoned from, and from where. */ from: Map<object, { nth: number; scene: number; x: number; y: number; light: Float32Array }>;
-  /** What its rim shows once every light has come or gone, and what is still missing to that: it is made up for by and by. A light that changes goes into the second, a body or a light that moves only into the first. */ to: Float32Array; rest: Float32Array; rate: Float32Array; /** What is to be seen has to be reckoned anew. */ stale: boolean; said: string }
-interface Picture { el: Element; box: DOMRect; cells: Float32Array; cell: number; nth: number; /** Which picture it is, of those that are drawn on one canvas after another. */ scene: number; host: Element | null; /** How large it was when it was read. */ w: number; h: number; /** What can be seen of it, where it stood when that was told, and what it was told from. */ lights: Lights; x: number; y: number; as: string }
-const bodies = new Map<HTMLElement, Body>(), pictures = new Map<object, Picture>(), NONE = new Float32Array(0);
+  /** What each picture sheds on it, and which of its copies that was reckoned from, and from where. (`light`: once around with the warm light, and once around with the cool.) */ from: Map<object, { nth: number; scene: number; x: number; y: number; light: Float32Array }>;
+  /** What its rim shows once every light has come or gone, and what is still missing to that: it is made up for by and by. A light that changes goes into the second, a body or a light that moves only into the first. */ to: Float32Array; rest: Float32Array; rate: Float32Array; /** What is to be seen has to be reckoned anew. */ stale: boolean; said: string; /** What the style sheet was told last. */ shows: Float32Array }
+interface Picture { el: Element; box: DOMRect; /** The warm ones, and the cool ones. */ cells: readonly [Float32Array, Float32Array]; cell: number; nth: number; /** Which picture it is, of those that are drawn on one canvas after another. */ scene: number; host: Element | null; /** How large it was when it was read. */ w: number; h: number; /** What can be seen of it, where it stood when that was told, and what it was told from. */ lights: readonly [Lights, Lights]; x: number; y: number; as: string }
+const bodies = new Map<HTMLElement, Body>(), pictures = new Map<object, Picture>(), NONE = new Float32Array(0), DARK: Lights = { cells: NONE, groups: NONE, cell: 1 };
 let listed = -1e9, placed = -1e9, copies = 0, sight: IntersectionObserver | null = null;
 
 /** Whether something has a ground of its own, as long as it is what it is now. (Under a pointer much gets one that has none.) */
-const CLEAR = /^(transparent|rgba\(0, 0, 0, 0\))$|\/ 0\)$/, grounds = new WeakMap<HTMLElement, { as: string; has: boolean; since: number; read: number }>();
+const CLEAR = /^(transparent|rgba\(0, 0, 0, 0\))$|\/ 0\)$/, grounds = new WeakMap<HTMLElement, { as: string; has: boolean; color: string; sure: boolean; since: number; read: number }>();
 function grounded(el: HTMLElement, now: number): boolean {
-  const as = `${el.className}|${el.ariaPressed}|${el.ariaCurrent}|${el.ariaSelected}|${el.ariaExpanded}|${(el as HTMLButtonElement).disabled ?? ""}`, had = grounds.get(el);
-  // (A ground that comes slowly is still clear at first.)
+  const as = `${el.className}|${el.ariaPressed}|${el.ariaCurrent}|${el.ariaSelected}|${el.ariaExpanded}|${(el as HTMLButtonElement).disabled ?? (el as HTMLDetailsElement).open ?? ""}`, had = grounds.get(el);
+  // (One that comes or goes slowly counts once it has: until then what it was before. What the pointer gives it is no ground of its own.)
   const since = had?.as === as ? had.since : now;
-  if (had && had.as === as && had.read - since > 700) return had.has;
-  if (el.matches(":hover, :active")) return had?.has ?? false;
-  const has = !CLEAR.test(getComputedStyle(el).backgroundColor);
-  grounds.set(el, { as, has, since, read: now });
+  if (had && had.as === as && had.sure && had.read - since > 700) return had.has;
+  if (el.matches(":hover, :active")) { grounds.set(el, { as, has: had?.has ?? false, color: "", sure: false, since: now, read: now }); return had?.has ?? false; }
+  const color = getComputedStyle(el).backgroundColor, sure = !had || had.color === color, has = sure ? !CLEAR.test(color) : had.has;
+  grounds.set(el, { as, has, color, sure, since, read: now });
   return has;
 }
 const FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
@@ -224,7 +243,7 @@ function look(now: number): void {
         let body = bodies.get(el);
         if (!body) {
           const own = getComputedStyle(el), still = FIELD.test(el.tagName) || el.dataset.catch === "flat" || /auto|scroll/.test(own.overflowY);
-          bodies.set(el, (body = { box: { x: 0, y: 0, w: 0, h: 0, round: 0 }, rim: [], over: null, gone: false, seen: true, opaque: el.matches(OPAQUE), flat: still ? own.boxShadow : null, from: new Map(), to: NONE, rest: NONE, rate: NONE, stale: true, said: "" }));
+          bodies.set(el, (body = { box: { x: 0, y: 0, w: 0, h: 0, round: 0 }, rim: [], over: null, gone: false, seen: true, opaque: el.matches(OPAQUE), flat: still ? own.boxShadow : null, from: new Map(), to: NONE, rest: NONE, rate: NONE, shows: NONE, stale: true, said: "" }));
           sight!.observe(el);
         }
         body.gone = el.closest("[inert]") !== null;
@@ -241,7 +260,7 @@ function look(now: number): void {
       body.box = { x, y, w, h, round: (w / (el.offsetWidth || w || 1)) * (Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) };
       body.rim = around(body.box);
       body.to = turned(body.to, rim, body.rim); body.rest = turned(body.rest, rim, body.rim); body.rate = turned(body.rate, rim, body.rim);
-      for (const one of body.from.values()) { one.light = turned(one.light, rim, body.rim); one.x = Number.NaN; }
+      for (const one of body.from.values()) { const half = one.light.length / 2, light = new Float32Array(8 * body.rim.length); light.set(turned(one.light.subarray(0, half), rim, body.rim)); light.set(turned(one.light.subarray(half), rim, body.rim), 4 * body.rim.length); one.light = light; one.x = Number.NaN; }
       // (One that takes the place of another goes on from what that one had.)
       if (first) for (const [other, one] of bodies) if (other !== el && one.rim.length && one.said && Math.abs(one.box.x - x) < 3 && Math.abs(one.box.y - y) < 3 && Math.abs(one.box.w - w) < 3 && Math.abs(one.box.h - h) < 3) { const had = turned(one.to, one.rim, body.rim), more = turned(one.rest, one.rim, body.rim); body.rest = had.map((v, i) => Math.max(0, v + more[i])); break; }
     }
@@ -269,7 +288,7 @@ export function glows(by: object, picture: Element, cells: Float32Array, cell: n
   if (looks.plain) { dim(by); return; }
   const had = pictures.get(by), host = picture.parentElement;
   // (Where another scene is drawn on the same canvas, that one's light goes and this one's comes.)
-  pictures.set(by, { el: picture, box: had?.box ?? at, cells, cell, nth: (copies += 1), scene: had && had.host === host ? had.scene : copies, host, w: at.width, h: at.height, lights: { cells: NONE, groups: NONE, cell }, x: 0, y: 0, as: "" });
+  pictures.set(by, { el: picture, box: had?.box ?? at, cells: apart(cells), cell, nth: (copies += 1), scene: had && had.host === host ? had.scene : copies, host, w: at.width, h: at.height, lights: [DARK, DARK], x: 0, y: 0, as: "" });
   wake();
 }
 /** A picture has gone, and its light with it. */
@@ -283,31 +302,32 @@ const anew = () => { for (const [el, body] of bodies) { body.stale = true; if (b
 if (typeof document !== "undefined") { onNight(anew); looks.heard((plain) => { if (plain) { pictures.clear(); anew(); } }); }
 function wake(): void { looked = -1e9; if (!frame) frame = requestAnimationFrame(pulse); }
 /** How long light takes to come and to go, in ms, and what of it is too little to be told of: at rest a stream flickers a little all the time. */
-const SOFT = 75, LITTLE = 0.03, STEP = 0.03;
+const SOFT = 90, LITTLE = 0.03, STEP = 0.03, SEEN = 0.025;
 /** For a film: everything as it is at this moment. */
 export function atOnce(now: number): void { if (typeof document !== "undefined") pulse(now); }
 function pulse(now: number): void {
   cancelAnimationFrame(frame);
   frame = 0;
-  // (Only the time that a frame is told counts, so that a film whose clock is moved by hand gets the same. Thirty times a second is plenty for light that is this soft, unless something goes by or it changes.)
-  if (!film.exact && !going && now - last < 28 && now >= last && !passing(now)) { frame = requestAnimationFrame(pulse); return; }
+  // (Only the time that a frame is told counts, so that a film whose clock is moved by hand gets the same. Thirty times a second is plenty for light that is this soft, unless what it lies on gets another size.)
+  if (!film.exact && now - last < 28 && now >= last && !sizing(now)) { frame = requestAnimationFrame(pulse); return; }
   if (!film.exact && !going && now - looked < 100 && now >= looked) { if (unsettled(now)) frame = requestAnimationFrame(pulse); return; }
-  const still = reducedMotion(), since = now < last ? 16 : Math.min(34, now - last), goes = passing(now), said: [HTMLElement, Body][] = [];
+  const still = reducedMotion(), since = now < last ? 16 : Math.min(34, now - last), step = sizing(now) ? 1 : passing(now) ? 0.08 : STEP, said: [HTMLElement, Body][] = [];
   last = looked = now;
   dark = night();
   look(now);
   going = false;
-  const window_ = { w: innerWidth, h: innerHeight }, over = [...bodies].filter(([, body]) => body.opaque && there(body)), lamps = new Map<object, Map<Element, Lamp | null>>();
+  const window_ = { w: innerWidth, h: innerHeight }, over = [...bodies].filter(([, body]) => body.opaque && there(body)), lamps = new Map<object, Map<Element, (Lamp | null)[]>>();
   for (const one of pictures.values()) {
     const { left: x, top: y, right, bottom } = one.box, on = over.filter(([el, { box }]) => !el.contains(one.el) && box.x < right && box.y < bottom && box.x + box.w > x && box.y + box.h > y).map(([, { box }]) => box);
     // (As long as all of it can be seen it is the same wherever it goes.)
     const wide = one.box.width / Math.max(1, one.w), high = one.box.height / Math.max(1, one.h), as = `${Math.round(one.box.width)} ${Math.round(one.box.height)} ${on.map((box) => [box.x - x, box.y - y, box.w, box.h].map(Math.round).join(" ")).join()} ${x < 0 || y < 0 || right > window_.w || bottom > window_.h ? `${Math.round(x)} ${Math.round(y)}` : ""}`;
     if (as === one.as) continue;
     if (one.as) one.nth = copies += 1;
-    one.lights = gather(one.cells, one.cell, { x, y, wide, high }, window_, on); one.x = x; one.y = y; one.as = as;
+    const seen_ = (cells: Float32Array) => (cells.length ? gather(cells, one.cell, { x, y, wide, high }, window_, on) : DARK);
+    one.lights = [seen_(one.cells[0]), seen_(one.cells[1])]; one.x = x; one.y = y; one.as = as;
   }
   for (const [el, body] of bodies) {
-    const here = there(body), size = body.to.length, sum = () => { const all = new Float32Array(size); for (const { light } of body.from.values()) for (let i = 0; i < size; i += 1) all[i] += light[i]; return shown(sided(all), dark); };
+    const here = there(body), size = body.to.length, sum = () => { const all = new Float32Array(2 * size); for (const { light } of body.from.values()) for (let i = 0; i < all.length; i += 1) all[i] += light[i]; return shown(sided(blend(all.subarray(0, size), all.subarray(size))), dark); };
     // A light that has come or gone, or is another now: what that changes comes by and by.
     const before = body.to;
     let other = body.stale, moved = false;
@@ -319,25 +339,24 @@ function pulse(now: number): void {
       const x = body.box.x - one.box.left, y = body.box.y - one.box.top, had = body.from.get(by), went = had !== undefined && had.scene === one.scene && !(Math.abs(had.x - x) < 0.5 && Math.abs(had.y - y) < 0.5);
       if (had && had.nth === one.nth && had.scene === one.scene && !went) continue;
       const holder = cover(body, one.el), hold = holder && bodies.get(holder as HTMLElement)?.box;
-      let light: Float32Array;
+      const light = new Float32Array(2 * size), halves = [light.subarray(0, size), light.subarray(size)];
       if (holder && hold) {
         let of = lamps.get(by);
         if (!of) lamps.set(by, (of = new Map()));
-        if (!of.has(holder)) of.set(holder, lamp(one.lights, { ...hold, x: hold.x - one.box.left + one.x, y: hold.y - one.box.top + one.y }));
-        const from = of.get(holder);
-        light = new Float32Array(size);
-        if (from) lean(light, from, body.rim, COVERED);
-      } else light = reach(one.lights, { ...body.box, x: x + one.x, y: y + one.y }, body.rim);
+        let from = of.get(holder);
+        if (!from) of.set(holder, (from = one.lights.map((lights) => lamp(lights, { ...hold, x: hold.x - one.box.left + one.x, y: hold.y - one.box.top + one.y }))));
+        from.forEach((lamp_, i) => { if (lamp_) lean(halves[i], lamp_, body.rim, COVERED); });
+      } else one.lights.forEach((lights, i) => { if (lights.groups.length) halves[i].set(reach(lights, { ...body.box, x: x + one.x, y: y + one.y }, body.rim)); });
       if (went) { had.light = light; had.nth = one.nth; had.x = x; had.y = y; moved = true; } else { other = true; now_.push([by, { nth: one.nth, scene: one.scene, x, y, light }]); }
     }
     // What has only moved is there at once.
     if (moved) {
       const was = body.to;
       body.to = sum();
-      // (Not what is somewhere else all of a sudden, while nothing is scrolled or resized.)
+      // (Not what is somewhere else all of a sudden, but where a window is resized.)
       let most = 0;
-      if (!goes) for (let i = 0; i < size; i += 1) most = Math.max(most, Math.abs(body.to[i] - was[i]));
-      if (most > STEP) for (let i = 0; i < size; i += 1) body.rest[i] += (was[i] - body.to[i]) * (1 - STEP / most);
+      for (let i = 0; i < size; i += 1) most = Math.max(most, Math.abs(body.to[i] - was[i]));
+      if (most > step) for (let i = 0; i < size; i += 1) body.rest[i] += (was[i] - body.to[i]) * (1 - step / most);
     }
     if (other) {
       const was = body.to;
@@ -360,7 +379,10 @@ function pulse(now: number): void {
     if (rest < 0.008) { body.rest.fill(0); body.rate.fill(0); } else going = true;
     if (rest > 0 || body.to !== before || (body.gone && body.said)) {
       const on = rest < 0.008 ? body.to : body.to.map((v, i) => Math.max(0, v + body.rest[i])), say = body.flat === null ? told(on, body.rim) : flat(on, body.rim, body.flat);
-      if (say !== body.said) { body.said = say; said.push([el, body]); }
+      // (On its way it is told where it has changed enough to be seen: each time the page works out the style anew.)
+      let far = film.exact || rest < 0.008 || !say || body.shows.length !== size || sizing(now) ? 1 : 0;
+      for (let i = 0; !far && i < size; i += 1) if (Math.abs(on[i] - body.shows[i]) > SEEN) far = 1;
+      if (say !== body.said && far) { body.said = say; body.shows = on.slice(); said.push([el, body]); }
     }
     if (body.gone && rest < 0.008 && !body.said) { bodies.delete(el); sight?.unobserve(el); }
   }
