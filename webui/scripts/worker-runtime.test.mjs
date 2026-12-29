@@ -388,6 +388,7 @@ try {
       })),
       clearRuntimeStorage: overrides.clearRuntimeStorage ?? (async () => {}),
       runWhenContentIdle: overrides.runWhenContentIdle ?? (async () => false),
+      loadAgainAfterMs: 0,
     });
     return Object.assign(scope, {
       installs,
@@ -6514,6 +6515,37 @@ try {
     ).payload.lifecycle, "failed");
   });
 
+  test("a load that loses its device is tried once more, and nothing is held against the model", async () => {
+    let loads = 0, unloads = 0;
+    const scope = harness({
+      async download() { return result; },
+      cancel() { return false; },
+    }, {
+      modelBackend: {
+        async load(input) {
+          loads += 1;
+          if (loads === 1) {
+            input.onDeviceLost({ code: "WEBGPU_DEVICE_LOST", message: "fixture device lost", confirmedOom: false });
+            throw new Error("load interrupted");
+          }
+          return { prefillTokensPerSecond: 30, decodeTokensPerSecond: 12 };
+        },
+        async request() { return null; },
+        async generate() {},
+        async stop() {},
+        async unload() { unloads += 1; },
+      },
+    });
+    await prepareDownload(scope);
+    scope.send(request("load-again", "load", downloadPayload()));
+    assert.equal((await response(scope, "load-again")).ok, true);
+    assert.equal(loads, 2);
+    assert.equal(unloads, 1);
+    assert.deepEqual(scope.loadRecords.map((record) => record.result), ["success"]);
+    assert.equal(scope.messages.some((message) => message.kind === "event" &&
+      (message.event === "device_lost" || message.event === "error" || message.payload?.lifecycle === "failed")), false);
+  });
+
   test("worker records a device loss during load once and disposes partial resources", async () => {
     let unloads = 0;
     const backend = {
@@ -6546,7 +6578,8 @@ try {
       (message) => message.kind === "event" && message.event === "device_lost",
     ));
     assert.deepEqual(scope.loadRecords.map((record) => record.result), ["device_lost"]);
-    assert.equal(unloads, 1);
+    // (Each load is tried twice.)
+    assert.equal(unloads, 2);
     scope.send(request("load-loss-second", "load", {
       modelVariantId: variant.id,
       contextTokens: 2048,
@@ -6562,7 +6595,7 @@ try {
       explicitUnsafeOverride: true,
     }));
     assert.equal((await response(scope, "load-loss-blocked")).error.code, "REPEATED_DEVICE_LOSS");
-    assert.equal(unloads, 2);
+    assert.equal(unloads, 4);
   });
 
   test("worker joins an in-flight load before publishing terminal device loss", async () => {
@@ -6612,7 +6645,7 @@ try {
     await waitFor(() => scope.messages.find(
       (message) => message.kind === "event" && message.event === "device_lost",
     ));
-    assert.equal(unloads, 1);
+    assert.equal(unloads, 2);
     assert.equal(scope.messages.findLast(
       (message) => message.kind === "event" && message.event === "status",
     ).payload.lifecycle, "failed");

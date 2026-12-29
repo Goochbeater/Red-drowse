@@ -202,6 +202,8 @@ export interface HostedRuntimeWorkerDependencies {
   /** Runs the content store's catalog reconciliation only while the origin is idle; returns
    *  whether it ran (withIdleHostedDestructiveLock by default). */
   runWhenContentIdle?: (operation: () => Promise<unknown>) => Promise<boolean>;
+  /** How long after a lost graphics device its load is tried again. */
+  loadAgainAfterMs?: number;
 }
 
 interface PackFileBatch {
@@ -287,6 +289,8 @@ export class HostedRuntimeWorker {
   private sessionIdentity: HostedSessionRuntimeIdentity | null = null;
   private deviceLossRetryKey: string | null = null;
   private deviceLossRetryUsed = false;
+  private loadMayRepeat = false;
+  private readonly loadAgainAfterMs: number;
   private readonly activeDeviceLossTasks = new Set<Promise<void>>();
   private activeBackendLoadController: AbortController | null = null;
   private activeBackendLoadSettled: Promise<void> | null = null;
@@ -325,6 +329,7 @@ export class HostedRuntimeWorker {
     );
     this.clearRuntimeStorage = dependencies.clearRuntimeStorage ?? clearOwnedRuntimeStorage;
     this.runWhenContentIdle = dependencies.runWhenContentIdle ?? withIdleHostedDestructiveLock;
+    this.loadAgainAfterMs = dependencies.loadAgainAfterMs ?? 1_500;
     this.scope.addEventListener("message", (event) => {
       if (!validRequest(event.data)) {
         const requestId = requestIdFrom(event.data);
@@ -1301,21 +1306,44 @@ export class HostedRuntimeWorker {
         409,
       );
     }
-    const settled = deferredVoid();
-    this.activeModelLoadSettled = settled.promise;
-    try {
-      await this.performLoad(
-        requestId,
-        modelVariantId,
-        contextTokens,
-        explicitUnsafeOverride,
-        resetSession,
-      );
-    } finally {
-      settled.resolve();
-      if (this.activeModelLoadSettled === settled.promise) {
-        this.activeModelLoadSettled = null;
+    const load = async (again: boolean): Promise<void> => {
+      const settled = deferredVoid();
+      this.activeModelLoadSettled = settled.promise;
+      try {
+        if (again) {
+          await this.settleDeviceLossTasks();
+          this.backendEpoch += 1;
+          await new Promise((resolve) => setTimeout(resolve, this.loadAgainAfterMs));
+          this.loadMayRepeat = false;
+        }
+        await this.performLoad(
+          requestId,
+          modelVariantId,
+          contextTokens,
+          explicitUnsafeOverride,
+          resetSession,
+          again,
+        );
+      } finally {
+        settled.resolve();
+        if (this.activeModelLoadSettled === settled.promise) {
+          this.activeModelLoadSettled = null;
+        }
       }
+    };
+    // A page that was left can hold its share of the graphics memory a moment longer, and a device
+    // that is made meanwhile is lost with it. So a load that loses its device is tried once more.
+    this.loadMayRepeat = true;
+    try {
+      try {
+        await load(false);
+        return;
+      } catch (error) {
+        if (!this.loadMayRepeat || !deviceGoneWhileLoading(error)) throw error;
+      }
+      await load(true);
+    } finally {
+      this.loadMayRepeat = false;
     }
   }
 
@@ -1325,8 +1353,9 @@ export class HostedRuntimeWorker {
     contextTokens: number,
     explicitUnsafeOverride: boolean,
     resetSession: boolean,
+    again: boolean,
   ): Promise<void> {
-    if (this.snapshot.lifecycle === "loading" || this.activeDeviceLossTasks.size > 0) {
+    if ((this.snapshot.lifecycle === "loading" && !again) || this.activeDeviceLossTasks.size > 0) {
       throw runtimeFailure(
         "RUNTIME_IN_USE",
         "Wait for the current model load or device-loss recovery to finish before loading another model",
@@ -1528,6 +1557,7 @@ export class HostedRuntimeWorker {
         onDeviceLost: (failure) => {
           if (backendEpoch !== this.backendEpoch || deviceLossReported) return;
           deviceLossReported = true;
+          if (failure.confirmedOom) this.loadMayRepeat = false;
           loadDeviceFailure = runtimeFailure(failure.code, failure.message, false, 503);
           this.scheduleDeviceLost(
             backendEpoch,
@@ -1586,7 +1616,7 @@ export class HostedRuntimeWorker {
         }
         this.backendLoaded = false;
         this.loadedSelection = null;
-        if (shouldRecordLoadFailure(error)) {
+        if (shouldRecordLoadFailure(error) && !(this.loadMayRepeat && deviceGoneWhileLoading(error))) {
           try {
             const result = loadFailureResult(error);
             await this.recordLoad(selection.variant.id, selection.variant.runtimeIdentitySha256, {
@@ -2096,6 +2126,8 @@ export class HostedRuntimeWorker {
   ): Promise<void> {
     if (backendEpoch !== this.backendEpoch) return;
     const runtime = runtimeFailure(failure.code, failure.message, true, 503);
+    // (The load itself goes on, so nobody is told and nothing is held against the model.)
+    const loadRepeats = this.loadMayRepeat && deviceGoneWhileLoading(runtime);
     const modelLoadSettled = this.activeModelLoadSettled;
     const selectionKey = deviceLossSelectionKey(selection);
     const retry = !failure.confirmedOom && this.backendLoaded &&
@@ -2126,7 +2158,7 @@ export class HostedRuntimeWorker {
     if (backendLoadSettled !== null) await backendLoadSettled;
     if (modelLoadSettled !== null) await modelLoadSettled;
     if (backendEpoch !== this.backendEpoch) return;
-    try {
+    if (!loadRepeats) try {
       await this.recordLoad(selection.variant.id, selection.variant.runtimeIdentitySha256, {
         result: failure.confirmedOom ? "oom" : "device_lost",
         contextTokens: selection.contextTokens,
@@ -2156,6 +2188,7 @@ export class HostedRuntimeWorker {
       this.generationDeviceLoss = null;
     }
     this.activeGenerationId = null;
+    if (loadRepeats) return;
 
     let terminalFailure = runtime;
     if (retry) {
@@ -3599,6 +3632,14 @@ function loadFailureResult(error: unknown): DeviceLoadRecord["result"] {
     return "device_lost";
   }
   return "failed";
+}
+
+/** The graphics device went, or none was to be had, while a model was loading. (Not for want of memory.) */
+function deviceGoneWhileLoading(error: unknown): boolean {
+  const code = error && typeof error === "object" ? (error as { code?: unknown }).code : null;
+  return code === "WEBGPU_DEVICE_LOST" || code === "GPU_DEVICE_LOST" ||
+    code === "MODEL_DEVICE_LOST_DURING_LOAD" ||
+    code === "WEBGPU_ADAPTER_MISSING" || code === "WEBGPU_ADAPTER_FAILED";
 }
 
 function shouldRecordLoadFailure(error: unknown): boolean {

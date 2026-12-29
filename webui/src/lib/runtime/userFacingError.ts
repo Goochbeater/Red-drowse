@@ -26,7 +26,7 @@ const MESSAGES: Array<[RegExp, ErrorMessage]> = [
     "Some app files could not load. Reconnect, reload Drowse, then reopen the model. Your downloaded models and saved chats are kept."],
   [/WEBGPU_WINDOWS_INTEL_GEN9_BLOCKED/u, WINDOWS_INTEL_GEN9_BLOCK],
   [/REPEATED_DEVICE_LOSS/u,
-    () => gpuRecoveryMessage("Model loading is blocked because the graphics device repeatedly stopped responding. Update your browser and operating system, or use another device.")],
+    () => gpuRecoveryMessage("The graphics device stopped twice while a model was loading. Close other tabs and apps and try again in ten minutes. If it goes on, update your browser and operating system.")],
   [/SAMPLING_RUNTIME_OUTDATED/u,
     "Drowse is using an older model runtime that cannot accept these sampling settings. Reload Drowse, then reopen the model. Your downloaded models and saved chats do not need to be removed."],
   [/WEBGPU_LIMIT_TOO_LOW/u, webGpuLimitMessage],
