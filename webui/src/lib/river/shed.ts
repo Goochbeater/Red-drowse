@@ -193,7 +193,7 @@ export function flat(on: ArrayLike<number>, rim: readonly Place[], shadow: strin
 }
 
 /** What light falls on: whatever has a ground of its own. What there is everywhere is named here, and all else says so itself (`data-catch`, or `data-catch="of"` for a layer that catches it for what it lies in). */
-const ALWAYS = "[data-catch], .seg, .icon, .dw-quiet", BODIES = `${ALWAYS}, .glide-thumb, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current="true"]`;
+const ALWAYS = "[data-catch], .seg, .icon, .dw-quiet", BODIES = `${ALWAYS}, .glide-thumb, .dw-button, .dw-model, .dw-user, .dw-empty, .dw-term, .dw-nodeRow[aria-current="true"], .switch > .track`;
 /** And what has a ground of its own only at times, or in some places: its style is asked. (A word in a text or a cell of a chart is not a thing that lies on the page.) */
 const MAYBE = ':is(button, a, label, pre, details[open], textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [role="dialog"], [role="menu"], [role="listbox"], [role="tooltip"], [role="alert"], [role="status"]):not(.tok, [role="gridcell"], [data-w], [data-shines])';
 /** What one of them holds, or a pane of glass or a sheet, is covered by it: no light comes there but from a picture that is in it too, and of the others less, from the side that it has it from itself. */
