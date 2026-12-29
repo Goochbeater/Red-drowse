@@ -17,6 +17,8 @@
   const GRADES = [{ lights: 1, dpr: 2 }, { lights: 0.6, dpr: 1.5 }, { lights: 0.4, dpr: 1.25 }, { lights: 0.25, dpr: 1 }];
   /** How many px its picture has at most, however large the window; and how long one is seen at least, in ms: the water is slow, and what a fast screen has over is for scrolling. */
   const MOST = 4_000_000, SEEN = 11;
+  /** The same while the page is scrolled, and for how long after that: what comes up under the water is drawn too then, and the scrolling is to stay smooth. */
+  const PASSED = 28, AFTER = 160;
   /** How fast the water comes on. */
   const SPEED = 1.15;
   /** How long its light takes to come on, in ms. */
@@ -36,7 +38,7 @@
   $effect(() => { const on = canvas; if (on) return untrack(() => run(on)); });
 
   function run(canvas_: HTMLCanvasElement): () => void {
-    let sea: Sea | null = null, eye: Eye = { horizon: 1, lens: 1, high: 4, along: 0 }, box = { w: 1, h: 1 }, grade = 0, frame = 0, last = 0, risen = 0, seen = true, along = 0, clock = 40, late: number[] = [], uneven = 0, stop = false;
+    let sea: Sea | null = null, eye: Eye = { horizon: 1, lens: 1, high: 4, along: 0 }, box = { w: 1, h: 1 }, grade = 0, frame = 0, last = 0, risen = 0, seen = true, along = 0, clock = 40, late: number[] = [], uneven = 0, stop = false, scrolled = -1e4;
     const still = reducedMotion();
     const small = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
     const style = () => { const own = getComputedStyle(name); return { font: `${own.fontWeight} ${own.fontSize} ${own.fontFamily}`, spacing: own.letterSpacing === "normal" ? "0px" : own.letterSpacing }; };
@@ -56,8 +58,9 @@
     const back = new MutationObserver(() => { if (away()) dull(lamp); else wake(); }); if (app) back.observe(app, { attributes: true, attributeFilter: ["data-under"] });
     const step = (now: number) => {
       frame = 0; if (stop || !sea || !seen || document.hidden || away()) return;
-      if (last && now - last < SEEN) { frame = requestAnimationFrame(step); return; }
-      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; if (last) weigh(now - last); last = now; clock += dt; along += dt * SPEED;
+      const passing = !goes && now - scrolled < AFTER;
+      if (last && now - last < (passing ? PASSED : SEEN)) { frame = requestAnimationFrame(step); return; }
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016; if (last && !passing) weigh(now - last); last = now; clock += dt; along += dt * SPEED;
       // (By the time that has been drawn: a frame that took long doesn't cut it short.)
       if (risen < DAWN) { risen += 1000 * dt; const u = Math.min(1, risen / DAWN); sea.dawn = u * (2 - u); }
       if (goes) { const gone = Math.min(1, (now - left) / goes); sea.shown = 1 - gone; sea.mirrors = [1 - gone, 1 - gone]; }
@@ -91,9 +94,11 @@
     sized.observe(host); view.observe(canvas_); document.addEventListener("visibilitychange", wake); host.addEventListener("pointermove", over, { passive: true }); host.addEventListener("pointerdown", down, { passive: true });
     const come = (event: PageTransitionEvent) => { if (event.persisted) wake(); };
     addEventListener("pageshow", come);
+    const scrolls = () => { scrolled = performance.now(); };
+    addEventListener("scroll", scrolls, { passive: true });
     // (A phone takes away what a page draws with while it sleeps, and gives it back.)
     const lost = (event: Event) => { event.preventDefault(); if (stop) return; sea = null; }, found = () => { if (!stop) start(); }; canvas_.addEventListener("webglcontextlost", lost); canvas_.addEventListener("webglcontextrestored", found);
-    return () => { onhand(null); ended = true; stop = true; dull(lamp); removeEventListener("pageshow", come); cancelAnimationFrame(frame); sized.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); canvas_.remove(); };
+    return () => { onhand(null); ended = true; stop = true; dull(lamp); removeEventListener("pageshow", come); removeEventListener("scroll", scrolls); cancelAnimationFrame(frame); sized.disconnect(); back.disconnect(); themed(); view.disconnect(); document.removeEventListener("visibilitychange", wake); host.removeEventListener("pointermove", over); host.removeEventListener("pointerdown", down); sea?.dispose(); canvas_.remove(); };
   }
 </script>
 
