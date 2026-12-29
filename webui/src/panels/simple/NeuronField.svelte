@@ -149,8 +149,9 @@
     if (!at) return null;
     const wide = Math.min(336, w - 24), far = (fine ? r : 13) + 12, right = at.x + far + wide < w - 10, left = at.x - far - wide > 10;
     if (w >= 560 && (right || left)) return { left: right ? at.x + far : at.x - far - wide, top: clamp(at.y - 33, bar, Math.max(bar, h - foot - high - 6)), wide, side: right ? "right" : "left" };
-    const over = at.y - far - high > bar - 4 || at.y + far + high > h - 4;
-    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: over ? Math.max(bar - 4, at.y - far - high) : at.y + far, wide, side: over ? "above" : "below" };
+    // (Over it, or else under it, and never on the layers' numbers. Where it fits nowhere it covers a little of the glass.)
+    const over = at.y - far - high > bar - 4, under = at.y + far + high < h - foot + 6, above = over || (!under && at.y > (bar + h - foot) / 2);
+    return { left: clamp(at.x - wide / 2, 12, w - wide - 12), top: above ? Math.max(bar - 4, at.y - far - high) : Math.min(at.y + far, h - foot + 6 - high), wide, side: above ? "above" : "below" };
   });
   const about = $derived(at ? say(at.id, at.kind, at.pole) : null);
   const NOUN: Record<UnitKind, string> = { mlp: "neuron", ov: "OV neuron", qk: "QK neuron", q: "query neuron", k: "key neuron", head: "head", expert: "expert" };
