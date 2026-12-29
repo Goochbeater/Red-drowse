@@ -2246,6 +2246,8 @@ test("loom tree, node menu, and modal are fully keyboard scoped", async ({ page 
   await expect(map).toBeFocused();
 
   const visibleActions = loomPage(page).getByRole("button", { name: "More", exact: true });
+  // (Those of the passage before fade out, inert, while these come in.)
+  await expect(visibleActions).toHaveCount(1);
   await visibleActions.focus();
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
