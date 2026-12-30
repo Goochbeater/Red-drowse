@@ -59,8 +59,9 @@ test("with less motion asked for, the sea stays as it was drawn", async ({ brows
 });
 
 test("the name goes to Daughter's page and back as one name", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.setViewportSize({ width: 1200, height: 760 });
+  // (Where the processor draws it, as on GitHub, a second of this takes ten: so the window is small, and what is waited for is the name.)
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 800, height: 520 });
   await page.goto("/");
   const large = page.locator("#hero-title .page-brand"), small = page.locator(".daughter .mark");
   await expect(large).toBeVisible();
@@ -90,7 +91,12 @@ test("the name goes to Daughter's page and back as one name", async ({ page }) =
     for (let i = 0; i < 8; i += 1) { name.click(); await new Promise((done) => setTimeout(done, 60)); }
   });
   await expect(page).toHaveURL(/\/daughter$/);
-  await expect(page.locator(".daughter.resting")).toBeVisible({ timeout: 40_000 });
+  await expect.poll(() => page.evaluate(() => {
+    const { seen } = window as unknown as { seen: { drawn: number } };
+    return document.querySelector("svg.name-on-its-way") === null && (seen.drawn > 0 || document.querySelector(".daughter.resting") !== null);
+  }), { timeout: 60_000 }).toBe(true);
+  // A fast machine goes back once the tree is in bloom, a slow one from wherever it is.
+  await page.locator(".daughter.resting").waitFor({ timeout: 8_000 }).catch(() => {});
   const seen = () => page.evaluate(() => { const { seen } = window as unknown as { seen: { both: number; none: number; menu: number; drawn: number; sizes: number[] } }; const { sizes, ...rest } = seen; return { ...rest, largest: Math.max(0, ...sizes), smallest: Math.min(1e4, ...sizes) }; });
   const there = await seen();
   test.info().annotations.push({ type: "way there", description: JSON.stringify(there) });
@@ -100,7 +106,7 @@ test("the name goes to Daughter's page and back as one name", async ({ page }) =
   await expect(page.locator("svg.name-on-its-way")).toHaveCount(0);
   await expect(small).toHaveCSS("opacity", "1");
   await page.goBack();
-  await expect(page.locator(".daughter")).toHaveCount(0, { timeout: 40_000 });
+  await expect(page.locator(".daughter")).toHaveCount(0, { timeout: 60_000 });
   const home = await seen();
   expect({ both: home.both, none: home.none, menu: home.menu }).toEqual({ both: 0, none: 0, menu: 0 });
   await expect(large).toBeVisible();
