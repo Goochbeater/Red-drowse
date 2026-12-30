@@ -202,7 +202,8 @@
     // (Not while the wind still holds up what is on it.)
     clearTimeout(later);
     if (wind) { goes = performance.now() + wind + 40; later = window.setTimeout(follow, wind); return; }
-    if (still()) { halt(); seen.scrollTop = to; return; }
+    // (Where the window has got another size, it is there at once.)
+    if (still() || "resized" in document.documentElement.dataset) { halt(); seen.scrollTop = to; return; }
     ends = to;
     if (rolls) return;
     if (Math.abs(to - seen.scrollTop) < 1) return;

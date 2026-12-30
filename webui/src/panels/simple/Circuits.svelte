@@ -351,6 +351,7 @@
     });
   });
   // Everything is sent to its new place, from where it is.
+  let roomed = "";
   $effect(() => {
     const next = laid;
     // (The first look is laid out with the question, so that has to have been measured.)
@@ -393,7 +394,11 @@
       }
       // (What is no longer there goes out on the way along with its word.)
       for (const [key, way] of ways) if (!own.has(key) && !way.gone) { way.gone = true; const a = -off(way.thread.since), b = -off(way.thread.position), end = way.at.length - 4; for (let i = 0; i <= end; i += 4) { way.to[i] = way.at[i] + a + ((b - a) * i) / end; way.to[i + 1] = way.at[i + 1]; way.to[i + 2] = way.at[i + 2]; } }
-      if (still) { arrive(places.values()); arrive(ways.values()); first(); }
+      // (Where the window gets another size, all of it is at its new place at once.)
+      const room = `${place.w} ${place.h}`;
+      if (still || room !== roomed) { arrive(places.values()); arrive(ways.values()); for (const [key, { gone }] of ways) if (gone) ways.delete(key); }
+      roomed = room;
+      if (still) first();
       moving = true;
       for (const key of els.keys()) put(key);
       wake();

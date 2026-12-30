@@ -76,3 +76,59 @@ test("the header's parts keep apart from a small tablet's width up", async ({ pa
     }, { message: `${width} px wide` }).toBeGreaterThanOrEqual(14);
   }
 });
+
+test("a name that was cut short is whole again once there is room for it", async ({ page }) => {
+  await open(page, { width: 1440, height: 900 });
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Why does ice float on water in winter?");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Ask again", exact: true })).toBeVisible({ timeout: 15_000 });
+  const name = page.getByRole("button", { name: /^Rename “/ }), whole = (await name.innerText()).trim();
+  expect(whole).not.toMatch(/…$/);
+  // (By and by, as a window is dragged: each step has to be told of.)
+  const drag = async (from: number, to: number) => { for (let i = 1; i <= 8; i += 1) { await page.setViewportSize({ width: Math.round(from + ((to - from) * i) / 8), height: 900 }); await page.waitForTimeout(30); } };
+  await drag(1440, 1120);
+  await expect(name).toHaveText(/…$/);
+  await drag(1120, 1440);
+  await expect(name).toHaveText(whole);
+});
+
+test.describe("a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("that is turned and turned back has the page it had", async ({ page }) => {
+    await open(page, { width: 390, height: 844 });
+    await page.getByRole("textbox", { name: "Message", exact: true }).fill("Why does ice float?");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Ask again", exact: true })).toBeVisible({ timeout: 15_000 });
+    const all = () => page.evaluate(() => ({ window: innerWidth, page: document.documentElement.scrollWidth, parts: [".dock", ".column", ".dw-top"].map((one) => { const at = document.querySelector(one)?.getBoundingClientRect(); return at && [Math.round(at.left), Math.round(at.width)]; }) }));
+    const before = await all();
+    expect(before.window).toBe(390);
+    for (const surface of ["Chat", "Loom", "Neurons", "Chat"]) {
+      await page.getByRole("button", { name: surface, exact: true }).or(page.getByRole("tab", { name: surface, exact: true })).first().click();
+      await page.waitForTimeout(700);
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForTimeout(400);
+      await page.setViewportSize({ width: 390, height: 844 });
+      // (Where anything stuck out of the page, a phone would show all of it smaller, and wider than itself.)
+      await expect.poll(async () => { const { window: own, page: wide } = await all(); return [own, wide]; }, { message: surface }).toEqual([390, 390]);
+    }
+    await expect.poll(all).toEqual(before);
+  });
+});
+
+test("the homepage's loom keeps to its columns however wide the window gets", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.goto(devUrl);
+  const ways = page.getByRole("group", { name: /^Ways one reply could have gone/ });
+  await expect(async () => { await page.mouse.wheel(0, 700); await expect(ways).toBeVisible({ timeout: 250 }); }).toPass({ timeout: 30_000 });
+  await ways.scrollIntoViewIfNeeded();
+  const places = () => ways.evaluate((host) => { const own = host.getBoundingClientRect(); return [...host.querySelectorAll(".text")].map((one) => { const { left, right, top } = one.getBoundingClientRect(); return [left - own.left, own.right - right, top - own.top].map(Math.round); }); });
+  await page.waitForTimeout(400);
+  // (From a certain width on only the letters and the page's margins grow.)
+  for (const width of [1240, 1300, 1380, 1460, 1600]) { await page.setViewportSize({ width, height: 900 }); await page.waitForTimeout(80); }
+  const dragged = await places();
+  for (const [, room] of dragged) expect(room).toBeGreaterThanOrEqual(-1);
+  await page.setViewportSize({ width: 1601, height: 900 });
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.waitForTimeout(200);
+  expect(await places()).toEqual(dragged);
+});

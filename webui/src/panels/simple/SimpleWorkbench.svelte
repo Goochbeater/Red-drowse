@@ -79,7 +79,8 @@
   onMount(() => {
     let over: ReturnType<typeof setTimeout> | undefined;
     const sized = () => {
-      const wide = innerWidth, high = host.getBoundingClientRect().bottom;
+      // (Its own width, not the window's: on a phone that is as wide as whatever sticks out of the page, and it would never become narrow again.)
+      const wide = host.clientWidth, high = host.getBoundingClientRect().bottom;
       if (settled && (wide !== w || high !== h)) { sizing = true; clearTimeout(over); over = setTimeout(() => { sizing = false; }, 200); }
       w = wide; h = high; shore = probe.offsetWidth;
     };

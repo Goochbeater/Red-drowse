@@ -1,4 +1,5 @@
 // A column whose parts come and go or change their height: what that moves glides to its new place instead of jumping there.
+// (Not where the window gets another size: see lib/theme.ts.)
 import { reducedMotion } from "@stdlogits/logprob";
 import { look } from "../look.svelte";
 
@@ -9,10 +10,11 @@ export function glides(host: HTMLElement): { destroy(): void } {
   const moving = new Map<Element, Animation>(), parts = (): HTMLElement[] => [...host.children].filter((one): one is HTMLElement => one instanceof HTMLElement);
   /** (Told of after the page has been laid out and before it is painted: nobody sees the jump.) */
   const settle = (): void => {
-    const now = new Map<Element, number>(), still = reducedMotion() || look.plain;
+    const now = new Map<Element, number>(), still = reducedMotion() || look.plain || "resized" in document.documentElement.dataset;
     for (const one of parts()) {
       const top = one.offsetTop, before = was.get(one);
       now.set(one, top);
+      if (still) moving.get(one)?.cancel();
       if (before === undefined || Math.abs(before - top) < 0.5 || still) continue;
       const by = before - top + (Number.parseFloat(getComputedStyle(one).translate.split(" ")[1]) || 0);
       moving.get(one)?.cancel();

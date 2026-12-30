@@ -52,8 +52,13 @@ export function ends(node: HTMLElement, given: string | { text: string; /** It i
   }
   const take = (next: typeof given): boolean => { const text = typeof next === "string" ? next : next.text, same = text === whole; whole = text; quiet = typeof next !== "string" && next.quiet; return !same; };
   take(given);
-  const sized = new ResizeObserver(set);
-  sized.observe(node.parentElement ?? node);
+  // (What holds it may be only as wide as the text, and stays so once that has been cut: whether there is room for more is told by what holds that.)
+  const holds = [node.parentElement ?? node];
+  for (let up = holds[0].parentElement; up && up !== document.body && holds.length < 4; up = up.parentElement) holds.push(up);
+  const room = () => `${holds[0].clientHeight} ${holds.map((one) => one.clientWidth).join(" ")}`;
+  let had = "";
+  const sized = new ResizeObserver(() => { if (room() === had) return; set(); had = room(); });
+  for (const one of holds) sized.observe(one);
   set();
   void document.fonts?.ready.then(() => { if (node.isConnected) set(); });
   return { update(next: typeof given) { if (take(next)) set(); }, destroy() { sized.disconnect(); if (holder) delete holder.dataset.tip; } };
