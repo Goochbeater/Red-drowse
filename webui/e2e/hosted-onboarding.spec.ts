@@ -314,7 +314,7 @@ test("hosted onboarding uses truthful download actions", async ({ page }) => {
   await expect(first.getByRole("button", { name: "Go on", exact: true })).toBeVisible();
 
   await everyModel(page);
-  await expect(row(page, "blocked model")).toContainText("Not on this device");
+  await expect(row(page, "blocked model")).toContainText("Incompatible with device");
   await expect(row(page, "blocked model").getByRole("button", { name: "Download", exact: true })).toHaveCount(0);
 });
 

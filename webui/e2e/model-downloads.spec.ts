@@ -145,7 +145,7 @@ test("keyboard warnings, unavailable models, and first download", async ({ page 
     (window as any).downloads.model(2, { fit: "uncertain", requiresOomRetry: true });
   });
   for (const name of ["Gemma 3 4B", "Qwen3 1.7B"]) {
-    await expect(row(page, name)).toContainText("Not on this device");
+    await expect(row(page, name)).toContainText("Incompatible with device");
     await expect(get(page, name)).toHaveCount(0);
   }
   await get(page, "Qwen3 0.6B").focus(); await page.keyboard.press("Enter");

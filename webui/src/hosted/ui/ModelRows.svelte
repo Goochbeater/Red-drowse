@@ -52,7 +52,7 @@
       <span class="does">
         {#if model.setupComplete}<button type="button" class="dw-button" disabled={door.loading} onclick={() => onopen(model.id, false)}>Open</button>
         {:else if own}<button type="button" class="dw-quiet" disabled={down.phase !== "downloading"} onclick={() => door.pause()}>Pause</button>
-        {:else if model.fit === "blocked" || model.catalogAvailable === false}<span class="not">Not on this device</span>
+        {:else if model.fit === "blocked" || model.catalogAvailable === false}<span class="not">Incompatible with device</span>
         {:else}<button type="button" class="dw-quiet get" disabled={door.loading || short > 0 || !down.available} onclick={() => onget(model.id)}>{model.partialBytes || model.installed ? "Go on" : "Download"}</button>{/if}
       </span>
       <button type="button" class="turn" tabindex="-1" aria-hidden="true" onclick={() => { opened = wide ? null : model.id; }}><Icon name="down" size={18} /></button>
@@ -119,7 +119,7 @@
   .size { color: var(--ink2); font: 500 14.5px/20px var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .does { display: grid; }
   .does button { justify-content: center; width: 100%; }
-  .not { color: var(--ink3); font: var(--type-small); text-align: center; }
+  .not { color: var(--ink3); font: var(--type-small); text-align: center; text-wrap: balance; }
   .turn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink3); cursor: pointer; transition: rotate var(--glide) var(--ease); }
   .open .turn { rotate: 180deg; }
   .in { display: grid; gap: 16px; padding: 4px 20px 20px 146px; }
@@ -167,7 +167,7 @@
     .size .pace { display: inline; white-space: pre; }
     .does { grid-area: does; align-self: center; }
     .does button { width: auto; min-width: 104px; }
-    .not { max-width: 80px; }
+    .not { width: 104px; }
     .turn { display: none; }
     .in { padding: 4px 14px 16px; }
     .links { margin-left: -10px; }
