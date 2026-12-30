@@ -292,8 +292,10 @@ assert.ok(
   (await stat(resolve(root, "assets", engineChunks[0]))).size <= 8 * 1024 * 1024,
   "the melatonin engine chunk exceeds the hosted service worker precache limit",
 );
+// (The worker carries the catalog, which grows with every model. Its own code has no room for either part of the engine.)
+const carried = JSON.stringify(JSON.parse(await readFile(resolve("../browser-runtime/catalog.json"), "utf8"))).length;
 assert.ok(
-  (await stat(resolve(root, "assets", runtimeWorkers[0]))).size < 2 * 1024 * 1024,
+  (await stat(resolve(root, "assets", runtimeWorkers[0]))).size - carried < 560 * 1024,
   "browser onboarding worker eagerly bundled the melatonin engine",
 );
 // The worker imports the engine on demand: its lazy backend chunk (melatoninBackend-*, the
