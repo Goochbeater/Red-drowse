@@ -166,7 +166,7 @@ test("short screens take the phone layout, the log beside the dock from 480 px w
   for (const width of [320, 305]) {
     await page.setViewportSize({ width, height: 480 });
     await expect.poll(async () => (await geometry()).phone).toBe(true);
-    const narrow = await geometry(), taken = await page.evaluate(() => innerWidth - document.documentElement.clientWidth);
+    const narrow = await geometry(), taken = await page.evaluate(() => innerWidth - document.body.getBoundingClientRect().width);
     // (Where such a bar stands here already, 320 px were that.)
     if (width < 320 && taken > 0) break;
     expect(narrow.dock.top, `${width}x480 keeps one column`).toBeGreaterThanOrEqual(narrow.log.bottom - 1);

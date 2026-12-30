@@ -1028,8 +1028,11 @@ class Director {
 
   // --- the clock ----------------------------------------------------------------------------------------------------
 
+  /** Long frames in a row. */
+  private late = 0;
   private run() {
     if (this.running || !(this.stage || this.verse)) return;
+    this.late = 0;
     this.last = performance.now();
     this.next();
   }
@@ -1057,15 +1060,18 @@ class Director {
     const { stage } = this;
     if (!once) this.running = 0;
     if (document.hidden) return;
-    const dt = once ? 0 : Math.min(0.05, Math.max(0, (now - this.last) / 1000));
-    if (!once) this.last = now;
-    if (!still()) this.time += dt;
+    // (A single long frame is left out, or what moves would jump. Where every frame is long, as without a graphics card, the film keeps to
+    // the clock: its four seconds would take minutes there.)
+    const passed = once ? 0 : Math.max(0, (now - this.last) / 1000), dt = Math.min(0.05, passed);
+    if (!once) { this.last = now; this.late = passed > 0.2 ? this.late + 1 : 0; }
+    const pace = this.late > 2 ? Math.min(0.4, passed) : dt;
+    if (!still()) this.time += pace;
     this.recite(dt);
     if (stage) {
       this.night = ease(this.night, theme.mode === "dark" ? 1 : 0, dt, 0.7);
       this.rings = this.rings.filter(({ born }) => this.time - born < 0.95);
       if (this.way) {
-        this.film = Math.max(0, Math.min(END, this.film + dt * this.way * (this.way < 0 ? BACK : 1)));
+        this.film = Math.max(0, Math.min(END, this.film + pace * this.way * (this.way < 0 ? BACK : 1)));
         this.clip();
       }
       this.glide(dt);
