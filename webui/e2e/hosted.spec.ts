@@ -321,8 +321,12 @@ test("chats autosave, rename on Your chats, and survive Loom cuts and clearing",
   }
   await returnToChats(page);
   const card = page.locator(`[data-saved-conversation="${original.id}"]`);
-  await card.getByRole("button", { name: /^More for / }).click();
-  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  // (A menu closes when the page is scrolled, and that is done for a press that has to be tried again.)
+  await expect(async () => {
+    const rename = page.getByRole("menuitem", { name: "Rename", exact: true });
+    if (!await rename.isVisible()) await card.getByRole("button", { name: /^More for / }).click();
+    await rename.click({ timeout: 3_000 });
+  }).toPass();
   await card.getByRole("textbox", { name: "A name for this chat", exact: true }).fill("My automatic chat");
   await card.getByRole("textbox", { name: "A name for this chat", exact: true }).press("Enter");
   await card.locator("button.open").click();

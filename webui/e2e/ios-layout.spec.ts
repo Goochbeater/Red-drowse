@@ -162,11 +162,14 @@ test("short screens take the phone layout, the log beside the dock from 480 px w
     expect(log.bottom).toBeLessThanOrEqual(viewport.height + 1);
     await expectConversationUsable(page);
   }
-  await page.setViewportSize({ width: 320, height: 480 });
-  await expect.poll(async () => (await geometry()).phone).toBe(true);
-  const narrow = await geometry();
-  expect(narrow.dock.top, "320x480 keeps one column").toBeGreaterThanOrEqual(narrow.log.bottom - 1);
-  expect.soft(narrow.log.height, "320x480: the log keeps room").toBeGreaterThanOrEqual(140);
+  // (And what is left of 320 px beside a scrollbar that takes room of its own, as on Windows and Linux.)
+  for (const width of [320, 305]) {
+    await page.setViewportSize({ width, height: 480 });
+    await expect.poll(async () => (await geometry()).phone).toBe(true);
+    const narrow = await geometry();
+    expect(narrow.dock.top, `${width}x480 keeps one column`).toBeGreaterThanOrEqual(narrow.log.bottom - 1);
+    expect.soft(narrow.log.height, `${width}x480: the log keeps room`).toBeGreaterThanOrEqual(140);
+  }
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect.poll(async () => (await geometry()).phone, "a tall desktop window is not a phone").toBe(false);
 });
