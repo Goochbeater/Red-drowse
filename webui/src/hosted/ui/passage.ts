@@ -14,6 +14,8 @@ export const isDaughter = (path = location.pathname) => path === PATH || path.st
 export const site = {
   root: () => document.getElementById("app")!,
   mark: () => document.querySelector<HTMLElement>("#app .page-brand"),
+  /** What the home page has at its top, where Daughter's has the name. */
+  header: () => document.querySelector<HTMLElement>("#app .page-header"),
   /** Something that changes when what is on it does. */
   size: () => site.root().textContent?.length ?? 0,
   /** Behind Daughter's page it is laid out and not seen, so that leaving waits for nothing. */
@@ -36,7 +38,7 @@ export const site = {
       for (const child of parent.children) {
         if (found.length >= 46) return;
         const box = child.getBoundingClientRect();
-        if (!box.width || !box.height || box.top > innerHeight || box.bottom < 0 || child.classList.contains("page-brand")) continue;
+        if (!box.width || !box.height || box.top > innerHeight || box.bottom < 0 || child.matches(".page-brand, h1:has(.page-brand)")) continue;
         if (depth < 8 && child.childElementCount && (box.height > 170 || child.childElementCount === 1 && box.height > 60 || child.matches("header, .page-leading"))) walk(child, depth + 1);
         else found.push(child);
       }

@@ -76,19 +76,22 @@
     // (Glass that stands over it is drawn by it.)
     const lamp = { wake: () => wake(), stir: (x: number, y: number, much: number) => { const at = canvas_.getBoundingClientRect(); sea?.drop(x - at.left, y - at.top, 0.3 * much, { ...eye, along }, clock); } };
     const fade = () => Math.min(140, box.h * 0.115);
-    const wake = () => { if (!sea || stop) return; if (still) { sea.draw(clock, eye, fade()); return; } if (!frame && seen && !document.hidden && !away()) { last = 0; frame = requestAnimationFrame(step); } };
+    // (Behind Daughter's page one picture of it is enough: that is what is seen through the water there.)
+    const wake = () => { if (!sea || stop) return; if (still || away()) { sea.draw(clock, eye, fade()); return; } if (!frame && seen && !document.hidden && !away()) { last = 0; frame = requestAnimationFrame(step); } };
     const weigh = (ms: number) => { late.push(ms); if (late.length < 45) return; const middle = late.sort((a, b) => a - b)[22], often = late[33] > 24 && late[33] > middle * 1.5; late = []; uneven = often ? uneven + 1 : 0; if ((middle > 25 || uneven > 1) && grade < GRADES.length - 1) { grade += 1; uneven = 0; lay(); } };
     // (A canvas light was refused on, as it would be drawn on the processor, takes no lines either.)
     const afresh = () => { const other = canvas_.cloneNode() as HTMLCanvasElement; view.unobserve(canvas_); canvas_.replaceWith(other); canvas_ = other; view.observe(canvas_); };
     const start = () => {
       if (!look.plain) try { sea = new Sea(canvas_); if (sea.able) sea.letter = 0; else { sea = null; afresh(); } } catch (error) { console.warn("[sea] could not start", error); sea = null; }
-      if (sea && !still) { risen = 0; sea.dawn = 0; } else if (!sea && !still) canvas_.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
+      // (Its light comes on where that is seen. Behind Daughter's page it is on already.)
+      if (sea && away()) risen = DAWN; else if (sea && !still) { risen = 0; sea.dawn = 0; } else if (!sea && !still) canvas_.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: "ease-out" });
       colours(); lay();
     };
     // Rings where it is touched, and along the way of a pointer over it.
     let from: { x: number; y: number; at: number } | null = null, left = 0, goes = 0;
     onhand({
-      ready() { sea?.ready(clock, { ...eye, along }); },
+      // (What is asked of the canvas for that wipes the picture on it, and one that stands still is put back.)
+      ready() { sea?.ready(clock, { ...eye, along }); wake(); },
       lights() { if (!sea) return null; const at = canvas_.getBoundingClientRect(), lights = sea.lights(clock, { ...eye, along }); for (let i = 0; i < lights.length; i += 8) { lights[i] += at.left; lights[i + 1] += at.top; } return { lights, flow: { x: at.left + box.w / 2, y: at.top + eye.horizon, much: SPEED / (eye.lens * eye.high) } }; },
       out(ms) { if (sea) { left = performance.now(); goes = ms; dim(lamp); wake(); } else canvas_.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, fill: "forwards" }); },
     });

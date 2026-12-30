@@ -20,6 +20,8 @@
 /* While the water is stirred it lies over this one, and the light of the two is added up: each is darkened where the other is seen (water.ts).
  * (Neither is fixed meanwhile: Safari paints what is behind its own bars like whatever is fixed to the whole window.) */
 #app[data-under][data-through] { z-index: 40; visibility: visible; background: var(--paper); pointer-events: none; mix-blend-mode: plus-lighter; }
+/* (While one page gives way to the other, nothing of the site's stands over this one.) */
+#app[inert] { isolation: isolate; }
 .daughter-water { position: fixed; inset: 0; z-index: 30; width: 100%; height: 100%; pointer-events: none; }
 :root[data-daughter] .daughter-water { position: absolute; }
 #app > .daughter-water { z-index: 2147483647; }

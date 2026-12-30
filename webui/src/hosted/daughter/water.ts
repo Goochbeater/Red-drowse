@@ -298,6 +298,8 @@ export class Water {
   /** A part of the page that is read while the water moves, and isn't bent; and what is, where that can't be everything. */
   spare: () => DOMRect | null = () => null;
   parts: () => Iterable<HTMLElement> = () => [];
+  /** Told in every frame whether the site's page lies over hers. */
+  lies: (over: boolean) => void = () => {};
 
   /** Make ready what it is drawn with. */
   prepare() {
@@ -345,6 +347,17 @@ export class Water {
   }
   /** No more came, and it closes. */
   calm() { this.wide = 0; this.ready = false; if (this.surface && this.pond) this.run(); }
+  /** Her page is left another way: there is no more of it. */
+  drain() {
+    cancelAnimationFrame(this.running);
+    this.running = this.left = this.warming = this.way = 0;
+    this.ready = false;
+    this.drops = [];
+    this.lift();
+    this.surface?.under.remove();
+    this.bend?.rest();
+    this.pond = null;
+  }
   /** It clears from there until there is nothing else. `goes` hears how far that is, and `done` how it ended, since it can be turned round. */
   open(goes: (along: number) => void, done: (clear: boolean) => void) {
     this.told = { goes, done };
@@ -394,6 +407,7 @@ export class Water {
     for (let i = 0, o = 0; i < height.length; i += 1, o += 2) { const h = height[i]; loud = Math.max(loud, h, -h); water[o] = h; water[o + 1] = this.pool > 0 ? Math.max(-400, Math.min(400, this.pool - far[i])) : -400; }
     const light = over ? smooth(0, LINGERS, (this.left -= dt)) : 1;
     this.through(loud);
+    this.lies(site.root().hasAttribute("data-through"));
     surface.draw(pond, water, this.time, this.dark(), this.moon(), light, over);
     // (Where that is more than can be drawn in time, the page isn't bent.)
     if (!this.warming && took > 0.034 && took < 0.4) this.late += 1;

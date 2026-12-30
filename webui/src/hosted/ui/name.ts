@@ -17,14 +17,27 @@ const LETTERS: readonly [x: number, outline: string][] = [
 /** Where it stands: the left end of the word, the foot of its letters, their size in px, and their spacing in em. */
 export interface Place { x: number; base: number; size: number; spacing: number }
 
-/** Where a page has it. */
-export function placeOf(el: Element): Place | null {
+/** Where a page has it; `scale`: how much larger than it is set it is seen at the moment, under a press. */
+export function placeOf(el: Element, scale = 1): Place | null {
   const range = document.createRange(); range.selectNodeContents(el);
   const box = range.getClientRects()[0], own = getComputedStyle(el), size = Number.parseFloat(own.fontSize), dpr = devicePixelRatio || 1;
   if (!box?.width) return null;
   const spacing = Number.parseFloat(own.letterSpacing) || 0;
-  // (Letters stand on whole pixels of the screen.)
-  return { x: box.left, base: Math.round((box.top + drop({ font: `${own.fontWeight} ${own.fontSize} ${own.fontFamily}`, spacing, size })) * dpr) / dpr, size, spacing: spacing / size };
+  const base = box.top + drop({ font: `${own.fontWeight} ${own.fontSize} ${own.fontFamily}`, spacing, size }) * scale;
+  // (Letters stand on whole pixels of the screen, where nothing moves them.)
+  return { x: box.left, base: scale === 1 ? Math.round(base * dpr) / dpr : base, size: size * scale, spacing: spacing / size };
+}
+/** Points all over its letters where it stands, about `apart` px from one another. */
+export function strewn({ x, base, size, spacing }: Place, apart: number, random: () => number): [x: number, y: number][] {
+  const s = size / 1000, pen = document.createElement("canvas").getContext("2d")!, out: [number, number][] = [];
+  LETTERS.forEach(([at, outline], i) => {
+    const letter = new Path2D(outline), left = x + at * s + i * spacing * size;
+    for (let u = 0; u < 700 * s; u += apart) for (let v = -760 * s; v < 20 * s; v += apart) {
+      const [px, py] = [u + (random() - 0.5) * apart, v + (random() - 0.5) * apart];
+      if (pen.isPointInPath(letter, px / s, py / s)) out.push([left + px, base + py]);
+    }
+  });
+  return out;
 }
 /** So far from one to the other: it grows or shrinks by the same share all the time, straight toward where it is going. */
 export function between(a: Place, b: Place, u: number): Place {

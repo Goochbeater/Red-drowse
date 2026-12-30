@@ -3,6 +3,7 @@
 // clock (film.ts and, for a verse, `Performance`), so a passage turned round half way goes back the way it came.
 import { flushSync, mount, tick, unmount, untrack } from "svelte";
 import { theme } from "../../lib/theme";
+import { Name, between, placeOf, soft, strewn } from "../ui/name";
 import { site } from "../ui/passage";
 import Daughter from "./Daughter.svelte";
 import { FIRED } from "./bloom.svelte";
@@ -34,10 +35,15 @@ const BEATS: Record<number, { seep: number; beat: number; ring: number; push: nu
   5: { seep: 54, beat: 1.09, ring: 0.45, push: 4, petals: 3 },
   6: { seep: 72, beat: 1.14, ring: 0.7, push: 7, petals: 6 },
   7: { seep: 96, beat: 1.2, ring: 1, push: 12, petals: 11 },
-  8: { seep: 180, beat: 1.3, ring: 0, push: 0, petals: 0 },
+  8: { seep: 180, beat: 1, ring: 0, push: 0, petals: 0 },
 };
 const SPRING = "linear(0, 0.5 9%, 1.05 20%, 1.16 27%, 1.08 37%, 0.96 50%, 0.985 63%, 1.01 76%, 1)";
 const RED = { light: "#a43b2c", dark: "#e07a64" };
+/** The site's name is large on the home page and small in the corner here, and goes from the one place to the other as one drawing. In the
+ * film's time, s: how long the page's own takes to give way to that, or that to the page's own; and when it is in the corner. */
+const GIVES = 0.14, LANDS = 1.5;
+/** How large something is seen at the moment that a press has moved. */
+const seen = (el: Element | null | undefined) => { const now = el ? getComputedStyle(el).transform : "none"; return now === "none" ? 1 : new DOMMatrixReadOnly(now).a; };
 /** How long the tree takes to draw back for a conversation, or to move over; and to make room on a phone, where it is in the way, in s. */
 const DRAWS = 1.7, RISES = 1.05;
 /** How far awake the flowers are with nothing to do in a conversation, and while others fire. */
@@ -168,7 +174,11 @@ class Director {
     this.ready();
     this.seep(mark, beat.seep * wide(box));
     if (still()) return;
-    if (beat.beat > 1) mark.animate({ transform: ["scale(1)", `scale(${beat.beat})`, "scale(0.985)", "scale(1)"], offset: [0, 0.2, 0.6, 1], easing: ["cubic-bezier(.2,.7,.3,1)", "cubic-bezier(.4,0,.4,1)", "ease-out"] }, { duration: 520 + n * 30, composite: "add" });
+    // (The heading that it is in: a word in a line can't be made larger. By less, the larger it is, and never past the window's edge.)
+    if (beat.beat > 1) {
+      const grows = Math.min((beat.beat - 1) / Math.sqrt(wide(box)), Math.max(0, (innerWidth - 12) / box.width - 1));
+      (mark.closest("h1") ?? mark).animate({ transform: ["scale(1)", `scale(${1 + grows})`, `scale(${1 - grows * 0.12})`, "scale(1)"], offset: [0, 0.2, 0.6, 1], easing: ["cubic-bezier(.2,.7,.3,1)", "cubic-bezier(.4,0,.4,1)", "ease-out"] }, { duration: 520 + n * 30 });
+    }
     if (beat.ring) this.ring(box, beat, n);
   }
 
@@ -219,7 +229,9 @@ class Director {
     water.dark = () => this.night;
     water.moon = () => [this.moonAt[0], this.moonAt[1]];
     water.spare = () => find(this.set?.root, ".more-presses")?.getBoundingClientRect() ?? null;
-    water.parts = () => [find(this.set?.root, ".exchange:last-child .sheet") ?? find(this.set?.root, ".words"), find(site.root(), "h1"), find(this.set?.root, ".composer")].filter((part) => part) as HTMLElement[];
+    // (The name that is pressed stays as it is while the page round it clears.)
+    water.lies = (over) => { if (this.wet || this.way) return; if (over) this.carry(LANDS); else if (this.name) this.carried(); };
+    water.parts = () => [find(this.set?.root, ".exchange:last-child .sheet") ?? find(this.set?.root, ".words"), find(this.set?.root, ".composer")].filter((part) => part) as HTMLElement[];
     return water;
   }
   /** One of the presses in a row on the site's name here that show: a stone let fall into the page (water.ts), the `n`th; and whether it is the last. */
@@ -555,7 +567,7 @@ class Director {
   /** Cast the petals from the site's page as it stands, unless they have been already; or on the wind (`blown`). */
   private sown = "";
   private sow(blown: boolean) {
-    const now = `${innerWidth} ${innerHeight} ${theme.mode} ${blown || site.size()}`;
+    const now = `${innerWidth} ${innerHeight} ${theme.mode} ${blown || site.size()} ${scrollY}`;
     if (now === this.sown) return;
     this.sown = now;
     this.cast(blown ? [] : specks());
@@ -563,7 +575,8 @@ class Director {
 
   private cast(motes: Mote[]) {
     if (!this.stage || !this.set) return;
-    const box = this.set.mark.getBoundingClientRect();
+    // (From the site's name, wherever the page that is on screen has it.)
+    const box = ((motes.length && site.mark()) || this.set.mark).getBoundingClientRect();
     this.origin = [box.left + box.width / 2, box.top + box.height / 2];
     this.far = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => Math.hypot(x * this.stage!.width - this.origin[0], y * innerHeight - this.origin[1])));
     const random = seeded(5), { width } = this.stage;
@@ -613,6 +626,7 @@ class Director {
     try { await site.lay(); } catch { location.reload(); return; }
     if (turn !== this.turn) { if (this.there) this.settle(); return; }
     if (parting && !still() && this.water?.able) { this.wade(); return; }
+    this.water?.drain();
     if (!film) return this.away();
     this.blown = false;
     site.show();
@@ -627,11 +641,12 @@ class Director {
   private wade() {
     const { stage, water } = this;
     if (stage) this.sow(false);
+    this.redden();
     this.wet = true;
     site.still(true);
     document.documentElement.toggleAttribute("data-leaving", true);
     // The leaf goes and the pointer comes home on the same wind as ever.
-    water!.open((along) => { if (stage) this.cursor.drift(1.9 * (1 - smooth(0.04, 0.96, along) ** 0.9), stage.spine); }, (clear) => { this.wet = false; document.documentElement.toggleAttribute("data-leaving", false); if (clear) this.away(); else this.settle(); });
+    water!.open((along) => { this.carry(LANDS * (1 - along)); if (stage) this.cursor.drift(1.9 * (1 - smooth(0.04, 0.96, along) ** 0.9), stage.spine); }, (clear) => { this.wet = false; document.documentElement.toggleAttribute("data-leaving", false); if (clear) this.away(); else this.settle(); });
     this.run();
   }
 
@@ -642,6 +657,32 @@ class Director {
     const box = mark.getBoundingClientRect();
     this.dip(mark, box.width / 2, box.height / 2);
     mark.style.setProperty("--seep", `${260 * wide(box)}px`);
+  }
+
+  private name: Name | null = null;
+  /** The name on its way, `at` s after it set out from the home page. It is drawn over the one page's own, which is put away under it, and
+   * where it arrives the other's comes over it: there is always one, and never less than all of its letters. */
+  private carry(at: number) {
+    const own = site.mark(), mark = this.set?.mark;
+    if (!own || !mark) return;
+    const from = placeOf(own, seen(own.closest("h1")) * seen(site.root())), to = placeOf(mark, seen(mark));
+    if (!from || !to) return;
+    const { el } = (this.name ??= new Name()), u = soft((at - GIVES) / (LANDS - GIVES));
+    this.name.stand(between(from, to, u));
+    Object.assign(el.style, { opacity: `${Math.max(0, Math.min(1, at / GIVES))}`, visibility: at < LANDS + GIVES ? "" : "hidden", fill: `color-mix(in oklab, ${getComputedStyle(mark).color} ${u * 100}%, ${RED[theme.mode]})` });
+    own.style.visibility = at < GIVES ? "" : "hidden";
+    // (Its corner is the home page's menu's there, which makes room for it.)
+    const header = site.header();
+    if (header) header.style.opacity = `${1 - smooth(0.1, 0.5, at)}`;
+    mark.style.opacity = `${Math.max(0, Math.min(1, (at - LANDS) / GIVES))}`;
+  }
+  /** It has arrived, and each page has its own. */
+  private carried() {
+    this.name?.gone();
+    this.name = null;
+    site.mark()?.style.removeProperty("visibility");
+    site.header()?.style.removeProperty("opacity");
+    this.set?.mark.style.removeProperty("opacity");
   }
 
   /** Whether the page is only made ready, and the site is on. */
@@ -661,7 +702,8 @@ class Director {
     this.entrances = [];
     for (const part of this.set?.root.querySelectorAll<HTMLElement>("[data-in]") ?? []) {
       const box = part.getBoundingClientRect(), d = Math.hypot(box.left + Math.min(box.width, 240) / 2 - this.origin[0], box.top + box.height / 2 - this.origin[1]);
-      const from = (this.blown ? 0.85 + (d / this.far) * 0.9 : arrival(d, this.far) + 0.12) + Number(part.dataset.in || 0);
+      // (Where the name was large there is nothing until it has left.)
+      const from = (this.blown ? 0.85 + (d / this.far) * 0.9 : Math.max(arrival(d, this.far) + 0.12, 0.66 + (d / this.far) * 0.3)) + Number(part.dataset.in || 0);
       const one = part.animate({ opacity: [0, 1], filter: ["blur(7px)", "blur(0px)"], transform: ["translateY(8px)", "none"] }, { duration: 900, delay: Math.min(from, END - 1) * 1000, fill: "both", easing: "cubic-bezier(.2,.5,.3,1)" });
       one.pause();
       this.entrances.push(one);
@@ -678,6 +720,7 @@ class Director {
     set.root.style.clipPath = this.blown || whole ? "none" : `circle(${clear}px at ${this.origin[0]}px ${this.origin[1]}px)`;
     document.documentElement.toggleAttribute("data-daughter", this.blown || this.film >= COVERED);
     for (const one of this.entrances) one.currentTime = this.film * 1000;
+    if (!this.blown) this.carry(this.film);
     if (this.blown) this.cursor.is("leaf"); else this.cursor.drift(this.film, this.stage!.spine);
   }
 
@@ -689,6 +732,7 @@ class Director {
     this.entrances.forEach((one) => one.cancel());
     this.entrances = [];
     if (this.set) this.set.root.style.clipPath = "none";
+    this.carried();
     document.documentElement.setAttribute("data-daughter", "");
     site.hide();
     this.cursor.is("leaf");
@@ -709,6 +753,7 @@ class Director {
     this.cursor.is(null);
     this.resting = false;
     site.show();
+    this.carried();
     this.drop();
     this.size();
     this.stage?.clear();
@@ -1071,8 +1116,11 @@ function specks(): Mote[] {
   const random = seeded(11), out: Mote[] = [], wanted = 1500 + SPARE, texts: Mote[] = [], walker = document.createTreeWalker(site.root(), NodeFilter.SHOW_TEXT), range = document.createRange();
   const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
   paint.canvas.width = paint.canvas.height = 1;
+  // (The name is large, and red by then: they come off all of its letters.)
+  const name = site.mark(), place = name && placeOf(name), red = RED[theme.mode].match(/\w\w/g)!.map((two) => Number.parseInt(two, 16) / 255) as [number, number, number];
+  if (place) for (const [x, y] of strewn(place, Math.max(3, place.size / 34), random)) if (y > 0 && y < innerHeight) texts.push({ x, y, size: Math.min(9, place.size * 0.32), tone: red });
   for (let node = walker.nextNode(); node && texts.length < 3000; node = walker.nextNode()) {
-    if (!node.nodeValue?.trim() || !node.parentElement) continue;
+    if (!node.nodeValue?.trim() || !node.parentElement || node.parentElement === name) continue;
     range.selectNodeContents(node);
     const rects = [...range.getClientRects()].filter(({ top, bottom, width, height }) => width > 1 && height > 4 && top < innerHeight && bottom > 0);
     if (!rects.length) continue;
