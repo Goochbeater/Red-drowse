@@ -96,7 +96,8 @@ try {
     applyTreeSnapshot({ tree_format: 2, drowse_version: "test", session_id: loomTree.session_id, model_id: loomTree.modelId, root_id: "root", active_node_id: "a", rev: loomTree.rev + 100, nodes: [make("root", null, "", "system"), make("prompt", "root", "Reply", "user"), make("a", "prompt", "Ahoy pirate friend"), make("b", "prompt", "Hello friend")], children_of: { root: ["prompt"], prompt: ["a", "b"], a: [], b: [] }, cast: {} });
   }, source);
   await invoke("drowse_navigate", { drawer: null, loom_view: "map" });
-  await page.waitForSelector(".loom-page .loom");
+  // (The map itself, which comes once its room has been measured, not the frame it stands in.)
+  await page.waitForSelector(".loom-page .loom[role=application]");
   const filtered = await invoke("drowse_set_loom_view", { filter: { expression: "pirate", mode: "text" }, sort: "confidence", selected_node_ids: ["a", "b"], pin_node_id: "b" });
   assert.deepEqual(filtered.filter.matching_node_ids, ["a"]);
   assert.equal(await page.$eval('input[type="search"]', input => input.value), "pirate");
