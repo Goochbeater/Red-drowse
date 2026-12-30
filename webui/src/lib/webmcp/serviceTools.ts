@@ -19,6 +19,7 @@ const choices = (...values: string[]): InputSchema => ({ type: "string", enum: v
 const nullable = (schema: InputSchema): InputSchema => ({ anyOf: [schema, { type: "null" }] });
 const strings: InputSchema = { type: "array", items: text("Value", 20000), maxItems: 1000 };
 const layers: InputSchema = { anyOf: [{ type: "array", items: integer(), maxItems: 256 }, choices("workspace", "all"), { type: "null" }] };
+const layerChoice: InputSchema = { anyOf: [{ type: "array", items: integer(), minItems: 1, maxItems: 256 }, text("A selector: all, workspace, or indices and ranges such as 3-8,12.", 1000)] };
 const family = choices("geometry", "lens", "sae");
 const sourceFamily = choices("lens", "sae");
 const address = { namespace: text("Artifact namespace; use the exact catalogue value.", 64), name };
@@ -76,20 +77,20 @@ function instrumentAvailability(feature: InstrumentFeature, selected?: Instrumen
   };
 }
 
-type ReplayMethod = "tokenAnatomy" | "tokenAttention" | "unitActivity" | "lensGrid" | "circuit" | "headPattern";
+type ReplayMethod = "tokenAnatomy" | "tokenAttention" | "unitActivity" | "lensGrid" | "circuit" | "headPattern" | "activations" | "defineVector" | "listVectors" | "unitRead" | "unitTop" | "unitFind" | "unitLabels" | "unitCatalogEntry";
 
 function replayAvailability(method: ReplayMethod): AppTool["available"] {
   return (context) => {
     if (!context.runtime) return "Load or connect a model workspace first.";
     return typeof context.runtime.instruments[method] === "function"
-      ? null : "This runtime does not offer node replay reads.";
+      ? null : "This runtime does not offer this reading.";
   };
 }
 
 function replayMethod<M extends ReplayMethod>(context: ToolContext, method: M) {
   const call = runtime(context).instruments[method];
   if (typeof call !== "function") {
-    throw new ToolError("INSTRUMENT_UNAVAILABLE", "This runtime does not offer node replay reads.", { method });
+    throw new ToolError("INSTRUMENT_UNAVAILABLE", "This runtime does not offer this reading.", { method });
   }
   return call.bind(runtime(context).instruments) as NonNullable<RuntimeClient["instruments"][M]>;
 }
@@ -494,6 +495,61 @@ function instrumentTools(): AppTool[] {
       description: "Replay a committed node and read one attention head's whole pattern over its positions (L20/Q17): the lower triangle row by row, little-endian float16 in base64. steered=false computes an unsteered counterfactual. Returns a job; replay is not capture.",
       inputSchema: objectSchema({ node_id: name, unit: text("A head such as L20/Q17.", 64), steered: flag, raw: flag }, ["node_id", "unit"]),
       execute: async (input, context) => { const call = replayMethod(context, "headPattern"); return job(context, "head-pattern", input, () => call(input.node_id as string, input.unit as string, request(input, ["node_id", "unit"]))); } }),
+    tool({ name: "drowse_read_activations", group: "analysis", services: ["instruments.activations"], readOnly: true, available: replayAvailability("activations"),
+      description: "Read the residual stream of a node as it ran, or of any text run by itself, at chosen layers and positions. Returns the tokens and, for each layer, the length of the residual at each position. values=true adds the numbers (at most 20000 of them); save=true keeps all of them as a file of little-endian float32, layer by layer and position by position, for drowse_read_file or drowse_download_file. site out is after a layer's block, steering included; mid is between its attention and its MLP. The first token, usually the start token, stands far from all others. Returns a job.",
+      inputSchema: objectSchema({ node_id: name, text: text("A text to run by itself, without a chat around it, instead of a node.", 100000), layers: layerChoice, site: choices("out", "mid"), start: integer(), stop: integer(1), steered: flag, raw: flag, values: flag, save: flag }),
+      execute: async (input, context) => {
+        if ((input.node_id === undefined) === (input.text === undefined)) throw new ToolError("INVALID_INPUT", "Give either node_id or text.");
+        const call = replayMethod(context, "activations");
+        return job(context, "activations", input, async () => {
+          const { data, ...read } = await call(input.text === undefined ? { nodeId: input.node_id as string } : { text: input.text as string }, request(input, ["node_id", "text", "values", "save"]));
+          if (input.values && data.length > 20000) throw new ToolError("RESULT_TOO_LARGE", `${data.length} numbers are too many to answer with. Ask for fewer layers or positions, or use save.`);
+          const { width } = read, count = read.stop - read.start;
+          const rows = <T,>(read_: (row: Float32Array) => T): T[][] => read.layers.map((_, i) => Array.from({ length: count }, (_, at) => read_(data.subarray((i * count + at) * width, (i * count + at + 1) * width))));
+          return {
+            ...read, lengths: rows((row) => Math.round(Math.hypot(...row) * 1000) / 1000),
+            ...(input.values ? { values: rows((row) => Array.from(row, (value) => Number(value.toPrecision(6)))) } : {}),
+            ...(input.save ? { shape: [read.layers.length, count, width], file: await (await import("./files")).addTransferredFile(new Blob([data as Float32Array<ArrayBuffer>], { type: "application/octet-stream" }), "activations.f32") } : {}),
+          };
+        });
+      } }),
+    tool({ name: "drowse_define_vector", group: "steering", services: ["instruments.defineVector", "instruments.activations"], available: replayAvailability("defineVector"),
+      description: "Name a direction of your own for steering. Give its numbers for each layer (as wide as the model), or texts: toward and away, whose direction is, at each layer, the mean residual over the first texts less the mean over the second (each text run by itself, first token left out, every text counting the same). Answers with a selector such as vec/sea_1f2e3d4c for steering expressions: 0.5 vec/sea_1f2e3d4c. The strength sets how hard it pushes, as with any other term; the direction's own length only shares the push out between its layers. The name ends in a hash of the numbers, so it always means the same direction. It lasts until the page is closed. A direction between texts can carry whatever else tells them apart: compare against an unsteered run.",
+      inputSchema: objectSchema({ name: { type: "string", minLength: 1, maxLength: 48, description: "Small letters, digits and _, starting with a letter." },
+        directions: { type: "array", minItems: 1, maxItems: 256, items: objectSchema({ layer: integer(), values: { type: "array", items: number, minItems: 1, maxItems: 16384 } }, ["layer", "values"]) },
+        toward: { ...strings, minItems: 1 }, away: { ...strings, minItems: 1 }, layers: { ...layerChoice, description: "With toward and away: the layers to steer at. The middle of the model (workspace) by default." } }, ["name"]),
+      execute: async (input, context) => {
+        const own = input.directions as { layer: number; values: number[] }[] | undefined, toward = input.toward as string[] | undefined, away = input.away as string[] | undefined;
+        if ((own === undefined) === (toward === undefined || away === undefined)) throw new ToolError("INVALID_INPUT", "Give either directions, or both toward and away.");
+        const define = replayMethod(context, "defineVector");
+        return job(context, "define-vector", input, async () => define(input.name as string, own
+          ? Object.fromEntries(own.map(({ layer, values }) => [layer, values]))
+          : await (await import("./vectors")).differenceOf(runtime(context).instruments, { toward: toward!, away: away!, ...(input.layers === undefined ? {} : { layers: input.layers as number[] | string }) })));
+      } }),
+    tool({ name: "drowse_list_vectors", group: "steering", services: ["instruments.listVectors"], readOnly: true, available: replayAvailability("listVectors"),
+      description: "List the directions defined on this page, with their selectors and layers.", inputSchema: objectSchema(), execute: async (_input, context) => replayMethod(context, "listVectors")() }),
+    tool({ name: "drowse_read_unit", group: "neurons", services: ["instruments.unitRead", "instruments.unitCatalogEntry"], surfaces: ["unit"], readOnly: true, available: replayAvailability("unitRead"),
+      description: "Read one neuron, head or attention neuron (L8/n344, L20/Q17, L3/ov165, L7/qk440) from the model's weights: what it writes, what it fires on or matches, its statistics and its label. catalog=true adds its Neuron Lens entry: every label, how often it fires in real text and its strongest firings there. A fitted unit was made to stand for attention that has no neurons of its own. Returns a job; a first read may fetch its layer's files.",
+      inputSchema: objectSchema({ unit: text("A unit's name.", 64), k: integer(1, 64), hideHubs: flag, catalog: flag }, ["unit"]),
+      execute: async (input, context) => { const call = replayMethod(context, "unitRead"); return job(context, "unit-read", input, async (progress) => {
+        const unit = input.unit as string, read = await call(unit, request(input, ["unit", "catalog"]), undefined, progress);
+        return input.catalog ? { ...read, catalog_entry: await runtime(context).instruments.unitCatalogEntry?.(unit) ?? null } : read;
+      }); } }),
+    tool({ name: "drowse_top_units", group: "neurons", services: ["instruments.unitTop"], readOnly: true, available: replayAvailability("unitTop"),
+      description: "Rank the model's neurons by how strongly they write one token (by=writes) or fire on it (by=fires), from the weights alone. Returns a job.",
+      inputSchema: objectSchema({ token: text("One token of the vocabulary, or #id.", 200), by: choices("writes", "fires"), layers: text("Comma-separated indices, ranges or workspace/all.", 1000), k: integer(1, 200) }, ["token"]),
+      execute: async (input, context) => { const call = replayMethod(context, "unitTop"); return job(context, "unit-top", input, () => call(input.token as string, request(input, ["token"]))); } }),
+    tool({ name: "drowse_split_direction", group: "neurons", services: ["instruments.unitFind"], readOnly: true, available: replayAvailability("unitFind"),
+      description: "Find the neurons whose writes point along a direction, layer by layer: a steerable selector (warm, sae/123, vec/...), or a vector as wide as the model at one layer. Returns a job.",
+      inputSchema: objectSchema({ selector: text("One steerable selector.", 1000), vector: { type: "array", items: number, minItems: 1, maxItems: 16384 }, layer: integer(), k: integer(1, 200), layers: text("Comma-separated indices, ranges or workspace/all.", 1000) }),
+      execute: async (input, context) => {
+        if ((input.selector === undefined) === (input.vector === undefined || input.layer === undefined)) throw new ToolError("INVALID_INPUT", "Give either selector, or both vector and layer.");
+        const call = replayMethod(context, "unitFind"); return job(context, "unit-find", input, () => call(request(input)));
+      } }),
+    tool({ name: "drowse_unit_labels", group: "neurons", services: ["instruments.unitLabels"], readOnly: true, available: replayAvailability("unitLabels"),
+      description: "Look up what Neuron Lens calls some units of this model. Labels are written by a language model from a unit's strongest firings: a guess at its job, not a measurement.",
+      inputSchema: objectSchema({ units: { type: "array", items: text("A unit's name such as L8/n344.", 64), minItems: 1, maxItems: 64 } }, ["units"]),
+      execute: async (input, context) => replayMethod(context, "unitLabels")(input.units as string[]) }),
     tool({ name: "drowse_validate_lens_token", group: "instruments", services: ["instruments.validateLensToken"], readOnly: true, available: instrumentAvailability("resident", "lens"),
       description: "Check whether a word is a supported single-token lens atom for this tokenizer before steering or probing it.", inputSchema: objectSchema({ word: text("The exact token text.", 200) }, ["word"]), execute: async (input, context) => { await requireInstrument(context, "lens", "resident"); return runtime(context).instruments.validateLensToken(input.word as string); } }),
     tool({ name: "drowse_validate_sae_feature", group: "instruments", services: ["instruments.validateSaeFeature"], readOnly: true, available: instrumentAvailability("resident", "sae"),

@@ -307,6 +307,7 @@ export function createFixtureUnitsService(modelId: string, tree: () => LoomTreeJ
         modelId,
         blockSites: () => backend,
         packs: () => packs,
+        textIds: async (text) => [tokenizer.bos ?? 0, ...tokenizer.encode(text)],
         tokenTexts: async (ids) => ids.map((id) => tokenizer.decode([id])),
         resolveToken: async (word) => {
           if (word.startsWith("#")) return Number(word.slice(1));

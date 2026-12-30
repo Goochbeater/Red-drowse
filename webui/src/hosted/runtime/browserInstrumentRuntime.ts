@@ -289,6 +289,8 @@ export class BrowserInstrumentRuntime {
     if (method === "validateLensToken") return this.validateLensToken(args);
     if (method === "validateSaeFeature") return this.validateSaeFeature(args);
     if (method === "saeFeaturesMetadata") return this.saeFeaturesMetadata(args);
+    if (method === "defineVector") return this.compiler.defineVector(args[0], args[1]);
+    if (method === "listVectors") return this.compiler.listVectors();
     if (isUnitsServiceMethod(method)) {
       if (this.units === null) {
         return Promise.reject(new UnsupportedBlockError(

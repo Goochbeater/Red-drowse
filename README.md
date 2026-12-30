@@ -73,8 +73,8 @@ it acts (the prompt, the response, the first or all but the first N tokens) and
 "Only while…", a gate on an attached probe's reading. A concept can also be kept
 along, or removed from, another (`~`, `|`), and any direction or unit can be
 removed (`!`). The dashboard never takes typed recipe text: a recipe it cannot draw
-as chips shows as one read-only chip and runs as written. Browser agents use the
-expression language below.
+as chips shows as one read-only chip and runs as written. Scripts and browser agents
+use the expression language below.
 
 A reply cut short by Stop is kept and marked "stopped early". Chats are saved in
 the browser between replies, and as backup files you download.
@@ -294,6 +294,21 @@ full model load, so a device that passes can still run out of memory.
 
 Model files come from [Hugging Face](https://huggingface.co/stdlogits) at the revisions
 the app's catalog pins, and each is checked against its digest before it is used.
+
+## Use it from code or an AI
+
+Your own code can run [drowse.ai/app](https://drowse.ai/app) as it is, without a local copy. In the console, or
+from an extension, Playwright or an assistant that can run JavaScript:
+
+```js
+await drowse.open("gemma3-270m-instruct-f16", { download: true });
+const sea = await drowse.vector("sea", { toward: ["The waves roll in."], away: ["The office opens at nine."], layers: [8, 9, 10] });
+await drowse.generate("Tell me about your day.", { steering: `0.3 ${sea}`, temperature: 0, max_tokens: 60 });
+(await drowse.activations("The sea is calm.", { layers: [12] })).at(12, 3);
+```
+
+`drowse.help()` lists the calls. AI agents also find the page's actions as tools through WebMCP, and Claude Code can be
+connected with one command: see [the guide](webui/docs/webmcp.md).
 
 ## Repository
 

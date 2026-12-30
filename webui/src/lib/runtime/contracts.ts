@@ -737,6 +737,41 @@ export interface RuntimeInstrumentsService {
   /** One unit's whole entry in the model's neuron-lens catalog: every label, how often and how hard it fires in real text,
    *  and its top firings there. Null without a catalog, or without an entry. Optional, as the reads. */
   unitCatalogEntry?(unit: string, id?: string): Promise<UnitCatalogEntryJSON | null>;
+  /** The residual stream itself, of a node (its prompt and its answer, as it ran) or of a text run by itself. */
+  activations?(target: { nodeId: string } | { text: string }, options?: ActivationsOptions, id?: string): Promise<ActivationsResult>;
+  /** Names a direction of one's own for steering: `vec/<name>_<hash>`, kept while the page is open. */
+  defineVector?(name: string, directions: Record<number, Float32Array | number[]>, id?: string): Promise<OwnVectorInfo>;
+  listVectors?(id?: string): Promise<{ vectors: OwnVectorInfo[] }>;
+}
+
+export interface OwnVectorInfo { selector: string; name: string; layers: number[]; width: number }
+
+export interface ActivationsOptions {
+  /** Layer indices or a selector (`all`, `workspace`, `3-8`); every layer by default. */
+  layers?: number[] | string;
+  /** After a layer's block (`out`, the steering included), or between its attention and its MLP (`mid`). */
+  site?: "out" | "mid";
+  start?: number;
+  stop?: number;
+  /** False runs a node without the steering it was written with. */
+  steered?: boolean;
+  raw?: boolean;
+}
+
+export interface ActivationsResult {
+  layers: number[];
+  start: number;
+  stop: number;
+  width: number;
+  site: "out" | "mid";
+  steering: string | null;
+  /** Positions the node or the text has in all. */
+  total: number;
+  /** How many of them are a node's prompt; null for a text. */
+  prompt_length: number | null;
+  tokens: { position: number; token_id: number; token: string }[];
+  /** `[layers, stop - start, width]`. */
+  data: Float32Array;
 }
 
 export interface UnitCatalogEntryJSON {
@@ -970,6 +1005,9 @@ export const RUNTIME_SERVICE_METHODS = Object.freeze({
     unitCatalog: true,
     unitLabels: true,
     unitCatalogEntry: true,
+    activations: true,
+    defineVector: true,
+    listVectors: true,
   }),
 }) satisfies {
   [Service in RuntimeServiceName]: Readonly<

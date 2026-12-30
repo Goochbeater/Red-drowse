@@ -1,4 +1,5 @@
 import type { CircuitOptions } from "../../lib/circuit";
+import type { OwnVectorInfo } from "../../lib/runtime/contracts";
 import { RuntimeRequestJournal, replayRequest } from "../../lib/runtime/requestJournal";
 import type {
   CatalogInstrumentPack,
@@ -292,6 +293,13 @@ export class DeterministicFakeRuntime implements RuntimeClient {
       unitCatalog: async (...args: unknown[]) => this.units().request("unitCatalog", args) as never,
       unitLabels: async (...args: unknown[]) => this.units().request("unitLabels", args) as never,
       unitCatalogEntry: async (...args: unknown[]) => this.units().request("unitCatalogEntry", args) as never,
+      activations: async (...args: unknown[]) => this.units().request("activations", args) as never,
+      defineVector: async (name: string, directions: Record<number, Float32Array | number[]>) => {
+        const layers = Object.keys(directions).map(Number), selector = `vec/${name}_f1c7e000`, own = { selector, name, layers, width: directions[layers[0]].length };
+        this.ownVectors.set(selector, own);
+        return own;
+      },
+      listVectors: async () => ({ vectors: [...this.ownVectors.values()] }),
     } satisfies RuntimeInstrumentsService;
     this.events = new FakeEventChannel(
       (request, emit) => this.generate(request, emit),
@@ -576,6 +584,7 @@ export class DeterministicFakeRuntime implements RuntimeClient {
     return sourcedFamily(family);
   }
 
+  private readonly ownVectors = new Map<string, OwnVectorInfo>();
   private unitsService: ReturnType<typeof createFixtureUnitsService> | null = null;
   private readonly unitRefusal: string | null;
 

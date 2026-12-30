@@ -761,6 +761,16 @@ try {
     const { request } = await fixture({ withWhitener: true });
     const compiler = await BrowserFeasibilityCorePackCompiler.load(request);
     assert.deepEqual(compiler.compileMelatonin("0.5 alert").steeringTerms[0].layers, [0, 1]);
+    // A direction of one's own: its name says which numbers it is, so the same ones have the same name again.
+    const profile = new Map([0, 1].map((layer) => [layer, Float32Array.from({ length: compiler.hiddenSize }, (_, i) => Math.sin(i + layer))])), numbers = Object.fromEntries(profile), own = compiler.defineVector("mine", numbers);
+    assert.match(own.selector, /^vec\/mine_[0-9a-f]{8}$/);
+    assert.deepEqual([own.layers, compiler.defineVector("mine", numbers).selector], [[...profile.keys()], own.selector]);
+    assert.notEqual(compiler.defineVector("mine", { [own.layers[0]]: profile.get(own.layers[0]) }).selector, own.selector);
+    assert.deepEqual(compiler.listVectors().vectors.length, 2);
+    assert.deepEqual([...compiler.selectorDirections(own.selector)], [...profile]);
+    assert.deepEqual(compiler.compileMelatonin(`0.5 ${own.selector}`).steeringTerms[0].layers, own.layers);
+    assert.throws(() => compiler.compileMelatonin("0.5 vec/other_00000000"), /isn't on this page/);
+    for (const [name, value] of [["Mine", numbers], ["mine", {}], ["mine", { 99: profile.get(own.layers[0]) }], ["mine", { [own.layers[0]]: [1] }], ["mine", { [own.layers[0]]: new Float32Array(own.width) }]]) assert.throws(() => compiler.defineVector(name, value), { status: 422 });
     const scoped = compiler.compileMelatonin("0.5 alert{1}");
     const input = new Float32Array([0.4, -0.2]);
     assertFloatArray(steeredResidual(scoped, 0, input), input);

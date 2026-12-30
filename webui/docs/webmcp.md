@@ -1,12 +1,49 @@
-# Drowse WebMCP
+# Driving Drowse from code or an agent
 
-Drowse exposes its existing application actions to visiting browser agents. Model weights, inference kernels and token processing do not depend on this layer.
+[drowse.ai/app](https://drowse.ai/app) can be run by a script and by an AI agent, on the visitor's own device and without a local copy. Both run the same actions as the page's buttons, and what they do shows on the page. Model weights, inference kernels and token processing do not depend on this layer.
+
+## From a script
+
+`window.drowse` is on the app's page in every browser. Open the console there, or have a browser extension, a userscript, Playwright or Puppeteer run code in the page:
+
+```js
+await drowse.models();                                  // ids, and which are downloaded
+await drowse.open("gemma3-270m-instruct-f16", { download: true });
+
+const plain = await drowse.generate("Tell me about your day.", { temperature: 0, max_tokens: 60 });
+const a = await drowse.activations("The sea is calm tonight.", { layers: [8, 12] });
+a.at(12, 3);                                            // Float32Array: the residual after layer 12 at position 3
+
+const sea = await drowse.vector("sea", {                // the mean over some texts less the mean over others
+  toward: ["The waves roll over the beach.", "The tide covers the sand."],
+  away: ["The office opens at nine.", "She parked the car by the bank."],
+  layers: [8, 9, 10, 11],
+});
+const steered = await drowse.generate("Tell me about your day.", { steering: `0.3 ${sea}`, temperature: 0, max_tokens: 60 });
+```
+
+- `generate(text, options)` answers `{text, node_id, tokens, finish, steering}`. It takes `steering`, `system`, `thinking`, `n`, `signal` and the sampling settings; what is left out is as set on the page. Each run starts afresh unless `after` names a node to go on from. A base model continues the text.
+- `activations(target, options)` takes a text, run by itself, or `{node_id}`, read as it was written. Options are `layers` (indices, `"all"`, `"workspace"`, `"3-8"`), `start`, `stop`, `site` (`"out"`, after the layer; `"mid"`, between its attention and its MLP) and `steered: false`, for a node without its steering. `data` is `[layers, positions, width]`, at most 67 MB a call. The first token, usually the start token, stands far from all others.
+- `vector(name, value)` names a direction for steering, by numbers for each layer (`{12: Float32Array}`) or by texts as above. It answers with a selector such as `vec/sea_2bf6a6c9`, which works wherever steering expressions do. The strength sets how hard it pushes, as with any other term, and the direction's own length only shares the push out between its layers. The name ends in a hash of the numbers. Vectors last until the page is closed; the same numbers have the same name again, so a saved chat that used one can be read once it is defined again. A direction between texts carries everything that tells them apart, so compare it with an unsteered run.
+- `call(name, input)` runs any action in `tools()`, and `describe(name)` gives its schema. It waits for long operations, answers with the whole result and throws what goes wrong. `call(name, input, {wait: false})` answers with the job.
+
+For changes to the engine itself, such as new kernels or hooks inside a layer, run a [local copy](../../CONTRIBUTING.md) or use [melatonin](https://github.com/stdlogits/melatonin).
+
+## From an agent
+
+An agent that can run JavaScript in a page can use `window.drowse` as above. One that speaks [WebMCP](https://developer.chrome.com/docs/ai/webmcp) finds Drowse's typed tools by itself. Chrome has WebMCP behind `chrome://flags/#enable-webmcp-testing`. Claude Code and other MCP clients reach both through [Chrome DevTools MCP](https://github.com/ChromeDevTools/chrome-devtools-mcp), which starts a Chrome of its own:
+
+```sh
+claude mcp add drowse -- npx -y chrome-devtools-mcp@latest --categoryExperimentalWebmcp --chrome-arg=--enable-features=WebMCP
+```
+
+Then ask it to open `https://drowse.ai/app` and list the page's WebMCP tools. The [skill](https://drowse.ai/skills/drowse/SKILL.md) tells an agent how to use them.
 
 The adapter uses the experimental `document.modelContext.registerTool(tool, {signal})` API. Registration lifetime and invocation cancellation use different signals. Unsupported browsers start the normal UI. This follows the [September 10 specification](https://webmachinelearning.github.io/webmcp/) and [Chrome imperative API](https://developer.chrome.com/docs/ai/webmcp/imperative-api), checked September 12, 2026. Browser enablement/origin-trial availability is separate from an application's implementation; see [Chrome availability](https://developer.chrome.com/docs/ai/webmcp).
 
 ## Discovery and execution
 
-Start with `drowse_get_state`, `drowse_list_actions`, and `drowse_explain_control`. Select a task group with `drowse_select_tool_group`, then discover its typed tools again. State, navigation and the complete action catalogue remain available regardless of the open drawer. `drowse_list_actions({action: "drowse_set_steering"})` returns the input schema, applicability, shared interface/runtime mapping and result contract. `catalogue: true` returns the executable coverage inventory.
+Start with `drowse_get_state`, `drowse_list_actions`, and `drowse_explain_control`. `drowse_run_action` runs any available action by its name and waits for it, whatever group is selected; actions that delete data or send a message have to be called as their own tool. For typed tools, select a task group with `drowse_select_tool_group` and discover the tools again. Until one is chosen the group is `models` before a model is open, then `chat`, or `raw` for a base model. State, navigation and the complete action catalogue remain available regardless of the open drawer. `drowse_list_actions({action: "drowse_set_steering"})` returns the input schema, applicability, shared interface/runtime mapping and result contract. `catalogue: true` returns the executable coverage inventory.
 
 Publishing the entire catalogue simultaneously caused the current Codex browser to disable WebMCP because the configuration exceeded its supported limits. Bounded task groups resolved this in a real Codex browser smoke test. This is a consumer constraint observed during integration, not a limit asserted by the WebMCP specification. The native regression lane keeps each group at no more than 32 tools. Selecting a group does not navigate or change model settings.
 
@@ -14,7 +51,7 @@ Tools return plain JSON snapshots: `{ok, data, revision}` or `{ok:false, error:{
 
 Mutation tools accept `expected_revision` to reject stale workspace edits and `request_id` to reconcile an uncertain invocation without repeating it. Revisions include human composer, raw-buffer, form and metadata edits. Saved-chat mutations also accept `expected_metadata_version`, checked inside the shared storage transaction. Reuse a request ID only with identical inputs. An uncertain mutation is never silently replayed.
 
-For long work, retain the job ID and call `drowse_get_job` until a terminal state. A queued receipt or partially generated sibling is not completion. Cancelling an invocation or a status read does not cancel its admitted job; use `drowse_cancel_job`. Authoring, fitting and scoring share UI progress/cancellation where supported. Preparation jobs track their backend family, operation and start identity; cancellation rejects a replacement operation.
+For long work, retain the job ID and call `drowse_get_job` until a terminal state; `wait_seconds` (up to 50) has it answer when the job ends. A queued receipt or partially generated sibling is not completion. Cancelling an invocation or a status read does not cancel its admitted job; use `drowse_cancel_job`. Authoring, fitting and scoring share UI progress/cancellation where supported. Preparation jobs track their backend family, operation and start identity; cancellation rejects a replacement operation.
 
 Compact job records and mutation receipts survive reloads in the same tab using `sessionStorage`. They expire when the tab closes and have bounded retention; storage-policy/quota failures are exposed in state. Large token/readout payloads are omitted from persisted previews with explicit omission paths. Use affected conversation/artifact IDs to retrieve full details. `drowse_reconcile_job` checks the runtime's own receipts for interrupted generations and long operations without repeating computation. Receipts are bounded; an expired one leaves an unknown outcome rather than inferred success. Partial comparison results remain available. New comparisons carry a separate system prompt per request and never temporarily change the global prompt; recovery also handles cleanup of earlier interrupted comparisons when that cleanup is still owned.
 
@@ -34,10 +71,11 @@ The control reference and UI help share `parameterHelp.ts`; `controls.ts` adds a
 
 ## Integration boundaries
 
+- `lib/webmcp/loader.ts`, `script.ts`, `vectors.ts`: `window.drowse`, and starting the tools when a script or the browser first asks for them.
 - `lib/webmcp/adapter.ts`: native registration, schema validation, revision checks, idempotency and bounded output.
 - `lib/webmcp/index.ts`: page/workspace lifetimes and group discovery. Registrations change with model/capability identity, not token or slider updates.
 - `workspaceTools.ts`, `workspaceController.ts`, `homeTools.ts`, `uiTools.ts`: shared UI actions, actual drafts/selections, navigation, saved libraries, appearance, role/cast configuration and diagnostics. The interface group controls visible Loom search/filter/sort/pin/camera, token cursor and replay recipe, and analysis displays. The authoring group reads/edits mounted form drafts through validated shared controllers.
-- `serviceTools.ts`: typed adapters to the seven runtime service families. `catalogue.ts` exhaustively classifies all 25 drawers and all 66 runtime methods; interface families include public pages, onboarding and lifecycle controls.
+- `serviceTools.ts`: typed adapters to the seven runtime service families. `catalogue.ts` exhaustively classifies all 24 drawers and all 82 runtime methods; interface families include public pages, onboarding and lifecycle controls.
 - `generation.ts`, `generationReceipt.ts`, `jobs.ts`, `requests.ts`: frozen queue admission, sibling/comparison completion, durable tab-local receipts, cancellation and interruption. A request carries an optional `request_id` and `system_prompt`, and ends with a `request_complete` message. Finalized recipes retain prompt provenance for replay.
 - `files.ts`: validated chunk transfers and downloadable artifacts.
 - `publicTools.ts`, `hostedTools.ts`, `lifecycle.ts`: contact drafts/delivery, route/update handoffs, model and pack downloads, storage and tab ownership.

@@ -48,6 +48,8 @@ export interface AppTool {
   surfaces?: string[];
   services?: string[];
   available?: (context: ToolContext) => string | null;
+  /** Runs another tool, which checks and queues itself: its answer is passed on as it is. */
+  direct?: boolean;
   execute: (input: Record<string, unknown>, context: ToolContext) => unknown | Promise<unknown>;
 }
 

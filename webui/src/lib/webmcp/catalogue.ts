@@ -130,12 +130,13 @@ export const RUNTIME_SERVICE_CATALOGUE = {
     saeFeaturesMetadata: exposed("drowse_sae_feature_metadata"),
     tokenAnatomy: exposed("drowse_token_anatomy"), unitActivity: exposed("drowse_unit_activity"),
     tokenAttention: exposed("drowse_token_attention"), lensGrid: exposed("drowse_lens_grid"), circuit: exposed("drowse_circuit"), headPattern: exposed("drowse_head_pattern"),
-    unitRead: internal("The unit view reads a unit when one is opened; no agent tool yet."),
-    unitTop: internal("The Units room ranks the writers of a token; no agent tool yet."),
-    unitFind: internal("The Units room splits a direction over neurons; no agent tool yet."),
+    unitRead: exposed("drowse_read_unit"),
+    unitTop: exposed("drowse_top_units"),
+    unitFind: exposed("drowse_split_direction"),
     unitCatalog: internal("The Artifacts room's Units section (drowse_navigate section units) shows the catalog binding and fetches its labels; no agent tool yet."),
-    unitLabels: internal("The token anatomy labels the units that pushed a token; no agent tool yet."),
-    unitCatalogEntry: internal("The unit view shows a unit's Neuron Lens entry; its page there is public."),
+    unitLabels: exposed("drowse_unit_labels"),
+    unitCatalogEntry: exposed("drowse_read_unit"),
+    activations: exposed("drowse_read_activations", "drowse_define_vector"), defineVector: exposed("drowse_define_vector"), listVectors: exposed("drowse_list_vectors"),
   },
 } satisfies ServiceCoverage;
 

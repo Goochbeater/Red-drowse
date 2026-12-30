@@ -110,6 +110,9 @@ export const RUNTIME_SERVICE_ROUTES = Object.freeze({
     unitCatalog: "model",
     unitLabels: "model",
     unitCatalogEntry: "model",
+    activations: "model",
+    defineVector: "model",
+    listVectors: "model",
   }),
 }) satisfies {
   [Service in RuntimeServiceName]: Readonly<

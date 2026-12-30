@@ -2,7 +2,7 @@ import type { HostedShellController } from "../shell";
 import { getHostedController, getRuntimeCapabilities, getRuntimeClient } from "../runtime/registry";
 import { registerDrowseLocalDataClearer } from "../runtime/localData";
 import { WebMcpAdapter, nativeModelContext } from "./adapter";
-import { JobRegistry } from "./jobs";
+import { JobRegistry, type JobSnapshot } from "./jobs";
 import { REQUEST_RECEIPTS_KEY } from "./requests";
 import { createPublicTools } from "./publicTools";
 import { createHostedTools } from "./hostedTools";
@@ -31,15 +31,19 @@ registerDrowseLocalDataClearer(() => {
 });
 let hostedSite = false;
 let shell: HostedShellController | null = null;
-let workspace: { read: () => unknown; revision: () => string; idle: () => void; session: () => SessionInfo | null; reconcile: (id: string, context: ToolContext) => Promise<unknown>; tools: AppTool[] } | null = null;
+let workspace: { read: () => unknown; revision: () => string; idle: () => void; session: () => SessionInfo | null; root: () => string | null; reconcile: (id: string, context: ToolContext) => Promise<unknown>; tools: AppTool[] } | null = null;
 let publicTools: AppTool[] = [];
 let hostedTools: AppTool[] = [];
 let homeTools: AppTool[] = [];
 let fileTools: AppTool[] = [];
 let persistenceAttached = false;
 let workspaceEpoch = 0;
-let selectedGroup = "chat";
-const toolGroups = ["chat", "raw", "steering", "saved", "appearance", "models", "artifacts", "templates", "profiles", "conversation", "analysis", "instruments", "files", "interface", "authoring"];
+/** The group an agent has chosen. Until it does, the one for what can be done here first. */
+let chosenGroup: string | null = null;
+const selectedGroup = (): string => chosenGroup ?? (workspace ? workspace.session()?.is_base_model ? "raw" : "chat" : shell ? "models" : "chat");
+/** Long enough for most answers, short enough that no client gives up on the call. */
+const WAIT = { type: "integer", minimum: 0, maximum: 50 };
+const toolGroups = ["chat", "raw", "steering", "saved", "appearance", "models", "artifacts", "templates", "profiles", "conversation", "analysis", "neurons", "instruments", "files", "interface", "authoring"];
 const alwaysVisible = new Set(["drowse_navigate", "drowse_read_workspace"]);
 
 function groupTools(tools: AppTool[]): AppTool[] {
@@ -84,7 +88,7 @@ function foundationTools(): AppTool[] {
       webmcp: { experimental: true, recovery_storage_error: jobs.persistenceError, registration_errors: [...adapter!.errors].map(([tool, message]) => ({ tool, message })) },
     })),
     read("drowse_list_actions", "List actions and coverage", "Discover task-specific tools and their current availability. Pass action to inspect its exact schema, shared interface/runtime mapping and result contract before selecting its group. Catalogue rows also identify internal orchestration, unsupported operations and browser interactions.", objectSchema({ group: { type: "string" }, action: { type: "string" }, catalogue: { type: "boolean" } }), input => input.action ? adapter!.describe(input.action as string) : ({
-      selected_group: selectedGroup, groups: toolGroups, next: "Use drowse_select_tool_group to register a group's typed tools. Groups are independent of open drawers.",
+      selected_group: selectedGroup(), groups: toolGroups, next: "Use drowse_run_action to run any available action from here, or drowse_select_tool_group to register a group's typed tools. Groups are independent of open drawers.",
       actions: adapter!.list().filter(item => !input.group || item.group === input.group),
       ...(input.catalogue ? { interfaces: catalogueInterfaces(), services: catalogueServices(), families: INTERFACE_FAMILIES } : {}),
     })),
@@ -92,7 +96,21 @@ function foundationTools(): AppTool[] {
       name: "drowse_select_tool_group", title: "Select available tool group", group: "context", scope: "public", annotations: { readOnlyHint: false },
       description: "Expose a task's typed tools for native discovery. The complete action catalogue remains in drowse_list_actions. Selecting a group only changes discovery, not app settings or navigation. Use chat for pirate prompting; steering for activation controls; saved for chat naming/backups; raw for base-model continuation. Discover tools again after selection.",
       inputSchema: objectSchema({ group: { type: "string", enum: toolGroups } }, ["group"]),
-      execute: async input => { selectedGroup = input.group as string; await adapter!.refresh(); return { selected_group: selectedGroup, actions: adapter!.list().filter(tool => tool.group === selectedGroup) }; },
+      execute: async input => { chosenGroup = input.group as string; await adapter!.refresh(); return { selected_group: chosenGroup, actions: adapter!.list().filter(tool => tool.group === chosenGroup) }; },
+    },
+    {
+      name: "drowse_run_action", title: "Run an action", group: "context", scope: "public", direct: true,
+      annotations: { readOnlyHint: false, untrustedContentHint: true },
+      description: "Run any available action of drowse_list_actions by its name, whatever group is selected. input is that action's own input (its schema: drowse_list_actions with action). A long operation is waited for up to wait_seconds (20 by default) and its finished job returned; one still running then is returned as it is, for drowse_get_job. Actions that delete data or send a message have to be called as their own tool.",
+      inputSchema: objectSchema({ action: { type: "string", minLength: 1 }, input: { type: "object", additionalProperties: true }, wait_seconds: WAIT }, ["action"]),
+      execute: async (input, ctx) => {
+        const name = input.action as string, tool = adapter!.tool(name);
+        if (!tool || tool.direct) throw new ToolError("not_found", "Unknown action. drowse_list_actions names them.");
+        if (tool.annotations.consequentialHint) throw new ToolError("call_directly", `${name} can't be undone. Select its group, ${tool.group}, and call it as its own tool.`);
+        const answer = await adapter!.execute(name, input.input ?? {}, ctx.signal, true) as { ok: boolean; data?: unknown };
+        if (answer.ok && isJob(answer.data)) answer.data = await jobs.settled(answer.data.id, ((input.wait_seconds as number | undefined) ?? 20) * 1000, ctx.signal);
+        return adapter!.paged(answer);
+      },
     },
     read("drowse_explain_control", "Explain a control", "Choose the right intervention and understand its effects. For ordinary pirate speech on a chat model, preserve instructions and add style guidance; explicit steering requires an installed compatible control. Naming a chat has no generation effect. Base/raw continuations bypass system prompts and role headers.", objectSchema({ control: { type: "string", description: "Topic ID; omit to list topics. Start with pirate for the intent decision guide." } }), (input, ctx) => {
       if (!input.control) return { topics: listControlTopics() };
@@ -100,13 +118,13 @@ function foundationTools(): AppTool[] {
       if (!reference) throw new ToolError("not_found", "Unknown control. Omit control to list supported topics.");
       return explainCurrentControl(input.control as string, ctx);
     }),
-    read("drowse_get_job", "Read operation status", "Read an operation's progress, result and terminal state. Records survive reloads in this tab. Use drowse_reconcile_job for interrupted generations once their model is ready. No work is automatically repeated. Generation completes only after every sibling finalizes. Reading status does not cancel computation or change model settings.", objectSchema({ job_id: { type: "string" }, request_id: { type: "string" } }), input => {
+    read("drowse_get_job", "Read operation status", "Read an operation's progress, result and terminal state. Records survive reloads in this tab. Use drowse_reconcile_job for interrupted generations once their model is ready. No work is automatically repeated. Generation completes only after every sibling finalizes. Reading status does not cancel computation or change model settings.", objectSchema({ job_id: { type: "string" }, request_id: { type: "string" }, wait_seconds: { ...WAIT, description: "Answer when the operation has ended, or after this long. Without it the answer is its state now." } }), (input, ctx) => {
       const id = input.job_id as string | undefined ?? (input.request_id ? jobs.list().find(job => job.requestId === input.request_id)?.id : undefined);
       if (!id) {
         if (input.request_id) throw new ToolError("JOB_NOT_FOUND", "No retained job has this request ID. Inspect current state before retrying.");
         return { jobs: jobs.list() };
       }
-      return jobs.get(id);
+      return input.wait_seconds ? jobs.settled(id, (input.wait_seconds as number) * 1000, ctx.signal) : jobs.get(id);
     }),
     {
       name: "drowse_reconcile_job", title: "Reconcile an interrupted operation", group: "jobs", scope: "public", annotations: { readOnlyHint: false, untrustedContentHint: true },
@@ -126,22 +144,59 @@ function foundationTools(): AppTool[] {
   ];
 }
 
+const isJob = (value: unknown): value is JobSnapshot => typeof value === "object" && value !== null && "state" in value && typeof (value as JobSnapshot).id === "string" && (value as JobSnapshot).id.startsWith("job-");
+
+// ---- What a script on the page calls (script.ts) ---------------------------------------------
+
+function running(): WebMcpAdapter {
+  if (!adapter) throw new ToolError("unavailable", "This page is closing. Reload it.");
+  return adapter;
+}
+export const toolList = () => running().list();
+export const toolDescription = (name: string): unknown => running().describe(name);
+
+/** Runs a tool and answers with its result, a job's once it has ended. Whatever goes wrong is thrown. */
+export async function runTool(name: string, input: Record<string, unknown>, wait: boolean, signal?: AbortSignal): Promise<unknown> {
+  const answer = await running().execute(name, input, signal, true) as { ok: true; data: unknown } | { ok: false; error: { code: string; message: string; details?: unknown } };
+  if (!answer.ok) throw new ToolError(answer.error.code, answer.error.message, answer.error.details);
+  if (!wait || !isJob(answer.data)) return answer.data;
+  const { id, cancellable } = answer.data, stop = () => { if (cancellable) void jobs.cancel(id).catch(() => undefined); };
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    const job = await jobs.settled(id);
+    if (job.state !== "completed") throw new ToolError(job.error?.code ?? job.state.toUpperCase(), job.error?.message ?? `The operation was ${job.state}.`, job);
+    return job.result;
+  } finally { signal?.removeEventListener("abort", stop); }
+}
+
+/** The open model's workspace. Its tools take a moment to arrive, the whole of it a few seconds after a model was `asked` for. */
+export async function workspaceReady(asked = false): Promise<{ model_id: string; is_base_model: boolean; root_id: string | null }> {
+  const until = performance.now() + (asked ? 60_000 : 1_500);
+  while (!workspace?.session()) {
+    if (performance.now() > until && (asked || !document.querySelector(".shell"))) throw new ToolError("NO_MODEL", "No model is open. await drowse.models() lists them, await drowse.open(id) opens one.");
+    await new Promise((done) => setTimeout(done, 50));
+  }
+  const { model_id, is_base_model } = workspace.session()!;
+  return { model_id, is_base_model: is_base_model === true, root_id: workspace.root() };
+}
+
 let foundation: AppTool[] = [];
 function register(): void {
   if (adapter) void adapter.setTools([...foundation, ...publicTools, ...fileTools, ...(shell ? hostedTools : []), ...(workspace?.tools ?? (shell ? homeTools : []))]);
 }
 
-export function startWebMcp(isHosted: boolean): void {
+/** `scripted`: a script on the page asked, so the tools run whether or not the browser has an agent for them. */
+export function startWebMcp(isHosted: boolean, scripted = false): void {
   if (adapter) return;
   const provider = nativeModelContext();
-  if (!provider) return;
+  if (!provider && !scripted) return;
   hostedSite = isHosted;
   let requestStorage: Storage | undefined;
   try {
     requestStorage = window.sessionStorage;
     if (!persistenceAttached) { jobs.attachPersistence(requestStorage, JOB_HISTORY_KEY); persistenceAttached = true; }
   } catch { jobs.persistenceError = "Browser storage is unavailable. Operation receipts cannot survive this page closing or reloading."; }
-  adapter = new WebMcpAdapter({ provider, context, revision, requestStorage, visible: tool => tool.scope === "public" || alwaysVisible.has(tool.name) || tool.group === selectedGroup });
+  adapter = new WebMcpAdapter({ provider, context, revision, requestStorage, visible: tool => tool.scope === "public" || alwaysVisible.has(tool.name) || tool.group === selectedGroup() });
   foundation = [...foundationTools(), adapter.resultTool()];
   publicTools = createPublicTools(isHosted);
   hostedTools = createHostedTools();
@@ -152,12 +207,11 @@ export function startWebMcp(isHosted: boolean): void {
     jobs.interrupt("The page closed or reloaded; inspect the saved workspace before retrying.");
     adapter?.dispose();
     adapter = null;
-    window.addEventListener("pageshow", event => { if (event.persisted) startWebMcp(isHosted); }, { once: true });
+    window.addEventListener("pageshow", event => { if (event.persisted) startWebMcp(isHosted, scripted); }, { once: true });
   }, { once: true });
 }
 
 export function mountHostedWebMcp(controller: HostedShellController): () => void {
-  if (!adapter) return () => {};
   shell = controller;
   register();
   let identity = "";
@@ -169,12 +223,11 @@ export function mountHostedWebMcp(controller: HostedShellController): () => void
 }
 
 export function mountWorkspaceWebMcp(): () => void {
-  if (!adapter) return () => {};
   const epoch = ++workspaceEpoch;
   let disposed = false;
-  void Promise.all([import("./workspaceTools"), import("./serviceTools"), import("./generation"), import("../stores/session.svelte")]).then(([ui, services, generation, session]) => {
+  void Promise.all([import("./workspaceTools"), import("./serviceTools"), import("./generation"), import("../stores/session.svelte"), import("../stores/loom.svelte")]).then(([ui, services, generation, session, loom]) => {
     if (disposed || epoch !== workspaceEpoch || !adapter) return;
-    workspace = { read: ui.readWorkspaceState, revision: ui.workspaceRevision, idle: ui.assertWorkspaceIdle, session: () => session.sessionState.info,
+    workspace = { read: ui.readWorkspaceState, revision: ui.workspaceRevision, idle: ui.assertWorkspaceIdle, session: () => session.sessionState.info, root: () => loom.loomTree.root_id,
       reconcile: async (id, context) => await services.reconcileServiceJob(id, context) ?? generation.reconcileGenerationJob(id, context),
       tools: groupTools([...ui.createWorkspaceTools(), ...services.createServiceTools(), ...generation.createGenerationTools()]) };
     register();

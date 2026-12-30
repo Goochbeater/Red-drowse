@@ -337,6 +337,7 @@ export class MelatoninBackend implements BrowserModelBackend {
       blockSites: () => this.blockSites(),
       packs: () => packs,
       tokenTexts: tokenizer.tokenTexts,
+      textIds: async (text) => runtime.renderPrompt({ input: { kind: "raw", prompt: text }, thinking: false }).ids,
       resolveToken: sTokenResolver(tokenizer, () => this.blockSites().capabilities()?.vocabSize ?? 0),
       resolveSelector: (selector) => instruments.selectorDirections(selector),
       replay,

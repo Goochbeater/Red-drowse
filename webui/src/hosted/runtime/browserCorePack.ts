@@ -115,12 +115,20 @@ interface ResolvedManifoldAtom {
 interface ResolvedInstrumentAtom {
   kind: "instrument";
   key: string;
-  family: "sae" | "jlens" | "units" | "slens";
+  family: "sae" | "jlens" | "units" | "slens" | "own";
   directions: ReadonlyMap<number, Float32Array>;
   saeFeature: BrowserSaeFeature | null;
   /** A unit atom's unit (`L8/n344`, `L20/Q17`) (its push direction, if any, is `directions`). */
   unit?: UnitRef;
 }
+
+/** A direction somebody worked out and gave a name, and what steering calls it. */
+interface OwnVector { selector: string; name: string; directions: ReadonlyMap<number, Float32Array> }
+export const OWN_NAMESPACE = "vec";
+const MAX_OWN_VECTORS = 256;
+/** By model, for as long as the page is open. A name ends in what its numbers hash to, so it always means the same direction:
+ *  what was written with it reads the same way again after the numbers are given a second time. */
+const ownVectors = new Map<string, Map<string, OwnVector>>();
 
 type ResolvedCoreAtom = ResolvedManifoldAtom | ResolvedInstrumentAtom;
 
@@ -1998,6 +2006,34 @@ export class BrowserFeasibilityCorePackCompiler {
     return raised;
   }
 
+  /** Names a direction of one's own (`{layer: values}`), for steering as `vec/<name>_<hash>`. */
+  defineVector(name: unknown, value: unknown): { selector: string; name: string; layers: number[]; width: number } {
+    const refuse = (message: string) => Object.assign(coreError("INVALID_VECTOR", message), { status: 422, recoverable: false });
+    if (typeof name !== "string" || !/^[a-z][a-z0-9_]{0,47}$/u.test(name)) throw refuse("A vector's name starts with a letter and has only small letters, digits and _ (at most 48)");
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw refuse("A vector is an object of layers, each with its numbers: {12: [...]}");
+    const layers = Object.keys(value).map(Number).sort((a, b) => a - b), directions = new Map<number, Float32Array>(), hash = sha256.create();
+    if (layers.length === 0) throw refuse("A vector needs at least one layer");
+    for (const layer of layers) {
+      if (!this.layerMap.includes(layer)) throw refuse(`This model has layers 0 to ${this.layerMap.length - 1}, not ${layer}`);
+      const own = (value as Record<number, ArrayLike<number>>)[layer];
+      if (!(Array.isArray(own) || own instanceof Float32Array) || own.length !== this.hiddenSize) throw refuse(`Layer ${layer} needs ${this.hiddenSize} numbers`);
+      const direction = Float32Array.from(own);
+      if (!direction.every(Number.isFinite) || !direction.some((entry) => entry !== 0)) throw refuse(`Layer ${layer} needs finite numbers that aren't all 0`);
+      directions.set(layer, direction);
+      hash.update(new TextEncoder().encode(`${layer}:`)).update(new Uint8Array(direction.buffer));
+    }
+    const concept = `${name}_${bytesToHex(hash.digest().subarray(0, 4))}`, selector = `${OWN_NAMESPACE}/${concept}`;
+    const held = ownVectors.get(this.modelId) ?? new Map<string, OwnVector>();
+    if (!held.has(concept) && held.size >= MAX_OWN_VECTORS) throw refuse(`${MAX_OWN_VECTORS} vectors are the most this page keeps. Reload it to start again`);
+    held.set(concept, { selector, name, directions });
+    ownVectors.set(this.modelId, held);
+    return { selector, name, layers, width: this.hiddenSize };
+  }
+
+  listVectors(): { vectors: { selector: string; name: string; layers: number[]; width: number }[] } {
+    return { vectors: [...ownVectors.get(this.modelId)?.values() ?? []].map(({ selector, name, directions }) => ({ selector, name, layers: [...directions.keys()], width: this.hiddenSize })) };
+  }
+
   /** `pushed`: this is what a term pushes toward, and not what it takes away or leaves alone. */
   private resolveAtom(atom: SteeringAtom, pushed = false): ResolvedCoreAtom {
     if (atom.namespace === "sae") {
@@ -2067,6 +2103,16 @@ export class BrowserFeasibilityCorePackCompiler {
     }
     if (atom.namespace !== null && RESERVED_NAMESPACES.has(atom.namespace)) {
       throw instrumentAtomUnavailable(atom.namespace);
+    }
+    if (atom.namespace === OWN_NAMESPACE) {
+      const own = ownVectors.get(this.modelId)?.get(atom.concept);
+      if (own === undefined || atom.variant !== "raw") {
+        throw Object.assign(
+          coreError("VECTOR_UNDEFINED", `${OWN_NAMESPACE}/${atom.concept} isn't on this page. Define it again with the same numbers and it has the same name`),
+          { status: 422, recoverable: true },
+        );
+      }
+      return { kind: "instrument", key: own.selector, family: "own", directions: own.directions, saeFeature: null };
     }
     if (
       atom.namespace === null && atom.variant === "raw" &&

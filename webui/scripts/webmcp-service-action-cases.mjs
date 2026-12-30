@@ -62,6 +62,13 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
     drowse_circuit: [{ node_id: "a", position: 9, layer: 4, units: 16 }, "instruments.circuit", ["a", { position: 9, layer: 4, units: 16 }, undefined]],
     drowse_lens_grid: [{ node_id: "a", family: "S", start: 0, stop: 32, watch: [5] }, "instruments.lensGrid", ["a", { family: "S", start: 0, stop: 32, watch: [5] }, undefined]],
     drowse_head_pattern: [{ node_id: "a", unit: "L20/Q17" }, "instruments.headPattern", ["a", "L20/Q17", {}]],
+    drowse_read_activations: [{ node_id: "a", layers: [3], start: 1, values: true }, "instruments.activations", [{ nodeId: "a" }, { layers: [3], start: 1 }]],
+    drowse_define_vector: [{ name: "sea", directions: [{ layer: 3, values: [1, 0] }] }, "instruments.defineVector", ["sea", { 3: [1, 0] }]],
+    drowse_list_vectors: [{}, "instruments.listVectors", []],
+    drowse_read_unit: [{ unit: "L8/n344", k: 4 }, "instruments.unitRead", ["L8/n344", { k: 4 }, undefined]],
+    drowse_top_units: [{ token: " sea", by: "fires" }, "instruments.unitTop", [" sea", { by: "fires" }]],
+    drowse_split_direction: [{ selector: "warm", k: 4 }, "instruments.unitFind", [{ selector: "warm", k: 4 }]],
+    drowse_unit_labels: [{ units: ["L8/n344"] }, "instruments.unitLabels", [["L8/n344"]]],
     drowse_validate_lens_token: [{ word: "sail" }, "instruments.validateLensToken", ["sail"]],
     drowse_validate_sae_feature: [{ feature_id: 3 }, "instruments.validateSaeFeature", [3]],
     drowse_sae_feature_metadata: [{ ids: [0, 3] }, "instruments.saeFeaturesMetadata", [[0, 3]]],
@@ -77,6 +84,7 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
     "tree.replayCapabilities": { jointLogprobs: { available: true } },
     "instruments.sources": { sources: [] }, "instruments.startPreparation": done, "instruments.cancelPreparation": { ...done, message: "cancelled" },
     "probes.list": { probes: [] }, "manifolds.drowseArchiveList": { packs: [{ primary: "local/example" }] },
+    "instruments.activations": { layers: [3], start: 1, stop: 3, width: 2, site: "out", steering: null, total: 3, prompt_length: 2, tokens: [], data: Float32Array.of(3, 4, 0, 1) },
     "manifolds.drowseArchiveExport": new Blob(["exported archive"]),
   })[method] ?? { dispatched: method, provenance: "fixture-evidence" };
   const calls = [];
@@ -120,6 +128,7 @@ export async function runServiceActionCases({ server, tools, validateInput, JobR
       if (tool.name === "drowse_delete_node") assert.ok(calls.findIndex(call => call.method === "tree.navigate") < calls.findIndex(call => call.method === "tree.delete"), "active subtree moves before deletion");
       if (tool.name === "drowse_read_tree") assert.equal(result.node.tokens[0].measurements.provenance, "captured");
       if (tool.name === "drowse_export_manifold_pack") assert.equal(await getTransferredFile(result.file.file_id).text(), "exported archive");
+      if (tool.name === "drowse_read_activations") assert.deepEqual([result.lengths, result.values, result.data], [[[5, 1]], [[[3, 4], [0, 1]]], undefined], "lengths and numbers by layer and position");
       if (tool.name === "drowse_prepare_instrument") assert.equal(result.status.progress.current, 5, "job completion contains the authoritative backend status");
 
       const [service, member] = method.split(".");

@@ -12,6 +12,7 @@ import {
 } from "../src/hosted/runtime/chunkRecovery";
 import { startTheme } from "../src/lib/theme";
 import { initializeInputModality } from "../src/lib/inputModality";
+import { browserAsks, offerScript, startTools } from "../src/lib/webmcp/loader";
 import { followThemeColor } from "../src/hosted/ui/themeColor.svelte";
 // Logprob first (its faces, tokens and base), then the dashboard's globals, then the site's own.
 import "@stdlogits/logprob/logprob.css";
@@ -23,11 +24,8 @@ if (!target) throw new Error("drowse hosted: #app element missing in index.html"
 startTheme();
 followThemeColor();
 initializeInputModality();
-// WebMCP is ~50 KB and inert without the browser's experimental model context, so load it on demand.
-// It must start before any route mounts, because app routes attach their tools to the running adapter.
-const webMcpReady = "modelContext" in document || "modelContext" in navigator
-  ? import("../src/lib/webmcp").then(({ startWebMcp }) => startWebMcp(true)).catch(() => undefined)
-  : undefined;
+// The page's tools (lib/webmcp) load at once only in a browser that asks a page for them.
+const toolsStarted = browserAsks() ? startTools().catch(() => undefined) : undefined;
 const path = window.location.pathname.replace(/\/+$/, "") || "/";
 // Indexing policy lives in the static HTML: prerendered pages are indexable, while the app shell
 // and the not-found page already carry `noindex, follow`.
@@ -147,7 +145,8 @@ function mountReplacingPrerender(component: Parameters<typeof mount>[0], props: 
   return mounted;
 }
 
-await webMcpReady;
+await toolsStarted;
+if (path === "/app" && component) offerScript();
 let app = null;
 if (component) {
   completeChunkRecovery("bootstrap");

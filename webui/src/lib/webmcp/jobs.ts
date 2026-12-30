@@ -112,6 +112,17 @@ export class JobRegistry {
 
   get(id: string): JobSnapshot { return this.copy(this.require(id)); }
 
+  /** The job once it has ended, or as it is after `ms`. */
+  async settled(id: string, ms = Infinity, signal?: AbortSignal): Promise<JobSnapshot> {
+    const until = performance.now() + ms;
+    for (;;) {
+      const job = this.get(id);
+      if (terminal(job.state) || performance.now() >= until) return job;
+      signal?.throwIfAborted();
+      await new Promise((done) => setTimeout(done, 60));
+    }
+  }
+
   list(): JobSnapshot[] { return [...this.records.values()].map((record) => this.copy(record)); }
 
   checkpoint(id: string, result: unknown): void {

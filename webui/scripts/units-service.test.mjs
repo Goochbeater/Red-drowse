@@ -180,6 +180,16 @@ try {
   assert.equal(broken.seen.fetched.filter((name) => name === matrices[1]).length, 2);
   assert.deepEqual(await read(broken.service, 5), expected[1]);
 
+  // The residual stream itself: the same numbers whatever the run of positions, and a text by itself as the node it would be.
+  const whole = await ready.service.request("activations", [{ nodeId: "node" }, {}]), count = whole.stop, width = whole.width;
+  assert.deepEqual([whole.layers, whole.start, count, whole.tokens.length, whole.data.length], [[...Array(model.blocks.length).keys()], 0, whole.total, count, model.blocks.length * count * width]);
+  const part = await ready.service.request("activations", [{ nodeId: "node" }, { layers: [1], start: 2, stop: 5 }]);
+  assert.deepEqual([...part.data], [...whole.data.subarray((count + 2) * width, (count + 5) * width)]);
+  await assert.rejects(ready.service.request("activations", [{}, {}]), /one node or one text/);
+  await assert.rejects(ready.service.request("activations", [{ text: "a" }, {}]), /reads nodes only/);
+  await assert.rejects(ready.service.request("activations", [{ nodeId: "node" }, { start: count }]), /below stop/);
+  await assert.rejects(ready.service.request("activations", [{ nodeId: "node" }, { site: "in" }]), /site must be/);
+
   // A reply's activity is reduced once; another word replays the one row its population is read at.
   const activity = (service, rawIndex, more = {}) => service.request("unitActivity", ["node", { top: 5, rawIndex, ...more }]);
   const holding = fresh();

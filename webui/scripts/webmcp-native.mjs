@@ -82,6 +82,15 @@ try {
   const completed = await finished(page, receipt.data.id);
   assert.equal(completed.state, "completed", JSON.stringify(completed));
   assert.deepEqual(await invoke(page, "drowse_start_generation", { use_composer: true, n: 2, sampling: { seed: 42 }, request_id: "two-siblings" }), receipt);
+  // Any action by its name, waited for, whatever group is selected; one that can't be undone only as its own tool.
+  const byName = await invoke(page, "drowse_run_action", { action: "drowse_top_units", input: { token: "e", k: 1 } });
+  assert.equal(byName.data.state, "completed", JSON.stringify(byName));
+  assert.equal(byName.data.result.hits.length, 1);
+  assert.equal((await invoke(page, "drowse_run_action", { action: "drowse_delete_chat", input: { id: "x" } }, false)).error.code, "call_directly");
+  assert.equal((await invoke(page, "drowse_run_action", { action: "drowse_run_action", input: {} }, false)).error.code, "not_found");
+  assert.equal((await invoke(page, "drowse_run_action", { action: "drowse_set_sampling", input: { temperature: "hot" } }, false)).error.code, "invalid_input");
+  const waited = await invoke(page, "drowse_run_action", { action: "drowse_start_generation", input: { text: "And the sea?" }, wait_seconds: 0 });
+  assert.equal((await invoke(page, "drowse_get_job", { job_id: waited.data.id, wait_seconds: 30 })).data.state, "completed");
   await group(page, "saved");
   const saved = await invoke(page, "drowse_save_chat", { name: "Pirate setup" });
   await invoke(page, "drowse_update_chat", { id: saved.data.chat.id, name: "Captain" });
@@ -115,8 +124,9 @@ try {
 
   const base = await browser.newPage();
   await base.goto(`${origin}/app?layoutFixture=base`);
-  await tool(base, "drowse_start_generation");
+  await tool(base, "drowse_raw_continue");
   assert.equal((await invoke(base, "drowse_get_state")).data.workspace.is_base_model, true);
+  await group(base, "chat");
   await invoke(base, "drowse_set_system_prompt", { text: "Speak like a pirate" }, false);
   await invoke(base, "drowse_start_generation", { text: "Ahoy" }, false);
   await group(base, "raw");
@@ -128,8 +138,7 @@ try {
   const onboarding = await onboardingContext.newPage();
   onboarding.on("dialog", dialog => dialog.accept());
   await onboarding.goto(`${origin}/app?layoutFixture=setup&fixtureInstruments=1`);
-  await tool(onboarding, "drowse_select_tool_group");
-  await group(onboarding, "models");
+  await tool(onboarding, "drowse_list_models");
   const candidates = await until(async () => {
     const { data } = await invoke(onboarding, "drowse_list_models");
     return data.phase === "supported" && data.models.length ? data.models : null;

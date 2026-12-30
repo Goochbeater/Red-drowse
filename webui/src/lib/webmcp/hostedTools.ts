@@ -100,7 +100,7 @@ export function createHostedTools(): AppTool[] {
             const snapshot = shell(context).current();
             if (snapshot.download.phase === "paused") throw new DOMException("The download was paused; call download again to resume verified bytes.", "AbortError");
             if (snapshot.download.phase !== "installed") throw new ToolError("download_incomplete", snapshot.download.reason);
-            return snapshot;
+            return { model_id: selected.id, name: selected.name, type: selected.modelType, download: snapshot.download };
           }
           finally { unsubscribe(); }
         }, { requestId: input.request_id as string | undefined, cancel: () => shell(context).cancelDownload() });
@@ -118,7 +118,7 @@ export function createHostedTools(): AppTool[] {
         if (input.reset_session) confirmAction(`Reset the working session for ${selected.name}? Saved chats are kept separately.`);
         if (selected.fit === "uncertain" || selected.requiresOomRetry) confirmAction(`${selected.name}: ${selected.reason}\nTry loading this model now?`);
         selectVisibleModel(selected.id);
-        return context.jobs.start("model_load", async () => { await shell(context).open(selected.id, { resetSession: input.reset_session === true }); return shell(context).current(); }, { requestId: input.request_id as string | undefined, cancellable: false });
+        return context.jobs.start("model_load", async () => { await shell(context).open(selected.id, { resetSession: input.reset_session === true }); return { model_id: selected.id, name: selected.name, type: selected.modelType, runtime: shell(context).current().runtime.phase }; }, { requestId: input.request_id as string | undefined, cancellable: false });
       },
     }),
     tool({

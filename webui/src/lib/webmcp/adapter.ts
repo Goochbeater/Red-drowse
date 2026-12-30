@@ -64,6 +64,8 @@ export class WebMcpAdapter {
     });
   }
 
+  tool(name: string): AppTool | undefined { return this.tools.get(name); }
+
   describe(name: string): unknown {
     const tool = this.tools.get(name);
     if (!tool) throw new ToolError("not_found", "Unknown action. List actions for this route first.");
@@ -122,7 +124,7 @@ export class WebMcpAdapter {
   }
 
   private schema(tool: AppTool): InputSchema {
-    if (tool.annotations.readOnlyHint) return tool.inputSchema;
+    if (tool.annotations.readOnlyHint || tool.direct) return tool.inputSchema;
     const extend = (schema: InputSchema): InputSchema => ({
       ...schema,
       ...(schema.anyOf ? { anyOf: schema.anyOf.map(extend) } : {}),
@@ -135,14 +137,16 @@ export class WebMcpAdapter {
     return extend(tool.inputSchema);
   }
 
-  async execute(name: string, value: unknown, signal = new AbortController().signal): Promise<unknown> {
-    const epoch = this.dataEpoch;
+  /** `whole`: for a script on the page, which has no use for pages of a long result. */
+  async execute(name: string, value: unknown, signal = new AbortController().signal, whole = false): Promise<unknown> {
+    const epoch = this.dataEpoch, say = (output: unknown) => whole ? JSON.parse(JSON.stringify(output)) as unknown : this.bound(output);
     signal = AbortSignal.any([signal, this.lifetime.signal, this.actionLifetime.signal]);
     try {
       if (this.disposed) throw new ToolError("unavailable", "This page's tools have been disposed. Discover tools again.");
       const tool = this.tools.get(name);
       if (!tool) throw new ToolError("unavailable", "This tool is no longer available. Discover tools again.");
       validateInput(this.schema(tool), value);
+      if (tool.direct) return await tool.execute(structuredClone(value) as Record<string, unknown>, this.options.context(signal));
       const input = structuredClone(value) as Record<string, unknown>;
       const serialized = JSON.stringify(canonicalInput(input));
       if (serialized.length > 2 * 1024 * 1024) throw new ToolError("invalid_input", "Use the file import interface for inputs larger than 2 MiB.");
@@ -163,13 +167,13 @@ export class WebMcpAdapter {
         try {
           const result = await tool.execute(input, context);
           if (this.disposed || epoch !== this.dataEpoch) throw new DOMException("The page context changed during this action.", "AbortError");
-          output = this.bound({ ok: true, data: result ?? null, ...(this.options.revision ? { revision: this.options.revision() } : {}) });
+          output = say({ ok: true, data: result ?? null, ...(this.options.revision ? { revision: this.options.revision() } : {}) });
         } catch (error) {
           output = this.disposed || epoch !== this.dataEpoch
             ? { ok: false, error: { code: tool.annotations.readOnlyHint ? "cancelled" : "reconcile_required", message: "The page context changed during this action. It may have completed; read current state before retrying." } }
-            : this.bound({ ok: false, error: actionError(error) });
+            : say({ ok: false, error: actionError(error) });
         }
-        if (key && fingerprint && !this.disposed && epoch === this.dataEpoch) this.receipts?.finish(key, fingerprint, output);
+        if (key && fingerprint && !this.disposed && epoch === this.dataEpoch) this.receipts?.finish(key, fingerprint, whole ? this.bound(output) : output);
         return output;
       };
       if (tool.annotations.readOnlyHint) return await run();
@@ -206,9 +210,12 @@ export class WebMcpAdapter {
       }
       return await result;
     } catch (error) {
-      return this.bound({ ok: false, error: actionError(error) });
+      return say({ ok: false, error: actionError(error) });
     }
   }
+
+  /** A long answer as an agent gets it, wherever it was made. */
+  paged(value: unknown): unknown { return this.bound(value); }
 
   private trimCalls(): void {
     for (const [key, call] of this.calls) {

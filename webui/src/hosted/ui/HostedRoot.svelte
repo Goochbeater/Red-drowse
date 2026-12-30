@@ -3,7 +3,7 @@
   import { IN, OUT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
   import { keptMode } from "../../lib/appMode";
   import { createShellController } from "../../../hosted/shell-controller";
-  import { mountHostedWebMcp } from "../../lib/webmcp";
+  import { attachTools } from "../../lib/webmcp/loader";
   import { registerPageActions } from "../../lib/webmcp/lifecycle";
   import {
     installHostedController,
@@ -528,7 +528,7 @@
 
   onMount(() => {
     if (!appController) return;
-    const disposeTools = mountHostedWebMcp(appController);
+    const disposeTools = attachTools((tools) => tools.mountHostedWebMcp(appController));
     const disposeActions = registerPageActions({
       state: () => ({ route, recovery: runtimeRecovery ?? workbenchError }),
       home: () => Workbench ? returnToChats("chats") : showHome(),

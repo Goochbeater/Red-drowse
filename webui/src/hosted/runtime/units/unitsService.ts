@@ -23,6 +23,7 @@ import { checkCircuitKnobs, circuit, type CircuitKnobs, type CommonWords } from 
 import { attentionActivity, checkAttentionKind } from "./attentionActivity";
 import { askedWith, requireFitted, siteTraces, tracedBy, writeOf, type FittedUnit, type SiteUnit } from "./fittedUnits";
 import { DEFAULT_LENS_BAND, LENS_CHUNK, round6, type LensBand, type LensFamilyName, type UnitsEmbeddings, type UnitsLens, type UnitsReadContext } from "./lensReads";
+import { readActivations } from "./activations";
 import { checkGridKnobs, headPattern, lensGrid, type LensGridKnobs } from "./lensGrid";
 import { checkActivityOptions, readOn, unitActivity, type HeldActivity, type NodeReplayForward } from "./nodeReplay";
 import { noLensText } from "./referenceContext";
@@ -61,6 +62,7 @@ export const UNITS_SERVICE_METHODS = Object.freeze([
   "lensGrid",
   "circuit",
   "headPattern",
+  "activations",
 ] as const);
 export type UnitsServiceMethod = (typeof UNITS_SERVICE_METHODS)[number];
 
@@ -157,6 +159,8 @@ export interface BrowserUnitsServiceOptions {
   readonly tokenTexts: (tokenIds: readonly number[]) => Promise<string[]>;
   /** `slens/`-family token resolution (`resolve_token(word, family="S")`). */
   readonly resolveToken: (word: string) => Promise<number>;
+  /** The ids the model reads for a text of its own, no chat around it (absent: only nodes are read). */
+  readonly textIds?: (text: string) => Promise<readonly number[]>;
   /** A steerable selector to its per-layer directions (`find`'s selector). */
   readonly resolveSelector?: (selector: string) => Promise<ReadonlyMap<number, Float32Array>>;
   readonly replay: () => UnitsNodeReplayPort | null;
@@ -670,6 +674,8 @@ export class BrowserUnitsService {
         return this.circuit(args[0], args[1], context.onProgress);
       case "headPattern":
         return this.pattern(args[0], args[1], args[2]);
+      case "activations":
+        return this.activations(args[0], args[1]);
     }
   }
 
@@ -826,6 +832,37 @@ export class BrowserUnitsService {
       canThink: node.canThink,
     });
     return { node_id: nodeId, steering: node.steering, ...grid };
+  }
+
+  /** The residual stream at some layers and positions, of a node as it ran or of a text run by itself. */
+  private async activations(value: unknown, more: unknown): Promise<unknown> {
+    const target = optionalRecord(value, "activations target"), options = optionalRecord(more, "activations options");
+    const { backend } = this.requireUnits();
+    if ((target.nodeId === undefined) === (target.text === undefined)) throw badRequest("activations reads one node or one text");
+    const layers = Array.isArray(options.layers)
+      ? options.layers.map((layer) => integer(layer, -1, "layers"))
+      : routeLayerSelector(options.layers);
+    const knobs = {
+      layers, site: (options.site ?? "out") as LensSite,
+      start: options.start === undefined || options.start === null ? null : integer(options.start, 0, "start"),
+      stop: options.stop === undefined || options.stop === null ? null : integer(options.stop, 0, "stop"),
+    };
+    let node: { forward: NodeReplayForward; program: ReplayProgram | null; steering: string | null; canThink: boolean };
+    if (target.text === undefined) {
+      const id = text(target.nodeId, "node id");
+      node = await this.replay().nodeForward(id, null, { steered: bool(options.steered, true, "steered"), raw: bool(options.raw, false, "raw"), label: "session.activations", produced: false });
+    } else {
+      if (typeof target.text !== "string" || target.text === "") throw badRequest("text must be a non-empty string");
+      if (this.options.textIds === undefined) throw badRequest("this runtime reads nodes only");
+      const ids = Int32Array.from(await this.options.textIds(target.text));
+      node = { forward: { ids, promptLength: ids.length, rawIds: new Int32Array(0), spans: [] }, program: null, steering: null, canThink: false };
+    }
+    const { data, ...read } = await readActivations(backend, node.forward, node.program, knobs, node.canThink);
+    const ids = [...node.forward.ids.subarray(read.start, read.stop)], texts = await this.options.tokenTexts(ids);
+    return {
+      ...read, site: knobs.site, steering: node.steering, total: node.forward.ids.length, prompt_length: target.text === undefined ? node.forward.promptLength : null,
+      tokens: ids.map((id, i) => ({ position: read.start + i, token_id: id, token: texts[i] })), data,
+    };
   }
 
   /** What led up to a box of the grid. */

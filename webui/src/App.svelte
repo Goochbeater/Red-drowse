@@ -12,7 +12,7 @@
   import { checkReadingData } from "./lib/stores/readingData.svelte";
   import { APP_MODES } from "./lib/appMode";
   import { registerWorkspaceController } from "./lib/workspaceController";
-  import { loadWebMcp } from "./lib/webmcp/loader";
+  import { attachTools, refreshTools } from "./lib/webmcp/loader";
   import { sessionState } from "./lib/stores/session.svelte";
   import { attachPersistence } from "./lib/stores/persistence.svelte";
   import { manifoldJobs } from "./lib/stores/manifoldJobs.svelte";
@@ -130,16 +130,11 @@
   const webMcpInstruments = $derived(JSON.stringify(sessionState.info?.instruments));
   $effect(() => {
     if (bootStatus !== "ready" || !webMcpModelId) return;
-    const webMcp = loadWebMcp();
-    if (!webMcp) return;
-    let unmount: (() => void) | null = null;
-    let cancelled = false;
-    void webMcp.then(module => { if (!cancelled) unmount = module.mountWorkspaceWebMcp(); });
-    return () => { cancelled = true; unmount?.(); };
+    return attachTools((tools) => tools.mountWorkspaceWebMcp());
   });
   $effect(() => {
     void webMcpInstruments;
-    void loadWebMcp()?.then(module => module.refreshWebMcp());
+    refreshTools();
   });
   $effect(() => {
     if (bootStatus === "ready") return attachPersistence();

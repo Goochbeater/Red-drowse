@@ -21,16 +21,27 @@ description: ${description}
 
 [Drowse](${site}/) is a local language-model interpretability and activation-steering workbench. Open the [browser app](${site}/app) to use its WebMCP tools in a compatible agent browser. The public browser app requires no Drowse account.
 
-WebMCP runs in the page's browser session. It is an experimental browser integration, not a remote MCP URL. Browser support and available models vary. When tools are unavailable, use the visible interface and [site documentation index](${site}/llms.txt).
+If you can run JavaScript in the page, use \`window.drowse\`, which is there in every browser. It waits for long work, answers with whole results and throws errors. \`await drowse.help()\` lists its calls:
+
+\`\`\`js
+await drowse.models()
+await drowse.open("gemma3-270m-instruct-f16", { download: true })
+await drowse.generate("Tell me about your day.", { steering: "0.5 warm", temperature: 0, max_tokens: 60 })
+await drowse.activations("The sea is calm.", { layers: [8, 12] })
+await drowse.vector("sea", { toward: ["The waves roll in."], away: ["The office opens at nine."], layers: [8, 9, 10] })
+await drowse.call("drowse_token_anatomy", { node_id, raw_index: 0 })
+\`\`\`
+
+Otherwise use the page's WebMCP tools, as described below. WebMCP is an experimental browser integration, not a remote MCP URL. Browser support and available models vary. When neither is available, use the visible interface and [site documentation index](${site}/llms.txt).
 
 ## Discover before acting
 
 1. Call \`drowse_get_state({})\` to inspect the current route, runtime, model, capabilities, onboarding state, workspace, jobs, and revision.
 2. Call \`drowse_list_actions({})\` to discover action groups and availability. Inspect an action returned by that list, for example \`drowse_list_actions({action: "drowse_about"})\`, to read its input schema, applicability, and result contract. \`catalogue: true\` includes interface and runtime coverage.
 3. Call \`drowse_explain_control({})\` to list control topics, then request the relevant topic before changing unfamiliar parameters.
-4. Select the relevant group with \`drowse_select_tool_group\`: use \`models\` for model setup, or \`steering\` after a model's workspace is loaded. Then discover the page's tools again through your browser client and invoke the returned typed tool using its current schema.
+4. Run an available action by name with \`drowse_run_action\`, which waits for it. Or select the relevant group with \`drowse_select_tool_group\`: use \`models\` for model setup, or \`steering\` after a model's workspace is loaded. Then discover the page's tools again through your browser client and invoke the returned typed tool using its current schema.
 
-Groups include chat, raw, steering, saved, appearance, models, artifacts, templates, profiles, conversation, analysis, instruments, files, interface, and authoring. Read the current group list from \`drowse_list_actions\`. Selecting a group changes tool discovery; it does not navigate or change model settings. Tools and prerequisites change with the route and runtime. A catalogue entry is not proof that an action is currently executable.
+Groups include chat, raw, steering, saved, appearance, models, artifacts, templates, profiles, conversation, analysis, neurons, instruments, files, interface, and authoring. Read the current group list from \`drowse_list_actions\`. Selecting a group changes tool discovery; it does not navigate or change model settings. Tools and prerequisites change with the route and runtime. A catalogue entry is not proof that an action is currently executable.
 
 ## Read results and finish operations
 
@@ -38,7 +49,7 @@ Tools return \`{ok, data, revision}\` or \`{ok:false, error:{code,message,detail
 
 For mutations, use the current \`expected_revision\` when supplied by the tool schema to avoid overwriting newer human edits. Keep a unique \`request_id\` for each operation. Reuse it only with identical inputs when reconciling an uncertain response, never for a different operation.
 
-Long operations return a job receipt. Retain its ID and call \`drowse_get_job({job_id: "..."})\` until the job is completed, cancelled, failed, or interrupted. This tool only reads status. A queued receipt or one generated sibling is not successful completion of the whole job. Inspect the final result and generated output. Request-ID lookup is also available through \`drowse_get_job({request_id: "..."})\`.
+Long operations return a job receipt. Retain its ID and call \`drowse_get_job({job_id: "..."})\` until the job is completed, cancelled, failed, or interrupted. With \`wait_seconds\` it answers when the job ends. This tool only reads status. A queued receipt or one generated sibling is not successful completion of the whole job. Inspect the final result and generated output. Request-ID lookup is also available through \`drowse_get_job({request_id: "..."})\`.
 
 To stop a job, call \`drowse_cancel_job({job_id: "..."})\` and inspect its subsequent state. Cancelling a browser invocation or status read does not necessarily stop its job. Respect the returned cancellation capability.
 
@@ -48,6 +59,8 @@ Job records may survive a reload in the same tab when browser storage permits. F
 
 - For an ordinary chat style request, inspect and preserve existing system instructions, update them with \`drowse_set_system_prompt\`, then request and inspect a sample with \`drowse_start_generation\`.
 - For explicit activation steering, discover installed artifacts and inspect compatibility with the loaded model before using \`drowse_set_steering\`. Prompts, steering, ablations, and probe readings have different meanings. Read their control reference instead of assuming interchangeable coefficients or units.
+- To steer toward something no installed control covers, name a direction with \`drowse_define_vector\`: numbers for each layer, or texts toward and away. Compare it with an unsteered run, since it carries everything that tells the texts apart.
+- To read the model's own numbers, use \`drowse_read_activations\` on a node or on any text.
 - For comparisons, hold model, prompt, parent, and seed fixed while changing the intended intervention. A seed does not guarantee identical output across devices. Inspect coherence and behavior; no coefficient guarantees a desired style.
 - For base-model continuation, use a textual scaffold with \`drowse_set_raw_buffer\` and \`drowse_raw_continue\`. Raw continuation bypasses system instructions and chat-role headers.
 - Chat names and cast notes are metadata. They do not train a model. Sampling temperature, top-p, and top-k control token selection; they are not factual-quality or persona guarantees.

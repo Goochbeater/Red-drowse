@@ -9,7 +9,7 @@ export const homeSummary = {
     { label: "Choose a model", href: "/app?choose=1", description: "See which models this device can run and how much room they take." },
     { label: "How language models work", href: "https://standardlogits.com", description: "Standard Logits explains models and interpretability: neurons, attention, lenses, steering vectors and sparse autoencoders." },
     { label: "The dashboard and its controls", href: source("README.md#the-dashboard"), description: "Steering, probes, lenses, neurons, the conversation tree and scoring, in the project's README." },
-    { label: "Developers and browser agents", href: "/developers", description: "Discover the WebMCP tools a visiting browser agent can use." },
+    { label: "Developers and browser agents", href: "/developers", description: "Run Drowse from a script or an AI agent." },
     { label: "Privacy and local data", href: "/privacy", description: "What stays on your device and which actions make network requests." },
   ],
 };
@@ -85,21 +85,33 @@ export const htmlGuides = [
 /** Machine-readable only: published as /developers.md, not as an HTML page. */
 const developersGuide = {
   path: "/developers",
-  title: "Drowse for developers: WebMCP browser tools",
-  description: "Use Drowse's experimental WebMCP browser tools: discover the workspace, run and track operations, and check what is available.",
+  title: "Drowse for developers: scripts and browser agents",
+  description: "Run drowse.ai from your own code or an AI agent: generate, steer, read activations, and use its WebMCP tools. No local copy needed.",
   heading: "Drowse for developers and browser agents",
-  intro: "Drowse exposes typed tools to visiting browser agents through experimental WebMCP. The model runs inside the user's browser, and the tools act on the page the user has open.",
+  intro: "drowse.ai/app can be run by a script or an AI agent, on the visitor's own device and without a local copy. Scripts use window.drowse in any browser. Browser agents find typed tools through WebMCP. Both run the page's own actions, and what they do shows on the page.",
   sections: [
     {
+      heading: "Run it from a script",
+      paragraphs: ["Open the app and its console, or run code in the page with an extension, Playwright or Puppeteer. drowse.help() lists the calls. drowse.generate starts each run afresh, so runs can be compared. drowse.activations reads the residual stream at any layer and position. drowse.vector names a direction, given as numbers or as what tells some texts from others, for use in steering expressions. drowse.call runs every other action of the page."],
+      code: "await drowse.open(\"gemma3-270m-instruct-f16\", { download: true })\nconst a = await drowse.activations(\"The sea is calm.\", { layers: [8, 12] })\nconst sea = await drowse.vector(\"sea\", { toward: [\"The waves roll in.\"], away: [\"The office opens at nine.\"], layers: [8, 9, 10] })\nawait drowse.generate(\"Tell me about your day.\", { steering: `0.3 ${sea}`, temperature: 0, max_tokens: 60 })",
+      links: [{ label: "Every call and option", href: source("webui/docs/webmcp.md#from-a-script") }],
+    },
+    {
+      heading: "Connect an agent",
+      paragraphs: ["An agent that can run JavaScript in a page can use window.drowse. Chrome has WebMCP behind chrome://flags/#enable-webmcp-testing. Claude Code and other MCP clients reach the page through Chrome DevTools MCP, which starts a Chrome of its own. Then ask the agent to open https://drowse.ai/app and list the page's WebMCP tools."],
+      code: "claude mcp add drowse -- npx -y chrome-devtools-mcp@latest --categoryExperimentalWebmcp --chrome-arg=--enable-features=WebMCP",
+      links: [{ label: "Chrome DevTools MCP", href: "https://github.com/ChromeDevTools/chrome-devtools-mcp" }],
+    },
+    {
       heading: "Discover the current browser workspace",
-      paragraphs: ["Open the app and load a compatible model before using the workspace example below. Start with state and action discovery, inspect a tool's schema and availability, then select its task group and discover the registered tools again. Public-page and model-onboarding tools are available before a workspace opens; steering tools require the loaded workspace. Selecting a group does not navigate or change model settings."],
+      paragraphs: ["Open the app and load a compatible model before using the workspace example below. Start with state and action discovery, inspect a tool's schema and availability, then run it by name with drowse_run_action, or select its task group and discover the registered tools again. Public-page and model-onboarding tools are available before a workspace opens; steering tools require the loaded workspace. Selecting a group does not navigate or change model settings."],
       code: "drowse_get_state({})\ndrowse_list_actions({})\ndrowse_list_actions({action: \"drowse_set_steering\"})\ndrowse_select_tool_group({group: \"steering\"})\ndrowse_list_actions({group: \"steering\"})",
-      bullets: ["Use drowse_explain_control to inspect units, applicability, defaults, and interactions before changing a setting.", "Groups cover chat, raw completion, steering, saved chats, appearance, models, artifacts, templates, profiles, conversation trees, analysis, instruments, files, interface controls, and authoring. Read the current group list from drowse_list_actions.", "Use drowse_list_actions with catalogue: true to inspect coverage, unavailable operations, and actions requiring a browser interaction."],
+      bullets: ["Use drowse_explain_control to inspect units, applicability, defaults, and interactions before changing a setting.", "Groups cover chat, raw completion, steering, saved chats, appearance, models, artifacts, templates, profiles, conversation trees, analysis, neurons, instruments, files, interface controls, and authoring. Read the current group list from drowse_list_actions.", "Use drowse_list_actions with catalogue: true to inspect coverage, unavailable operations, and actions requiring a browser interaction."],
       links: [{ label: "WebMCP integration guide", href: source("webui/docs/webmcp.md") }, { label: "Tool discovery implementation", href: source("webui/src/lib/webmcp/index.ts") }],
     },
     {
       heading: "Track operations to completion",
-      paragraphs: ["Tools return structured success or error results. Mutation tools accept expected_revision to reject stale edits and request_id to reconcile an uncertain invocation. Reuse a request ID only with identical input. Long operations return a job ID. Read status with drowse_get_job, or request cancellation with drowse_cancel_job.", "Job history may survive a reload in the same tab when browser storage permits. For an interrupted generation, open its original model and call drowse_reconcile_job with the job_id. This checks runtime receipts without repeating generation. It may restore the original system prompt after a comparison, while preserving newer prompt edits. Inspect the returned state and any partial results; reading status alone does not reconcile a job.", "Large-result handles can expire and do not survive reloads. Read their chunks with drowse_read_result before leaving. Preserve existing drafts and act within the user's authorization when sending a contact message or deleting their work."],
+      paragraphs: ["Tools return structured success or error results. Mutation tools accept expected_revision to reject stale edits and request_id to reconcile an uncertain invocation. Reuse a request ID only with identical input. Long operations return a job ID. Read status with drowse_get_job, which waits for the end with wait_seconds, or request cancellation with drowse_cancel_job.", "Job history may survive a reload in the same tab when browser storage permits. For an interrupted generation, open its original model and call drowse_reconcile_job with the job_id. This checks runtime receipts without repeating generation. It may restore the original system prompt after a comparison, while preserving newer prompt edits. Inspect the returned state and any partial results; reading status alone does not reconcile a job.", "Large-result handles can expire and do not survive reloads. Read their chunks with drowse_read_result before leaving. Preserve existing drafts and act within the user's authorization when sending a contact message or deleting their work."],
       links: [{ label: "Job and recovery implementation", href: source("webui/src/lib/webmcp/jobs.ts") }, { label: "Revision and result contracts", href: source("webui/docs/webmcp.md#discovery-and-execution") }],
     },
     {
