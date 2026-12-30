@@ -90,6 +90,9 @@
   $effect(() => { if (!scene || !courses.length) return; const at = [...placed.values()].map(({ line, right }) => `${line | 0}:${right | 0}`).join(); scene.lay(courses, { seconds: at === was ? 0.35 : 1.3, swerve: 0 }); was = at; });
 </script>
 
+<!-- (Its letters and its distance from the page's edge go on changing with the window where it is as wide as it gets.) -->
+<svelte:window onresize={measure} />
+
 {#snippet passage(one: Knot)}
   <div class="knot">
     {#if one.kids.length}<p bind:this={boxes[one.key]} class="text own" class:lit={way.has(one.key)} style={stands(one)}>{#if one.up}<span class="p">{percent(one.p)}</span>{/if}{one.text}</p>

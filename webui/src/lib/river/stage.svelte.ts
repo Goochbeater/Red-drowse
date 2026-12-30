@@ -15,6 +15,7 @@ import { cssColor } from "../cssColor";
 import { dull, ground, panes, standsOver } from "./panes";
 import { film } from "./moves";
 import { atOnce, dim, shed, standing } from "./shed";
+import { byScroll, scrolledBy, scrollersOf } from "./scrolled";
 
 export type { Course, Model };
 export interface Edge { left: number; top: number; right: number; bottom: number }
@@ -138,7 +139,18 @@ export class Stage {
   private held = new Soft([0, 0], 0.26);
   private leaf = new Soft([0], 0.34);
   private clear = false;
+  /** Where on the screen the corner of the canvas was when it was last drawn; what scrolls it, and how far that had been scrolled then. */
   private corner: readonly [number, number] | null = null;
+  private scrollers: Element[] = [];
+  private scrolled: readonly [number, number] = [0, 0];
+  private lies(scene: Scene): void { this.scrollers = scrollersOf(scene.host); this.scrolled = scrolledBy(this.scrollers); }
+  /** The page has been scrolled since, and the picture with it: that is no way its lights have to go. */
+  private follow(scene: Scene): DOMRect {
+    const at = scene.host.getBoundingClientRect(), now = scrolledBy(this.scrollers), from = this.corner;
+    if (from) { const [dx, dy] = byScroll(from, [at.left, at.top], this.scrolled, now); this.corner = [from[0] + dx, from[1] + dy]; }
+    this.scrolled = now;
+    return at;
+  }
   /** How far its light went at the left and at the top, and the ground it was seen on, as it was last drawn. */
   private rim: readonly [number, number] = [0, 0];
   private ground: Float32Array | null = null;
@@ -241,6 +253,7 @@ export class Stage {
     this.scenes = this.scenes.filter((one) => one !== scene);
     scene.still?.remove();
     if (!was) return;
+    if (scene.host.isConnected) this.follow(scene);
     this.dull();
     this.canvas?.remove();
     this.stop?.();
@@ -256,6 +269,7 @@ export class Stage {
     this.stop = null;
     if (!handed) this.dull();
     if (!this.canvas || !scene.host.isConnected) return;
+    this.follow(scene);
     this.river?.draw(0);
     const still = document.createElement("canvas");
     still.width = this.canvas.width;
@@ -282,7 +296,10 @@ export class Stage {
     scene.still = null;
     delete scene.host.dataset.over;
     scene.host.append(canvas);
+    this.lies(scene);
     const size = () => {
+      this.follow(scene);
+      this.lies(scene);
       const w = scene.host.clientWidth || 1, h = scene.host.clientHeight || 1, dpr = devicePixelRatio || 1, same = w === this.box.w && h === this.box.h && dpr === this.dpr;
       this.box = { w, h };
       this.dpr = dpr;
@@ -548,16 +565,16 @@ export class Stage {
     const sliding = [this.pointed, this.held, this.leaf].map((one) => one.step(dt)).some(Boolean);
     // Where there is more room for the light than there was it has it at once. Where there is less, what still stands there goes out first.
     // (Lights that come from another picture, over all of the page, have all of it until most of them are where they are going.)
-    const over = this.given !== null || now < this.flying - 500;
+    const over = this.given !== null || now < this.flying - 500, hard = still || this.anew();
     const wanted = [left, top + (over ? 0 : scene.ceiling ?? 0), scene.wall === null ? this.box.w - right : left + scene.wall, scene.floor === null || over ? this.box.h - bottom : top + scene.floor] as [number, number, number, number], was = this.room ?? wanted, narrowing = 1 - Math.exp(-Math.min(200, now - this.last) / 170);
     // (Unless the light has just come over from another picture: then what lay beyond that one's edge comes to light by and by.)
-    this.room = wanted.map((to, i) => (((i < 2 ? to <= was[i] : to >= was[i]) && now - this.passed > 900) || still || Math.abs(to - was[i]) < 0.7 ? to : was[i] + (to - was[i]) * narrowing)) as [number, number, number, number];
+    this.room = wanted.map((to, i) => (((i < 2 ? to <= was[i] : to >= was[i]) && now - this.passed > 900) || hard || Math.abs(to - was[i]) < 0.7 ? to : was[i] + (to - was[i]) * narrowing)) as [number, number, number, number];
     const closing = this.room.some((at, i) => at !== wanted[i]), glazing = this.glaze(scene, now, dt);
     const hurried = river.busy || this.slid || this.turn !== null || leaping || riding || sliding || closing || glazing || this.stale;
     const every = this.busy ? 32 : hurried ? 1000 / GRADES[this.grade].rate - 4 : 28;
     if (now - this.seen >= every) {
       if (hurried && now - this.seen < 200) this.weigh(now - this.seen);
-      const at = scene.host.getBoundingClientRect(), from = this.corner;
+      const at = this.follow(scene), from = this.corner;
       if (this.turn) {
         const shift = from ? ([from[0] - at.left, from[1] - at.top] as const) : ([0, 0] as const), courses = scene.courses.map(placed), own = courses.find(({ units }) => units), given = own && !still ? this.given?.() : null;
         if (own) this.given = null;
