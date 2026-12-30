@@ -7,6 +7,7 @@
   import UnitTrace from "./UnitTrace.svelte";
   import Shaded from "./Shaded.svelte";
   import UnitMark from "../../lib/ui/UnitMark.svelte";
+  import { glides } from "../../lib/ui/glides";
   import type { FittedPoleJSON } from "../../lib/attention";
   import { UnitLabels } from "../../drawers/token/labels.svelte";
   import { depthTint, depthTint2 } from "../../lib/charts/depth";
@@ -66,7 +67,12 @@
   </button>
 {/snippet}
 
-<div class="unit" style:--tint={tint}>
+{#snippet room(wide: number[])}{#each wide as w, i (i)}<span class="tk" style:width="{w}px">&nbsp;</span>{/each}{/snippet}
+{#snippet blank(sign: string)}
+  <div class="lrow blank" aria-hidden="true"><b class="sign">{sign}</b>{#each [[44, 60, 38], [66, 52, 58]] as wide, i (i)}<span class="cell"><span class="toks">{@render room(wide)}</span><small>&nbsp;</small></span>{/each}</div>
+{/snippet}
+
+<div class="unit" style:--tint={tint} use:glides>
   <header>
     <div class="top"><h2 class="dw-title"><UnitMark kind={ref.kind} {tint} fitted={made} size={16} />{unitTitle(id)}</h2>{#if made}<a class="out" href={topicPage("privileged-basis")} target="_blank" rel="noopener">Why it is synthetic<Icon name="external" /></a>{:else if link}<a class="out" href={link} target="_blank" rel="noopener">Open in Neuron Lens<Icon name="external" /></a>{/if}</div>
     <div class="dw-facts">
@@ -84,10 +90,12 @@
     </div>
   </header>
 
-  {#if read}
-    <section class="labels" aria-label="On ordinary text">
+  {#if !read && loaded?.status === "error"}
+    <div class="dw-row"><span class="meta">{loaded.error}</span>{#if !loaded.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
+  {:else}
+    <section class="labels" aria-label="On ordinary text" aria-busy={!read}>
       <div class="lrow heads"><span></span><span class="head">{fires}</span><span class="head">{ends}</span><span class="head num">Top</span>{#if made}<span class="head num">Often</span>{/if}</div>
-      {#each read.poles as one (one.pole)}{@render row(one)}{/each}
+      {#if read}{#each read.poles as one (one.pole)}{@render row(one)}{/each}{:else}{#each ["+", "−"] as sign (sign)}{@render blank(sign)}{/each}{/if}
       {#if made}<span class="meta credit">Independent components of {ref.kind === "ov" ? "the head's output" : ref.kind === "q" ? "the head's queries" : "the head's keys"} on ordinary text. Added back together they are exactly what it computes.</span>
       {:else}{#each ["+", "-"] as const as side (side)}{@const own = told?.[side]}{#if own?.key || own?.query}<span class="meta credit">{side === "+" ? "+" : "−"} side on Neuron Lens: {[own.key && `keys on ${own.key}`, own.query && `queries for ${own.query}`].filter(Boolean).join(" · ")}{typeof own.confidence === "number" ? ` (${own.confidence}% sure)` : ""}</span>{/if}{/each}{/if}
     </section>
@@ -97,11 +105,9 @@
         <div class="dw-sec-head"><h3 class="head" id="fit-writes">Writes</h3><span class="meta">{lensText(primary)}</span></div>
         <Swap key="{id}|{pole}">{#if primary.absent}<span class="meta">No lens reads this layer here.</span>{:else}<div class="toks wide">{#each mergedTokens(primary.tokens) as t, i (`${i}:${t.token}`)}<Token token={t.token} count={t.count} {i} />{/each}</div>{#if !other.absent && other.tokens.length}<div class="other"><span class="meta">{lensText(other)}</span><div class="toks wide">{#each mergedTokens(other.tokens).slice(0, 6) as t, i (`${i}:${t.token}`)}<Token token={t.token} count={t.count} {i} />{/each}</div></div>{/if}{/if}</Swap>
       </section>
+    {:else if !read && ref.kind === "ov"}
+      <section class="dw-sec" aria-hidden="true"><div class="dw-sec-head"><h3 class="head">Writes</h3></div><div class="toks wide">{@render room([72, 56, 84, 64, 48, 76])}</div></section>
     {/if}
-  {:else if loaded?.status === "error"}
-    <div class="dw-row"><span class="meta">{loaded.error}</span>{#if !loaded.never}<button type="button" class="dw-text" onclick={retryUnits}>Try again</button>{/if}</div>
-  {:else}
-    <i class="ghost" aria-hidden="true"></i>
   {/if}
 
   {#if reply && (trace || activity?.status === "loading" || activity?.status === "error")}
@@ -152,6 +158,7 @@
   .here b { color: var(--ink); font-weight: 600; }
   .here .tok { padding: 2px 6px; border: 0; border-radius: var(--r-chip); background: var(--wash); color: var(--ink); font: inherit; cursor: pointer; }
   .dw-sec-head { align-items: center; min-height: 28px; flex-wrap: wrap; }
+  .blank .tk, .wide > .tk { background: color-mix(in oklab, var(--tint) 8%, var(--paper)); }
   .ghost { display: block; height: 112px; border-radius: var(--r-box); background: var(--wash); }
   @container unit (max-width: 520px) {
     .lrow { grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr); gap: var(--s3); }

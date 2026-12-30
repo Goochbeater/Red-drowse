@@ -391,6 +391,42 @@ async function inspectBaseToken(page: Page): Promise<Locator> {
   return token;
 }
 
+test("another unit in the Units room takes the place of the one before in one step", async ({ page }) => {
+  await openLayoutWorkbench(page);
+  await sendMessage(page, "Why does ice float?");
+  await waitForReply(page);
+  // (The test model answers at once, where a real one takes a tenth of a second.)
+  await page.evaluate(async (url) => {
+    const { runtimeClient } = await import(url), own = runtimeClient.instruments;
+    for (const name of ["unitRead", "unitActivity"]) { const ask = own[name]?.bind(own); if (ask) own[name] = async (...what: unknown[]) => { await new Promise((done) => setTimeout(done, 110)); return ask(...what); }; }
+  }, sourceUrl("lib/runtime/client.ts"));
+  await selectRoom(page, "Units");
+  const { results, selected } = room(page), title = selected.getByRole("heading", { level: 2 });
+  for (const kind of ["Neurons", "Attention"]) {
+    await page.getByRole("group", { name: "Units", exact: true }).getByRole("button", { name: kind, exact: true }).click();
+    const rows = results.getByRole("button", { name: /^L[0-3](n|k|q|ov)\d+/ });
+    await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(title).toHaveText(new RegExp(kind === "Neurons" ? "^L\\dn" : "^L\\d(k|q|ov)"));
+    await expect(selected.getByRole("heading", { name: "On this conversation" })).toBeVisible();
+    await page.waitForTimeout(500);
+    for (const i of [2, 1]) {
+      const before = (await title.innerText()).trim();
+      await page.evaluate(() => {
+        const own = window as unknown as { seen: string[]; look: number }, box = document.querySelector('[aria-label="Selected unit"]')!, told = () => {
+          const own_ = box.querySelector("h2")?.textContent?.trim() ?? "unnamed", filled = box.querySelectorAll("header b").length > 1 && box.querySelector(".toks") && !box.querySelector(".blank, .ghost, .ghost-tok, .ghost-plot") ? "whole" : "empty";
+          own.seen.push(`${own_} ${filled}`); own.look = requestAnimationFrame(told);
+        };
+        own.seen = []; told();
+      });
+      await rows.nth(i).click();
+      await expect(title).not.toHaveText(before);
+      await page.waitForTimeout(400);
+      const seen = await page.evaluate(() => { const own = window as unknown as { seen: string[]; look: number }; cancelAnimationFrame(own.look); return own.seen; });
+      expect(seen.filter((one, k) => one !== seen[k - 1])).toEqual([`${before} whole`, `${(await title.innerText()).trim()} whole`]);
+    }
+  }
+});
+
 test("a model without unit sites refuses every unit read with the lock's refusal", async ({ page }) => {
   await continueBaseText(page);
   // Through the dashboard's own runtime client: each read, and labels (which check each unit

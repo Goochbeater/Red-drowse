@@ -8,6 +8,8 @@
   // and for a head where it looks (HeadPattern). "Hide hub tokens" ranks every read by the layer-contrastive z, so the
   // tokens every unit of the layer reads drop out. It is the inspector's view of a unit and the Units room's.
   import { bytesText } from "../../lib/bytes";
+  import { glides } from "../../lib/ui/glides";
+  import { held } from "../../lib/ui/held.svelte";
   import { Icon, MorphText, Segmented, Switch, Swap, Token, formatValue } from "@stdlogits/logprob";
   import UnitTrace from "./UnitTrace.svelte";
   import Shaded from "./Shaded.svelte";
@@ -49,24 +51,32 @@
   import { UNIT_NOUNS, canPush, isPoled, isTapped, type UnitTerm } from "../../lib/unitTerms";
   import type { UnitLabelJSON, UnitPlaceJSON, UnitReadJSON } from "../../lib/types";
 
-  let { id, lean = null }: {
+  let { id: pressed, lean: leaning = null }: {
     id: string;
     /** The side to open on while its firing here is still being read (a list that knows which side fired says so). */
     lean?: "+" | "-" | null;
   } = $props();
 
+  // It stays with the unit before until this one has been read, so that the page doesn't fall in and fill again at every press.
+  const next = $derived({ id: pressed, lean: leaning }), nextRef = $derived(parseUnit(pressed)), nextNone = $derived(nextRef ? absentUnit(nextRef, sessionState.info?.architecture, fitsAttention()) : null), nextMade = $derived(nextRef !== null && !nextNone && madeOf(nextRef));
+  const nextReply = $derived(unitActivityAvailable() && nextRef && (nextMade || nextRef.kind === "mlp" || nextRef.kind === "head") ? tokenCursor.reply?.nodeId ?? latestReply()?.nodeId ?? null : null);
+  $effect(() => { if (genStatus.active || nextNone) return; requestUnitRead(pressed, nextMade || hideHubs); if (nextReply) requestNodeActivity(nextReply, { units: [pressed], top: 1 }); });
+  const here_ = (own: { status: string } | null): boolean => own !== null && own.status !== "loading";
+  const shown_: { readonly now: { id: string; lean: "+" | "-" | null } } = held(() => next, (): boolean => nextNone !== null || (here_(unitRead(pressed, nextMade || hideHubs)) && (!nextReply || here_(nodeActivity(nextReply, { units: [pressed], top: 1 })))));
+  const id = $derived(shown_.now.id), lean = $derived(shown_.now.lean);
   const ref = $derived(parseUnit(id));
   const poled = $derived(ref ? isPoled(ref.kind) : true);
   const isHead = $derived(ref?.kind === "head");
   /** The side the person chose for this unit; until then the view reads the side that fired here. */
   let chosen = $state.raw<{ id: string; pole: "+" | "-" } | null>(null);
   const pole = $derived.by((): "+" | "-" => (!poled ? "+" : chosen?.id === id ? chosen.pole : term === "plus" ? "+" : term === "minus" ? "-" : trace ? peakPole(trace) : lean ?? "+"));
-  let hideHubs = $state(true);
+  let hideHubs = $state(true), tall = $state(0);
 
   $effect(() => { if (!unitsState.catalogRead) void loadCatalog(); });
   const none = $derived(ref ? absentUnit(ref, sessionState.info?.architecture, fitsAttention()) : null);
   /** One told by the words it was seen with has a view of its own: one that was fitted to a head without any, or one of the model's own queries and keys. */
-  const made = $derived(ref !== null && !none && fitsAttention() && (ref.kind === "qk" || ref.kind === "q" || ref.kind === "k" || isFitted(ref, sessionState.info?.architecture)));
+  function madeOf(own: NonNullable<ReturnType<typeof parseUnit>>): boolean { return fitsAttention() && (own.kind === "qk" || own.kind === "q" || own.kind === "k" || isFitted(own, sessionState.info?.architecture)); }
+  const made = $derived(ref !== null && !none && madeOf(ref));
   $effect(() => { if (!genStatus.active && !none && !made) requestUnitRead(id, hideHubs); });
   const loaded = $derived(unitRead(id, hideHubs));
   /** The read in the other hub mode stands in while this one loads, so the switch never blanks. */
@@ -195,7 +205,7 @@
 {/snippet}
 
 {#if made}<FittedView {id} {lean} />{:else}
-<div class="unit" style:--tint={tint ?? undefined}>
+<div class="unit" style:--tint={tint ?? undefined} use:glides>
   {#if none}<header><div class="top"><h2 class="dw-title">{unitTitle(id)}</h2></div><p class="meta">{none}</p></header>{:else}
   <header>
     <div class="top">
@@ -246,6 +256,8 @@
         {#if ref?.kind !== "expert" && !loaded?.never}<span class="hubs"><Switch checked={hideHubs} onchange={(on) => (hideHubs = on)} label="Hide hub tokens" hint="Leave out the tokens every unit of the layer reads" /></span>{/if}
       </div>
     </div>
+    <!-- (While the next one is read there is as much room as the one before took.) -->
+    <div bind:clientHeight={tall} style:min-height={!read && tall && loaded?.status !== "error" ? `${tall}px` : undefined}>
     {#if read && columns.length === 0}
       <span class="meta">An expert is read by its firing; its neurons each have their own view.</span>
     {:else if read}
@@ -273,6 +285,7 @@
         {#each [0, 1] as k (k)}<div class="group"><i class="ghost-head"></i><div class="toks">{#each [56, 72, 48, 64, 80, 52] as w, j (j)}<i class="ghost-tok" style:width="{w}px"></i>{/each}</div></div>{/each}
       </div>
     {/if}
+    </div>
   </section>
 
   {#if reply && (trace || activity?.status === "loading" || activity?.status === "error")}
