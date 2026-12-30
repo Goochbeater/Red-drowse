@@ -42,6 +42,7 @@
     type AppMode,
     type SimpleSurface,
   } from "./lib/stores/mode.svelte";
+  import { followViews } from "./lib/stores/viewHistory.svelte";
   import { clearConversationOpen, peekConversationOpen } from "./lib/conversationOpen";
   import { newerWorkspaceDraft, readWorkspaceDraft } from "./lib/workspaceDraft";
   import { containTab, focusOpener, returnFocus, tabStops } from "./lib/focusTrap";
@@ -138,6 +139,9 @@
   });
   $effect(() => {
     if (bootStatus === "ready") return attachPersistence();
+  });
+  $effect(() => {
+    if (bootStatus === "ready") return followViews();
   });
   // (Fetched once the app has come to rest, so that the menu's first Settings opens with everything in it.)
   $effect(() => { if (bootStatus !== "ready") return; const timer = setTimeout(() => void loadDrawer("settings").catch(() => {}), 2500); return () => clearTimeout(timer); });

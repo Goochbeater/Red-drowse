@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** How far down which text was, when it was last on screen: Back finds it there again. */
+  let lately = { root: "", top: 0 };
+</script>
+
 <script lang="ts">
   // The page of a model that goes on with a text. The text is all there is on it: it is written where it stands, and the
   // model goes on right where the writing stops. What can be done with what it wrote last stands under its end. Before
@@ -18,6 +23,7 @@
   import { sheet } from "../../lib/ink/change";
   import { stir } from "../../lib/river/panes";
   import { Follow } from "../../lib/writing/follow";
+  import { viewHistory } from "../../lib/stores/viewHistory.svelte";
   import { page, stillThere } from "../../lib/writing/page.svelte";
   import { after, type Stand } from "../../lib/writing/crossing";
   import { textOf } from "../../lib/writing/spans";
@@ -154,11 +160,13 @@
     const root = loomTree.root_id;
     if (!high || !root || root === opened) return;
     opened = root;
-    still = true;
+    const { top: far } = lately, again = untrack(() => viewHistory.returning) && lately.root === root;
+    still = !again;
     untrack(() => void tick().then(tick).then(() => {
       const { opens } = page;
       set = true;
       page.opens = null;
+      if (again && !genStatus.active) { scroller.scrollTop = far; return; }
       if (simpleUi.reading || genStatus.active || !text) return;
       const by = ends();
       if (by > 0) scroller.scrollTop += by;
@@ -310,7 +318,7 @@
   {#if rests}<Rest top={bed} bottom={high - foot} {foot} beside={beside ? Math.max(0, place.w - place.read.left) : 0} />{/if}
   <!-- (A press beside the text or under it writes on at its end. By keys the text itself is where one writes.) -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <div bind:this={scroller} class="scroller" data-own-place={simpleUi.reading || genStatus.active ? "" : undefined} role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => { follow.scrolled(); down = scroller.scrollTop > 6; }} onwheel={(event) => { if (event.deltaY < 0) { if (genStatus.active) follow.up(); else follow.stop(); } }} ontouchmove={() => { if (!genStatus.active) follow.stop(); else if (ends() > 28) follow.up(); }}
+  <div bind:this={scroller} class="scroller" data-own-place={simpleUi.reading || genStatus.active ? "" : undefined} role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => { follow.scrolled(); down = scroller.scrollTop > 6; lately = { root: loomTree.root_id ?? "", top: scroller.scrollTop }; }} onwheel={(event) => { if (event.deltaY < 0) { if (genStatus.active) follow.up(); else follow.stop(); } }} ontouchmove={() => { if (!genStatus.active) follow.stop(); else if (ends() > 28) follow.up(); }}
     onclick={(event) => { if ((event.target === scroller || event.target === column) && getSelection()?.isCollapsed) text.write(); }}>
     <div bind:this={column} class="column" class:grows style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 48}px">
       {#if fresh}<div class="head" bind:clientHeight={headHigh} in:fadeIn={{ delay: 120 }} out:fadeOut={{ duration: 180 }}><Head /></div>{/if}

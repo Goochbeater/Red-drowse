@@ -13,7 +13,7 @@ import { handheld } from "../handheld";
 import { night, onNight } from "../night";
 import { cssColor } from "../cssColor";
 import { dull, ground, panes, standsOver } from "./panes";
-import { film } from "./moves";
+import { film, wasBrought } from "./moves";
 import { atOnce, dim, shed, standing } from "./shed";
 import { byScroll, scrolledBy, scrollersOf } from "./scrolled";
 
@@ -166,7 +166,7 @@ export class Stage {
   /** The window has just got another size. (Whoever lays a picture out for it may hear of that before this does.) */
   private anew(): boolean {
     if (innerWidth !== this.window[0] || innerHeight !== this.window[1]) { this.window = [innerWidth, innerHeight]; this.sized = performance.now(); }
-    return performance.now() - this.sized < 260;
+    return performance.now() - this.sized < 260 || wasBrought();
   }
   /** Where the light is whole now, in px of the canvas. */
   private room: [number, number, number, number] | null = null;
@@ -401,9 +401,9 @@ export class Stage {
   turned(scene: Scene, { seconds = 1.1, swerve = 1 }: Lay): void {
     if (scene !== this.top) return;
     // (Lights that are on their way from another picture keep to it: only where they arrive is moved.)
-    if (performance.now() < this.flying && scene.courses.some(({ units }) => units)) { this.moved(scene); return; }
+    if (!wasBrought() && performance.now() < this.flying && scene.courses.some(({ units }) => units)) { this.moved(scene); return; }
     // (Where a window gets another size, everything on it is at its new place at once.)
-    if (this.anew() && !this.turn?.fresh && this.river && !this.river.empty) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); return; }
+    if (wasBrought() || (this.anew() && !this.turn?.fresh && this.river && !this.river.empty)) { this.turn = { seconds: 0.001, swerve: 0, fresh: false }; this.wake(scene); return; }
     this.turn = { seconds: Math.max(seconds, this.turn?.fresh ? 1.5 : 0), swerve, fresh: this.turn?.fresh ?? false };
     this.wake(scene);
     // (Where lights are brought along, they are to be seen at every moment.)

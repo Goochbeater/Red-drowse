@@ -20,6 +20,10 @@ export const passing = (now: number): boolean => now - scrolled < 60;
 export const sizing = (now: number): boolean => now - sized < 60;
 /** Be told each time the page goes by, or gets another size. */
 export function onPassing(tell: () => void): () => void { told.add(tell); return () => { told.delete(tell); }; }
+let swiped = -1e9;
+/** The browser has moved the page here itself, as an iPhone does when somebody swipes back from its edge: everything is where it is to be from the first picture. */
+export function brought(): void { swiped = performance.now(); }
+export const wasBrought = (): boolean => performance.now() - swiped < 700;
 /** Whether it is time to look again at what was looked at `then`: once for each picture of the page at most, whoever asks. */
 export const due = (now: number, then: number, seldom = 250): boolean => (film.exact ? now !== then : now - then > (unsettled(now) ? 5 : seldom));
 /** Be told of every other sign of life. */

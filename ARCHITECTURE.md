@@ -448,5 +448,8 @@ Change the narrowest owner first:
   (`browser-runtime/README.md`).
 - **How something is drawn**: the courses its view lays, then the engine. Look at it in light and in
   plain lines, on a phone, and while it changes.
+- **What Back undoes**: `webui/src/lib/viewSteps.ts` says which changes of the view are steps,
+  `lib/stores/viewHistory.svelte.ts` puts a step's view up again. A new panel or view of the
+  Simple view needs its part of `Stand`, or Back passes it by.
 - **A sampling field**: recipes save every field, so a new one changes saved chats and the
   runtime contract.

@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** How far down which conversation was, when it was last on screen: Back finds it there again. */
+  let stood = { path: "", top: 0 };
+</script>
+
 <script lang="ts">
   // The conversation: what was asked and what came back, in one column that keeps its width whether or not a reading is
   // open beside it. Every reply can be asked for again, gone on with, compared and shared; the ways it could have gone
@@ -19,6 +24,7 @@
   import { sheet } from "../../lib/ink/change";
   import { inMenu } from "../../lib/simple/menu";
   import { heldAgainst } from "../../lib/simple/versus";
+  import { viewHistory } from "../../lib/stores/viewHistory.svelte";
   import Glows, { type Glow } from "./Glows.svelte";
   import Reply from "./Reply.svelte";
 
@@ -90,6 +96,7 @@
   onDestroy(() => cancelAnimationFrame(frame));
 
   function scrolled(): void {
+    stood = { path, top: scroller.scrollTop };
     if (frame) return;
     const by = below();
     if (by <= 24) away = false; else if (by > 96) away = true;
@@ -124,7 +131,9 @@
   $effect(() => {
     if (!turns.length || !high || !other) return;
     other = false;
+    const { top } = stood, again = untrack(() => viewHistory.returning) && stood.path === path;
     untrack(() => void tick().then(tick).then(() => {
+      if (again && !genStatus.active) { scroller.scrollTop = Math.min(end(), top); return; }
       const question = column?.querySelector<HTMLElement>(`[data-turn-key="t${turns.findLastIndex(({ role }) => role === "user")}"]`);
       if (!question || simpleUi.reading || genStatus.active) return;
       scroller.scrollTop = Math.min(end(), question.offsetTop - parseFloat(getComputedStyle(column).paddingTop));

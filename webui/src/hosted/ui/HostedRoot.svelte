@@ -15,6 +15,7 @@
   import DoorHeader from "./DoorHeader.svelte";
   import { begun, view } from "./door.svelte";
   import { carry, gather, passes, settled } from "./passover";
+  import { leaveSteps, stepOf } from "../../lib/viewSteps";
   import { handover } from "../../lib/handover.svelte";
   import Sheet from "../../lib/ink/Sheet.svelte";
   import { pictures } from "../../lib/river/stage.svelte";
@@ -140,6 +141,7 @@
   async function letGo(): Promise<void> {
     if (disposed || reloading || !Workbench) return;
     try { await flushConversationAutosave(); } catch { /* (It keeps what it had.) */ }
+    await leaveSteps();
     put();
     showModels(undefined, undefined, "replace");
     await tick();
@@ -276,8 +278,13 @@
   }
 
   function onPopState(event: PopStateEvent): void {
-    if (disposed || reloading || entryView === "resolving") return;
+    if (disposed || reloading) return;
     const url = new URL(window.location.href);
+    // (After a reload the browser still takes the homepage before it for a step of this page, which doesn't have it: it is loaded.)
+    if (url.pathname.replace(/\/+$/, "") !== "/app") { window.location.reload(); return; }
+    if (entryView === "resolving") return;
+    // A view of the app from before it was closed: there is nothing to show of it.
+    if (!Workbench && stepOf(event.state)) { window.history.back(); return; }
     const target: EntryView = url.searchParams.get("choose") === "1" ? "models" : "home";
     const sameEntry = entryKey(url.href) === shownEntry;
     shownEntry = entryKey(url.href);
@@ -339,6 +346,7 @@
     try {
       await appController.prepareForReload();
       await flushConversationAutosave();
+      await leaveSteps();
       put();
       if (destination === "models") showModels(modelVariantId ?? undefined, undefined, "replace");
       else showHome("replace");

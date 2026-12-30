@@ -15,6 +15,7 @@
   import { onerow, place as placed, stripped } from "../../lib/simple/place";
   import { modelShape } from "../../lib/simple/modelName";
   import type { Look, Option } from "../../lib/simple/word";
+  import { viewHistory } from "../../lib/stores/viewHistory.svelte";
   import { pictures } from "../../lib/river/stage.svelte";
   import WordReading from "../reading/WordReading.svelte";
   import Loom from "../loom/Loom.svelte";
@@ -268,9 +269,9 @@
   let from: string | null = $state(null);
   $effect(() => { const next = genStatus.active ? null : goesOn; if (next === null) { from = null; return; } const soon = setTimeout(() => { from = next; }, 180); return () => clearTimeout(soon); });
 
-  // A word pressed on a phone is brought above the sheet that comes up. And where the window gets another size, it stays in sight.
+  // A word pressed on a phone is brought above the sheet that comes up. And where the window gets another size, or somebody goes back to it, it stays in sight.
   $effect(() => {
-    const spot = simpleUi.reading, now = sizing;
+    const spot = simpleUi.reading, now = sizing || viewHistory.returning;
     if (!spot || !reading || !(place.narrow || now)) return;
     const from = top + 30, to = place.narrow ? place.read.top - 26 : h - foot - 44;
     void tick().then(() => chat?.bring(spot.turnIdx, spot.channel, spot.tokenIdx, from, to, now));

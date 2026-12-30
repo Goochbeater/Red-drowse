@@ -11,6 +11,7 @@
   import { cellOf } from "../../lib/lensGrid";
   import { Camera } from "../../lib/loom/camera";
   import { look as looks } from "../../lib/look.svelte";
+  import { wasBrought } from "../../lib/river/moves";
   import { along, clamp, longOf, smooth } from "../../lib/river/courses";
   import { threads, type Course, type Scene, type Spot as Mark } from "../../lib/river/stage.svelte";
   import River from "../../lib/river/River.svelte";
@@ -254,7 +255,7 @@
     return [mine || same ? 1.15 : mute ? 0.4 : 0.96, 0];
   }
   /** When something written beside a stream comes: with the light that first runs up it, or by and by. */
-  const comes = (y: number, soonest: number): { delay: number } => ({ delay: Math.max(soonest, reducedMotion() ? 0 : ENTERS * 1000 * (0.12 + 0.72 * heightOf(y)) - (entered ? performance.now() - entered : 0)) });
+  const comes = (y: number, soonest: number): { delay: number } => ({ delay: Math.max(wasBrought() ? 0 : soonest, reducedMotion() || wasBrought() ? 0 : ENTERS * 1000 * (0.12 + 0.72 * heightOf(y)) - (entered ? performance.now() - entered : 0)) });
   /** How far up the light of a word has come, from 0 at its foot to 1 at the word; null: it is there. */
   function risen(position: number, now: number): number | null { const since = rises.get(position); return since === undefined ? null : -0.06 + 1.24 * smooth((now - since) / 1000 / RISES) ** 0.9; }
   const heightOf = (y: number): number => (FOOT - y) / (FOOT + layers * row + HEAD);
@@ -263,7 +264,7 @@
     if (!scene || !laid || !looked) return false;
     // (The streams run in first, all the way up. What joins them comes after.)
     if (!entered) entered = now;
-    const alone = !reducedMotion() && now - entered < ENTERS * 1000;
+    const alone = !reducedMotion() && !wasBrought() && now - entered < ENTERS * 1000;
     const much = reducedMotion() ? 1 : 1 - Math.exp(-dt / 0.1), near = mw / cam.now.zoom, { x } = cam.now, left = x - near, right = x + near, next: Course[] = [];
     let on = false;
     for (const [key, way] of ways) {
@@ -420,7 +421,7 @@
       if (known.has(position)) continue;
       known.add(position);
       const at = words.findIndex((one) => one.position === position);
-      if (!reducedMotion() && at >= from && at <= to && (coming || !spot)) rises.set(position, coming ? (entered || now) + ENTERS * 400 + Math.min(at - from, 14) * 45 : now);
+      if (!reducedMotion() && !wasBrought() && at >= from && at <= to && (coming || !spot)) rises.set(position, coming ? (entered || now) + ENTERS * 400 + Math.min(at - from, 14) * 45 : now);
     }
     shades = new Set(rises.keys());
     wake();

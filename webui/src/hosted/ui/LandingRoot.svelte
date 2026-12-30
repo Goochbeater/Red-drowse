@@ -42,9 +42,10 @@
   }
   /** Back to the homepage is a page of its own again: the app has a model in hand, and lets go of it as any page does that is left. */
   function back(event: PopStateEvent): void {
-    if (!App || location.pathname !== "/") return;
+    // (And forward to the app, after the homepage has been loaded again, is not to one that is here.)
+    if (location.pathname !== (App ? "/" : "/app")) return;
     event.stopImmediatePropagation();
-    location.replace(location.href);
+    location.reload();
   }
   // (Before the app hears of it.)
   onMount(() => { addEventListener("popstate", back, true); return () => removeEventListener("popstate", back, true); });
