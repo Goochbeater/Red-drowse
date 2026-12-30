@@ -531,7 +531,7 @@ def build(
             binding["neutral"], recomputed = published_neutral(core_pack, neutral, inputs)
         if lens is not None and kinds != {"core"}:
             record["lens_bundle_sha256"] = lens.sha256
-            embed = spec.embed_weight.float().to(device)
+            embed = browser.embedding_rows().to(device)
             unembed = spec.unembed_weight.float().to(device)
             keep = token_mask(browser.tokenizer, len(embed), lens.counts, lens.counted["min_count"]).to(device)
             embeddings = EmbeddingStats.build(embed, keep=keep, scale=spec.embed_scale)

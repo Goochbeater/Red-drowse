@@ -18,6 +18,7 @@ import torch
 from convert_q4_artifacts import register_model_code
 from mlc_q4_torch import SOURCE_ARCHITECTURES, build_source_model, build_transformers_model
 from relp.adapters import from_module
+from relp.ops import relp_norm
 from relp.spec import StackSpec
 
 
@@ -32,6 +33,14 @@ class BrowserModel:
     @property
     def device(self) -> torch.device:
         return next(self.model.parameters()).device
+
+    def embedding_rows(self) -> torch.Tensor:
+        """``[V, d]``, fp32: times ``spec.embed_scale``, what each token adds to the residual before
+        block 0.  They are the embedding's rows, but where a norm follows it (Olmicro) every row
+        goes through that norm, as in the forward."""
+        rows, scale = self.spec.embed_weight.float(), self.spec.embed_scale
+        norm = getattr(self.spec, "embed_norm", None)
+        return rows if norm is None else relp_norm(rows * scale, norm) / scale
 
 
 def load_browser_model(directory: Path, device: str = "cpu", model_code: str | None = None) -> BrowserModel:

@@ -141,7 +141,7 @@ def s_reads(
     """Core's S reads: of each block output less its neutral mean, each probe token's score against
     all the tokens the read ranks (``z[forward][layer][probe]``), and each probe word's atom, the
     direction whose product with a covector is the token's score, ``[probes, layers, d]``."""
-    embed = browser.spec.embed_weight.float()
+    embed = browser.embedding_rows()
     ids = torch.tensor([probe["token_id"] for probe in probes])
     centred = (embed[ids] - embed[keep].mean(0)) * browser.spec.embed_scale
     z, atoms = [], []

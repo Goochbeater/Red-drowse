@@ -23,6 +23,7 @@ import fit_lens
 from browser_model import BrowserModel, load_browser_model
 from neutral_pass import neutral_pass
 from relp.adapters import get_layers
+from relp.spec import NormSpec
 from rslens.units import EmbeddingStats
 from tiny_models import HEADS, LAYERS, SPECIALS, WIDTH, write_tiny_checkpoint
 from unit_statistics import Readout, layer_statistics, split_population
@@ -121,6 +122,20 @@ def test_neutral_pass_matches_each_row_run_alone(checkpoints: dict[str, Path], f
             peaks.append(torch.stack(norms))
         torch.testing.assert_close(neutral.head_scale[index], usual_peak(peaks), **close)
     assert neutral.documents == len(rows)
+
+
+def test_embedding_rows_are_what_a_token_adds_to_the_residual(checkpoints: dict[str, Path]) -> None:
+    """A model that norms its embeddings is described by the normed rows: statistics of the raw ones
+    are a thousand times larger, and give every token the same score."""
+    browser = load_browser_model(checkpoints[LENS_FAMILIES[0]])
+    spec = browser.spec
+    assert spec.embed_norm is None and torch.equal(browser.embedding_rows(), spec.embed_weight.float())
+    gain = torch.linspace(0.5, 1.5, WIDTH)
+    normed = dataclasses.replace(browser, spec=dataclasses.replace(
+        spec, embed_scale=7.0, embed_norm=NormSpec(gain, eps=1e-6),
+    ))
+    rows = spec.embed_weight.float() * 7.0
+    close(normed.embedding_rows() * 7.0, rows / rows.pow(2).mean(-1, keepdim=True).add(1e-6).sqrt() * gain)
 
 
 # --------------------------------------------------------------------------- unit statistics
