@@ -7,6 +7,8 @@
   import { closeDrawer } from "../lib/stores.svelte";
   import { getRuntimeManifoldFitMaxIntrinsicDim } from "../lib/runtime/registry";
   import { CONTACT_ADDRESS } from "../lib/contact";
+  import { effectiveRawMode } from "../lib/stores/chat.svelte";
+  import { viewMode } from "../lib/stores/mode.svelte";
 
   // The platform's modifier, so the key hints are right on Linux and Windows too. ``navigator``
   // may be undefined in non-browser tests: fall back to the Mac's.
@@ -16,15 +18,25 @@
   let syntaxOpen = $state(false);
   const manifoldFitMaxDim = getRuntimeManifoldFitMaxIntrinsicDim();
 
-  const places = [
-    { name: "Workbench", what: "The conversation and what you select in it. A token opens layer by layer. With nothing selected you see the instruments." },
-    { name: "Units", what: "The model's neurons on this conversation, token by token. Attention's neurons are among them. Gold ones are synthetic." },
+  const chatOr = <T,>(chat: T, text: T): T => (effectiveRawMode() ? text : chat);
+
+  // Simple and Technical have places and keys of their own, and a base model writes a text where the others chat.
+  const simple = $derived(viewMode.mode === "simple");
+  const places = $derived(simple ? [
+    chatOr({ name: "Chat", what: "Where you write to the model. Press any word of an answer to see its alternatives and the neurons behind it." }, { name: "Text", what: "Your text. The model predicts its next words. Press any word it wrote to see the alternatives and the neurons behind it." }),
+    { name: "Loom", what: `Every branch of the ${chatOr("chat", "text")}. Drag to move and pinch to zoom.` },
+    { name: "Circuits", what: `The neurons that led to each word ${chatOr("of an answer", "the model wrote")}, layer by layer.` },
+    { name: "Neurons", what: `Every neuron of the model, layer by layer. The brighter one is, the harder it fired in ${chatOr("the last answer", "what the model wrote last")}. Gold ones are synthetic.` },
+    { name: "Technical", what: "The same model with all measurements: lenses, probes, single neurons and what the model is made of." },
+  ] : [
+    { name: "Workbench", what: `The ${chatOr("conversation", "text")} and what you select in it. A token opens layer by layer. With nothing selected you see the instruments.` },
+    { name: "Units", what: `The model's neurons on this ${chatOr("conversation", "text")}, token by token. Attention's neurons are among them. Gold ones are synthetic.` },
     { name: "Lens", what: "What each layer has read and what it is disposed to say, token by token." },
     { name: "Probes", what: "The concepts you read by, token by token." },
     { name: "Artifacts", what: "Everything the model is read and steered with: the unit catalog, lenses, probes, templates, roles and SAEs." },
     { name: "Model", what: "The model's shape, what is prepared for it, its health and API access." },
-    { name: "Loom", what: "Every branch of the conversation. Weave shows your text beside its alternatives. Map shows where paths divide. Drag to move and pinch to zoom." },
-  ];
+    { name: "Loom", what: `Every branch of the ${chatOr("conversation", "text")}. Weave shows your text beside its alternatives. Map shows where paths divide. Drag to move and pinch to zoom.` },
+  ]);
 
   const terms: { term: string; def: string; topic?: Topic }[] = [
     { term: "Token", def: "One unit of text for the model: a word, part of one, or punctuation.", topic: "token" },
@@ -40,35 +52,55 @@
     { term: "Captured or replayed", def: "Captured readings were recorded during the original run. Replayed ones are computed later and show their source and steering beside them. An unsteered replay is a separate measurement." },
   ];
 
-  const keys = [
+  const loomKeys = $derived([
+    { keys: ["←", "→", "↑", "↓"], or: true, what: "Moves between passages" },
+    { keys: ["Enter"], what: "Opens the passage" },
+    { keys: ["s"], what: "Stars the passage" },
+    { keys: ["n"], what: "Adds a note" },
+    { keys: ["+", "−"], or: true, what: "Zooms in or out" },
+    { keys: ["0"], what: "Shows the whole loom" },
+    { keys: ["/"], what: `Searches the ${chatOr("conversation", "text")}` },
+  ]);
+  const write = $derived(chatOr({ group: simple ? "Chat" : "Composer", rows: [
+    { keys: ["Enter"], what: "Sends the message" },
+    { keys: ["Shift", "Enter"], what: "Starts a new line" },
+  ] }, simple ? { group: "Text", rows: [
+    { keys: [mod, "Enter"], what: "Continues the text" },
+    { keys: [mod, "Z"], what: "Takes back what the model wrote last" },
+    { keys: [mod === "⌘" ? "⌥" : "Alt", "Enter"], what: "Shows the alternatives of the word at the caret" },
+  ] } : { group: "Composer", rows: [{ keys: [mod, "Enter"], what: "Continues the text" }] }));
+  const keys = $derived<{ group: string; rows: { keys: string[]; or?: boolean; what: string }[] }[]>([
     { group: "Anywhere", rows: [
       { keys: [mod, "K"], what: "Searches everything" },
-      { keys: ["Esc"], what: "Closes a dialog or an open steering term, stops a generation, or clears the selection" },
+      { keys: ["Esc"], what: simple ? "Closes what is open or stops the model" : "Closes a dialog or an open steering term, stops a generation, or clears the selection" },
     ] },
-    { group: "Units, Lens and Probes", rows: [
-      { keys: ["←", "→"], or: true, what: "Moves to the previous or next token, across turns" },
-      { keys: ["Home", "End"], or: true, what: "Moves to the first or last token of the turn's thinking or text" },
-    ] },
-    { group: "Composer", rows: [
-      { keys: ["Enter"], what: "Sends the turn" },
-      { keys: ["Shift", "Enter"], what: "Starts a new line" },
-    ] },
-    { group: "Workbench", rows: [
-      { keys: [mod, "R"], what: "Generates another answer" },
-      { keys: [mod, "E"], what: "Edits the current turn" },
-      { keys: [mod, "B"], what: "Branches from the current turn" },
-      { keys: [mod, "N"], what: "Opens the map navigator" },
-      { keys: [mod, "D"], what: "Deletes the branch and its continuations" },
-    ] },
-    { group: "Loom, while it has focus", rows: [
-      { keys: ["j", "k"], or: true, what: "Moves between alternatives" },
-      { keys: ["h", "l"], or: true, what: "Moves to an earlier turn or its first continuation" },
-      { keys: ["Enter"], what: "Opens the branch" },
-      { keys: ["s"], what: "Stars the turn" },
-      { keys: ["n"], what: "Adds a note" },
-      { keys: ["/"], what: "Searches the conversation" },
-    ] },
-  ];
+    ...(simple ? [write,
+      { group: "Loom", rows: loomKeys },
+      { group: "Circuits", rows: [
+        { keys: ["←", "→"], or: true, what: "Moves between words" },
+        { keys: ["↑", "↓"], or: true, what: "Moves between layers" },
+        { keys: ["+", "−"], or: true, what: "Zooms in or out" },
+      ] },
+      { group: "Neurons", rows: [
+        { keys: ["←", "→", "↑", "↓"], or: true, what: "Moves between neurons" },
+        { keys: ["Page Up", "Page Down"], or: true, what: "Moves a layer up or down" },
+      ] },
+    ] : [
+      { group: "Units, Lens and Probes", rows: [
+        { keys: ["←", "→"], or: true, what: "Moves to the previous or next token, across turns" },
+        { keys: ["Home", "End"], or: true, what: "Moves to the first or last token of the turn's thinking or text" },
+      ] },
+      write,
+      { group: "Workbench", rows: [
+        { keys: [mod, "R"], what: `Generates another ${chatOr("answer", "continuation")}` },
+        { keys: [mod, "E"], what: "Edits the current turn" },
+        { keys: [mod, "B"], what: "Branches from the current turn" },
+        { keys: [mod, "N"], what: "Opens the map navigator" },
+        { keys: [mod, "D"], what: "Deletes the branch and its continuations" },
+      ] },
+      { group: "Loom, while it has focus", rows: loomKeys },
+    ]),
+  ]);
 
   const examples = [
     { expr: "-0.3 deceptive", what: "A light push past the default, toward honesty" },
@@ -106,7 +138,7 @@
         {#each places as place (place.name)}
           <div class="row"><dt>{place.name}</dt><dd>{place.what}</dd></div>
         {/each}
-        {#if manifoldFitMaxDim !== null}
+        {#if !simple && manifoldFitMaxDim !== null}
           <div class="row"><dt>Browser fitting</dt><dd>Up to {manifoldFitMaxDim} dimensions.</dd></div>
         {/if}
       </dl>

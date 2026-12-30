@@ -108,7 +108,9 @@
   .workbench { position: relative; min-width: 0; }
   .dw-thread, .dw-page, .dw-insp { position: relative; }
   /* What scrolls by goes out at both ends rather than being cut. (Its menus and tips are drawn on top of the page, outside of it.) */
-  .loom[hidden], .conversation[hidden] { display: none; }
+  /* (The loom's dialogs are asked for by keys from the conversation too: only its page is away.) */
+  .loom[hidden] { display: contents; }
+  .loom[hidden] > :global(.loom-page), .conversation[hidden] { display: none; }
   .dw-page { align-content: start; height: calc(100dvh - var(--top-h, 68px) - var(--s4)); min-height: 420px; }
   .dw-page { display: flex; flex-direction: column; gap: var(--s4); }
   .conversation, .loom { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }

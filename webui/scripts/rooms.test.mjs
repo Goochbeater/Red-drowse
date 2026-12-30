@@ -192,6 +192,8 @@ try {
 
   // Help names the readout rooms as token by token and Artifacts as where things are prepared.
   const { default: Help } = await server.ssrLoadModule("/src/drawers/HelpDrawer.svelte");
+  const { viewMode } = await server.ssrLoadModule("/src/lib/stores/mode.svelte.ts");
+  viewMode.mode = "technical";
   const help = render(Help).body;
   assert.match(help, /<dt[^>]*>Artifacts<\/dt>\s*<dd[^>]*>Everything the model is read and steered with/);
   // ...and lists the token strip's keys, which the readout rooms share.

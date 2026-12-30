@@ -177,7 +177,7 @@
   <!-- (To a reader of the page a token is a row and a layer a column, as they are in the page.) -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="scroll" bind:this={scroller} role="grid" tabindex="0" aria-label="The lens at every layer and position" aria-rowcount={total} aria-colcount={n + 2} aria-activedescendant={chosen && grid.at(chosen.position) ? `${id}-${chosen.layer}-${chosen.position}` : undefined}
-    onscroll={() => { left = scroller.scrollLeft; tip = null; }} onpointermove={move} onpointerleave={() => { over = null; tip = null; }} onclick={press} onkeydown={keys} style:height="{HEAD + n * row + FOOT}px">
+    onscroll={(event) => { left = event.currentTarget.scrollLeft; tip = null; }} onpointermove={move} onpointerleave={() => { over = null; tip = null; }} onclick={press} onkeydown={keys} style:height="{HEAD + n * row + FOOT}px">
     <div class="sheet" style:width="{axis + total * col}px">
       <div class="axis" aria-hidden="true">
         <span class="end">next</span>

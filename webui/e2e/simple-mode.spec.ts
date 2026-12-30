@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { composer, devUrl, preferView, sourceUrl, storesUrl } from "./workbench-navigation";
+import { composer, devUrl, openMenuItem, preferView, sourceUrl, storesUrl } from "./workbench-navigation";
 
 // The Simple view over the in-page fixture model: a chat, the reading of a word, the loom, Steer,
 // the Chats panel, and the way to Technical and back.
@@ -454,4 +454,39 @@ test("a chat model told to go on with raw text in Technical chats again from Sim
   await page.getByRole("button", { name: "Raw text", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: "Raw text", exact: true })).toHaveCount(0);
+});
+
+test("in Simple the browser keeps its own keys, and Help speaks of what is there", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSimple(page);
+  await ask(page, "Why does ice float?");
+  await page.evaluate(() => { (window as unknown as { taken: boolean[] }).taken = []; window.addEventListener("keydown", (event) => { if (event.ctrlKey && event.key.length === 1) (window as unknown as { taken: boolean[] }).taken.push(event.defaultPrevented); }); });
+  const taken = () => page.evaluate(() => (window as unknown as { taken: boolean[] }).taken.splice(0));
+  for (const key of ["r", "e", "d"]) await page.keyboard.press(`Control+${key}`);
+  expect(await taken()).toEqual([false, false, false]);
+  await expect(conversation(page).getByRole("group", { name: /^Reply\./ })).toHaveCount(1);
+
+  await openMenuItem(page, "Help and shortcuts");
+  const help = page.getByRole("region", { name: "Help reference", exact: true });
+  await expect(help.getByRole("term").first()).toHaveText("Chat");
+  await help.getByRole("button", { name: "Keyboard shortcuts", exact: true }).click();
+  await expect(help).toContainText("Moves between passages");
+  await expect(help).not.toContainText("Generates another answer");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("group", { name: "Interface", exact: true }).getByRole("button", { name: "Technical", exact: true }).click();
+  await expect(composer(page)).toBeVisible();
+  // There they are the workbench's: each opens its dialog over the conversation, and Escape is free again after it.
+  for (const [key, title] of [["e", "Edit turn"], ["b", "Start a branch"], ["d", "Delete branch"]]) {
+    await page.keyboard.press(`Control+${key}`);
+    await expect(page.getByRole("dialog", { name: title, exact: true })).toBeVisible();
+    expect(await taken()).toEqual([true]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  await openMenuItem(page, "Help and shortcuts");
+  await expect(help.getByRole("term").first()).toHaveText("Workbench");
+  await expect(help).toContainText("Generates another answer");
+  await page.keyboard.press("Escape");
+  await expect(help).toHaveCount(0);
 });

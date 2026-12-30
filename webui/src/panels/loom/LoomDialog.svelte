@@ -28,6 +28,7 @@
     loomTree,
     pushToast,
   } from "../../lib/stores.svelte";
+  import { loomUiState } from "../../lib/stores/loomUi.svelte";
   import { fanoutConcepts as flatConcepts, fanoutRecipe, parseStrengthList, resolveNodeIdPrefix } from "./loomCommands";
   import { steerRack } from "../../lib/stores/steering.svelte";
   import { goto } from "../../lib/stores/rooms.svelte";
@@ -184,6 +185,8 @@
   function closeModal(): void {
     const trigger = modalTrigger;
     restoreModalBackground();
+    // (What was asked for by a key is done with, and Escape is free again for whatever is open next.)
+    if (loomUiState.modalRequest.kind !== null) loomUiState.modalRequest = { ...loomUiState.modalRequest, kind: null };
     modal = {
       kind: null,
       nodeId: null,

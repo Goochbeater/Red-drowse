@@ -310,7 +310,7 @@
       openDrawer("load_conversation");
       return;
     }
-    if (genStatus.active && !window.confirm(`Stop the current reply and ${destination === "models" ? "open Models" : "return to Your chats"}? Your conversation will be saved on this device.`)) return;
+    if (genStatus.active && !window.confirm(`Stop ${chatOr("the current reply", "writing")} and ${destination === "models" ? "open Models" : "return to Your chats"}? ${chatOr("Your conversation", "Your text")} will be saved on this device.`)) return;
     returningHome = true;
     try { await (destination === "models" && onmodels ? onmodels() : onhome()); }
     catch (error) {
@@ -430,7 +430,8 @@
       if (action !== "modal" && action !== "none") ev.preventDefault();
       return;
     }
-    if (!mod || ev.shiftKey || route.room !== "workbench") return;
+    // (In Simple they stay the browser's: there ⌘R loads the page again.)
+    if (!mod || ev.shiftKey || isSimple || route.room !== "workbench") return;
     const k = ev.key.toLowerCase();
     const active = loomTree.active_node_id;
     const node = active ? loomTree.nodes.get(active) : undefined;
