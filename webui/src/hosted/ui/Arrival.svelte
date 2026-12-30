@@ -26,7 +26,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import { become, leaves, lookOfButton, lookOfField, lookOfWords, type Look } from "./become";
 
-  let { door, chat = null, live, guidance, missing, onothers, onread }: {
+  let { door, chat = null, live, guidance, missing, onothers, onread, folded = null }: {
     door: Door;
     /** The name of a chat that waits for it. */
     chat?: string | null;
@@ -39,6 +39,8 @@
     onothers: () => void;
     /** To pass the time while it comes in: read a recorded reply. */
     onread: () => void;
+    /** It opens out of its row among all the models: where that had its picture, and the button that was pressed there. (./fold) */
+    folded?: { picture: DOMRect | null; button: Look | null } | null;
   } = $props();
 
   let w = $state(0);
@@ -93,6 +95,10 @@
 
   /** What stands under the name comes together with the sentence there. */
   const COMES = { duration: 300, delay: 90 };
+  /** Until when the model's name is still on its way here from its row: what it goes by comes after that. */
+  // svelte-ignore state_referenced_locally (it opens out as it comes)
+  const until = folded && !reducedMotion() ? performance.now() + 430 : 0, held = (delay = 0) => Math.max(delay, until - performance.now());
+  const comes = (el: Element, { duration, delay }: { duration?: number; delay?: number } = {}): TransitionConfig => fadeIn(el, { duration, delay: held(delay) });
 
   // ---- one thing becomes the next ------------------------------------------------------------------------------
   // The button that was pressed opens out into the field, and the field closes about what was sent.
@@ -115,13 +121,13 @@
     return from || !there ? { duration: 0 } : rise(el, { duration: 260 });
   }
   /** (What is there with the page comes with the page.) */
-  const arrives = (el: Element): TransitionConfig => (there ? rise(el, { duration: 260, delay: 60 }) : { duration: 0 });
+  const arrives = (el: Element): TransitionConfig => (there ? rise(el, { duration: 260, delay: held(60) }) : { duration: 0 });
   // (What is said under the name changes with it.)
   // (Only what has been on the screen goes out: a slow machine may change it before it has drawn it.)
   let said = "", since = 0, drawn = false;
   const draws = () => { drawn = false; requestAnimationFrame(() => requestAnimationFrame(() => { drawn = true; })); };
   $effect.pre(() => { const next = line; if (said && said !== next) untrack(() => { if (words && drawn && performance.now() - since > 120) leaves([words], stage()); }); });
-  $effect(() => { if (said && said !== line && !reducedMotion()) words?.animate([{ opacity: 0 }, { opacity: 1 }], { ...COMES, easing: "ease-out", fill: "backwards" }); if (said !== line) { since = performance.now(); draws(); } said = line; });
+  $effect(() => { if (said && said !== line && !reducedMotion()) words?.animate([{ opacity: 0 }, { opacity: 1 }], { ...COMES, delay: held(COMES.delay), easing: "ease-out", fill: "backwards" }); if (said !== line) { since = performance.now(); draws(); } said = line; });
 
   // ---- the river ----------------------------------------------------------------------------------------------
 
@@ -154,14 +160,44 @@
   let dark = $state(night());
   $effect(() => onNight(() => { dark = night(); }));
   const courses = $derived([{ key: "river", units: true, lights: 0, light: dark ? clamp(((w * high) / 860_000) ** 1.4, 0.26, 1) : 1, sway: clamp(high * 0.02, 2, 9), gather: 1, come: lit, at }]);
+  /** The river as it is in a row's picture of the model: as wide and as high as that. */
+  function small({ left, top, width, height }: DOMRect): typeof courses {
+    const host = scene!.host.getBoundingClientRect();
+    return courses.map((one) => { const own = one.at.slice(), n = own.length / 4; for (let i = 0; i < n; i += 1) { own[4 * i] = left - host.left + width * (i / (n - 1)); own[4 * i + 1] = top - host.top + height / 2; own[4 * i + 2] = height * 0.36; } return { ...one, at: own, sway: 0 }; });
+  }
+  /** Its row has the model from now on: the river draws together into the picture there, and goes out in it. */
+  let gathers = $state(false), fades: Animation | null = null;
+  export function gather(picture: DOMRect | null): void {
+    gathers = true;
+    const light = scene?.host;
+    if (!light || reducedMotion()) return;
+    if (picture) { scene!.ceiling = scene!.floor = null; scene!.lay(small(picture), { seconds: 0.62, swerve: 0 }); }
+    fades = light.animate([{ opacity: 1, easing: "linear" }, { opacity: 1, offset: 0.25, easing: "ease-in" }, { opacity: 0 }], { duration: picture ? 520 : 260, fill: "forwards" });
+  }
+  /** It is come back to before it was gone: the river opens out again from where it is. */
+  export function spread(): void {
+    const light = scene?.host, much = light ? getComputedStyle(light).opacity : "1";
+    fades?.cancel(); fades = null; size = ""; gathers = false;
+    if (!reducedMotion()) light?.animate([{ opacity: much }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+  }
+  // svelte-ignore state_referenced_locally (it opens out as it comes)
+  let opens = reducedMotion() ? null : folded?.picture ?? null;
+  // svelte-ignore state_referenced_locally
+  if (folded?.button) { was = folded.button; when = performance.now(); }
   let laid: Scene | null = null, size = "";
   $effect(() => {
-    if (!scene || high < 30) return;
+    if (!scene || high < 30 || gathers) return;
     const own = `${w}:${Math.round(top)}:${Math.round(high)}`;
     scene.ceiling = top + 16;
     // (Where the field stands under it, the light ends behind the field: no word below it has a light in it.)
     scene.floor = slot && !paper && slot.offsetTop > top ? slot.offsetTop + 44 : null;
-    if (laid !== scene || size !== own) { laid = scene; size = own; scene.lay(courses); } else scene.shift(courses);
+    if (opens) {
+      // (First it is as small as in the row, and from there it comes to what it is.)
+      const from = opens, now = scene; opens = null; laid = scene; size = own;
+      now.ceiling = now.floor = null; now.lay(untrack(() => small(from))); now.settle();
+      now.host.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: "ease-out", fill: "backwards" });
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (scene === now && !gathers) now.lay(courses, { seconds: 0.95, swerve: 0.25 }); }));
+    } else if (laid !== scene || size !== own) { laid = scene; size = own; scene.lay(courses); } else scene.shift(courses);
   });
   const crest = $derived(along(course, reached, 1) - along(course, reached, 2));
   /** How much is here stands at the light's front, where there is room for it. */
@@ -195,26 +231,26 @@
       {/if}
     {:else if writes}<span></span>
     {:else if asked === "risk"}
-      <div class="ask" role="alert" in:fadeIn={COMES}><p>{model!.requiresOomRetry ? "It ran out of memory here before. That may happen again and reload the page." : `${model!.reason.replace(/[^.]$/, "$&.")} If it needs more memory than there is, the page reloads.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => { door.asking = null; onothers(); }}>Other models</button><button type="button" class="dw-quiet" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button></div></div>
+      <div class="ask" role="alert" in:comes={COMES}><p>{model!.requiresOomRetry ? "It ran out of memory here before. That may happen again and reload the page." : `${model!.reason.replace(/[^.]$/, "$&.")} If it needs more memory than there is, the page reloads.`}</p><div class="row"><button type="button" class="dw-button" onclick={() => { door.asking = null; onothers(); }}>Other models</button><button type="button" class="dw-quiet" onclick={() => void (step === "here" ? door.open({ sure: true }) : door.get(true))}>Try it anyway</button></div></div>
     {:else if step === "get" || step === "kept"}
-      <div class="row" in:fadeIn={COMES}>
+      <div class="row" in:comes={COMES}>
         <button type="button" class="dw-button go" disabled={short > 0 || door.loading || !door.snapshot.download.available} onclick={get}>{step === "kept" ? "Go on with the download" : "Download"}<span>{step === "kept" ? `${formatBytes(Math.max(0, model!.remainingDownloadBytes - (model!.partialBytes ?? 0)))} to go` : sizeOf(model!)}</span></button>
         <button type="button" class="dw-quiet" onclick={onothers}>Other models</button>
       </div>
-      <p class="note" in:fadeIn={COMES}>{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `${base ? "It can write" : "You can chat"} after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
+      <p class="note" in:comes={COMES}>{short > 0 ? `This device needs ${formatBytes(short)} more room for it.` : door.snapshot.download.available ? (neuronsToCome(model!) > 0 && step === "get" ? `${base ? "It can write" : "You can chat"} after the first ${formatBytes(model!.remainingDownloadBytes)}. The rest is its neurons.` : "Once. After that it works without a connection.") : door.snapshot.download.reason}</p>
     {:else if step === "here" || step === "stuck"}
-      <div class="row" in:fadeIn={COMES}>
+      <div class="row" in:comes={COMES}>
         <button type="button" class="dw-button go" disabled={door.loading} onclick={() => void door.open()}>{step === "stuck" ? "Try again" : "Open"}</button>
         {#if step === "stuck"}{#if door.snapshot.runtime.resetSessionAvailable}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>{base ? "Start a new text" : "Start a new chat"}</button>{/if}<button type="button" class="dw-quiet" onclick={onothers}>Other models</button>{:else}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.open({ fresh: true })}>{base ? "New text" : "New chat"}</button>{/if}
       </div>
     {:else if step === "blocked" || step === "none"}
-      <div class="row" in:fadeIn={COMES}><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
+      <div class="row" in:comes={COMES}><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
     {:else if step === "unable"}
-      <div class="row" in:fadeIn={COMES}><button type="button" class="dw-button go" onclick={() => void checkAgain(door.controller)}>Check again</button></div>
+      <div class="row" in:comes={COMES}><button type="button" class="dw-button go" onclick={() => void checkAgain(door.controller)}>Check again</button></div>
       {@render missing()}
     {/if}
     {#if writes && !paper}
-      <div class="state" in:fadeIn>
+      <div class="state" in:comes>
         <span class="left">{#if partly && !marked}<b aria-hidden="true">{Math.floor(lit * 100)}%</b> {/if}{status}</span>
         {#if door.queued && step !== "opening"}<button type="button" class="dw-text" onclick={() => void change()}>Change it</button>{/if}
         {#if step === "coming" || step === "asking" || step === "stopping"}<button type="button" class="dw-quiet" disabled={step !== "coming"} onclick={() => door.pause()}>Pause</button>
@@ -227,7 +263,7 @@
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions (as on the app's own page, a press on empty room writes) -->
   <div bind:this={room} bind:clientHeight={high} class="room" onclick={() => { if (paper) page?.write(); }} role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(door.share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
-  {#if marked}<b class="front" data-catch style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:fadeIn out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
+  {#if marked}<b class="front" data-catch style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:comes out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
   {#if paper}
     <!-- (On a phone's keyboard it stands by itself: under a page that has one over it Safari makes room of its own, and it would go up with that.) -->
     <div class="desk" style:height={keyboard.high ? `${desk}px` : undefined} in:arrives|global><div bind:this={bar} class="on" class:up={keyboard.high > 0} style:bottom={keyboard.high ? `${keyboard.covers + 8}px` : undefined} bind:offsetHeight={desk}>
@@ -241,7 +277,7 @@
       </Bar>
     </div></div>
   {/if}
-  {#if writes && !paper && step !== "opening"}<div class="down" in:fadeIn out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
+  {#if writes && !paper && step !== "opening"}<div class="down" in:comes out:fadeOut>{#if step === "paused" || step === "failed"}<button type="button" onclick={onothers}>Other models</button>{/if}<button type="button" onclick={onread}>Read a recorded reply</button><a href={topicPage("language-model")} target="_blank" rel="noopener" aria-label="How language models work, on Standard Logits">How models work<Icon name="external" size={13} /></a></div>{/if}
 </section>
 
 <style>

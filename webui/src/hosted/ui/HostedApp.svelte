@@ -3,7 +3,7 @@
   // suits the device, by itself on one screen; while it comes in they can write to it, and ask for a recorded reply to read
   // or for how the app is to look. All the models there are stand on a page of their own, where whoever has some begins.
   import { onMount, tick } from "svelte";
-  import { Expander, Icon, expand, fadeIn, fadeOut, tips } from "@stdlogits/logprob";
+  import { Expander, Icon, expand, fadeIn, fadeOut, reducedMotion, tips } from "@stdlogits/logprob";
   import { registerModelPicker } from "../../lib/webmcp/lifecycle";
   import { clearConversationOpen, peekConversationOpen } from "../../lib/conversationOpen";
   import { conversationLibrary } from "../../lib/stores/savedConversations.svelte";
@@ -19,6 +19,8 @@
   import OnItsWay from "./OnItsWay.svelte";
   import Over from "./Over.svelte";
   import { Door, onlyTexts, view } from "./door.svelte";
+  import { FOLDS, calm, fold, pictureOf } from "./fold";
+  import { lookOfButton, type Look } from "./become";
   import { recoveryGuidance } from "./guidance";
 
   let { controller, firstRun = true, onBack, onChats, workbenchError = null, workbenchNeedsReload = false, workbenchReloading = false, onRetryWorkbench }: {
@@ -64,15 +66,49 @@
   const ALL = "#all";
   let listed = $state(location.hash === ALL);
   const alone = $derived(one && !(listed && door.models.length > 0));
-  function all(): void { if (!listed) { history.pushState(history.state, "", ALL); listed = true; scrollTo({ top: 0 }); } }
-  function back(): void { if (location.hash === ALL) history.replaceState(history.state, "", location.pathname + location.search); listed = false; scrollTo({ top: 0 }); }
+  function all(): void { if (!listed) { history.pushState(history.state, "", ALL); void turn(true); } }
+  function back(): void { if (location.hash === ALL) history.replaceState(history.state, "", location.pathname + location.search); void turn(false); }
+  /** One of the two pages becomes the other: the model's row is what the model's page folds up into and opens out of. (./fold) */
+  let main: HTMLElement, arrival: Arrival | null = $state(null), turning = false, turns = 0;
+  let folded = $state.raw<{ picture: DOMRect | null; button: Look | null } | null>(null);
+  const rowOf = () => main.querySelector<HTMLElement>(`.models > li[data-model="${CSS.escape(door.chosen ?? "")}"]`);
+  async function turn(to: boolean, pressed: HTMLElement | null = null): Promise<void> {
+    const was = alone, first = main.querySelector<HTMLElement>(":scope > .page:not([data-left])"), own = ++turns;
+    if (reducedMotion() || !first) { listed = to; scrollTo({ top: 0 }); return; }
+    calm();
+    const box = first.getBoundingClientRect(), down = scrollY, row = was ? null : rowOf(), leaves = arrival;
+    folded = to ? null : { picture: pictureOf(row), button: pressed && lookOfButton(pressed) };
+    turning = true; listed = to; await tick(); turning = false;
+    const next = main.querySelector<HTMLElement>(":scope > .page:not([inert])");
+    if (alone === was || !next || next === first) { scrollTo({ top: 0 }); return; }
+    // (What is left stays where it was seen, and takes no room.)
+    if ("left" in next.dataset) arrival?.spread();
+    first.dataset.left = ""; first.ariaHidden = "true"; delete next.dataset.left; next.ariaHidden = null;
+    first.querySelector("h1")?.removeAttribute("id"); next.querySelector("h1")!.id = "models-title";
+    next.style.cssText = "";
+    Object.assign(first.style, { position: "fixed", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px` });
+    // (The bar over it comes back as the page is at its top again: what goes makes room for it.)
+    if (down > 0) first.style.maskImage = `linear-gradient(transparent ${52 - box.top}px, #000 ${84 - box.top}px)`;
+    scrollTo({ top: 0 });
+    const its = row ?? rowOf();
+    fold(first, next, { row: its, opens: !to, holder: first.closest<HTMLElement>(".route-stage") ?? document.body, button: !pressed });
+    if (to) leaves?.gather(pictureOf(its));
+    if (document.activeElement === document.body || first.contains(document.activeElement)) next.querySelector<HTMLElement>("#models-title")?.focus({ preventScroll: true });
+    setTimeout(() => { if (own === turns) { folded = null; calm(); } }, 1000);
+  }
+  /** (The page that is left is there until the other stands. Otherwise one simply gives way to the other.) */
+  const stays = (_node: Element) => ({ duration: turning ? FOLDS : 0 }), arrives = (el: Element) => (turning ? { duration: 0 } : fadeIn(el, { duration: 240 }));
   /** The row of the model that is on its way is on the screen, and says it all. */
   let listing = $state<boolean | null>(null);
   const percent = $derived(`${Math.floor(door.share * 100)}%`);
   /** The recorded reply is read, over the page. */
   let over = $state(false);
   $effect(() => { if (step === "opening") over = false; });
-  async function get(id: string): Promise<void> { forget(id); door.choose(id); back(); await tick(); void door.get(); }
+  async function get(id: string, pressed: HTMLElement | null = null): Promise<void> {
+    forget(id); door.choose(id);
+    if (location.hash === ALL) history.replaceState(history.state, "", location.pathname + location.search);
+    void turn(false, pressed); await tick(); void door.get();
+  }
   function open(id: string, fresh: boolean): void { forget(id); void door.open({ id, fresh }); }
 
   const CHECKED: Record<HostedCheckState, string> = { pending: "Waiting", running: "Checking", pass: "Ready", warn: "Not sure", fail: "Missing" };
@@ -92,11 +128,12 @@
   </Expander>
 {/snippet}
 
-<svelte:window onpopstate={() => { listed = location.hash === ALL; }} />
+<!-- (A browser that has shown the way back itself, under a finger, has shown it.) -->
+<svelte:window onpopstate={(event) => { const to = location.hash === ALL; if (to === listed) return; if (event.hasUAVisualTransition) listed = to; else void turn(to); }} />
 <a class="skip-link" href="#models">Skip to the models</a>
 <div class="app-shell" inert={over} use:tips>
   <DoorHeader {controller} current="models" places={!first} texts={onlyTexts(door.snapshot.models)} onChats={onChats ?? onBack} onModels={all} />
-  <main id="models">
+  <main id="models" bind:this={main}>
     <div class="sr-only" role="status" aria-live="polite">{heard}</div>
     <div class="sr-only" role="alert">{alarm}</div>
 
@@ -108,20 +145,20 @@
     {/if}
 
     {#if alone}
-      <div in:fadeIn={{ duration: 240 }}>
-        <Arrival {door} {chat} live={!over} {guidance} onothers={all} onread={() => { over = true; }}>
+      <div class="page" in:arrives out:stays>
+        <Arrival bind:this={arrival} {door} {chat} {folded} live={!over} {guidance} onothers={all} onread={() => { over = true; }}>
           {#snippet missing()}<div class="missing">{@render checks(false)}</div>{/snippet}
         </Arrival>
       </div>
     {:else}
-      <div class="all" in:fadeIn={{ duration: 240 }}>
+      <div class="page all" in:arrives out:stays>
         <section aria-labelledby="models-title">
           {#if one}<button type="button" class="to" onclick={back}><Icon name="left" size={16} />{model?.name ?? "Back"}</button>{/if}
           <h1 id="models-title" tabindex="-1">Models</h1>
           <p class="lead">Smaller ones come sooner and need less memory. Larger ones usually answer better.</p>
           {#if door.told}<p class="told" data-catch role="status" transition:expand>{door.told}</p>{/if}
           {#if door.error}<p class="told" data-catch role="alert" transition:expand>{door.error}</p>{/if}
-          <ModelRows {door} bind:seen={listing} under={2} onget={(id) => void get(id)} onopen={open} />
+          <ModelRows {door} bind:seen={listing} under={2} onget={(id, pressed) => void get(id, pressed)} onopen={open} />
         </section>
         <section class="device" aria-label="This device">
           <Expander label={door.snapshot.storage?.availableBytes == null ? "This device" : `This device has ${formatBytes(door.snapshot.storage.availableBytes)} free`} openLabel="This device">

@@ -9,7 +9,7 @@
   import type { HostedModelOption } from "../../lib/shell";
   import LightBar from "../../lib/ui/LightBar.svelte";
 
-  let { door, under = 3, seen = $bindable(null), onget, onopen }: { door: Door; /** The row of what is on its way is on the screen; null while there is none, or nobody has looked. */ seen?: boolean | null; /** Which heading the base models have, under the one of the list. */ under?: 2 | 3; /** Someone wants this one fetched. */ onget: (id: string) => void; onopen: (id: string, fresh: boolean) => void } = $props();
+  let { door, under = 3, seen = $bindable(null), onget, onopen }: { door: Door; /** The row of what is on its way is on the screen; null while there is none, or nobody has looked. */ seen?: boolean | null; /** Which heading the base models have, under the one of the list. */ under?: 2 | 3; /** Someone wants this one fetched. */ onget: (id: string, /** What was pressed. */ pressed: HTMLElement) => void; onopen: (id: string, fresh: boolean) => void } = $props();
   let opened = $state<string | null>(null);
   /** What is here comes first. */
   const sorted = (models: HostedModelOption[]) => modelsForChooser(models).toSorted((a, b) => Number(b.setupComplete) - Number(a.setupComplete));
@@ -41,7 +41,7 @@
 
 {#snippet row(model: HostedModelOption)}
   {@const own = coming(model.id)}{@const short = door.short(model)}{@const wide = opened === model.id}{@const asked = door.asking?.id === model.id ? door.asking.what : null}
-  <li data-catch={wide || (door.chosen === model.id && !model.setupComplete) ? "" : undefined} class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
+  <li data-model={model.id} data-catch={wide || (door.chosen === model.id && !model.setupComplete) ? "" : undefined} class:open={wide} class:chosen={door.chosen === model.id && !model.setupComplete} {@attach down.modelVariantId === model.id && !model.setupComplete && watch}>
     <div class="line">
       <button type="button" class="what" aria-expanded={wide} aria-label="{model.name}: {wide ? 'less' : 'more'} about it" onclick={() => { opened = wide ? null : model.id; }}>
         {@render glyph(model, own ? share : model.setupComplete ? null : cameBefore(model) || null, own)}
@@ -53,7 +53,7 @@
         {#if model.setupComplete}<button type="button" class="dw-button" disabled={door.loading} onclick={() => onopen(model.id, false)}>Open</button>
         {:else if own}<button type="button" class="dw-quiet" disabled={down.phase !== "downloading"} onclick={() => door.pause()}>Pause</button>
         {:else if model.fit === "blocked" || model.catalogAvailable === false}<span class="not">Incompatible with device</span>
-        {:else}<button type="button" class="dw-quiet get" disabled={door.loading || short > 0 || !down.available} onclick={() => onget(model.id)}>{model.partialBytes || model.installed ? "Go on" : "Download"}</button>{/if}
+        {:else}<button type="button" class="dw-quiet get" disabled={door.loading || short > 0 || !down.available} onclick={(event) => onget(model.id, event.currentTarget)}>{model.partialBytes || model.installed ? "Go on" : "Download"}</button>{/if}
       </span>
       <button type="button" class="turn" tabindex="-1" aria-hidden="true" onclick={() => { opened = wide ? null : model.id; }}><Icon name="down" size={18} /></button>
     </div>

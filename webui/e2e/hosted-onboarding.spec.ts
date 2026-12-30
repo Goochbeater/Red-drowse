@@ -524,6 +524,45 @@ test("the first page is one screen, and everything else opens from it and closes
 
 // A module that fails while it loads stays failed until the page is loaded anew, and the app shares these: Settings opened
 // before a model once kept every model from opening.
+test("a model's page folds up into its row and opens out of it again", async ({ page }) => {
+  await mountHostedApp(page);
+  await updateSnapshot(page, { download: { ...initialSnapshot.download, phase: "idle" } });
+  // Presses (`gaps` ms apart), and what there is of the model's name in every frame until all is still.
+  const press = (gaps: number[], name: string) => page.evaluate(async ([gaps, name]) => {
+    const seen = (el: Element | null) => { for (let one = el; one; one = one.parentElement) if (Number(getComputedStyle(one).opacity) < 0.02) return false; return el !== null; };
+    const go = () => [...document.querySelectorAll<HTMLElement>("#models > .page:not([inert]) button")].find((one) => ["Other models", name].includes(one.textContent!.trim()))!.click();
+    let none = 0, moving = 0, frames = 0;
+    go();
+    for (const gap of gaps as number[]) { await new Promise((done) => setTimeout(done, gap)); go(); }
+    const began = performance.now();
+    while (performance.now() - began < 1500) {
+      await new Promise(requestAnimationFrame);
+      frames += 1;
+      const goes = document.querySelectorAll(".name-folding").length > 0, stands = [...document.querySelectorAll("#models .who h1 > span, #models .models .name")].some((one) => one.textContent === name && seen(one));
+      if (goes) moving += 1; else if (!stands) none += 1;
+    }
+    const pages = [...document.querySelectorAll<HTMLElement>("#models > .page")], light = document.querySelector(".arrival .light");
+    return { none, moved: moving > 0 && moving < frames, pages: pages.length, held: pages.some((one) => one.inert || one.style.position !== ""), left: document.querySelectorAll(".name-folding").length, dark: light !== null && getComputedStyle(light).opacity !== "1" };
+  }, [gaps, name] as const);
+  const whole = { none: 0, moved: true, pages: 1, held: false, left: 0, dark: false };
+  expect(await press([], "recommended model")).toEqual(whole);
+  await expect(title(page)).toHaveText("Models");
+  await expect(title(page)).toBeFocused();
+  expect(await press([], "recommended model")).toEqual(whole);
+  await expect(title(page)).toHaveAccessibleName("recommended model");
+  // Whoever turns round on the way finds the same.
+  expect(await press([150], "recommended model")).toEqual(whole);
+  await expect(title(page)).toHaveAccessibleName("recommended model");
+  expect(await press([120, 200, 90], "recommended model")).toEqual(whole);
+  await expect(title(page)).toHaveAccessibleName("recommended model");
+  // The browser's own way back is the same one.
+  await page.getByRole("button", { name: "Other models", exact: true }).click();
+  await expect(title(page)).toHaveText("Models");
+  await page.goBack();
+  await expect(title(page)).toHaveAccessibleName("recommended model");
+  await expect(page.locator("#models > .page")).toHaveCount(1);
+});
+
 test("what the first page opens loads without a runtime", async ({ page }) => {
   await page.goto(`${devUrl}/outside-the-workbench`);
   for (const part of ["SettingsOver", "DeviceSettings"]) {
