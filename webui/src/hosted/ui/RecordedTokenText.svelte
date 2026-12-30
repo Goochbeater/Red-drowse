@@ -225,7 +225,7 @@
 
 <style>
   /* A recorded reply, each token a button tinted by how surprising it was (the dashboard's token
-     tint, from --tint); selecting one opens its alternatives in a frosted panel, Logprob's tip. */
+     tint, from --tint); selecting one opens its alternatives in a panel, set as the app's menus are. */
   .message-title { margin: 0; font: inherit; text-wrap: balance; }
   .recorded-tokens { display: flex; flex-direction: column; white-space: pre-wrap; }
   .message-prefix { display: block; margin-bottom: var(--s2); color: var(--ink); font: var(--type-title); letter-spacing: -0.04em; }
@@ -250,10 +250,9 @@
     padding: var(--s3) var(--s4);
     overflow: auto;
     border: 0;
-    border-radius: var(--r-box);
-    background: color-mix(in oklch, var(--paper) 72%, transparent);
-    -webkit-backdrop-filter: blur(20px) saturate(1.6);
-    backdrop-filter: blur(20px) saturate(1.6);
+    border-radius: 20px;
+    background: var(--menu);
+    box-shadow: 0 0 0 1px var(--pane-edge), var(--float);
     color: var(--ink);
     font: var(--type-small);
     white-space: normal;
@@ -263,11 +262,11 @@
   header > div { display: grid; gap: 2px; min-width: 0; }
   .recorded-token-panel h2 { color: var(--ink); font: 600 16px/24px var(--display); overflow-wrap: anywhere; }
   .source, dt { color: var(--ink3); font: var(--type-meta); }
-  .close { height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+  .close { height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--r-pill); background: var(--wash2); color: var(--ink); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
   .close:active { scale: 0.97; }
-  @media (hover: hover) { .close:hover { background: var(--wash2); } }
+  @media (hover: hover) { .close:hover { background: color-mix(in oklab, var(--ink) 16%, var(--menu)); } }
   dl { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); margin: var(--s2) 0; font-variant-numeric: tabular-nums; }
-  dl div { display: flex; gap: var(--s1); }
+  dl div { display: flex; align-items: baseline; gap: var(--s1); }
   dd { margin: 0; }
   table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   th { color: var(--ink3); font: var(--type-head); text-align: start; }
@@ -279,8 +278,6 @@
   .chosen td:first-child { border-radius: var(--r-chip) 0 0 var(--r-chip); }
   .chosen td:last-child { border-radius: 0 var(--r-chip) var(--r-chip) 0; }
   .chosen-label { margin-inline-start: var(--s1); color: var(--ink3); font: var(--type-meta); }
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .recorded-token-panel { background: var(--paper); } }
-  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .recorded-token-panel { background: var(--paper); } }
   .recorded-token-panel.fallback-open { display: block; z-index: 1000; }
   @supports not selector(:popover-open) { .recorded-token-panel:not(.fallback-open) { display: none; } }
   @media (forced-colors: active) { .recorded-token-panel { border: 1px solid CanvasText; } }
