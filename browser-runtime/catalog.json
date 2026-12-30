@@ -35639,6 +35639,2016 @@
                   "sha256": "d508f9addb746029e6a5cf1de1ca372ee821fd40e4c42e5bcefcbbc0a7bbcfa7"
                 }
               ]
+            },
+            {
+              "id": "olmicro-2.7b-base-rlens",
+              "kind": "jlens",
+              "displayName": "R lens",
+              "license": "NOASSERTION",
+              "sourceRepository": "stdlogits/drowse-web-olmicro-2.7b-base",
+              "sourceRevision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+              "bytes": 558392439,
+              "required": false,
+              "modelIdentitySha256": "99a04fa7e33e4df7d1886936c73794cb9e799419635b1a3b5f515f1d6f64c5b7",
+              "compatibleContextBindingSha256": [
+                "4a985eefc170c45da37544d77187265001048d1743a7f9ab764c48f9c39ecb2e",
+                "bbfff090c32167a1fec345b4279a6bbe62d3e5d5f4fb7ba689da25c841c10297"
+              ],
+              "files": [
+                {
+                  "path": "packs/jlens/ATTRIBUTION.md",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/ATTRIBUTION.md",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 867,
+                  "sha256": "8f6154a347bbf935c2fafc35692cb4002b1ad4504f9a4d1d448c1b4be16642d0"
+                },
+                {
+                  "path": "packs/jlens/browser-vocabulary.json",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/browser-vocabulary.json",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 9601,
+                  "sha256": "286c93fb426be2282ccbe3f51204f6c0dc1e53525f4cb925caaa09e6dce96eec"
+                },
+                {
+                  "path": "packs/jlens/browser-vocabulary.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/browser-vocabulary.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 755800,
+                  "sha256": "9e297bc8739cf8a78f780efe6fde94315bc7268f4f81a4ebd9b858839d693c3b"
+                },
+                {
+                  "path": "packs/jlens/manifest.json",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/manifest.json",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 36523,
+                  "sha256": "448b05e339a1e5b18b79910bacf8691c7f67a23275b436970ec55c2f5a4700b2"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-0.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b56ee2e4823ccea39146373983965c9cd998e28e6ab2fa28b82d8dc63ccd4479"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-1.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "c4e80395a70ca1cb3368707f1c3f199097f2437784c64f6a071628144381cbc3"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-10.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "1cdf3f75dd6da86035d5c4eb04e017a3be06327f42845d27612e6e0ae3f0479c"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-11.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b56fc7f0845f5d9db1f9beeb6e5f57025ae72b9a0d05ac599eb320c023d07412"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-12.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "93693bb4302cec2da9bd3b3dfb88fa22eab22dd56b20354e1180e20b7ca3ecb3"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-13.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "c701bd7e7a87d32aeebb6a9427512ea3cbcac3f43421b9b79763e6ff0f5d3e4f"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-14.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "f657e73ed5960e07fba7bf799f7cf02fb7dd67cd89d5b29c3c8a622ef1041966"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-15.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "13f4149f4bdeb99295c8b62fde0f221b1586bfc53da2baea75fe419f7762d378"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-16.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "55b5adb1830f2721178a6b65ecc4714417775025cec8f808ac81c3abc577430d"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-17.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "3fd63a0609cbff1433bb1575e0c221f099cc671bd4f507d6cb11a3fa31ed2e24"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-18.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "e5f607ff749a55d322eb5a32f7df3d462b67c452a79319c504d2f0c15c73a278"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-19.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "883f4bd0a834a44ea46afd847a2c9508a4fce78dc233ed18f2971316ca60eaaf"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-2.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "3fc8233f4e6413a9acf6ec20a1548909b734de64473296f2b45874651713a22b"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-20.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "aed4f5d962445f8d258cf2447a949f5e56e3553dad164613d4385cd81af7d3f7"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-21.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "7ea7aa7bd1b846df49f354efc645af7c3de4206782b8b0fa4c45498e30bd5905"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-22.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "0e332511138752116c748a6d8f124b44cef970373efe2e53759fa4ffc851f174"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-23.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "ac0eb4b44ef12a9948418b1736ac25157f5fa1856025606aa579c76f1ee13ae0"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-24.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "95e0afcd5dbf4951bec729796c0a510eaf71d9ebad7198b75f6ed917b017dbee"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-25.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "0452033fba03c3f1ac5eca1249ec56f6ce4aab67542e7779686e1e5a243e6a33"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-26.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "9249ef38df5e59d297f6ceaa2f5991e3d127fc7d2435eac1642e9314e1649f22"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-27.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "f374a0d79bc884db01ef8377d64eebe33b82de0c9301c391f3ac34c5a749b863"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-28.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "bd8b83b1ecb72528aa9fc5daffbc31552b5e607a33e6f4d22f32f21b9bb20c22"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-29.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-29.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "59cfaeabfd8a74b0cf78a8cca9765ca12353a0c7d2b74622ef077e38512e499f"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-3.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "8b1666c8c935d270779c96e7590f0a814222a8b4d03162e3e0cef3d43525e0d7"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-4.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "14ccab14e2b7bb1695027585f6e823d9cf979234e80eb89216da1a95e8c55df3"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-5.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "bc57735340e3f812b7eb6e7d7414bde52be34558de43d72f90e0f2a7a9bad998"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-6.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "9f1bbe0e5f707fa7c3328c3220adb5afd99dfcf494490e832a5ba4d31f7cd4c1"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-7.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "2fc16203abb254d66c54ed212b31352785b5d67613701a8e8c18e46d1f432059"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-8.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "8492b727f97b776f38783076f5539c34e6d5a7f5d6510a38cbc6b6eb2cf6bd23"
+                },
+                {
+                  "path": "packs/jlens/mid.read.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.read.layer-9.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "7b16a6581149d3bd05da7a5c4c0005e7242dd8e6cc3a86c6e916c9f9d946f0f9"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-0.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "e9ac11272dac0511393e6d9b469a41c62b3551db4f582dbc0953e1fa4668fff5"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-1.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "9d65956cfcdbe205ee1708800fb07804c1240c57c7ba749146b4638af9067962"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-10.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "1c3d183f68636a52b40aad66d442bad66854deca07227fa08637f12f22b82492"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-11.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "cf38c78edb4662a430b90b796c9b21ba4ef25a1acaef79bc28fefec39dfb1328"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-12.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "db8fd172fdd0379cbc0357788d24f113cc65e1e7fd7828e92ee3bdfc5e756ec9"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-13.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "3d0b6cd47364110d570c01efcf2ab0d1526c2fcfc43026a2aaaf405beb464739"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-14.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "4c92ba3ee64e2b34fe85326728694e3ea3de530071d90a721fe9eaa02fe23e98"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-15.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "76e0a7cfa0e0ae67c831e97411a5c7f7d386c5f2adce38db563b16372f72cef7"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-16.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "d507bed384d2e62ed685c670edf2e885c9c72cdccbfb34f91ccca9317a481ecd"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-17.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "f16d17764d3b2eee10acb4ba9292a326b8cc08778401cc85fabef4018d731efb"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-18.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "69df4b523c7ef5bf2c82cb43c6a5afdea76994415e72e680d12c4ebef83fbbb7"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-19.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "aa15c533e8d0cc6a4c0a97737bde8fa8c980cbf7c7ec751a3f91a735cc95b7a8"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-2.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "ff881ab2a64318fbd2d8fa22f5f54436966a936795f93030c227b65a7d70aa16"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-20.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "52e50194f88b38db218e2548c5d42636682a7b80ab656a25aebb6f1190ad519a"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-21.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "479b4fa54eab9e6cff5012ca8028ba63d999697c64537ce0e7525a9ce2677a35"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-22.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "2ffb6507c73ccf7a5ad1ae34171dfdb52825b2f185fff03691b557adf6eaef3a"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-23.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "12db8681ceb2c924206e0e5ca48d161b52f97145f0fca10c8859b83f26f812a5"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-24.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "bc7e328f47b90d2ddc293b4815cfd894c23601abd035590b98215c099b9a5139"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-25.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "41f4169edc372b848b9bdf5e018c758ddb199bf6e7ae40575d5c320bd2c67dc9"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-26.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "8c64b3051dcc46cb3694ec8800615a2363cc5e83e3a756d341c6ef49453e4b26"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-27.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "56e07e3292db44459898f0051f9854f4839acdfaf3257a9a9e15c510b9c5057b"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-28.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "c040c96b6fdc9fc3b2f9f618fef787acdabd042d332979b6f0dfd48616455588"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-29.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-29.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "cf474741ab350e73d29a5bc4bf47449757073b0d0b12743383bc7cc577d31a4d"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-3.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "0854030556190278ccf7b230490a9cb262160b545dd1db27704874c6059654a1"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-4.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "07d9f6040dc78cd42730a23e68793407f3698a82bdf7451abd9e29c050158c32"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-5.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "757985b260fdb6853175ff0130d6fe4a668b5a3d4128828b4e67b1ad8484ea12"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-6.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "58ac6b0ec91daa687792bb7233f4e7c742a457b2bd244d62df5d87eb56b17045"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-7.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "23da17629381f36949b5db46f93730d7923fcc0dfe4ba2de0f20c34ea6cb035b"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-8.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "8228c2d2953e4d60414c7a5f6cea43943d17ae1ffa94e49fa5eeb091945f34b7"
+                },
+                {
+                  "path": "packs/jlens/mid.write.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/mid.write.layer-9.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "7e640a9920a3a80ac3191860cf18d95b010d845319f4dbf4496bbd320e1ff3af"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-0.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "8754925857ad25fa02b670aba79a7c5d1fe71755fa4465990484db4705635100"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-1.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b8a7e2b8cfbc9f60018ffbc6eb884e82f82fd4b7f31f210f0797f9b3a38ab25d"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-10.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "56c5c8bc42e6265b0e933f7f5e5e6b9f2a61717aa1401e6b9f21d13ff3d1e51f"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-11.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "05e222b6ddf703e994f1342b1b1787381dd94a131ea8aa683ebc9cf0da16bb18"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-12.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "2e5dae8d26bd3cce44dff9c7d91f50ba9cb12611d4309b57bc003bf0638ab232"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-13.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "2a05fae1ad066853d61a24d3279a3e57e6bc07cdc582de1c533b169b1dd8bbdd"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-14.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "70da641be41cc8be402af062d7d7c7da05158a676e51519c73971875c7b9b0f8"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-15.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "d440059d28fb0acaff330875d885e2c85b65631e2c4bff5ba362dff57dea8a7f"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-16.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "50b774057b7d73668486976e4fee0c21d41ffbec6ebe230d588c9afec91b0a17"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-17.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "ad2c0312cba37893f5263c20e2213ae3797bf308c9524643f81934c5934983f7"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-18.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "0b87022551dc098f9c2f9a3dacd688048dda80b1d5966f616e3dbbf8ac3d6488"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-19.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b9a592e4ba030f6a8264192679933a2f12fa26640fe2e803738fb1d025bbcc8a"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-2.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "e3e75228d8c8ad04f1923fd79b18db33db6e71a963b509597745562a57cabb08"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-20.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "0a5562b64e23bd446450eb79a9245fe57fa425a6a2dba447054fc2ad8a212147"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-21.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "ed1660a24a253313a261eaf7d20751935cce7e4087d879600d38d3046931ead5"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-22.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "7e7d49ce527c51c72e8320a9d46fbdb9479cefc9eaf81f3165a655a6ff7ca8e4"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-23.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "bf1834e38a58a5f9f066102293475c655548a5aafbbcc15eef25d353fcf0e5b7"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-24.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b38175a134e5c2ea7e08ad9860c8e403df833c30cbf6893637660980e01bd8f6"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-25.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "2cf7ad0e37f34f32da72be9a469e87ca1346d2718ed022b3a585c2fbad76c062"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-26.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "db44d728e5c39fecdaa80b573ecd0d6ed18103c95c7ecacc05aac3ac0cb23106"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-27.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "afddd36055df95b910bcba3374e297a1d196d2720d025cbfd3080bf4aa13113e"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-28.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "6d3480dfd685c190ace35e3849226c6f6f36f4540ddb0507b9ca0f4f251b329c"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-3.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "1e2e93e6df7eb73d8fcc4ce3a12e49251621a3396f71d0e8980ee1f7dd2a21bf"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-4.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "ddb2a9df5410e8889b8d0bcaa5c862425fbfb90b2eca17ecda7e31dda3af6b72"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-5.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "3ca3f0d85742e08dedef14ef04a5ebc3efa235a817af2c569fea1b396898aa2f"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-6.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "f2f5819ce8225ec5994e62aafca2451db5a8634f49a18114e284c9dd9cf66396"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-7.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "2652bd7a376dc078bcf2eeb8ab939fa63ba4e59d222d7cb0c2380256971eabba"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-8.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "86c4726388b9b57d6d2710e4e84db76c567aa4a777aa51d707ade9a8c26cb3a5"
+                },
+                {
+                  "path": "packs/jlens/out.read.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.read.layer-9.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "5910aa5b2d13cf04308884ca4cd8d02087f3ede67b6d3b2b1ec85c5dba3a7974"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-0.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "79fc5fd03ccc0a256501506b0ac762bcb880c9c4c9b9bab90ba3792636078b5f"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-1.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "7fc9389a84ad8084164c14af3645d388180c8e9fe7455101dadd711c81d35636"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-10.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "6f309294bc4bccc5b8a8f6c53cdfe38b21f445c451c407dc860394512e646324"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-11.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "9b95902d52558c1ab917d736a65488aa4ba7478cd5ec03065770370999872504"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-12.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "fcc8a63ff3a8b3854d9022ff0a9bb7798a415a4505b4cc2fbc232ec1b66fdada"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-13.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "a96ee7ca5ddf8fa4f1c4355c4cbc468fbec2d38857614a47e9c458758a5444e2"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-14.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "3249d6d8d7b9e36a718b17ab49f63c625ff27093f123014a173d3dfda9b778bd"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-15.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "8bf4fa279ccd9d5c977c83105e656cf422055fb7e38851a2ae2d786d9a3ca0bc"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-16.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "92183eeb64faeb08c25eecdbaeb209c74ba48d5583bbc50b75df0b5898f446e9"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-17.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "26a964949f4996ee1ecd63e09fe6bc7bec157851df04aada0473cb8cdacc7f10"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-18.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b827ddccadb340878ceacef1291198c18e00015c71317670b982f7837a2ca128"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-19.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "09f32dd1a29e9d1c0c01ca9ff9fb77077401355d4df0a1e937383c3439f24596"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-2.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "f95e812ab6d39bc477039d70ea443e577bcaf9f23010ec54d410a07a1ec337c0"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-20.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b17c4d6868fafd557c1f6b52d682377d57fdebda8f729e5bea29b35104e8b6f6"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-21.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "328d708fe9d1ff106c378ef6c2d6a4ae997c11641e7947d6afb5372967219b17"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-22.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "03d6ed09103c0ce9c73c402112fe9ced56f708fdd0cb1a35867cb7ed805fbde0"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-23.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "dcb6399910fccd0ab6895a66a21cee7598b9f63ac557d439095494f8dddf466c"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-24.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "2e44ca99d4139a1b3a6c44cf0559c90e9519a5a56492bcc02c40ac48edece4b6"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-25.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "3e6970ed49827bf1de65410e20c667772911e77eda012d19c3582deeb2788361"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-26.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "0674a29c93d75f43fba0c35708afe1aeeb6a369244b79b328acc6706f2167fdd"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-27.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "c4b33b8594e0937dc2f5b5ae4ead3bd742ff53d96e8a1cb196b3aa26c6383ed3"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-28.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "f550c453ecb5b26feec38b0036994fd5367508a6e59f2d2461d78fc1deb190b2"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-3.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "f2eb17773162ebf0d03ff0b745be55b4590a8b6c2049a0531bfc1a44de224ff6"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-4.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "ea3e19f7c9e372974b00b0e96c13d83e50d04cfcf90ec89c56658dc679e38c93"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-5.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "eb25c50c50090c7f2f0a104a3fcaee2c4e573d9e017e67c1c856e8493a772f9c"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-6.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "5bac4bade5f120c0b1742579a89dee017bd448b5f81bb315bb56a7a7a77fae2d"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-7.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "037ce93d710c2e7e7baaccd623aadb2b366681b5e0bccf6c3d47648cc9f302d4"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-8.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "b94ad1133fa017dccaf267fdc3a415aa33a41b06ede2d09c5dfd7457549b943f"
+                },
+                {
+                  "path": "packs/jlens/out.write.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/23fb1b564839805b6986a523ee94e78fa151afe9/packs/jlens/out.write.layer-9.safetensors",
+                  "revision": "23fb1b564839805b6986a523ee94e78fa151afe9",
+                  "bytes": 4725336,
+                  "sha256": "660f0f14b3bc6c6273e717c301a8fdfd9d5494a7e0d8285f37d76949b694382f"
+                }
+              ]
+            },
+            {
+              "id": "olmicro-2.7b-base-slens",
+              "kind": "slens",
+              "displayName": "S lens",
+              "license": "NOASSERTION",
+              "sourceRepository": "stdlogits/drowse-web-olmicro-2.7b-base",
+              "sourceRevision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+              "bytes": 576535067,
+              "required": false,
+              "modelIdentitySha256": "99a04fa7e33e4df7d1886936c73794cb9e799419635b1a3b5f515f1d6f64c5b7",
+              "compatibleContextBindingSha256": [
+                "4a985eefc170c45da37544d77187265001048d1743a7f9ab764c48f9c39ecb2e",
+                "bbfff090c32167a1fec345b4279a6bbe62d3e5d5f4fb7ba689da25c841c10297"
+              ],
+              "files": [
+                {
+                  "path": "packs/slens/ATTRIBUTION.md",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/ATTRIBUTION.md",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 867,
+                  "sha256": "8f6154a347bbf935c2fafc35692cb4002b1ad4504f9a4d1d448c1b4be16642d0"
+                },
+                {
+                  "path": "packs/slens/embedding-statistics.json",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/embedding-statistics.json",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 1034,
+                  "sha256": "83e2410dcad3fae943e02ce86a0b8b325c8523395d115241b9d0768c6b8ab8d6"
+                },
+                {
+                  "path": "packs/slens/embedding-statistics.mask.u32",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/embedding-statistics.mask.u32",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 12544,
+                  "sha256": "886c27f02635c23a01716dddac71ac47ac020cb3523f29c33d6326ee3fe0b421"
+                },
+                {
+                  "path": "packs/slens/embedding-statistics.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/embedding-statistics.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 9443480,
+                  "sha256": "e64ae8131125753c88df1b34ed60a15c943f8a0893122bc1260ba38827426028"
+                },
+                {
+                  "path": "packs/slens/manifest.json",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/manifest.json",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 36822,
+                  "sha256": "96b24139b5a40de0b7a8b0a97e04ecc74742651b79d1e0944b66e8810c1c7674"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-0.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "383cc0d9fbe6b001330a588067656645e3ea4c4cf2f37959c057045ee277c6b2"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-1.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "b52cfaff036efbd89ba57d89d529e03d26af312c7153da8255ca6dfb66b9a4b5"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-10.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "8d0a20eca24865d2ceaac76eabd896305a57d5b217c893794fd512ad3d3e4778"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-11.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "fb2dccb31d3602472cd5e17fb60a58064d679a138be94264c69b48d52938689e"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-12.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "1ef47c378ec187e403d23dbb53033c0dbefefe890dc9784410cdc0eff0e8ff11"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-13.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "617dc7fd31d8672834af1a0fa61cd5e6a4c46a848284ae508e60b64a8dac53de"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-14.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "00cd4d166c19a67673fb200ca32d0588a7e768b78c93bf20e12c07ceadca0f15"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-15.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "5e200c7c224e994906e26792e9e24213fda85141c8b916cd57b333ac4a40128f"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-16.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "63f852e1d4d9cc07bc4b010b50e753efa297850705ec5c5be51f6664ec228f96"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-17.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "04e9a38e763cf798ce4bd1d3eb9166b2f7737bec51f54a03bfc0878646a26064"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-18.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "0dc48c1c83c251a314ba2dce2f1cf8256744c10c07f19e48267271ccbe055d84"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-19.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "227796e26af2effa434645cb2d72ec3bb82999d54e5866549fdd0663bc194c7e"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-2.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "bc2f539b4b6b04908b535800be3e71a7beb4796b64f8bec5a6605e3f13c4039f"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-20.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "bbf5dca447c521ca150bbb70679dd2aa6912c26495a4b3fa4dcc9f60500fe44f"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-21.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "faa18dbb4b3838e2e448d6ea61d5e424154bed8352e8288c6c55734ce4a762a5"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-22.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "5b09325100faa58d64cb91fbd25845bfa431d5e02edfef25662e7f253bd9399b"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-23.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "158dd29605cb2bf6f9885f6f057667104d672c8f9023bd8f2b71716ecbc447c2"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-24.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "97c07fa6f2c891174acc3e040c843944ab6ea5eda333bf9ad843427b81faf81f"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-25.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "f41e1d427db5c7c1c73c24889b5f164ae65dcde36123d9811a1a9f0518ab0589"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-26.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "2ea0c6136a8ee21ce6f5cb83d6902f181ddc8ffb5226d99e7b0e0d24587b87bf"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-27.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "33aaadee1f008658d06afc30537edd4c2b2d3699969b85a1174b31c537dd1382"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-28.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "50e52c6f4432a3c5277765f1b27523a70c8f023b4da4b235f078a560b3aa8bd4"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-29.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-29.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "73be3192ebd4dc7fa476cbdf01ec94792215440fc2ae88a586c397722d89e915"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-3.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "5a8384951b001a7bb5f67667c226c39a6cfe800809a47b2d90e772f0e3c258f1"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-4.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "eb3f361b01c8051c073bb9983f604170cd2ea259f42fb576db4c7078ac40b0c6"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-5.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "2fcfdc015c86816ce83fcf7ff0716d080120c2d9a01c016966c842931dd98d04"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-6.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "9586b2e3054c5cb654c6a505235030241097bb915a9c82b238930c5c70c608b4"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-7.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "2f76807efcf048e7ca19b66ee4335bb3024525ebea25933bd91e9fe4c92b573a"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-8.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "b00bff44f53af2f8431749a2cb67d28323bd0ac9f77497e49f8a6df5d1ef4694"
+                },
+                {
+                  "path": "packs/slens/mid.read.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.read.layer-9.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "58941d83aafb229edba52ec90d88ce5d8a2527305dcb8ddb114dac1561f7d2e1"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-0.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "5389dd6bd5ac244667f5be2edacdd70c3a2fa8ca668883d05a65cb2b334e888e"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-1.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "609bde31238234f57e4a6a2473afb3a9f00ccc60a95ff31b63ce0ee6a056ca27"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-10.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "92d80ef0e96d966b89509a667670ca303fc7e89e1637d4aaf748e96338b4aa6e"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-11.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "ca08964850763e0cb641a9fe1b1c1810eb426b05df2f4052fd98fcf19593f897"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-12.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "54112812890ad30a5c8f46b40d6b15a0d090280d2011b772f6a2254fb0e78ae6"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-13.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "8a01616c99b1eb487f3d6afa6e326757d9639eefad699e8d37bcd9ea05e305f9"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-14.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "b09d5e29d1bb2efe877758118db92e75b03e3b50dd380a0e30a1914b6e22b3f1"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-15.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "79b59d041b1b619c5f5ff3c2130c428c1f2881c5ccbd24bd1461d63f59a0f981"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-16.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "0107faa6940a5c110ccc68dd514e8a1d937167f51c22e8f20a74fb782e085d1d"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-17.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "d610a6567bb022c1996ad6ac7d1e2cd0ec40a561eac28a9dfaa52473176557ab"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-18.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "31698026b186a44f9b57c0b454344b81312a9c042ee9e73c3d305969aaf89e9b"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-19.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "2b3f62619fd75858782c87ff5eec6f980f76afb781ca8f3acadeadf11742c6bb"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-2.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "01c8b88560541e29cdacd68cc0a709289a69065baec1708cfb22e39cfff9a796"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-20.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "659dd51b99fca3c5e705ae650f1cc58b9d0932b2c3740699ed7b51352e38a080"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-21.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "c7fd0c586345e6bcd3c741da5b98a4b3e9891326ff72ae1418afe171ab58ed39"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-22.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "2ee7dae1aa53e75ca4aa32973e63c30a04cbbef578a1d43dd7db57c8b4ad8d42"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-23.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "6454c1100fdedf77421405e44564323f0290b122e0e67c3270225e8ca3b4f914"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-24.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "d46aa1f467f0c752bcc00aa422dcb14d88a0c740ec5b152699be38370615e960"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-25.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "23410acc7859c068374fb1857568ae5ef16a2f7408fae0289b2efb6a73c58600"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-26.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "139328e19d39f7b2e5859fe16b848f7fa0c678223ffdab1db1093a982f9ba190"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-27.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "5b4c01a52e27f71c0be23834c153ba5bfd1cf9e793b56bcb6740540e6be557bf"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-28.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "eea8d48b4d093b69cd08f60be002ad9769982837675853467ea627ce5c00a8a2"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-29.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-29.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "c18380d01c96b5f09246b7a5ab14be450ea033c679cffa1df4ec0d4c5e79ae0d"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-3.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "f8d8599ee91ebfccf5321beb257b72ac4f36ed4481598c0a359b667eb28d6e81"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-4.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "3cc59a26c224ba86a8bd321c72e1252bcda9d093327f5ac95916b90e0cdf4378"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-5.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "8253fb81676e3bced0c71ec21003a203feaa043521a78d68e398938a884abec1"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-6.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "b5d0f15e39e02bc756ef2963c47c71429d7d2dd4069e19dfc3d307d136cfe49a"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-7.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "11f833ab238a8221009f6e59ccfdd5b6d8f4dc06d778d4cff1c07435d2e5eada"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-8.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "99a88e16d71a7c5803f75d3222983cf383c76e4dd57b779b72c9c031033a1f2e"
+                },
+                {
+                  "path": "packs/slens/mid.write.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/mid.write.layer-9.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "d925c81fa39f2d0272c66c0f21c8bb2bd148e93fb68606e19fae33539b5908c6"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-0.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "a1210f888b161ed42c621441bb63a8fd4bb862c16bb1f1479bdd6b0fc0a32a4a"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-1.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "afab4b22e974c8ed92e34308f249b0c31a58befe0e30133dc282199c3c6aad6e"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-10.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "5b55670a43729c9f13d7bd83f8eb6fd5a2ed6bb1153a37e282c49fd9564aa58c"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-11.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "0da41aaf781600b505d004d08dcda3be06791b7af73663abb266f12c32c9451a"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-12.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "7649bd9f7108ae930c1b39318ad4295738a7761ef6d1d97bf68fe97373dc934f"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-13.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "2adf5090f6b7496b16480a9e89b74538d9b41ecf9092a1484dab0ef96209f024"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-14.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "8dcfd1edd8ded9d2d3a71166a97d055fb7fb388dcc04f112d6e8892e6095245e"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-15.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "e467c225a76d7965224c3bc2fcfea6e74dd7a82e9c63f9d2886c8b195baf2a9d"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-16.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "860f351c22d6e64a60de90fefe997d25e325c94334c3fe3de694bcc0b7eb3753"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-17.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "130aa87566ee019b2d8b8378499ddaf4b15dce20bed259e535ebe025c2501034"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-18.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "4070c01db655ec4d162e9c13ca141e3416d9386fc8d1638881fcc6be218dc813"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-19.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "dfd9d4ab88173dcd653164179fee21a4f587088bcd99b4fe00288d5ab41b1253"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-2.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "cf6965f463a06c0a958ac6372e94fc1d11d92b5b8ba1af4f9a88b2e4763c3e67"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-20.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "80e2fc44c6eb872bb007ff300b5fa7d2959451199054bc160c801d8351a04030"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-21.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "ff377088161eeaff2f940933a9e295fed906bf3ff46042e98a3c511482633f20"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-22.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "7f1ce9d1f7fc02416f4cc9541af3487fe720d75a79c54bcc2a207bd2ef9973bc"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-23.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "ed1c0a0b82dcc6329d496b2a8ba10553ba7a9515b92cfbe317f032b3fe075d44"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-24.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "516a810cccd3445865583b2efb2a1fb22306c3a1999b654b1b073893ae5d4ccf"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-25.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "ca4a3958fee64ba4b506872d5b3eb7df8a330e28b4626ff683bbf91efcab709d"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-26.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "9368f5e948d805d362664b978e07fa83d397d2a8d5207c16595e94f2038a3f72"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-27.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "1fce13d4415af66c40809f5a3aade3d29ce06d3c360749e5880b74ba77f16ea9"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-28.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "df44c8733c1a1ad94276e3f9c4c980aec092af24c53ce57a5591c3235b994984"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-29.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-29.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "1cbb02772ae144ad404e4f8dd03707201be4128e39537eb7afdb1db5b721b45a"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-3.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "c20487a0c71594eb0a1dc65381e889de1ca0ee9e916fafb0622ff2dd1e02fefd"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-4.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "83a80c856acf8532f230196e075be5cfedce2cb199e9168d8b31ac83d11b405a"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-5.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "c078d79365e837521cc4c15f930b67d5c9a48269eaacf128a091858a1c3b1d15"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-6.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "d4a329222527ec4ce1b6d8bd64ea0fe08a5468a2f07c0ce9034c5da3421b341f"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-7.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "68106f302802555ea8f95aaf09960b228202417bb063efc88c93a75410ba3e2b"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-8.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "a54904ee191315c843fff595e61da61e6e0b739c26228da8b5dbc8c2ffecb058"
+                },
+                {
+                  "path": "packs/slens/out.read.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.read.layer-9.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "f19cc07112c004513618123ec398d9cb4250bfaa1ce444b8bc24eac1adcc098b"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-0.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-0.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "473f4bb2e93a16581a4ee58647a3ad7285999037f1c3ed24c34409008ce2b21f"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-1.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-1.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "3a3f23ed0fa9eaae7795d7350e7388d6870c07b91aac3a778a4d41cd43b0cc26"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-10.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-10.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "f63c595e450fcf548a242ba4e4fb371cb86d9f142596579b3c222264326e86f9"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-11.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-11.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "71184f9a621bc67a284a75932c7173c4dc7cfa4b69c37ac9469bb186323a9e5b"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-12.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-12.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "c8e6db0b084b4ab60a74405f0b201029a89f5f6d4e4b349e861a095819ad5e0a"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-13.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-13.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "ce62242cdc6051b47adb4b150739815f0db19bdce5f2298e25a7ef7b1ca25283"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-14.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-14.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "d9edea6a98608582ce1baaf1b624d9081d103edf54729f5d2332ae9190dc3513"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-15.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-15.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "fe65e30eba8c972a120fb2adbdf1d107a81bd093d6e8361f15d370ad5fdd1dfc"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-16.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-16.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "a63ddf2682367ca5dc36a53cc1ef57f17615d1e87f08fb900dfcf2c67c6e6baa"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-17.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-17.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "0c8e83e75a34c3148980b752718b73696cc54ec14d15f5db02cd3f618e80d8a9"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-18.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-18.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "dcfc699ccdabe3114f6942989d7e2ac176910bdbe66bf01ccf7be7b543817190"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-19.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-19.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "2987b29c1d967070e18154116965939a9b22a9b5a2555679336dd9263834055a"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-2.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-2.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "82fb50c2d0184ca9133d280e1f11c95264f2f8a2af457d6958c400282dc6f207"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-20.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-20.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "efc984702befa842861b6ae8eefbe6c130a412ce768df8921035441e77e1c530"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-21.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-21.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "601697ca831b5d15a49d36779d73c4996ff788fa488a50e5f9ed1b1173701d72"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-22.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-22.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "098d42ecdc9456ebb04071ab47d0d30ad1f14f31190253691ae2a4b098dee612"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-23.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-23.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "b5c308f458d14da46bf0a565be22e1eff6a0b70a620ea668ad20881cab97cace"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-24.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-24.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "d9078392ba137a80a751b9743135b5a81a60b8b15a962bd507bb22cd6d34e8a5"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-25.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-25.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "01528f36a2f1e1e21be97eaa8d45a86bde135dfb518a89e87b1a10a2863d25a5"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-26.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-26.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "141a9b670fce3346ebc3d6bf903653177342685f52537b116675628099e6ab93"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-27.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-27.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "10d0c4ea233c7e5be45007428ec22ec2655d6dd55b003d9b9e9d55b6457eabd2"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-28.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-28.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "09f536f4e31326813660f93f847806a03b30fd89681b713eba3cd08d2f4ac171"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-29.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-29.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "48a80bf2e05832df511ddf53441b65c984fd4e426519fa7bf0083544b9193687"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-3.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-3.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "444418621bb85f308265ec3d4e0efdf8b17bbd02864cdbb0a3b0d85bd63a5850"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-4.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-4.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "3582568e046c905f2394b750faccad9baeed9924db16fc7bdf5d7354683bd394"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-5.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-5.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "646a8131efbd07c85ef1da40cd3d4242353dbb21df52d2253eb1bcccfcd54cc6"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-6.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-6.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "86a235a1ec18d2bc9ee43ac304a235dcd166b1a1ad723dad2ed4e81dc0085370"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-7.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-7.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "5f9d6c18bc8c9f92a6e7e03997dca4a652feedf0814bebad507febf67ff63ee0"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-8.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-8.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "d77c8206137fa28ffd0185d522def2caec0fe3bf50df32724561334e63a0df2e"
+                },
+                {
+                  "path": "packs/slens/out.write.layer-9.safetensors",
+                  "role": "instrument",
+                  "url": "https://huggingface.co/stdlogits/drowse-web-olmicro-2.7b-base/resolve/a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf/packs/slens/out.write.layer-9.safetensors",
+                  "revision": "a2c28fcb5dfed2a61691f27aca45ba089ea6fbbf",
+                  "bytes": 4725336,
+                  "sha256": "c3ae60c09effc2207d810211d64763e01baf32ae6f9ee329d1b1077cad974567"
+                }
+              ]
             }
           ]
         }

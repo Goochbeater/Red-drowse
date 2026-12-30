@@ -451,9 +451,7 @@ The published packs (version 8):
 | qwen3-1.7b | 882 MiB (65.1) | 913 MiB (16.1) | 240 MiB (0.2) | 2.6 MiB |
 | qwen3-4b | 1778 MiB (101) | 1827 MiB (25.1) | 351 MiB (0.3) | 5.3 MiB |
 | sprout-1.1-btga-bgdn-pico, -nano, -micro | 70, 158, 280 MiB | 75, 167, 297 MiB | none | in the core pack |
-| olmicro-275m, -450m, -810m, -1.4b (base) | 30, 66, 117, 245 MiB | 33, 70, 124, 257 MiB | none | in the core pack |
-
-Olmicro 2.7B Base has its core pack alone: its lenses are not fitted yet.
+| olmicro-275m, -450m, -810m, -1.4b, -2.7b (base) | 30, 66, 117, 245, 533 MiB | 33, 70, 124, 257, 550 MiB | none | in the core pack |
 
 One lens matrix is `d² · 2` bytes and `4d` of column scale (0.8, 2.5, 8.0 and 12.5 MiB for d = 640,
 1152, 2048, 2560), two to a site and layer. A units layer is about 11.4 MiB of contrast statistics
