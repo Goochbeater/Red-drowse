@@ -12,6 +12,7 @@ import {
 } from "../src/hosted/runtime/chunkRecovery";
 import { startTheme } from "../src/lib/theme";
 import { initializeInputModality } from "../src/lib/inputModality";
+import { watchStillPointer } from "../src/lib/stillPointer";
 import { browserAsks, offerScript, startTools } from "../src/lib/webmcp/loader";
 import { followThemeColor } from "../src/hosted/ui/themeColor.svelte";
 // Logprob first (its faces, tokens and base), then the dashboard's globals, then the site's own.
@@ -24,6 +25,7 @@ if (!target) throw new Error("drowse hosted: #app element missing in index.html"
 startTheme();
 followThemeColor();
 initializeInputModality();
+watchStillPointer();
 // The page's tools (lib/webmcp) load at once only in a browser that asks a page for them.
 const toolsStarted = browserAsks() ? startTools().catch(() => undefined) : undefined;
 const path = window.location.pathname.replace(/\/+$/, "") || "/";
