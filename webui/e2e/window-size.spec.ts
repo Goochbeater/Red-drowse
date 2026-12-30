@@ -53,6 +53,23 @@ test("the word that is read stays in sight, and nothing slides after the window"
     await expect(replies.nth(i)).toContainText("runtime fixture.", { timeout: 15_000 });
     await expect(conversation.getByRole("button", { name: "Ask again", exact: true })).toHaveCount(i + 1);
   }
+  // With no word open, the reply at the reading line stays there.
+  const middle = async () => { const [box, room] = await Promise.all([replies.nth(1).boundingBox(), conversation.boundingBox()]); return (box!.y - room!.y) / room!.height; };
+  await page.setViewportSize({ width: 402, height: 874 });
+  await page.waitForTimeout(900);
+  // (Someone's own scrolling ends the page's way to the end of the answer.)
+  await conversation.hover();
+  await page.mouse.wheel(0, -4);
+  await replies.nth(1).evaluate((element) => { const scroller = element.closest(".scroller")!; scroller.scrollTop += element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight * 0.38; });
+  await page.waitForTimeout(1100);
+  const before = await middle();
+  await page.setViewportSize({ width: 874, height: 402 });
+  await expect.poll(middle).toBeGreaterThan(0.1);
+  await expect.poll(middle).toBeLessThan(0.5);
+  await page.setViewportSize({ width: 402, height: 874 });
+  await expect.poll(async () => Math.abs(await middle() - before)).toBeLessThan(0.03);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(900);
   const word = replies.nth(2).locator(".w").nth(2), reading = '[aria-label^="Reading of"]';
   await word.click();
   await expect(page.locator(reading)).toBeVisible();
@@ -131,4 +148,35 @@ test("the homepage's loom keeps to its columns however wide the window gets", as
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.waitForTimeout(200);
   expect(await places()).toEqual(dragged);
+});
+
+test("whoever reads the homepage stays at their passage when a phone is turned and turned back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const heading = page.getByRole("heading", { name: "Steer what it writes" });
+  await heading.scrollIntoViewIfNeeded();
+  await heading.evaluate((element) => scrollBy({ top: element.getBoundingClientRect().top - innerHeight * 0.4 + 10, behavior: "instant" }));
+  const place = () => heading.evaluate((element) => element.getBoundingClientRect().top / innerHeight);
+  await page.waitForTimeout(1200);
+  const before = await place();
+  expect(before).toBeGreaterThan(0.3);
+  expect(before).toBeLessThan(0.45);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(place).toBeGreaterThan(0.25);
+  await expect.poll(place).toBeLessThan(0.5);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => Math.abs(await place() - before)).toBeLessThan(0.02);
+});
+
+test("a page scrolled under a still pointer tells the picture that the pointer is somewhere else on it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto("/");
+  await page.mouse.move(500, 300);
+  await page.evaluate(() => {
+    const told: number[] = [];
+    Object.assign(window, { told });
+    addEventListener("pointermove", (event) => { if (!event.isTrusted) told.push(event.clientX, event.clientY); });
+  });
+  await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
+  await expect.poll(() => page.evaluate(() => (window as unknown as { told: number[] }).told.slice(0, 2))).toEqual([500, 300]);
 });

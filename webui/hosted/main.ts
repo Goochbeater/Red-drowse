@@ -12,6 +12,7 @@ import {
 } from "../src/hosted/runtime/chunkRecovery";
 import { startTheme } from "../src/lib/theme";
 import { initializeInputModality } from "../src/lib/inputModality";
+import { keepPlace } from "../src/lib/keepPlace";
 import { watchStillPointer } from "../src/lib/stillPointer";
 import { browserAsks, offerScript, startTools } from "../src/lib/webmcp/loader";
 import { followThemeColor } from "../src/hosted/ui/themeColor.svelte";
@@ -26,6 +27,7 @@ startTheme();
 followThemeColor();
 initializeInputModality();
 watchStillPointer();
+keepPlace();
 // The page's tools (lib/webmcp) load at once only in a browser that asks a page for them.
 const toolsStarted = browserAsks() ? startTools().catch(() => undefined) : undefined;
 const path = window.location.pathname.replace(/\/+$/, "") || "/";

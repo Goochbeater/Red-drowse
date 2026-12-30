@@ -310,7 +310,7 @@
   {#if rests}<Rest top={bed} bottom={high - foot} {foot} beside={beside ? Math.max(0, place.w - place.read.left) : 0} />{/if}
   <!-- (A press beside the text or under it writes on at its end. By keys the text itself is where one writes.) -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-  <div bind:this={scroller} class="scroller" role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => { follow.scrolled(); down = scroller.scrollTop > 6; }} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) follow.up(); }} ontouchmove={() => { if (genStatus.active && ends() > 28) follow.up(); }}
+  <div bind:this={scroller} class="scroller" data-own-place={simpleUi.reading || genStatus.active ? "" : undefined} role="region" aria-label="Text" data-ink-clip="40 {Math.round(foot) + 34}" style:--foot="{foot}px" onscroll={() => { follow.scrolled(); down = scroller.scrollTop > 6; }} onwheel={(event) => { if (event.deltaY < 0) { if (genStatus.active) follow.up(); else follow.stop(); } }} ontouchmove={() => { if (!genStatus.active) follow.stop(); else if (ends() > 28) follow.up(); }}
     onclick={(event) => { if ((event.target === scroller || event.target === column) && getSelection()?.isCollapsed) text.write(); }}>
     <div bind:this={column} class="column" class:grows style:width="{place.own}px" style:translate="{x}px" style:padding-top="{top}px" style:padding-bottom="{under + 48}px">
       {#if fresh}<div class="head" bind:clientHeight={headHigh} in:fadeIn={{ delay: 120 }} out:fadeOut={{ duration: 180 }}><Head /></div>{/if}

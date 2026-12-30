@@ -85,6 +85,8 @@
     const by = below();
     if (by > 0) glide(Math.max(to, scroller.scrollTop) + (frame ? Math.max(0, by - (to - scroller.scrollTop)) : by));
   }
+  /** Someone scrolls: the last of the page's own way to the end of an answer is not gone against their hand. */
+  function hand(): void { if (!frame) return; cancelAnimationFrame(frame); frame = 0; to = scroller.scrollTop; }
   onDestroy(() => cancelAnimationFrame(frame));
 
   function scrolled(): void {
@@ -270,7 +272,7 @@
 
 <svelte:window onpointerdowncapture={outside} onkeydowncapture={(event) => { if (event.key === "Escape" && menu !== null) { event.stopPropagation(); event.preventDefault(); (document.activeElement?.closest(".more")?.firstElementChild as HTMLElement | null)?.focus({ preventScroll: true }); menu = null; } }} />
 
-<div bind:this={scroller} bind:clientHeight={high} class="scroller" role="region" aria-label="Conversation" data-ink-clip="40 {Math.round(foot * 0.3 + 13)}" style:--foot="{foot}px" onscroll={scrolled} onwheel={(event) => { if (event.deltaY < 0 && genStatus.active) away = true; }} ontouchmove={() => { if (genStatus.active && below() > 28) away = true; }}>
+<div bind:this={scroller} bind:clientHeight={high} class="scroller" data-own-place={simpleUi.reading || genStatus.active ? "" : undefined} role="region" aria-label="Conversation" data-ink-clip="40 {Math.round(foot * 0.3 + 13)}" style:--foot="{foot}px" onscroll={scrolled} onwheel={(event) => { if (event.deltaY < 0) { if (genStatus.active) away = true; hand(); } }} ontouchmove={() => { if (!genStatus.active) hand(); else if (below() > 28) away = true; }}>
   <div bind:this={column} class="column" style:width="{place.own}px" style:translate="{x}px" style:gap="{gap}px" style:padding-bottom="{under + (genStatus.active ? 84 : 36)}px">
     <Glows list={glows} depth={glowing} />
     {#each turns as turn, turnIdx (turnIdx)}

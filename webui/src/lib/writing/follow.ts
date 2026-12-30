@@ -52,5 +52,6 @@ export class Follow {
     const by = this.below();
     if (by <= 24) this.turn(false); else if (by > 96) this.turn(true);
   }
-  stop(): void { cancelAnimationFrame(this.frame); this.frame = 0; }
+  /** (Also where someone scrolls: the last of the page's own way is not gone against their hand.) */
+  stop(): void { if (!this.frame) return; cancelAnimationFrame(this.frame); this.frame = 0; this.to = this.el()?.scrollTop ?? 0; }
 }
