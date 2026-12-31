@@ -75,6 +75,7 @@ export class Lab {
         if (progress.state === "failed") this.nativeError = progress.error ?? "A download failed.";
       }));
       stops.push(bridge.on("models.changed", () => void this.refreshModels()));
+      stops.push(bridge.on("engine.measure", ({ step }) => { if (this.nativeBusy) this.nativeBusy = step; }));
       stops.push(bridge.on("server.request", ({ requests }) => { if (this.server) this.server = { ...this.server, requests }; }));
       void this.refreshDevice();
       void this.refreshModels();
@@ -97,9 +98,16 @@ export class Lab {
     finally { this.nativeBusy = null; }
   }
 
-  async load(id: string, backend: "gpu" | "cpu", maxTokens: number): Promise<void> {
+  /** `again` has the phone's ways of running it measured anew. */
+  async load(id: string, backend: "auto" | "gpu" | "cpu", maxTokens: number, again = false): Promise<void> {
     await this.native_("Loading the model", async () => {
-      this.status = await this.bridge!.call("engine.load", { id, backend, maxTokens });
+      // (The first load of a model by "auto" takes a while: each way of running it is tried. The screen stays on.)
+      await this.bridge!.call("screen.keepOn", { on: true });
+      try {
+        this.status = await this.bridge!.call("engine.load", { id, backend, maxTokens, ...(again ? { again } : {}) });
+      } finally {
+        void this.bridge!.call("screen.keepOn", { on: !!this.server?.running });
+      }
       await this.native!.refresh();
     });
   }

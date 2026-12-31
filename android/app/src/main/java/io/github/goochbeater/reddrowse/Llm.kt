@@ -17,6 +17,8 @@ import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.SessionConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import com.google.ai.edge.litertlm.ThinkingConfig
 import java.io.File
 import java.util.concurrent.CancellationException
@@ -35,7 +37,7 @@ data class Sampling(
     val think: Boolean,
 )
 
-data class Loaded(val id: String, val name: String, val backend: String, val contextTokens: Int, val loadMs: Long)
+data class Loaded(val id: String, val name: String, val backend: String, val draft: Boolean, val contextTokens: Int, val loadMs: Long)
 
 data class Stats(
     val promptTokens: Int?,
@@ -82,7 +84,7 @@ class Llm(private val context: Context) {
     }
 
     /** Must be called on the engine thread (through [submit]). */
-    fun load(id: String, name: String, file: File, backend: String, maxTokens: Int): Loaded {
+    fun load(id: String, name: String, file: File, backend: String, maxTokens: Int, draft: Boolean = false): Loaded {
         unload()
         if (!file.isFile) throw LlmException("The model file is missing: ${file.name}")
         val chosen = if (backend == "cpu") Backend.CPU(numOfThreads = bigCores()) else Backend.GPU()
@@ -95,6 +97,8 @@ class Llm(private val context: Context) {
                 modelPath = file.absolutePath,
                 backend = chosen,
                 maxNumTokens = window,
+                // (Said either way, so that what runs is what was measured.)
+                speculativeDecodingConfig = SpeculativeDecodingConfig(if (draft) SpeculativeDecodingMode.ON else SpeculativeDecodingMode.OFF),
                 // Compiled GPU programs are kept here, so a second load is much quicker than the first.
                 cacheDir = File(context.cacheDir, "litertlm").apply { mkdirs() }.absolutePath,
             )
@@ -106,7 +110,7 @@ class Llm(private val context: Context) {
             throw LlmException("${backend.uppercase()} could not run this model: ${error.message}")
         }
         engine = next
-        return Loaded(id, name, if (backend == "cpu") "cpu" else "gpu", window, SystemClock.elapsedRealtime() - started)
+        return Loaded(id, name, if (backend == "cpu") "cpu" else "gpu", draft, window, SystemClock.elapsedRealtime() - started)
             .also { loaded = it }
     }
 
@@ -252,11 +256,17 @@ class Llm(private val context: Context) {
         val current = engine ?: throw LlmException("No model is loaded.")
         // LiteRT-LM holds one session or conversation at a time.
         dropConversation()
-        current.createSession(SessionConfig(applyPromptTemplate = true)).use { session ->
-            session.runPrefill(listOf(InputData.Text(prompt)))
-            return session.runTextScoring(completions).map { Triple(it.text, it.score, it.tokenLength) }
+        // It scores several continuations at once only where each is a single token, and a session that has scored one is
+        // not where it was: so each continuation gets its own.
+        return completions.map { completion ->
+            current.createSession(SessionConfig(applyPromptTemplate = true)).use { session ->
+                session.runPrefill(listOf(InputData.Text(prompt)))
+                session.runTextScoring(listOf(completion)).single().let { Triple(it.text, it.score, it.tokenLength) }
+            }
         }
     }
 
-    private fun bigCores(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)
 }
+
+/** The cores worth giving work to: half of them, as a phone's other half are the small ones. */
+fun bigCores(): Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6)

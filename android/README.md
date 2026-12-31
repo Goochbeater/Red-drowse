@@ -20,6 +20,8 @@ with the build machine's **debug key**: fine for putting on your own phone, but 
 over it until the first is removed (which deletes its downloaded models), and it can't be published to a store. Sign it with
 a key of your own for either.
 
+For an x86_64 emulator, add `-Pabi=x86_64`.
+
 ## Install
 
 Copy the APK to the phone and open it (allow installs from that source), or with USB debugging on:
@@ -35,6 +37,9 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
   license on Hugging Face and give a read token, which is sent only to huggingface.co and not saved.
 - **Engine** (`Llm.kt`): one model at a time on one thread, with the conversation kept between turns, and continuation
   scoring for the Anatomy tab.
+- **Speed** (`Speed.kt`): "Fastest", the default, runs each model once on the GPU and once on the CPU with LiteRT-LM's own
+  benchmark (and once with its drafter, where it carries one), shows what each managed, and loads the winner from then on.
+  A way of running that took the app down is not tried again until asked.
 - **Server** (`ApiServer.kt`): OpenAI-compatible `/v1/chat/completions` with a fresh bearer key each start. Localhost only,
   unless you choose the local network. Use `adb forward tcp:8080 tcp:8080` to reach it from a computer.
 - **Bridge** (`Bridge.kt`): the page's `window.drowseNative`, restricted to the app's own origin
@@ -42,8 +47,23 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 
 ## Limits
 
-- The NPU builds of LiteRT models are for newer chips than the Galaxy Z Fold 4's Snapdragon 8+ Gen 1, so the GPU is the
-  fastest this phone offers.
+- No NPU. LiteRT can drive the Galaxy Z Fold 4's (its Snapdragon 8+ Gen 1, SM8475, is on Google's list), but a language
+  model has to be compiled for the chip, and none is published for this one (as of December 2026 the NPU files of
+  `litert-community` are for SM8550, SM8650, SM8750, SM8850 and some MediaTek and Tensor chips). The GPU and CPU are what
+  is left.
 - LiteRT-LM exposes no activations. The Assistant Axis is read by Drowse's own engine (WebGPU, in the page), which either
   wrote the reply or reads the phone model's transcript as a "reader".
 - A WebView is not cross-origin isolated; the runtime goes on without it in the app.
+
+## The engine test on a phone or emulator
+
+`EngineTest` drives the bridge the page uses: it loads the smallest installed model, chats, scores, cancels and serves.
+It needs a model already in the app. Run it with `adb shell am instrument`, not `connectedAndroidTest`, which uninstalls
+the app and its models afterwards.
+
+```bash
+gradle :app:assembleDebug :app:assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w io.github.goochbeater.reddrowse.test/androidx.test.runner.AndroidJUnitRunner
+```

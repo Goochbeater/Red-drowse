@@ -13,8 +13,10 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // LiteRT-LM's native libraries for the phones this is for. (A universal APK would carry the emulator's as well.)
-        ndk { abiFilters += "arm64-v8a" }
+        // (`-Pabi=x86_64` builds for an emulator.)
+        ndk { abiFilters += providers.gradleProperty("abi").getOrElse("arm64-v8a") }
     }
 
     buildTypes {
@@ -47,4 +49,6 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.activity:activity-ktx:1.13.1")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

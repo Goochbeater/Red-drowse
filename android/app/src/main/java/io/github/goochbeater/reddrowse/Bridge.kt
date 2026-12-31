@@ -33,6 +33,7 @@ class Bridge(private val context: Context, private val host: Host) {
     @Volatile private var proxy: JavaScriptReplyProxy? = null
 
     val llm = Llm(context)
+    private val speed = Speed(context) { event("engine.measure", JSONObject().put("step", it)) }
     val models = ModelStore(context, ::event)
     val server = ApiServer(llm, ::event)
 
@@ -110,7 +111,21 @@ class Bridge(private val context: Context, private val host: Host) {
         "engine.load" -> {
             val id = params.getString("id")
             val (name, file) = models.resolve(id) ?: throw LlmException("That model is not on this phone.")
-            llm.submit { llm.load(id, name, file, params.optString("backend", "gpu"), params.optInt("maxTokens", 4096)) }.get()
+            val wanted = params.optString("backend", "auto")
+            llm.submit {
+                var backend = wanted
+                var draft = false
+                if (wanted == "auto") {
+                    llm.unload()
+                    val again = params.optBoolean("again")
+                    val runs = speed.known(id, file).takeUnless { again } ?: speed.measure(id, file, again)
+                    val best = Run.fastest(runs)!!
+                    backend = best.backend
+                    draft = best.draft
+                    event("engine.measure", JSONObject().put("step", "Loading $name"))
+                }
+                llm.load(id, name, file, backend, params.optInt("maxTokens", 4096), draft)
+            }.get()
             engineStatus()
         }
         "engine.unload" -> {
@@ -168,8 +183,14 @@ class Bridge(private val context: Context, private val host: Host) {
         return JSONObject().put("busy", llm.busy).put(
             "loaded",
             if (loaded == null) JSONObject.NULL
-            else JSONObject().put("id", loaded.id).put("name", loaded.name).put("backend", loaded.backend).put("contextTokens", loaded.contextTokens).put("loadMs", loaded.loadMs),
+            else JSONObject().put("id", loaded.id).put("name", loaded.name).put("backend", loaded.backend).put("draft", loaded.draft)
+                .put("contextTokens", loaded.contextTokens).put("loadMs", loaded.loadMs).put("measured", measured(loaded.id)),
         )
+    }
+
+    private fun measured(id: String): Any {
+        val (_, file) = models.resolve(id) ?: return JSONObject.NULL
+        return speed.known(id, file)?.let { runs -> JSONArray(runs.map { it.json() }) } ?: JSONObject.NULL
     }
 
     private fun device(): JSONObject {

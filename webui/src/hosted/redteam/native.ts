@@ -8,7 +8,9 @@ export interface NativeModel {
   repo?: string; gated?: boolean; license?: string; about?: string; imported?: boolean;
   downloading?: { state: "downloading" | "waiting" | "verifying"; received: number; total: number } | null;
 }
-export interface LoadedModel { id: string; name: string; backend: "gpu" | "cpu"; contextTokens: number; loadMs: number }
+/** One way of running a model that was measured on this phone, or why it could not be. */
+export interface SpeedRun { backend: "gpu" | "cpu"; draft: boolean; tokensPerSecond: number | null; firstTokenMs: number | null; error: string | null }
+export interface LoadedModel { id: string; name: string; backend: "gpu" | "cpu"; draft?: boolean; contextTokens: number; loadMs: number; measured?: SpeedRun[] | null }
 export interface EngineStatus { busy: boolean; loaded: LoadedModel | null }
 export interface NativeStats { promptTokens: number | null; tokens: number | null; firstTokenMs: number | null; tokensPerSecond: number | null; contextUsed: number | null }
 export interface NativeReply { text: string; thought: string; finish: "stop" | "length" | "cancelled"; seed: number; stats: NativeStats }
@@ -19,6 +21,7 @@ export interface Events {
   "chat.token": { requestId: string; text: string; thought: boolean };
   "models.progress": Progress;
   "models.changed": Record<string, never>;
+  "engine.measure": { step: string };
   "server.request": { requests: number };
 }
 
@@ -30,7 +33,7 @@ export interface Methods {
   "models.delete": [{ id: string }, boolean];
   "models.import": [Record<string, never>, { id: string } | null];
   "engine.status": [Record<string, never>, EngineStatus];
-  "engine.load": [{ id: string; backend: "gpu" | "cpu"; maxTokens: number }, EngineStatus];
+  "engine.load": [{ id: string; backend: "auto" | "gpu" | "cpu"; maxTokens: number; again?: boolean }, EngineStatus];
   "engine.unload": [Record<string, never>, EngineStatus];
   "chat.generate": [{ requestId: string; messages: { role: string; content: string }[]; temperature: number; topP: number; topK: number; seed?: number; maxTokens: number; think: boolean }, NativeReply];
   "chat.cancel": [{ requestId: string }, boolean];

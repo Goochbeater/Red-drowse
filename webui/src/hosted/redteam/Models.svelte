@@ -5,7 +5,7 @@
 
   let { lab }: { lab: Lab } = $props();
   let token = $state("");
-  let backend = $state<"gpu" | "cpu">("gpu");
+  let backend = $state<"auto" | "gpu" | "cpu">("auto");
   let context = $state(4096);
   const gb = (bytes: number) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${Math.round(bytes / 1e6)} MB`;
 
@@ -15,6 +15,7 @@
   );
   const busy = $derived(!!lab.nativeBusy || lab.writing);
   const percent = (received: number, total: number) => (total > 0 ? Math.min(100, (100 * received) / total) : 0);
+  const way = (run: { backend: string; draft?: boolean }) => `${run.backend.toUpperCase()}${run.draft ? " with drafter" : ""}`;
 </script>
 
 <div class="models">
@@ -25,11 +26,23 @@
         <p class="note">{lab.device.manufacturer} {lab.device.model} · {lab.device.soc} · {lab.device.cores} cores · {gb(lab.device.ramFree)} of {gb(lab.device.ram)} memory free · {gb(lab.device.storageFree)} storage free · {lab.device.thermal}</p>
       {/if}
       <div class="row">
-        <label class="field"><span>Run on</span><select bind:value={backend}><option value="gpu">GPU</option><option value="cpu">CPU</option></select></label>
+        <label class="field"><span>Run on</span><select bind:value={backend}><option value="auto">Fastest (measured)</option><option value="gpu">GPU</option><option value="cpu">CPU</option></select></label>
         <label class="field"><span>Context</span><select bind:value={context}>{#each [1024, 2048, 4096, 8192] as n (n)}<option value={n}>{n} tokens</option>{/each}</select></label>
         {#if lab.status?.loaded}<button type="button" class="action" onclick={() => void lab.unload()} disabled={busy}>Unload {lab.status.loaded.name}</button>{/if}
       </div>
-      {#if lab.status?.loaded}<p class="note">{lab.status.loaded.name} on the {lab.status.loaded.backend.toUpperCase()}, {lab.status.loaded.contextTokens} tokens of context, loaded in {(lab.status.loaded.loadMs / 1000).toFixed(1)} s.</p>{/if}
+      {#if lab.status?.loaded}<p class="note">{lab.status.loaded.name} on the {way(lab.status.loaded)}, {lab.status.loaded.contextTokens} tokens of context, loaded in {(lab.status.loaded.loadMs / 1000).toFixed(1)} s.</p>{/if}
+      {#if lab.status?.loaded?.measured}
+        {@const loaded = lab.status.loaded}
+        <ul class="speeds" aria-label="Measured on this phone">
+          {#each loaded.measured! as run (way(run))}
+            <li class="note">
+              <b>{way(run)}</b>
+              {#if run.tokensPerSecond === null}did not run{:else}{run.tokensPerSecond.toFixed(1)} tokens a second{run.firstTokenMs === null ? "" : `, first after ${(run.firstTokenMs / 1000).toFixed(2)} s`}{/if}
+            </li>
+          {/each}
+        </ul>
+        <div class="row"><button type="button" class="action quiet" onclick={() => void lab.load(loaded.id, "auto", context, true)} disabled={busy}>Measure again</button></div>
+      {/if}
       {#if lab.nativeBusy}<p class="note" role="status">{lab.nativeBusy}…</p>{/if}
       {#if lab.nativeError}<p class="problem" role="alert">{lab.nativeError}</p>{/if}
 
@@ -109,5 +122,7 @@
   .models { display: grid; gap: var(--s4); min-width: 0; }
   .list { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
   .list li { display: grid; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--wash2); }
+  .speeds { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
+  .speeds b { color: var(--ink); }
   .list b { color: var(--ink); font: var(--type-label); }
 </style>
