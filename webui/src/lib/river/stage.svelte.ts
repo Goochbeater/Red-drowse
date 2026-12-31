@@ -57,11 +57,15 @@ export class Scene {
   riders: Riders | null = null;
   act: Act | null = null;
   dim = 0;
+  /** It lies over the page, and over the panes of glass on it: they are the page's own. */
+  over = false;
   /** From where down, and how far down, its light goes, where that is not all of it. */
   ceiling: number | null = null;
   floor: number | null = null;
   /** How far to the right it goes, where that is not all the way. */
   wall: number | null = null;
+  /** Up to which depth the model has come to life, and how strongly it glows there. (engine) */
+  front = { at: 0, much: 0 };
   /** Over how many px it goes out on each side, where that is not told by its edge. */
   rim: Edge | null = null;
   /** The loom's ground is looked at through this. */
@@ -227,15 +231,16 @@ export class Stage {
   private waiting: Scene[] | null = null;
   /** From now on a scene that is opened waits behind the one that is shown … */
   prepare(): void { this.waiting ??= []; }
-  /** … and now the last of them is shown. The lights go over into it from where they are. */
-  present(): void {
+  /** … and now the last of them is shown. The lights go over into it from where they are. (Whether there is one.) */
+  present(): boolean {
     const own = this.waiting ?? [], next = own.at(-1), before = this.top;
     this.waiting = null;
-    if (!next) return;
+    if (!next) return false;
     if (before) this.leave(before, true);
     this.scenes.push(...own);
     this.enter(next, before !== null);
     if (before) this.turn = { seconds: 0.7, swerve: 0, fresh: false };
+    return true;
   }
 
   /** Open a scene in an element: it fills it, and its light goes out over `edge` px at each side, which are not counted in the courses' px. */
@@ -440,7 +445,7 @@ export class Stage {
   private glaze(scene: Scene, now: number, dt: number): boolean {
     const { river, canvas } = this;
     if (!river || !canvas) return false;
-    if (!panes.size) { river.slabs = []; return false; }
+    if (!panes.size || scene.over) { river.slabs = []; return false; }
     const all = canvas.getBoundingClientRect(), { slabs, on } = standsOver(this, scene, all, all.top + (this.room ? (this.room[1] + this.room[3]) / 2 : all.height / 2), now, dt);
     if (slabs.length) river.ground = ground();
     river.slabs = slabs;
@@ -595,6 +600,7 @@ export class Stage {
       river.marks = marks();
       river.stones = [...(rides.stones ?? []), ...[...this.leaps.values()].filter(({ spot }) => spot.apart).map(({ now: at }) => [at.x, at.y, at.size * 1.25, Math.min(1, at.light)] as const)].map(([x, y, r, much]) => [x + left, y + top, r, much] as const);
       river.dim = scene.dim;
+      river.front = scene.front;
       const all = left || top || right || bottom || scene.floor !== null || scene.ceiling !== null || scene.wall !== null;
       river.room = all || closing ? this.room : null;
       // (It has gone out before the canvas ends: a longer way than there is room for would leave a line.)

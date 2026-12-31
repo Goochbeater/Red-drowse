@@ -81,6 +81,8 @@ export interface HostedShellSnapshot {
     phase: "locked" | "unloaded" | "loading" | "ready" | "failed";
     reason: string;
     modelVariantId?: string;
+    /** While it loads: how far it is, from 0 to 1. */
+    share?: number;
     resetSessionAvailable?: boolean;
   };
   storage?: {

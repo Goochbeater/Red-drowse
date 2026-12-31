@@ -69,9 +69,20 @@ try {
   } = await server.ssrLoadModule("/src/lib/conversationOpen.ts");
   const {
     forgetEntryModel,
+    keepOpen,
     readEntryMemory,
+    readOpen,
     rememberCompletedOnboarding,
   } = await server.ssrLoadModule("/src/hosted/ui/entryMemory.ts");
+
+  const tab = memoryStorage(), open = { id: "gemma3-1b-q4f16", modelId: "gemma3-1b", name: "Gemma 3 1B", base: false, chat: true };
+  assert.equal(readOpen(tab), null);
+  keepOpen(open, tab);
+  assert.deepEqual(readOpen(tab), open);
+  for (const wrong of ["{", "null", "[]", JSON.stringify({ ...open, name: "" }), JSON.stringify({ ...open, chat: undefined })]) {
+    tab.setItem("drowse.open.v1", wrong);
+    assert.equal(readOpen(tab), null);
+  }
 
   const local = memoryStorage();
   assert.equal(readEntryMemory(local), null);

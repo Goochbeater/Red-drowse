@@ -23,39 +23,44 @@
   import { shapeOf } from "./modelShapes";
   import { checkAgain } from "./checkAgain";
   import { neuronsToCome, sizeOf, type Door } from "./door.svelte";
+  import type { OpenBefore } from "./entryMemory";
   import type { TransitionConfig } from "svelte/transition";
   import { become, leaves, lookOfButton, lookOfField, lookOfWords, type Look } from "./become";
 
-  let { door, chat = null, live, guidance, missing, onothers, onread, folded = null }: {
+  let { door, chat = null, again, live, guidance = "", missing, onothers = () => {}, onread = () => {}, folded = null }: {
     door: Door;
     /** The name of a chat that waits for it. */
     chat?: string | null;
+    /** The page was loaded again with this open, and it is on its way back (null: that isn't known). Then the river is lit as far as the model is loaded, and not as far as its files have come. */
+    again?: OpenBefore | null;
     /** The page's river stands here now. */
     live: boolean;
     /** What to do where this device can't run it. */
-    guidance: string;
+    guidance?: string;
     /** What this device lacks, said where it can't run it. */
-    missing: Snippet;
-    onothers: () => void;
+    missing?: Snippet;
+    onothers?: () => void;
     /** To pass the time while it comes in: read a recorded reply. */
-    onread: () => void;
+    onread?: () => void;
     /** It opens out of its row among all the models: where that had its picture, and the button that was pressed there. (./fold) */
     folded?: { picture: DOMRect | null; button: Look | null } | null;
   } = $props();
 
   let w = $state(0);
-  const { step, model } = $derived(door), base = $derived(model?.modelType === "base"), name = $derived(model?.name ?? "");
+  const { model } = $derived(door), step = $derived(again === undefined ? door.step : "opening"), base = $derived(model ? model.modelType === "base" : again?.base === true), name = $derived(model?.name ?? again?.name ?? "");
+  /** What it opens with has been said or written already: nothing is asked for meanwhile. */
+  const holds = $derived(chat !== null || again === null || (again !== undefined && (again.chat || base)));
   /** Files are coming, or have come: it can be written to. */
   const writes = $derived(["asking", "coming", "stopping", "paused", "failed", "opening"].includes(step));
-  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (!navigator.onLine ? "You're offline" : door.snapshot.catalogError ? "The models can't be reached" : door.snapshot.phase === "failed" ? "Drowse could not check this device" : "Drowse can't run here") : name || "Choose a model");
+  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (!navigator.onLine ? "You're offline" : door.snapshot.catalogError ? "The models can't be reached" : door.snapshot.phase === "failed" ? "Drowse could not check this device" : "Drowse can't run here") : name || (again === undefined ? "Choose a model" : "One moment"));
   const line = $derived(
     chat && !["checking", "unable", "blocked", "stuck"].includes(step) ? `“${chat}” ${step === "here" || step === "opening" ? "opens with it." : "opens as soon as it's here."}`
-    : step === "checking" ? "Checking what this device can run."
+    : step === "checking" || !(name || again === undefined) ? "Checking what this device can run."
     : step === "unable" ? guidance
     : step === "blocked" ? model!.reason
     : step === "stuck" ? door.snapshot.runtime.reason
     : step === "here" ? "It's already on this device."
-    : step === "opening" ? (door.queued ? (base ? "Opening it. It will continue your text right away." : "Opening it. Your message is the first thing it reads.") : "Opening it.")
+    : step === "opening" ? (again?.chat ? (base ? "Opening your text." : "Opening your chat.") : door.queued ? (base ? "Opening it. It will continue your text right away." : "Opening it. Your message is the first thing it reads.") : "Opening it.")
     : step === "kept" ? "Part of it is already on this device."
     : writes ? (base ? (door.queued ? "It will continue your text once it has downloaded. What you write stays on this device." : "Start writing now. The model will continue your text once it has downloaded. What you write stays on this device.") : door.queued ? "It answers as soon as it's here." : "Ask it something now. It answers as soon as it's here.")
     : "A language model that runs in this browser. What you write stays on this device.",
@@ -66,7 +71,7 @@
   // ---- a page to write on ---------------------------------------------------------------------------------------
   // A model that goes on with a text is written to where the text will stand in the app, in the same letters.
 
-  const paper = $derived(writes && base && !chat), spans = $derived<Span[]>(door.message ? [{ by: "you", text: door.message, tokens: null, turn: null, node: null }] : []);
+  const paper = $derived(writes && base && !holds), spans = $derived<Span[]>(door.message ? [{ by: "you", text: door.message, tokens: null, turn: null, node: null }] : []);
   let page: Text | null = $state(null), touch = $state(matchMedia("(pointer: coarse)").matches), tall = $state(innerHeight), shore = $state(0);
   onMount(() => { const sized = () => { tall = innerHeight; }; addEventListener("resize", sized); const off = keyboard.watch(); return () => { removeEventListener("resize", sized); off(); }; });
   /** (As wide as its column in the app: lib/simple/place.) */
@@ -135,27 +140,35 @@
   const measure = () => { if (room) top = room.offsetTop; };
   $effect(() => { void high; void w; void step; void door.queued; measure(); });
   onMount(() => { const watch = new ResizeObserver(measure); watch.observe(room!.parentElement!); for (const own of room!.parentElement!.children) if (own !== room) watch.observe(own); return () => watch.disconnect(); });
-  const shape = $derived(shapeOf(model?.modelId ?? "qwen3-1.7b"));
+  const shape = $derived(shapeOf(model?.modelId ?? again?.modelId ?? "qwen3-1.7b"));
   // (Until it is known which model that is, the lights stay as they were made ready.)
-  $effect(() => { if (live && model) pictures.take({ layers: shape.layers, units: [shape.each, shape.attention, 0] }); });
+  $effect(() => { if (live && (model || again)) pictures.take({ layers: shape.layers, units: [shape.each, shape.attention, 0] }); });
 
-  /** How far it is lit, on its way to how far the files are. */
-  const front = new Soft([untrack(() => door.share)], 0.7);
-  let lit = $state(untrack(() => door.share)), frame = 0, last = 0;
-  const light = (now: number) => { const on = front.step(Math.min(0.05, (now - last) / 1000)); last = now; lit = front.at[0]; frame = on ? requestAnimationFrame(light) : 0; };
+  /** How far it is lit, on its way to how far the files are, and how far it is loaded. */
+  const share = $derived(again === undefined ? door.share : door.opens);
+  // svelte-ignore state_referenced_locally (it is one or the other for as long as it stands)
+  const come = new Soft([untrack(() => share)], again === undefined ? 0.7 : 0.4), load = new Soft([untrack(() => door.opens)], 0.4);
+  let lit = $state(untrack(() => share)), loaded = $state(untrack(() => door.opens)), frame = 0, last = 0;
+  const light = (now: number) => { const by = Math.min(0.05, (now - last) / 1000), on = [come.step(by), load.step(by)].some(Boolean); last = now; lit = come.at[0]; loaded = load.at[0]; frame = on ? requestAnimationFrame(light) : 0; };
   $effect(() => {
-    if (reducedMotion()) { front.snap([door.share]); lit = door.share; return; }
-    front.aim([door.share]);
+    if (reducedMotion()) { come.snap([share]); load.snap([door.opens]); lit = share; loaded = door.opens; return; }
+    come.aim([share]); load.aim([door.opens]);
     if (!frame) { last = performance.now(); frame = requestAnimationFrame(light); }
   });
   onMount(() => () => cancelAnimationFrame(frame));
-  // While it opens, light goes through it, as it will at each word.
-  $effect(() => { if (step !== "opening" || !live) return; pictures.beat(); const beats = setInterval(() => pictures.beat(), 1500); return () => clearInterval(beats); });
+  /** All of it is loaded. Light goes through it then, as it will at each word, and is at its last layer when that has woken; and again for as long as it still takes. */
+  const whole = $derived(step === "opening" && door.opens >= 1);
+  $effect(() => { if (!whole || !live) return; pictures.beat(); const beats = setInterval(() => pictures.beat(), 1500); return () => clearInterval(beats); });
   // (In light it runs out of the page at both sides. In plain lines every layer stands on it.)
-  const out = $derived(look.plain ? 0 : 70), reached = $derived((out + lit * w) / (w + 2 * out));
+  const out = $derived(look.plain ? 0 : 70), along_ = (share: number) => (out + share * w) / (w + 2 * out), reached = $derived(along_(lit));
+  /** Up to where along it that is. */
+  const edgeOf = (share: number) => along_(share) - 0.12 * clamp(1 - share * 40, 0, 1) + 0.11 * share ** 3;
+  /** The layers that wake are the brightest: those that are lit now, or in a river that is lit already those that are loaded now. */
+  const wakes = $derived.by(() => { const far = step === "opening" ? loaded : lit; return { at: edgeOf(far), much: far <= 0 || step === "paused" || step === "failed" ? 0 : 2.4 * smooth(far * 12) * (1 - smooth((far - 0.9) / 0.1)) }; });
+  $effect(() => { if (scene) scene.front = wakes; });
   const course = $derived(bed({ left: -out, right: w + out, top: top + high * 0.16, bottom: top + high * 0.84 }, clamp(high * 0.13, 11, 62)));
   /** What has come is lit as it will be; the rest is only there to be seen where it goes. */
-  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = reached - 0.12 * clamp(1 - lit * 40, 0, 1) + 0.11 * lit ** 3; for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * smooth((edge - i / (n - 1)) * 11 + 0.5); return own; });
+  const at = $derived.by(() => { const own = course.slice(), n = own.length / 4, edge = edgeOf(lit); for (let i = 0; i < n; i += 1) own[4 * i + 3] = lit >= 0.999 ? 1 : 0.07 + 0.93 * smooth((edge - i / (n - 1)) * 11 + 0.5); return own; });
   // (In a small window as many lights stand in less room: in the dark each is dimmer, or together they would only be white.)
   let dark = $state(night());
   $effect(() => onNight(() => { dark = night(); }));
@@ -218,7 +231,7 @@
       <div class="sheet" onclick={(event) => { if (event.target === event.currentTarget) page?.write(); }} in:arrives|global style:--size="{letters.font}px" style:--line="{letters.line}px" style:min-height="{letters.line * (tall < 632 ? 1.6 : 3)}px">
         <Text bind:this={page} {spans} {touch} turned={false} ontype={typed} oncaret={(at) => { caret = at; }} onkey={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); door.waits(true); } else if (event.key === "Escape" && door.queued) { event.preventDefault(); door.waits(false); } }} />
       </div>
-    {:else if writes && !chat}
+    {:else if writes && !holds}
       {#if door.queued}
         <div class="said" in:follows|global><p data-catch>{door.message}</p></div>
       {:else}
@@ -247,7 +260,7 @@
       <div class="row" in:comes={COMES}><button type="button" class="dw-button go" onclick={onothers}>See the models</button></div>
     {:else if step === "unable"}
       <div class="row" in:comes={COMES}><button type="button" class="dw-button go" onclick={() => void checkAgain(door.controller)}>Check again</button></div>
-      {@render missing()}
+      {@render missing?.()}
     {/if}
     {#if writes && !paper}
       <div class="state" in:comes>
@@ -262,7 +275,7 @@
   </div>
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions (as on the app's own page, a press on empty room writes) -->
-  <div bind:this={room} bind:clientHeight={high} class="room" onclick={() => { if (paper) page?.write(); }} role={writes ? "progressbar" : undefined} aria-label={writes ? `How much of ${name} has come` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(door.share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(door.share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
+  <div bind:this={room} bind:clientHeight={high} class="room" onclick={() => { if (paper) page?.write(); }} role={writes ? "progressbar" : undefined} aria-label={writes ? again === undefined ? `How much of ${name} has come` : `How much of ${name} is loaded` : undefined} aria-hidden={writes ? undefined : "true"} aria-valuemin={writes ? 0 : undefined} aria-valuemax={writes ? 100 : undefined} aria-valuenow={writes ? Math.round(share * 100) : undefined} aria-valuetext={writes ? `${Math.floor(share * 100)}%${status ? `. ${status}` : ""}` : undefined}></div>
   {#if marked}<b class="front" data-catch style:left="{clamp(lit * w, 34, w - 40)}px" style:top="{Math.max(crest - 12, top + 36)}px" aria-hidden="true" in:comes out:fadeOut>{Math.floor(lit * 100)}%</b>{/if}
   {#if paper}
     <!-- (On a phone's keyboard it stands by itself: under a page that has one over it Safari makes room of its own, and it would go up with that.) -->

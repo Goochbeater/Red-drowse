@@ -20,6 +20,7 @@ import { cacheOfflineRuntimeAssets } from "./offlineRuntimeAssets";
 import { retireOldRuntimeStorageOnce } from "./legacyRuntimeStorage";
 import { clearDrowseLocalData } from "../../lib/runtime/localData";
 import { initialRuntimeSnapshot, runtimeFailure } from "../../lib/runtime/state";
+import { loadShare } from "../../lib/runtime/loadShare";
 import {
   BrowserRuntimeClient,
   WorkerRpcTransport,
@@ -262,7 +263,7 @@ export class HostedControllerImpl implements HostedController {
   async load(
     modelVariantId: string,
     contextTokens: number,
-    options: { explicitUnsafeOverride?: boolean; resetSession?: boolean } = {},
+    options: { explicitUnsafeOverride?: boolean; resetSession?: boolean; onShare?: (share: number) => void } = {},
   ): Promise<void> {
     if (this.modelLoadTimeoutMs <= 0) return this.loadWithOwnership(modelVariantId, contextTokens, options);
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -290,7 +291,7 @@ export class HostedControllerImpl implements HostedController {
   private async loadWithOwnership(
     modelVariantId: string,
     contextTokens: number,
-    options: { explicitUnsafeOverride?: boolean; resetSession?: boolean },
+    options: { explicitUnsafeOverride?: boolean; resetSession?: boolean; onShare?: (share: number) => void },
   ): Promise<void> {
     if (this.capabilities) assertAppleMobileContext(this.capabilities, contextTokens);
     const ownership = this.runtimeOwnership();
@@ -306,6 +307,11 @@ export class HostedControllerImpl implements HostedController {
           ? { explicitUnsafeOverride: true }
           : {}),
         ...(options.resetSession ? { resetSession: true } : {}),
+      }, {
+        onProgress: ({ data }) => {
+          const share = loadShare(data);
+          if (share !== null) options.onShare?.(share);
+        },
       });
       this.startLegacyRuntimeStorageRetirement();
     } catch (error) {

@@ -20,6 +20,7 @@
   import DoorHeader from "./DoorHeader.svelte";
   import { keepMessage, onlyTexts } from "./door.svelte";
   import OnItsWay from "./OnItsWay.svelte";
+  import LightBar from "../../lib/ui/LightBar.svelte";
   import ChatRow from "../../lib/ui/ChatRow.svelte";
   import { chatDays } from "../../lib/ui/chatDays";
   import { readEntryMemory } from "./entryMemory";
@@ -234,6 +235,7 @@
     <div class="top">
       <h1 id="home-title" tabindex="-1">{opening !== null && !workbenchError ? `Opening ${opening === "new" ? model?.name ?? "it" : or("your chat", "your text")}` : or("Chats", "Saved")}</h1>
       {#if shown.length || unreadable.length}<HeaderMenu groups={pageGroups} label={or("More for all chats", "More for all texts")} icon="more" />{/if}
+      {#if opening !== null && !workbenchError}<div class="opens" in:fadeIn={{ duration: 300, delay: 120 }} out:fadeOut><LightBar share={snapshot.runtime.phase === "ready" ? 1 : snapshot.runtime.share ?? 0} label="How much of the model is loaded" high={24} /></div>{/if}
     </div>
 
     {#if workbenchError}
@@ -324,7 +326,9 @@
   .skip-link:focus { translate: 0; }
   .home-shell { min-height: 100dvh; }
   main { box-sizing: border-box; width: min(100%, calc(880px + 2 * var(--gutter))); margin: 0 auto; padding: clamp(20px, 6vh, 60px) var(--gutter) 112px; }
-  .top { display: flex; align-items: center; gap: 16px; margin: 0 0 24px; }
+  .top { position: relative; display: flex; align-items: center; gap: 16px; margin: 0 0 24px; }
+  /* (In the room there is between the heading and what is under it: nothing gives way to it.) */
+  .opens { position: absolute; left: 0; right: 0; top: 100%; }
   h1 { flex: 1; min-width: 0; margin: 0; color: var(--ink); font: 600 clamp(32px, 3.6vw, 46px)/1.12 var(--display); letter-spacing: -0.018em; outline: 0; }
   main :global(form.new-chat) { display: grid; padding: 8px; }
   main :global(form.new-chat.pane-field::before) { background: var(--pane-bg); }

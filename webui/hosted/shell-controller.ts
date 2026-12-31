@@ -340,6 +340,7 @@ export function createShellController(
             : phase === "loading"
               ? "Loading the installed model on this device."
               : snapshot.runtime.reason),
+        share: phase === "loading" ? snapshot.runtime.share : undefined,
         modelVariantId: state.modelVariantId ?? undefined,
         resetSessionAvailable: state.error !== null && [
           "LOCAL_SESSION_INCOMPATIBLE",
@@ -872,21 +873,31 @@ export function createShellController(
           ...snapshot.runtime,
           phase: "loading",
           modelVariantId,
+          share: 0,
           reason: `Loading ${model.name} on this device.`,
           resetSessionAvailable: false,
         },
       });
+      let told = 0;
       try {
         await fetchLeftOut(model);
         await runtime.load(modelVariantId, model.contextTokens, {
           explicitUnsafeOverride: model.fit === "uncertain",
           resetSession: options.resetSession === true,
+          // (It says so several hundred times. Nobody sees more than a few of them a second.)
+          onShare: (share) => {
+            const now = performance.now(), { runtime: own } = snapshot;
+            if (own.phase !== "loading" || own.modelVariantId !== modelVariantId || share <= (own.share ?? 0) || (share < 1 && now - told < 60)) return;
+            told = now;
+            publish({ ...snapshot, runtime: { ...own, share } });
+          },
         });
         publish({
           ...snapshot,
           runtime: {
             ...snapshot.runtime,
             phase: "ready",
+            share: undefined,
             modelVariantId,
             reason: `${model.name} is ready on this device.`,
             resetSessionAvailable: false,
@@ -898,6 +909,7 @@ export function createShellController(
           runtime: {
             ...snapshot.runtime,
             phase: "failed",
+            share: undefined,
             modelVariantId,
             reason: errorMessage(error),
             resetSessionAvailable: isSessionResetError(error),

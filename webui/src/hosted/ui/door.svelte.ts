@@ -82,6 +82,8 @@ export class Door {
     const { model } = this;
     return model ? cameBefore(model) : 0;
   });
+  /** How far it is loaded, from 0 to 1. (What it takes until it is ready comes after the last of that.) */
+  readonly opens = $derived(this.snapshot.runtime.phase === "ready" ? 1 : this.snapshot.runtime.phase === "loading" ? this.snapshot.runtime.share ?? 0 : 0);
   readonly left = $derived.by(() => {
     const { progress } = this;
     if (!progress) return "Starting";

@@ -1067,7 +1067,7 @@ export interface HostedController {
   load(
     modelVariantId: string,
     contextTokens: number,
-    options?: { explicitUnsafeOverride?: boolean; resetSession?: boolean },
+    options?: { explicitUnsafeOverride?: boolean; resetSession?: boolean; /** Told how far it is, from 0 to 1. */ onShare?: (share: number) => void },
   ): Promise<void>;
   unload(): Promise<void>;
   dispose(): Promise<void>;

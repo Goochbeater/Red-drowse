@@ -32,11 +32,19 @@ export class DeterministicBrowserModelBackend implements BrowserModelBackend {
   constructor(
     private readonly tokenDelayMs = 0,
     private readonly sessionOverrides: Partial<SessionInfo> = {},
+    /** How long it takes to load, in ms. It says how far it is, as the engine does. */
+    private readonly loadMs = 0,
   ) {}
 
   async load(request: BrowserModelLoadRequest): Promise<BrowserModelLoadResult> {
     if (request.signal.aborted) throw new DOMException("Model load was cancelled", "AbortError");
     await this.unload();
+    for (let step = 1; this.loadMs > 0 && step <= 20; step += 1) {
+      await new Promise((next) => setTimeout(next, this.loadMs / 20));
+      request.onProgress?.({ event: "progress", data: step <= 10
+        ? { kind: "model_load", phase: "weights_streaming", progress: { loadedBytes: step, totalBytes: 10 } }
+        : { kind: "model_load", phase: "core_pack_loading", share: (step - 10) / 10 } });
+    }
     if (request.signal.aborted) throw new DOMException("Model load was cancelled", "AbortError");
     this.runtime = new DeterministicFakeRuntime({
       modelId: request.variant.id,

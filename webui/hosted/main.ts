@@ -69,6 +69,7 @@ try {
         ...options,
         saeAvailable: fixtureSaeAvailable,
         slowGeneration: fixtureSlowGeneration,
+        slowLoad: searchParams.get("fixtureLoad") === "slow",
       }),
     });
   }

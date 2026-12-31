@@ -12,6 +12,7 @@
   } from "../../lib/runtime/registry";
   import HostedApp from "./HostedApp.svelte";
   import HostedHome from "./HostedHome.svelte";
+  import Reopening from "./Reopening.svelte";
   import DoorHeader from "./DoorHeader.svelte";
   import { begun, view } from "./door.svelte";
   import { carry, gather, passes, settled } from "./passover";
@@ -20,7 +21,7 @@
   import Sheet from "../../lib/ink/Sheet.svelte";
   import { pictures } from "../../lib/river/stage.svelte";
   import PwaUpdatePrompt from "./PwaUpdatePrompt.svelte";
-  import { conversationLibrary, flushConversationAutosave } from "../../lib/stores/savedConversations.svelte";
+  import { conversationLibrary, flushConversationAutosave, savedConversationState } from "../../lib/stores/savedConversations.svelte";
   import type { SavedConversationSummary } from "../../lib/conversationLibrary";
   import type { HostedShellController, HostedShellSnapshot } from "../../lib/shell";
   import { APP_FILES_MISSING, userFacingError } from "../../lib/runtime/userFacingError";
@@ -33,7 +34,9 @@
   } from "../runtime/chunkRecovery";
   import {
     forgetEntryModel,
+    keepOpen,
     readEntryMemory,
+    readOpen,
     rememberCompletedOnboarding,
   } from "./entryMemory";
   import {
@@ -62,7 +65,6 @@
   let entryView: EntryView = $state("resolving");
   // (How much of the window a scrollbar takes: where a page has none, its header stands as wide as where there is one.)
   if (typeof document !== "undefined") document.documentElement.style.setProperty("--bar", `${Math.min(20, Math.max(0, innerWidth - document.documentElement.getBoundingClientRect().width))}px`);
-  let loadingStatus = $state("One moment");
   let firstRun = $state(true);
   let runtimeDialog: HTMLElement | null = $state(null);
   let dialogInitialFocus: HTMLButtonElement | null = $state(null);
@@ -82,6 +84,8 @@
   let shownEntry = `${initialUrl.pathname}${initialUrl.search}`;
   const requestedModelPicker = initialUrl.searchParams.get("choose") === "1";
   const requestedWorkbenchReopen = initialUrl.searchParams.get("reopen") === "1";
+  /** The app was open as this page was loaded again: with what, as far as that is known. */
+  const returns = requestedWorkbenchReopen && !requestedModelPicker, lastModel = readEntryMemory()?.lastModelVariantId ?? null, openBefore = (() => { const open = returns ? readOpen() : null; return open?.id === lastModel ? open : null; })();
   const takeoverPhase = $derived(shellSnapshot?.takeover?.phase ?? "idle");
   const takeoverReason = $derived(shellSnapshot?.takeover?.reason ?? null);
   const downloadActive = $derived(
@@ -123,8 +127,7 @@
     carry(page, app);
     // (Scrolled down or not, it stays where it is while it goes. The app begins at the top.)
     if (scrollY > 0) { page.style.top = `${-scrollY}px`; page.classList.add("scrolled"); }
-    pictures.present();
-    gather(page, app, page.parentElement!);
+    gather(page, app, page.parentElement!, pictures.present());
     shown = true;
     routeMounted = true;
     await tick();
@@ -194,7 +197,7 @@
     const currentUrl = new URL(window.location.href);
     if (currentUrl.searchParams.get("fixture") === "1") {
       url.searchParams.set("fixture", "1");
-      for (const key of ["fixtureSae", "fixtureSlow"]) {
+      for (const key of ["fixtureSae", "fixtureSlow", "fixtureLoad"]) {
         const value = currentUrl.searchParams.get(key);
         if (value !== null) url.searchParams.set(key, value);
       }
@@ -313,6 +316,12 @@
     event.returnValue = "";
   }
 
+  /** What is open is told to the page that comes next, if it is loaded again. */
+  function onPageHide(): void {
+    const model = shown ? shellSnapshot?.models.find(({ id }) => id === shellSnapshot?.runtime.modelVariantId) : undefined;
+    if (model) keepOpen({ id: model.id, modelId: model.modelId, name: model.name, base: model.modelType === "base", chat: savedConversationState.activeId !== null });
+  }
+
   function trackRemovedModels(snapshot: HostedShellSnapshot): void {
     if (snapshot.phase !== "supported") return;
     const installed = new Set(snapshot.models.filter(model => model.installed).map(model => model.id));
@@ -390,7 +399,6 @@
         installedModel ??
         null;
       if (targetModel && checked.runtime.available) {
-        loadingStatus = targetModel.name;
         void appController.open(targetModel.id).catch(() => {
           if (!disposed && !Workbench) entryView = "models";
         });
@@ -591,10 +599,12 @@
     void resolveEntryView();
     window.addEventListener("popstate", onPopState);
     window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onPageHide);
     return () => {
       unsubscribe(); disposeTools(); disposeActions();
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
     };
   });
 
@@ -635,10 +645,13 @@
     onoutrostart={(event) => { event.currentTarget.inert = true; }}
   >
   {#if entryView === "resolving" || shellSnapshot === null}
-    <div class="entry-loading">
-      <DoorHeader controller={appController} places={false} />
-      <main aria-busy="true" aria-live="polite"><h1>{loadingStatus}</h1></main>
-    </div>
+    {#if returns}<Reopening controller={appController} before={openBefore} last={lastModel} />
+    {:else}
+      <div class="entry-loading">
+        <DoorHeader controller={appController} places={false} />
+        <main aria-busy="true" aria-live="polite"><h1>One moment</h1></main>
+      </div>
+    {/if}
   {:else if entryView === "home"}
     <div class="home-route">
       <HostedHome

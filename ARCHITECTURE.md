@@ -61,14 +61,18 @@ checks each model's files against the bundled catalog and the runtime lock (the 
 `webui/src/lib/runtime/modelFiles.ts` names: an f16 safetensors checkpoint or a q4f32_1
 MLC-format repository, its tokenizer and configuration, their digests and sizes) before
 melatonin reads those verified OPFS `File` objects; it cannot fill a second persistent cache or
-request an unknown URL. A lost device or an uncaptured out-of-memory error reaches the worker
-through melatonin's `onDeviceLost`/`onOutOfMemory`, which reloads on a fresh device or records
-the memory refusal. Release builds require the exact engine the lock pins (melatonin's version
-and wasm digest, drowse-core's) and immutable production artifacts: files come only from
-Hugging Face (and the CDN it redirects to) at the catalog's revisions, and each is checked
-against its catalog digest. A download gets over a line that drops and a host that is busy by
-itself: it waits as long as the host asks, otherwise 1 to 16 seconds, and goes on at the byte it
-had reached. It stops and says so after five setbacks in a row without a byte in between.
+request an unknown URL. While a model loads the worker reports the bytes read and the control
+packs prepared. `webui/src/lib/runtime/loadShare.ts` turns that into the one number every
+loading screen shows, the page that stands while a reloaded chat comes back
+(`webui/src/hosted/ui/Reopening.svelte`) among them. A lost device or an uncaptured
+out-of-memory error reaches the worker through melatonin's `onDeviceLost`/`onOutOfMemory`, which
+reloads on a fresh device or records the memory refusal. Release builds require the exact engine
+the lock pins (melatonin's version and wasm digest, drowse-core's) and immutable production
+artifacts: files come only from Hugging Face (and the CDN it redirects to) at the catalog's
+revisions, and each is checked against its catalog digest. A download gets over a line that
+drops and a host that is busy by itself: it waits as long as the host asks, otherwise 1 to 16
+seconds, and goes on at the byte it had reached. It stops and says so after five setbacks in a
+row without a byte in between.
 
 A page can be older or newer than the files behind its address: for some seconds after a deploy the
 edge serves both releases mixed, and a tab can stay open over one. `theme-init.js` and

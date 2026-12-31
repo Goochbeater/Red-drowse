@@ -35,6 +35,7 @@ const fixtureCoreSource = "https://fixture.invalid/core.fixture.bin";
 const fixtureJlensSource = "https://fixture.invalid/jlens.fixture.bin";
 const fixtureSaeSource = "https://fixture.invalid/sae.fixture.bin";
 const saeAvailable = !self.name.includes("-without-sae");
+const loadMs = self.name.includes("-slow-load") ? 2_000 : 0;
 const generationDelayMs = self.name.includes("-slow-generation") ? 2_000 : 35;
 const fixtureSaePack: CatalogInstrumentPack = {
   id: "fixture-sae",
@@ -276,7 +277,7 @@ new HostedRuntimeWorker(
       role_substitution_supported: true,
       user_role_supported: true,
       scene_mode: true,
-    }),
+    }, loadMs),
   },
 );
 releaseEarlyMessages();

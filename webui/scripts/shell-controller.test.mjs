@@ -252,6 +252,35 @@ try {
     shell.dispose();
   });
 
+  test("opening a model says how far it is, and never less than before", async () => {
+    const gate = deferred();
+    let told;
+    const fixture = createBundle({ async load(id, contextTokens, options) { told = options.onShare; await gate.promise; } });
+    const shell = createShellController(fixture.bundle);
+    await shell.check();
+    const id = shell.current().models[0].id;
+    fixture.emitRuntime({ installedModelVariantIds: [id] });
+    const opened = shell.open(id);
+    await waitFor(() => told);
+    assert.equal(shell.current().runtime.phase, "loading");
+    assert.equal(shell.current().runtime.share, 0);
+    told(0.4);
+    assert.equal(shell.current().runtime.share, 0.4);
+    told(0.2);
+    assert.equal(shell.current().runtime.share, 0.4);
+    fixture.emitRuntime({ lifecycle: "loading", modelVariantId: id });
+    assert.equal(shell.current().runtime.share, 0.4, "news of the runtime doesn't lose it");
+    told(1);
+    assert.equal(shell.current().runtime.share, 1);
+    gate.resolve();
+    await opened;
+    assert.equal(shell.current().runtime.phase, "ready");
+    assert.equal(shell.current().runtime.share, undefined);
+    told(0.5);
+    assert.equal(shell.current().runtime.share, undefined);
+    shell.dispose();
+  });
+
   test("model deletion failure retains the installed state", async () => {
     const fixture = createBundle({ async deleteModel() { throw new Error("Storage is busy"); } });
     const shell = createShellController(fixture.bundle);
@@ -2087,8 +2116,8 @@ try {
       recommend(catalog) {
         return [{ ...recommendation(catalog), installed: true }];
       },
-      async load(_modelVariantId, _contextTokens, options = {}) {
-        attempts.push(structuredClone(options));
+      async load(_modelVariantId, _contextTokens, { onShare: _onShare, ...options } = {}) {
+        attempts.push(options);
         if (!options.resetSession) {
           throw Object.assign(new Error("saved session is incompatible"), {
             body: {

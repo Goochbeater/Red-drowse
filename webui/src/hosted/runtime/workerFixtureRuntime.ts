@@ -9,17 +9,20 @@ export function createWorkerFixtureRuntime(
   options: HostedControllerOptions & {
     saeAvailable?: boolean;
     slowGeneration?: boolean;
+    slowLoad?: boolean;
   } = {},
 ): HostedRuntimeBundle {
   const {
     saeAvailable = true,
     slowGeneration = false,
+    slowLoad = false,
     ...controllerOptions
   } = options;
   const fixtureName = [
     "drowse-runtime-fixture",
     ...(saeAvailable ? [] : ["without-sae"]),
     ...(slowGeneration ? ["slow-generation"] : []),
+    ...(slowLoad ? ["slow-load"] : []),
   ].join("-");
   const worker = new Worker(new URL("./fixtureBrowser.worker.ts", import.meta.url), {
     type: "module",

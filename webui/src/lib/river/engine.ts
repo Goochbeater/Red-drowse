@@ -221,6 +221,8 @@ export class River {
   private lively = 0;
   private livelier = 0;
   private beats: number[] = [];
+  /** A model that is still being brought to life: up to which depth it is, from 0 to 1, and how strongly it glows there. */
+  front = { at: 0, much: 0 };
   private rings: { x: number; y: number; much: number; age: number }[] = [];
   private dark = true;
   private pal: { stops: Float32Array; gray: [number, number, number] } = { stops: new Float32Array(6 * STOPS), gray: [0, 0, 0] };
@@ -788,6 +790,7 @@ export class River {
       gl.uniform1f(this.at(lights, "dpr"), dpr);
       gl.uniform1f(this.at(lights, "alpha"), this.alpha);
       gl.uniform1f(this.at(lights, "beatBy"), this.dark ? 1.7 : 1.3);
+      gl.uniform2f(this.at(lights, "front"), this.front.at, this.front.much * (this.dark ? 1 : 0.6));
       gl.uniform1f(this.at(lights, "blur"), this.blur);
       gl.uniform1f(this.at(lights, "dim"), this.dim);
       gl.uniform1f(this.at(lights, "paper"), this.dark ? 0 : 1);

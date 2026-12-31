@@ -8,6 +8,7 @@ import {
 import { domainLabel } from "../artifacts/authoring";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { reportLoadProgress } from "./browserBackendSession";
 import type { BrowserModelArtifact, BrowserModelLoadRequest } from "./modelBackend";
 import { LEGACY_PRODUCT_SLUGS } from "../../lib/brandMigration";
 import { renameUnitRefs } from "../../lib/unitRefMigration";
@@ -314,6 +315,10 @@ export class BrowserFeasibilityCorePackCompiler {
     if (manifoldArtifacts.length === 0) {
       throw coreError("CORE_PACK_MANIFOLD_INVALID", "The required core pack has no manifold");
     }
+    const installedArchives = options.installedManifoldArchives ?? [];
+    const steps = manifoldArtifacts.length + installedArchives.length + 2;
+    let stepped = 0;
+    const step = (): void => reportLoadProgress(request, "core_pack_loading", "Preparing response controls", (stepped += 1) / steps);
     const manifolds: CoreManifold[] = [];
     const requiredManifolds = new Set<string>();
     for (const artifact of manifoldArtifacts) {
@@ -321,6 +326,7 @@ export class BrowserFeasibilityCorePackCompiler {
       const loaded = await loadCoreManifolds(artifact, request);
       requiredManifolds.add(loaded.key);
       manifolds.push(...loaded.manifolds);
+      step();
     }
     for (const key of requiredManifolds) {
       if (!manifolds.some((manifold) => manifold.key === key)) {
@@ -331,16 +337,19 @@ export class BrowserFeasibilityCorePackCompiler {
       }
     }
     const coreManifolds = [...manifolds];
-    for (const archive of options.installedManifoldArchives ?? []) {
+    for (const archive of installedArchives) {
       request.signal.throwIfAborted();
       manifolds.push(...await loadInstalledManifolds(archive, request));
+      step();
     }
     const whiteners = await selectCoreWhiteners(
       whitenerTensor,
       whitenerSidecar,
       request,
     );
+    step();
     const instruments = await BrowserInstrumentRegistry.load(request);
+    step();
     return new BrowserFeasibilityCorePackCompiler(
       request.model.id,
       request.variant.runtimeIdentity.model.hiddenSize,

@@ -10,6 +10,10 @@ export interface EntryMemory {
   lastModelVariantId: string;
 }
 
+const OPEN_KEY = "drowse.open.v1";
+/** What was open in this tab as its page went, for the page that comes in its place to begin with. */
+export interface OpenBefore { /** The variant. */ id: string; modelId: string; name: string; base: boolean; /** Something had been said or written. */ chat: boolean }
+
 type WebStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 export function readEntryMemory(
@@ -70,6 +74,16 @@ export function forgetEntryModel(
       removeLegacyStorageItem(storage, ENTRY_MEMORY_KEY);
     }
   } catch {}
+}
+
+export function keepOpen(open: OpenBefore, storage: WebStorage | undefined = browserStorage("sessionStorage")): void {
+  try { storage?.setItem(OPEN_KEY, JSON.stringify(open)); } catch {}
+}
+export function readOpen(storage: WebStorage | undefined = browserStorage("sessionStorage")): OpenBefore | null {
+  try {
+    const value = JSON.parse(storage?.getItem(OPEN_KEY) ?? "null") as Partial<OpenBefore> | null;
+    return value && [value.id, value.modelId, value.name].every((one) => typeof one === "string" && one) && typeof value.base === "boolean" && typeof value.chat === "boolean" ? value as OpenBefore : null;
+  } catch { return null; }
 }
 
 function browserStorage(name: "localStorage" | "sessionStorage"): Storage | undefined {

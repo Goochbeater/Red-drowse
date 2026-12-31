@@ -156,9 +156,11 @@ export function reportLoadProgress(
   request: BrowserModelLoadRequest,
   phase: string,
   message: string,
+  /** How much of this phase is done, from 0 to 1. */
+  share?: number,
 ): void {
   request.onProgress?.({
     event: "progress",
-    data: { kind: "model_load", phase, message },
+    data: { kind: "model_load", phase, message, ...(share === undefined ? {} : { share }) },
   });
 }

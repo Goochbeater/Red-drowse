@@ -182,7 +182,7 @@
 {/if}
 
 {#if !alone && listing === false && (door.moving || step === "paused" || step === "failed")}
-  <OnItsWay what="{step === "opening" ? "Opening " : step === "coming" || step === "asking" ? "Downloading " : ""}{model?.name}" much={step === "opening" ? "" : step === "paused" ? `Paused at ${percent}` : step === "failed" ? "The download stopped" : door.wait ? `${percent} · ${door.wait} left` : door.left === "Downloading" ? percent : door.left} share={step === "opening" ? null : door.share} onpress={back} />
+  <OnItsWay what="{step === "opening" ? "Opening " : step === "coming" || step === "asking" ? "Downloading " : ""}{model?.name}" much={step === "opening" ? "" : step === "paused" ? `Paused at ${percent}` : step === "failed" ? "The download stopped" : door.wait ? `${percent} · ${door.wait} left` : door.left === "Downloading" ? percent : door.left} share={step === "opening" ? door.opens : door.share} onpress={back} />
 {/if}
 
 <style>

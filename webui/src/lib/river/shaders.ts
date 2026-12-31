@@ -316,6 +316,7 @@ layout(location=1) in vec4 tone1;
 layout(location=2) in vec4 k;
 uniform vec2 res, lean;
 uniform float dpr, alpha, beatBy, blur, dim, paper;
+uniform vec2 front;
 uniform float beats[${BEATS}];
 uniform int part, beating;
 flat out vec4 c;
@@ -334,7 +335,9 @@ void main() {
   if (under) { pos = seen; size = mix(size, clamp(size*grow*.92, size, 10.5), near); light *= mix(1., .5 + .5*min(grow, 2.), near); }
   float beat = 0., h = mod(tone1.x, 2.);
   for (int i = 0; i < beating; i += 1) { float e = (h - beats[i])*6.; beat += exp(-e*e); }
-  light *= (1. + beatBy*min(beat, 1.6))*alpha;
+  // (How far a model has come glows: ahead of it that is soon over, behind it the lights that have just woken cool down slowly.)
+  float past = h - front.x, glow = front.y > 0. ? front.y*exp(-past*past*(past > 0. ? 520. : 46.)) : 0.;
+  light *= (1. + beatBy*min(beat, 1.6) + glow)*alpha;
   if (dim > 0.) light *= 1. - dim*(under ? 0. : 1.);
   // (By day the lights of a stream are threads in it, and only its stars are lights.)
   if (paper > .5 && !under) { light *= 1. - smoothstep(2., 9., floor(tone1.w/8.)*.5); size = .6 + (size - .55)*.42; }
