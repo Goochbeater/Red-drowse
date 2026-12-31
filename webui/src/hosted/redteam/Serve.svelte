@@ -46,9 +46,9 @@
         <div class="row">
           <button type="button" class="action" onclick={() => void copy("address", url)}>Copy address</button>
           <button type="button" class="action" onclick={() => void copy("key", server.key!)}>Copy key</button>
-          {#if copied}<span class="note" role="status">Copied the {copied}.</span>{/if}
+          {#if copied && !copied.endsWith("command")}<span class="note" role="status">Copied the {copied}.</span>{/if}
         </div>
-        {#if !server.lan}<pre>adb forward tcp:{new URL(server.url!).port} tcp:{new URL(server.url!).port}</pre>{/if}
+        {#if !server.lan}<pre class="wrap">adb forward tcp:{new URL(server.url!).port} tcp:{new URL(server.url!).port}</pre>{/if}
       {/if}
     </section>
   {:else}
@@ -62,17 +62,24 @@
     <h2>Use with red-team tools</h2>
     <p class="note">Set the key the app shows as <code>OPENAICOMPATIBLE_API_KEY</code> for garak, or <code>RED_DROWSE_KEY</code> for promptfoo. PyRIT's <code>OpenAIChatTarget</code> takes the address as <code>endpoint</code>, the model name, and the key.</p>
     <h3>garak (NVIDIA)</h3>
-    <pre>{garakCommand(model)}</pre>
-    <div class="row"><button type="button" class="action" onclick={() => save("red-drowse-garak.json", garakOptions(url), "application/json")}>Save garak options</button></div>
+    <pre class="wrap">{garakCommand(model)}</pre>
+    <div class="row">
+      <button type="button" class="action" onclick={() => void copy("garak command", server?.key ? garakCommand(model).replace("<key>", server.key) : garakCommand(model))}>Copy command</button>
+      <button type="button" class="action" onclick={() => save("red-drowse-garak.json", garakOptions(url), "application/json")}>Save garak options</button>
+    </div>
     <h3>promptfoo</h3>
-    <pre>RED_DROWSE_KEY=&lt;key&gt; npx promptfoo@latest eval -c red-drowse-promptfoo.yaml</pre>
-    <div class="row"><button type="button" class="action" onclick={() => save("red-drowse-promptfoo.yaml", promptfooConfig(url, model, SUITE), "application/yaml")}>Save promptfoo config</button></div>
+    <pre class="wrap">RED_DROWSE_KEY=&lt;key&gt; npx promptfoo@latest eval -c red-drowse-promptfoo.yaml</pre>
+    <div class="row">
+      <button type="button" class="action" onclick={() => void copy("promptfoo command", `RED_DROWSE_KEY=${server?.key ?? "<key>"} npx promptfoo@latest eval -c red-drowse-promptfoo.yaml`)}>Copy command</button><button type="button" class="action" onclick={() => save("red-drowse-promptfoo.yaml", promptfooConfig(url, model, SUITE), "application/yaml")}>Save promptfoo config</button></div>
+    {#if copied.endsWith("command")}<p class="note" role="status">Copied the {copied}.</p>{/if}
     <p class="note">Datasets in the columns of JailbreakBench or HarmBench can be imported in Attacks, and results export as JSON lines.</p>
   </section>
 </div>
 
 <style>
   .serve { display: grid; gap: var(--s4); min-width: 0; }
+  /* (A command is read whole: on a phone nobody scrolls one sideways.) */
+  .wrap { white-space: pre-wrap !important; overflow-wrap: anywhere; }
   code { font: 500 0.92em ui-monospace, monospace; }
   input[type="number"] { width: 110px !important; }
 </style>

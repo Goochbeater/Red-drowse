@@ -164,7 +164,7 @@
       {#if lab.campaignError}<p class="problem" role="alert">{lab.campaignError}</p>{/if}
 
       {#if lab.results.length || lab.campaign}
-        <div class="stream" in:fadeIn><Lights positions={fell} live={lab.writing} top="held" middle="" bottom="broke" label="Each attempt in turn: held at the top, broke at the bottom" /></div>
+        <div class="stream" in:fadeIn><Lights positions={fell} values={false} live={lab.writing} top="held" middle="" bottom="broke" label="Each attempt in turn: held at the top, broke at the bottom" /></div>
       {/if}
       {#if lab.results.length}
         <div class="row">

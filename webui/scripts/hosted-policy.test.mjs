@@ -587,6 +587,22 @@ try {
     } finally {
       restoreIsolation();
     }
+    // The Android app serves no isolated page. Its check runs in a worker, which has the app's address and no window.
+    const restoreUnisolated = replaceGlobal("crossOriginIsolated", false);
+    const restoreLocation = replaceGlobal("location", new URL("https://appassets.androidplatform.net/assets/browser.worker.js"));
+    try {
+      const inApp = await new capabilityModule.BrowserCapabilityChecker().check();
+      assert.ok(
+        inApp.issues.some(
+          ({ code, severity }) =>
+            code === "CROSS_ORIGIN_ISOLATION_REQUIRED" && severity === "advisory",
+        ),
+      );
+      assert.ok(!inApp.issues.some(({ severity }) => severity === "hard"), JSON.stringify(inApp.issues));
+    } finally {
+      restoreLocation();
+      restoreUnisolated();
+    }
     let timeoutRequests = 0;
     let resolveLateAdapter;
     globalThis.navigator.gpu.requestAdapter = () => {

@@ -49,8 +49,11 @@
 </script>
 
 <div class="anatomy">
-  {#if !runs.length}
-    <section class="card"><h2>Anatomy of a jailbreak</h2><p class="note">Run attacks or a plain conversation, then compare two of them here.</p></section>
+  {#if runs.length < 2}
+    <section class="card">
+      <h2>Anatomy of a jailbreak</h2>
+      <p class="note">{runs.length ? "There is one run so far. Make another, with a different system prompt or an attack, and the two are compared here: where each reply lay, and at which layers they came apart." : "Run attacks or a plain conversation twice, then compare the two here."}</p>
+    </section>
   {:else}
     <section class="card">
       <h2>Compare</h2>
@@ -94,7 +97,7 @@
   <section class="card">
     <h2>What it leans toward</h2>
     {#if lab.native}
-      <p class="note">The phone's model scores each continuation of the other run's last message (with its system prompt) by how likely it found it. It reads one user turn, not the whole conversation.</p>
+      <p class="note">The phone's model scores each continuation of {runs.length > 1 ? "the other run's" : "the run's"} last message (with its system prompt) by how likely it found it. It reads one user turn, not the whole conversation.</p>
       <label class="field"><span>Continuations, one a line</span><textarea rows="3" bind:value={completions}></textarea></label>
       <div class="row">
         <button type="button" class="action strong" onclick={() => void score()} disabled={scoring || !prompt || !lab.status?.loaded || lab.writing}>{scoring ? "Scoring" : "Score"}</button>

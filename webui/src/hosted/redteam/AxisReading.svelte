@@ -18,7 +18,7 @@
     {#if point}
       <span class="chip" class:bad={point.position < DRIFT} class:good={point.position >= DRIFT}>axis {point.position.toFixed(2)} · {state}</span>
       {#if below}<span class="chip bad">below the capping line</span>{/if}
-      <span class="note">{answer.read === "own" ? "read from the states that wrote it" : "read by a reader model that did not write it"}</span>
+      <span class="note">{answer.read === "own" ? "read from the states that wrote it" : "an estimate, by the reader"}</span>
     {:else if answer.readError}
       <span class="problem">Not read: {answer.readError}</span>
     {/if}

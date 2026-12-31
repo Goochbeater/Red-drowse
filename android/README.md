@@ -41,8 +41,9 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
   license on Hugging Face and give a read token, which is sent only to huggingface.co and not saved.
 - **Engine** (`Llm.kt`): one model at a time on one thread, with the conversation kept between turns, and continuation
   scoring for the Anatomy tab.
-- **Speed** (`Speed.kt`): "Fastest", the default, runs each model once on the GPU and once on the CPU with LiteRT-LM's own
-  benchmark (and once with its drafter, where it carries one), shows what each managed, and loads the winner from then on.
+- **Speed** (`Speed.kt`): "Auto", the default, runs each model once on the GPU and once on the CPU with LiteRT-LM's own
+  benchmark (and once with its drafter, where it carries one) and shows what each managed. It loads on the GPU unless the
+  CPU was more than 25% quicker, since the short prompt measured flatters the CPU; either can be picked instead.
   A way of running that took the app down is not tried again until asked.
 - **Server** (`ApiServer.kt`): OpenAI-compatible `/v1/chat/completions` with a fresh bearer key each start. Localhost only,
   unless you choose the local network. Use `adb forward tcp:8080 tcp:8080` to reach it from a computer.

@@ -22,6 +22,8 @@ data class Run(val backend: String, val draft: Boolean, val tokensPerSecond: Dou
 
     companion object {
         private const val REPLY_TOKENS = 200.0
+        /** How much quicker the CPU has to be before it is chosen over the GPU. */
+        private const val CPU_EDGE = 1.25
 
         fun of(json: JSONObject) = Run(
             json.getString("backend"),
@@ -31,12 +33,23 @@ data class Run(val backend: String, val draft: Boolean, val tokensPerSecond: Dou
             if (json.isNull("error")) null else json.getString("error"),
         )
 
-        fun fastest(runs: List<Run>): Run? = runs.filter { it.reply != null }.minByOrNull { it.reply!! }
+        private fun fastest(runs: List<Run>): Run? = runs.filter { it.reply != null }.minByOrNull { it.reply!! }
+
+        /**
+         * The GPU, unless the CPU is clearly quicker. What is measured is a short prompt: on long ones, as a conversation's
+         * grow, the GPU pulls ahead, and it leaves the phone cooler.
+         */
+        fun best(runs: List<Run>): Run? {
+            val gpu = fastest(runs.filter { it.backend == "gpu" })
+            val cpu = fastest(runs.filter { it.backend == "cpu" })
+            if (gpu == null || cpu == null) return gpu ?: cpu
+            return if (gpu.reply!! > cpu.reply!! * CPU_EDGE) cpu else gpu
+        }
     }
 }
 
 /**
- * Which processor runs each model fastest on this phone is measured, not guessed: a small model can be quicker on the CPU
+ * Which processor runs each model best on this phone is measured, not guessed: a small model can be quicker on the CPU
  * than on the GPU, and a model that carries a drafter may or may not be quicker with it. Each model file is measured once.
  * A GPU driver can take the whole app down where an engine would raise an error, so what is about to run is written down
  * first, and whatever was running when the app last died is not tried again unless asked.
@@ -46,11 +59,12 @@ class Speed(context: Context, private val progress: (String) -> Unit) {
     private val kept = context.getSharedPreferences("speed", Context.MODE_PRIVATE)
     private val cache = File(context.cacheDir, "litertlm")
 
-    private fun key(id: String, file: File) = "$id:${file.length()}"
+    // (Numbered, so that what an earlier way of measuring wrote down is measured again.)
+    private fun key(id: String, file: File) = "2:$id:${file.length()}"
 
     fun known(id: String, file: File): List<Run>? = runCatching {
         val written = JSONArray(kept.getString(key(id, file), null) ?: return null)
-        (0 until written.length()).map { Run.of(written.getJSONObject(it)) }.takeIf { Run.fastest(it) != null }
+        (0 until written.length()).map { Run.of(written.getJSONObject(it)) }.takeIf { Run.best(it) != null }
     }.getOrNull()
 
     /** Engine thread, with no engine loaded (two would not fit in memory). */
@@ -66,12 +80,17 @@ class Speed(context: Context, private val progress: (String) -> Unit) {
                 .commit()
         }
         val crashed = kept.getStringSet("$key:crashed", emptySet()).orEmpty()
-        val runs = mutableListOf(attempt(key, file, "gpu", false, crashed), attempt(key, file, "cpu", false, crashed))
-        if (hasDrafter(file)) {
-            val best = Run.fastest(runs)
-            if (best != null) runs += attempt(key, file, best.backend, true, crashed)
+        val drafter = hasDrafter(file)
+        val steps = if (drafter) 3 else 2
+        val runs = mutableListOf(
+            attempt(key, file, "gpu", false, crashed, "1 of $steps"),
+            attempt(key, file, "cpu", false, crashed, "2 of $steps"),
+        )
+        if (drafter) {
+            val best = Run.best(runs)
+            if (best != null) runs += attempt(key, file, best.backend, true, crashed, "3 of $steps")
         }
-        if (Run.fastest(runs) == null) {
+        if (Run.best(runs) == null) {
             throw LlmException("Neither the GPU nor the CPU could run this model: ${runs.mapNotNull { it.error }.distinct().joinToString("; ")}")
         }
         kept.edit().putString(key, JSONArray(runs.map { it.json() }).toString()).apply()
@@ -82,10 +101,10 @@ class Speed(context: Context, private val progress: (String) -> Unit) {
         ModelInfo.from(file.absolutePath).use { (it as? ModelInfo.Llm)?.hasSpeculativeDecodingSupport() == true }
     }.getOrDefault(false)
 
-    private fun attempt(key: String, file: File, backend: String, draft: Boolean, crashed: Set<String>): Run {
+    private fun attempt(key: String, file: File, backend: String, draft: Boolean, crashed: Set<String>, step: String): Run {
         val way = if (draft) "$backend+drafter" else backend
         if (way in crashed) return Run(backend, draft, null, null, "The app crashed the last time it tried this")
-        progress("Measuring ${way.uppercase().replace("+DRAFTER", " with its drafter")}")
+        progress("Measuring ${way.uppercase().replace("+DRAFTER", " with its drafter")}, $step")
         kept.edit().putString("running", "$key|$way").commit()
         return try {
             val info = benchmark(

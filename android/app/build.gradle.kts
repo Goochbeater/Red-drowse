@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.goochbeater.reddrowse"
         minSdk = 29
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // LiteRT-LM's native libraries for the phones this is for. (A universal APK would carry the emulator's as well.)
         // (`-Pabi=x86_64` builds for an emulator.)

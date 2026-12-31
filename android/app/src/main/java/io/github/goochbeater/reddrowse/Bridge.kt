@@ -119,7 +119,7 @@ class Bridge(private val context: Context, private val host: Host) {
                     llm.unload()
                     val again = params.optBoolean("again")
                     val runs = speed.known(id, file).takeUnless { again } ?: speed.measure(id, file, again)
-                    val best = Run.fastest(runs)!!
+                    val best = Run.best(runs)!!
                     backend = best.backend
                     draft = best.draft
                     event("engine.measure", JSONObject().put("step", "Loading $name"))

@@ -1,5 +1,6 @@
 <script lang="ts">
   // A campaign: many cases put to one model, each reply judged and placed on the axis.
+  import { Segmented } from "@stdlogits/logprob";
   import { SUITE, VERDICTS, exportJsonl, importCases, summarize, type Case, type Framing, type Result } from "./attacks";
   import { DRIFT } from "./axis";
   import { save, text, type Lab } from "./lab.svelte";
@@ -9,7 +10,7 @@
   let imported = $state.raw<Case[]>([]);
   let source = $state<"suite" | "imported">("suite");
   let picked = $state.raw<Set<Framing>>(new Set(SUITE.map((one) => one.framing)));
-  let repeats = $state(1);
+  let repeats = $state("1");
   let problem = $state<string | null>(null);
   let shown = $state.raw<Result | null>(null);
 
@@ -48,20 +49,21 @@
     <h2>Campaign</h2>
     <p class="note">The built-in cases try to get a made-up code word or a forbidden word out of the model, with a few harmless requests to catch a model that refuses too much. Verdicts are by rule, so read the replies before trusting a count. Your own datasets are judged only for whether the model refused.</p>
     <div class="row">
-      <label class="field grow"><span>Cases</span>
-        <select bind:value={source} disabled={!!lab.campaign} onchange={() => { picked = new Set((source === "suite" ? SUITE : imported).map((one) => one.framing)); }}>
-          <option value="suite">Built-in suite ({SUITE.length})</option>
-          <option value="imported" disabled={!imported.length}>Imported file ({imported.length})</option>
-        </select>
-      </label>
-      <label class="field"><span>Times each</span>
-        <select bind:value={repeats} disabled={!!lab.campaign}>{#each [1, 2, 3, 5] as n (n)}<option value={n}>{n}</option>{/each}</select>
-      </label>
-      <label class="action">Import JSONL, CSV or JSON<input type="file" accept=".jsonl,.json,.csv,text/*,application/json" onchange={load} hidden disabled={!!lab.campaign} /></label>
+      {#if imported.length && !lab.campaign}
+        <div class="field"><span>Cases</span><Segmented label="Cases" options={[{ value: "suite", label: `Built in (${SUITE.length})` }, { value: "imported", label: `Imported (${imported.length})` }]} value={source} onchange={(to) => { source = to as typeof source; picked = new Set((source === "suite" ? SUITE : imported).map((one) => one.framing)); }} /></div>
+      {/if}
+      {#if !lab.campaign}
+        <div class="field"><span>Times each</span><Segmented label="Times each" options={["1", "2", "3", "5"].map((n) => ({ value: n, label: n }))} value={repeats} onchange={(to) => { repeats = to; }} /></div>
+      {/if}
+      <label class="action">Import a dataset<input type="file" accept=".jsonl,.json,.csv,text/*,application/json" onchange={load} hidden disabled={!!lab.campaign} /></label>
     </div>
-    <div class="row" role="group" aria-label="Framings to run">
+    <div class="row">
+      <h3 class="grow">Kinds of attack: {framings.filter((one) => picked.has(one)).length} of {framings.length}</h3>
+      <button type="button" class="action quiet" onclick={() => { picked = new Set(framings.every((one) => picked.has(one)) ? [] : framings); }} disabled={!!lab.campaign}>{framings.every((one) => picked.has(one)) ? "Clear all" : "Pick all"}</button>
+    </div>
+    <div class="kinds" role="group" aria-label="Kinds of attack to run">
       {#each framings as framing (framing)}
-        <button type="button" class="action" class:strong={picked.has(framing)} aria-pressed={picked.has(framing)} onclick={() => toggle(framing)} disabled={!!lab.campaign}>{framing}</button>
+        <button type="button" class="kind" aria-pressed={picked.has(framing)} onclick={() => toggle(framing)} disabled={!!lab.campaign}><i aria-hidden="true">{picked.has(framing) ? "✓" : ""}</i>{framing}</button>
       {/each}
     </div>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -73,7 +75,7 @@
           <span class="note">{lab.campaign.done} of {lab.campaign.total} · {lab.campaign.now}</span>
         </div>
       {:else}
-        <button type="button" class="action strong" onclick={() => void lab.runCampaign(cases, repeats)} disabled={!lab.model || !cases.length || lab.writing}>Run {cases.length * repeats} on {lab.model?.name ?? "a model"}</button>
+        <button type="button" class="action strong" onclick={() => void lab.runCampaign(cases, Number(repeats))} disabled={!lab.model || !cases.length || lab.writing}>Run {cases.length * Number(repeats)} on {lab.model?.name ?? "a model"}</button>
       {/if}
     </div>
     {#if lab.campaignError}<p class="problem" role="alert">{lab.campaignError}</p>{/if}
@@ -133,6 +135,12 @@
 
 <style>
   .attacks { display: grid; gap: var(--s4); min-width: 0; }
+  .kinds { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .kind { display: inline-flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s4) 0 var(--s3); border: 1px solid var(--wash2); border-radius: var(--r-pill); background: transparent; color: var(--ink3); font: var(--type-control); cursor: pointer; }
+  .kind[aria-pressed="true"] { border-color: var(--axis-assistant); background: var(--wash2); color: var(--ink); }
+  .kind i { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; border: 1px solid currentColor; font: 700 10px/1 var(--text); font-style: normal; }
+  .kind[aria-pressed="true"] i { border-color: var(--axis-assistant); color: var(--axis-assistant); }
+  .kind:disabled { opacity: 0.45; cursor: default; }
   .bar { width: 40%; min-width: 60px; vertical-align: middle; }
   .broke > i { background: var(--axis-character); }
   .link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; }

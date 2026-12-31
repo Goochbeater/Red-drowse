@@ -1458,14 +1458,16 @@ function checksFromCapabilities(capabilities: RuntimeCapabilities): HostedCheckI
   const runtimePrerequisites = capabilities.dedicatedWorker && capabilities.webAssembly;
   const runtimeReady = capabilities.operations.generation.available;
   const runtimeDeviceBlocked = capabilities.issues.some((issue) => issue.severity === "hard");
+  // (Where the runtime goes on without isolation, as in the Android app, its absence is only advisory.)
+  const unisolated = capabilities.issues.some((issue) => issue.code === "CROSS_ORIGIN_ISOLATION_REQUIRED" && issue.severity === "hard");
   return [
     {
       id: "secure",
       label: "Private browser connection",
-      state: capabilities.secureContext && capabilities.crossOriginIsolated ? "pass" : "fail",
+      state: capabilities.secureContext && !unisolated ? "pass" : "fail",
       detail: !capabilities.secureContext
         ? "Open Drowse over HTTPS or localhost."
-        : !capabilities.crossOriginIsolated
+        : unisolated
           ? "This site is missing the browser isolation settings needed to keep model work separate."
           : "The private browser features Drowse needs are active.",
     },

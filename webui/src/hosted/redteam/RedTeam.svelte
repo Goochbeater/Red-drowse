@@ -1,6 +1,7 @@
 <script lang="ts">
   // Red Drowse: put attacks to a model, watch where it goes on the Assistant Axis, and see how one got through.
   import { onMount } from "svelte";
+  import { Segmented } from "@stdlogits/logprob";
   import DoorHeader from "../ui/DoorHeader.svelte";
   import Anatomy from "./Anatomy.svelte";
   import Attacks from "./Attacks.svelte";
@@ -49,12 +50,9 @@
       {#if lab.campaign}Running {lab.campaign.done + 1} of {lab.campaign.total}{:else if lab.writing}Writing…{:else}{lab.model?.name ?? "No model loaded"}{/if}
     </span>
     {#if lab.bridge && lab.native}
-      <label class="engine"><span class="sr-only">Which engine writes</span>
-        <select bind:value={lab.use} disabled={lab.writing || !!lab.campaign}>
-          <option value="native">Phone (LiteRT-LM)</option>
-          <option value="drowse">Drowse (WebGPU)</option>
-        </select>
-      </label>
+      {#if !lab.writing && !lab.campaign}
+        <Segmented label="Which engine writes" options={[{ value: "native", label: "LiteRT-LM" }, { value: "drowse", label: "WebGPU" }]} value={lab.use} onchange={(to) => { lab.use = to as "native" | "drowse"; }} />
+      {/if}
     {/if}
   </header>
 
@@ -76,9 +74,9 @@
   header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
   h1 { margin: 0; color: var(--ink); font: 600 26px/32px var(--display); letter-spacing: -0.012em; }
   .state { flex: 1 1 140px; min-width: 0; overflow: hidden; color: var(--ink3); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
-  .engine select { width: auto; }
-  .tabs { position: sticky; top: 0; z-index: 3; display: flex; gap: var(--s1); margin-bottom: var(--s4); padding: var(--s2) 0; background: var(--paper); overflow-x: auto; scrollbar-width: none; }
-  .tabs button { flex: 1 0 auto; min-height: 44px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash); color: var(--ink2); font: var(--type-control); cursor: pointer; }
+  /* (One pill holding the five, as the workbench's views are held.) */
+  .tabs { position: sticky; top: var(--s2); z-index: 3; display: flex; gap: 2px; margin-bottom: var(--s4); padding: var(--s1); border-radius: var(--r-pill); background: var(--wash); box-shadow: 0 0 0 var(--s2) var(--paper); overflow-x: auto; scrollbar-width: none; }
+  .tabs button { flex: 1 0 auto; min-height: 40px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: var(--type-control); cursor: pointer; transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
   .tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
   /* (All five stay in sight on a folded phone's narrow screen.) */
   @media (max-width: 420px) { .tabs button { flex: 1 1 auto; min-width: 0; padding: 0 var(--s2); font: var(--type-small); } }
