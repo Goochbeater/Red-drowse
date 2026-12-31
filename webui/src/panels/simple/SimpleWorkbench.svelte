@@ -36,6 +36,8 @@
   import Steer from "./Steer.svelte";
   import Share from "./Share.svelte";
   import Chats from "./Chats.svelte";
+  import Closed from "./Closed.svelte";
+  import { runsOnPhone } from "../../lib/phoneModel";
 
   let { onhome, onmodels, top = 68 }: { onhome?: () => Promise<void>; onmodels?: () => Promise<void>; /** The header's height. */ top?: number } = $props();
 
@@ -297,6 +299,8 @@
     {/if}
   {:else if loomed}
     <div class="layer" data-shines inert={covered} onoutrostart={unlit} in:pageIn out:pageOut><Loom bind:this={loom} {place} foot={unfolded} round={viewMode.surface === "immersive"} beside={reading || simpleUi.steerOpen} /></div>
+  {:else if (viewMode.surface === "circuits" || viewMode.surface === "neurons") && runsOnPhone(sessionState.info?.device)}
+    <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut><Closed {place} what={viewMode.surface} {onmodels} /></div>
   {:else if viewMode.surface === "circuits"}
     <div class="layer" data-shines inert={covered} onoutrostart={unlit} in:pageIn out:pageOut><Circuits {place} ontry={() => void tryIt()} /></div>
   {:else if viewMode.surface === "neurons"}

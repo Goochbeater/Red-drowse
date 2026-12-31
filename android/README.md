@@ -2,11 +2,21 @@
 
 A WebView shell around the built web app (`webui/dist-hosted`, packed into the APK) with a native engine beside it:
 [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM), the one Google AI Edge Gallery uses, on the phone's GPU or CPU.
-It opens on the Drowse workbench (`/app`): Saved and Models, and then Text, Loom, Circuits, Neurons and Red on the
-model that is open (those run on Drowse's own WebGPU engine, in the page). The **Red** tab of the home header is the phone
-engine page (`/redteam`): the LiteRT-LM models, speed, attacks on them and the API server. Where the phone's WebView has no WebGPU, the workbench says it
-can't run; the phone engine page does not need it and stays linked from the header (update Android System WebView for the
-workbench).
+It opens on the workbench (`/app`): Chats and Models, and then Chat, Loom, Circuits, Neurons and Red on the model that is
+open. **Models** lists two kinds:
+
+- **On the phone**: LiteRT-LM files, run by the native engine. Chat, the loom, saved chats and the Red tools work on them,
+  and after each reply its words are marked by how likely the model thought they were. LiteRT-LM exposes no activations,
+  so Circuits, Neurons, steering, probes and the other words a model might have said are not there for them.
+- **In the browser**: models for Drowse's own WebGPU engine, in the page, with everything. A phone whose graphics driver
+  allows only small buffers (128 MB) can't take the larger of these, and the list says so.
+
+The **Red** tab of the home header is the phone engine page (`/redteam`): speed, attacks and the API server. Where the
+phone's WebView has no WebGPU, the workbench says it can't run; that page does not need it and stays linked from the
+header (update Android System WebView for the workbench).
+
+**Colours.** The app opens in Colour Out of Space (magenta and violet). The menu and Settings also offer Glitch Red,
+Phosphor and Drowse Blue (`webui/src/lib/skinColours.ts`).
 
 ## Build
 
@@ -40,7 +50,9 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
   download manager, checked against their SHA-256, or any `.litertlm` file you import. Gemma 3 270M is gated: accept its
   license on Hugging Face and give a read token, which is sent only to huggingface.co and not saved.
 - **Engine** (`Llm.kt`): one model at a time on one thread, with the conversation kept between turns, and continuation
-  scoring for the Anatomy tab.
+  scoring for the Anatomy tab and for the marks on a reply's words.
+- **In the workbench** (`webui/src/hosted/litert/`): the phone's models as a backend of the browser runtime, which reaches
+  the native engine through the page.
 - **Speed** (`Speed.kt`): "Auto", the default, runs each model once on the GPU and once on the CPU with LiteRT-LM's own
   benchmark (and once with its drafter, where it carries one) and shows what each managed. It loads on the GPU unless the
   CPU was more than 25% quicker, since the short prompt measured flatters the CPU; either can be picked instead.

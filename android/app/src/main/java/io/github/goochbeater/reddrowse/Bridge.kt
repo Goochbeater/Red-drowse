@@ -133,6 +133,11 @@ class Bridge(private val context: Context, private val host: Host) {
             engineStatus()
         }
         "chat.generate" -> generate(params)
+        "chat.scoreReply" -> {
+            val turns = turnsOf(params)
+            val scores = llm.submit { llm.scoreReply(params.getString("requestId"), turns, params.getString("reply")) }.get()
+            JSONArray(scores.map { it.toDouble() })
+        }
         "chat.score" -> {
             val wanted = params.getJSONArray("completions")
             val completions = (0 until wanted.length()).map { wanted.getString(it) }
@@ -150,8 +155,7 @@ class Bridge(private val context: Context, private val host: Host) {
 
     private fun generate(params: JSONObject): JSONObject {
         val requestId = params.getString("requestId")
-        val given = params.getJSONArray("messages")
-        val turns = (0 until given.length()).map { given.getJSONObject(it) }.map { Turn(it.getString("role"), it.getString("content")) }
+        val turns = turnsOf(params)
         val sampling = Sampling(
             temperature = params.optDouble("temperature", 1.0),
             topP = params.optDouble("topP", 0.95),
@@ -176,6 +180,11 @@ class Bridge(private val context: Context, private val host: Host) {
                     .put("tokensPerSecond", reply.stats.tokensPerSecond ?: JSONObject.NULL)
                     .put("contextUsed", reply.stats.contextUsed ?: JSONObject.NULL),
             )
+    }
+
+    private fun turnsOf(params: JSONObject): List<Turn> {
+        val given = params.getJSONArray("messages")
+        return (0 until given.length()).map { given.getJSONObject(it) }.map { Turn(it.getString("role"), it.getString("content")) }
     }
 
     private fun engineStatus(): JSONObject {

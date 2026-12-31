@@ -26,6 +26,11 @@
     url.searchParams.set("app-recovery", "entry:" + (turn + 1));
     setTimeout(function () { location.replace(url.href); }, 1500 * (turn + 1));
   }, true);
+  // The colour scheme (lib/skin.svelte.ts): the kept one, else in the Android app, Red Drowse's own.
+  try {
+    var skin = localStorage.getItem("drowse.skin") || (typeof location !== "undefined" && location.hostname === "appassets.androidplatform.net" ? "cos" : "");
+    if (skin && skin !== "drowse") document.documentElement.dataset.skin = skin;
+  } catch (error) {}
   var script = document.currentScript;
   var mode = script && script.getAttribute("data-logprob-theme-home");
   try {

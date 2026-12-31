@@ -164,6 +164,14 @@ export class Door {
   /** (The model itself has to fit. Its neurons come afterwards, as far as there is room.) */
   short(model: HostedModelOption): number { return model.setupComplete || model.catalogAvailable === false ? 0 : storageShortfallBytes(model.remainingDownloadBytes, this.snapshot.storage?.availableBytes); }
 
+  /** A Hugging Face token for the next phone model that asks for one. It isn't kept. */
+  token: string | undefined;
+  /** A `.litertlm` file of one's own. */
+  async import(): Promise<void> {
+    if (this.busy || !this.controller.importPhoneModel) return;
+    await this.working(async () => { const id = await this.controller.importPhoneModel!(); if (id) this.chosen = id; }, "That file could not be imported.");
+  }
+
   /** Fetch the chosen model, and open it when it is here. */
   async get(sure = false): Promise<void> {
     const { model } = this;
@@ -172,7 +180,7 @@ export class Door {
     this.asking = null; this.error = null; this.told = null;
     try {
       const come = this.controller.subscribe(({ download }) => { if (download.phase === "installed" && download.modelVariantId === model.id) this.entering = true; });
-      try { await this.controller.download(model.id, { explicitUnsafeOverride: sure || model.fit === "uncertain" }); } finally { come(); }
+      try { await this.controller.download(model.id, { explicitUnsafeOverride: sure || model.fit === "uncertain", ...(this.token ? { token: this.token } : {}) }); } finally { come(); this.token = undefined; }
       const next = this.controller.current(), now = next.models.find(({ id }) => id === model.id);
       if (now?.installed && next.download.phase === "installed" && next.runtime.available && next.runtime.phase !== "ready") await this.open({ sure });
     } catch { /* (The shell's own state says what went wrong.) */ } finally { this.entering = false; }

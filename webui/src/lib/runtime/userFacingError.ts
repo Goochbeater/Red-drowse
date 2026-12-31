@@ -1,3 +1,4 @@
+import { named } from "../appName";
 import { linuxChromiumWebGpuHint, WINDOWS_GPU_GUIDANCE, WINDOWS_INTEL_GEN9_BLOCK } from "./gpuRecovery";
 
 type ErrorMessage = string | ((raw: string) => string);
@@ -124,6 +125,10 @@ export function userFacingError(
   error: unknown,
   fallback = "Drowse could not complete that action. Try again or reopen the model.",
 ): string {
+  return named(wording(error, fallback));
+}
+
+function wording(error: unknown, fallback: string): string {
   const raw = errorMessage(error).replace(/^Error:\s*/u, "").trim();
   const never = unreadable(raw);
   if (never) return never;
@@ -199,6 +204,12 @@ function inferredCode(raw: string): string {
 }
 
 function webGpuLimitMessage(raw: string): string {
+  // (A limit on bytes is the graphics driver's: an update to the browser doesn't move it.)
+  const size = raw.match(/requires\s+max(?:StorageBufferBindingSize|BufferSize)\s*>=\s*(\d+);\s*this adapter reports\s*(\d+)/iu);
+  if (size) {
+    const mb = (bytes: string) => `${Math.ceil(Number(bytes) / 2 ** 20)} MB`;
+    return `Too big for this device's browser graphics: it needs a ${mb(size[1]!)} block and the driver allows ${mb(size[2]!)}.`;
+  }
   const match = raw.match(
     /requires\s+[A-Za-z][A-Za-z0-9]*\s*>=\s*(\d+);\s*this adapter reports\s*(\d+|unknown)/iu,
   );

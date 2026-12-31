@@ -20,11 +20,13 @@
   import { runtimeClient } from "../../lib/runtime/client";
   import ReadingData from "../../lib/ui/ReadingData.svelte";
   import Held from "./Held.svelte";
+  import { runsOnPhone } from "../../lib/phoneModel";
 
   let { place, x, beside, foot, slot = $bindable(null) }: { place: Place; /** The chat's column. */ x: number; /** Something stands beside it. */ beside: boolean; /** How tall the field is. */ foot: number; /** Where the field is to stand, from the top; null: at the foot of the page. */ slot?: number | null } = $props();
 
   const shape = $derived(sessionState.info?.architecture ?? null), layers = $derived(shape?.layers ?? 24), each = $derived(shape?.neurons_per_layer ?? 4096);
-  const here = runtimeClient.mode === "http" ? "It runs on your own machine." : "It runs in this browser. What you write stays on this device.";
+  const phoneRun = $derived(runsOnPhone(sessionState.info?.device));
+  const here = $derived(runtimeClient.mode === "http" ? "It runs on your own machine." : phoneRun ? "The phone runs it with LiteRT-LM. What you write stays on this device." : "It runs in this browser. What you write stays on this device.");
   const attention = $derived(shape ? attentionCount(shape) : 0);
   const facts = $derived(shape?.neurons_per_layer ? [{ n: shape.layers * shape.neurons_per_layer, what: "neurons" }, ...(attention ? [{ n: attention, what: "attention neurons" }] : []), { n: shape.layers, what: "layers" }] : []);
   let more = $state(false);
@@ -78,7 +80,7 @@
   <River bind:scene edge={{ left: 0, top: 0, right: beside ? OUT : 0, bottom: 0 }} />
   <div class="who" bind:clientHeight={high} in:fadeIn={{ duration: 420 }}>
     <h2>{modelName(sessionState.info?.model_id)}</h2>
-    <p>Ask it anything. Press any word in the reply to see what else it could have said.</p>
+    <p>Ask it anything. {phoneRun ? "Its words are marked by how likely each one was." : "Press any word in the reply to see what else it could have said."}</p>
     {#if !middle}{@render about()}{/if}
   </div>
   {#snippet river()}

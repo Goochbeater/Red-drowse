@@ -196,5 +196,6 @@
   .extra { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s1); padding: var(--s1) var(--s1) var(--s1) var(--s3); color: var(--ink2); font: var(--type-control); }
   .extra > :global(:nth-child(even)) { justify-self: end; }
   .extra :global(.seg button) { padding: 0 var(--s3); }
+  .extra > :global(.skins) { grid-column: 1 / -1; justify-self: stretch; }
   @media (pointer: coarse) { .menu-button { width: 44px; height: 44px; } .item { min-height: 44px; } }
 </style>

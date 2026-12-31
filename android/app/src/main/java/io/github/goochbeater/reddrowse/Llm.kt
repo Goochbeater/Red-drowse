@@ -16,6 +16,7 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.SamplerConfig
+import com.google.ai.edge.litertlm.Session
 import com.google.ai.edge.litertlm.SessionConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
 import com.google.ai.edge.litertlm.SpeculativeDecodingMode
@@ -71,6 +72,7 @@ class Llm(private val context: Context) {
     private var conversation: Conversation? = null
     private var conversationKey: String = ""
     @Volatile private var running: Conversation? = null
+    @Volatile private var scoring: Session? = null
     @Volatile private var runningId: String? = null
     private val cancelled = HashSet<String>()
 
@@ -244,7 +246,51 @@ class Llm(private val context: Context) {
     fun cancel(requestId: String) {
         synchronized(cancelled) {
             cancelled.add(requestId)
-            if (runningId == requestId) runCatching { running?.cancelProcess() }
+            if (runningId == requestId) runCatching {
+                running?.cancelProcess()
+                scoring?.cancelProcess()
+            }
+        }
+    }
+
+    /**
+     * Engine thread. The log-probability the model gave each token of `reply`, said after `turns`: its own odds at
+     * temperature 1, whatever it was sampled at. LiteRT-LM renders the prompt with the model's chat template, and reads
+     * the reply back through the model once. Empty where `requestId` was cancelled.
+     */
+    fun scoreReply(requestId: String, turns: List<Turn>, reply: String): List<Float> {
+        val current = engine ?: throw LlmException("No model is loaded.")
+        val system = turns.filter { it.role == "system" }.joinToString("\n\n") { it.content }
+        val spoken = turns.filter { it.role != "system" }
+        val last = spoken.lastOrNull()
+        if (last == null || last.role != "user") throw LlmException("The last message has to be the user's.")
+        // LiteRT-LM holds one session or conversation at a time.
+        dropConversation()
+        val prompt = current.createConversation(
+            ConversationConfig(
+                systemInstruction = if (system.isEmpty()) null else Contents.of(system),
+                initialMessages = spoken.dropLast(1).map(::message),
+                thinkingConfig = ThinkingConfig(enableThinking = false),
+            )
+        ).use { it.renderMessageIntoString(message(last), emptyMap()) }
+        return current.createSession(SessionConfig(applyPromptTemplate = false)).use { session ->
+            synchronized(cancelled) {
+                if (cancelled.remove(requestId)) return emptyList()
+                scoring = session
+                runningId = requestId
+            }
+            try {
+                session.runPrefill(listOf(InputData.Text(prompt)))
+                session.runTextScoring(listOf(reply)).single().tokenScores
+            } catch (error: Throwable) {
+                if (synchronized(cancelled) { cancelled.remove(requestId) }) emptyList()
+                else throw LlmException("The reply could not be scored: ${error.message}")
+            } finally {
+                synchronized(cancelled) {
+                    scoring = null
+                    runningId = null
+                }
+            }
         }
     }
 

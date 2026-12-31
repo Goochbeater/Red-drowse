@@ -8,7 +8,7 @@
   import { clamp, fan, lerp } from "../../lib/river/courses";
   import type { Scene } from "../../lib/river/stage.svelte";
 
-  let { w, h, narrow, scene, before = "", list, rest, whole, still = false, written = true, wait = () => 0, onpick, onwrite, onover }: {
+  let { w, h, narrow, scene, before = "", list, rest, whole, still = false, written = true, only = "Only the word that was written was kept for this place.", wait = () => 0, onpick, onwrite, onover }: {
     w: number;
     h: number;
     narrow: boolean;
@@ -24,6 +24,8 @@
     still?: boolean;
     /** Someone can put in a word of their own. */
     written?: boolean;
+    /** What is said where only the written word is here. */
+    only?: string;
     /** How long the words wait for the lights of another view to be on their way here, in ms. */
     wait?: () => number;
     onpick: (option: Option) => void;
@@ -116,7 +118,7 @@
       {#if own.trim()}<button type="submit" in:fadeIn>Go on</button>{/if}
     </form>
   {/if}
-  {#if !whole && list.length < 2}<p class="only" style:top="{rows.top + rows.high + 74}px" style:left="{narrow ? 0 : rows.end + 68}px">Only the word that was written was kept for this place.</p>{/if}
+  {#if !whole && list.length < 2}<p class="only" style:top="{rows.top + rows.high + 74}px" style:left="{narrow ? 0 : rows.end + 68}px">{only}</p>{/if}
 </div>
 
 <style>

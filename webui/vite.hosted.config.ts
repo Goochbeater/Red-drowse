@@ -399,6 +399,8 @@ export default defineConfig({
           "assets/{daughter,mind.worker,interpreter.worker,closer.worker}-*", "assets/song-*.woff2", "icons/daughter-*.png",
           // The red-team page, the workbench's Red view and their axis fits load when they are opened.
           "assets/{RedTeam,RedView,redteam}-*", "axis/**",
+          // The phone's engine is there in the Android app only, which carries its files itself.
+          "assets/{phoneChannel,phoneModels}-*.js",
           "assets/App-*.css",
           "assets/App-*.js",
           "assets/browser.worker-*.js",

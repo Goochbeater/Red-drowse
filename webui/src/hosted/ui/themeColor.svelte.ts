@@ -1,3 +1,4 @@
+import { skin } from "../../lib/skin.svelte";
 import { theme } from "../../lib/theme";
 
 // The browser's theme colour follows the page's paper. theme-init.js sets it before first paint; this keeps
@@ -7,6 +8,7 @@ export function followThemeColor(): () => void {
     let first = true;
     $effect(() => {
       void theme.mode;
+      void skin.now;
       const paper = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
       if (!paper) return;
       for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) meta.content = paper;

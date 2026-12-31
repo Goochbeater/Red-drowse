@@ -2,6 +2,7 @@
   // A model on its way in, on what is going to be its own first screen: its name, one thing to do, and the model itself as
   // a river with a light for every neuron, lit as far as its files have come. It can be written to meanwhile: what is said
   // waits, and is the first thing it reads. When it opens, its name and its river are where they were.
+  import { APP_NAME } from "../../lib/appName";
   import { onMount, tick, untrack, type Snippet } from "svelte";
   import { Icon, Pane, Soft, expand, fadeIn, fadeOut, reducedMotion, rise } from "@stdlogits/logprob";
   import River from "../../lib/river/River.svelte";
@@ -52,7 +53,7 @@
   const holds = $derived(chat !== null || again === null || (again !== undefined && (again.chat || base)));
   /** Files are coming, or have come: it can be written to. */
   const writes = $derived(["asking", "coming", "stopping", "paused", "failed", "opening"].includes(step));
-  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (!navigator.onLine ? "You're offline" : door.snapshot.catalogError ? "The models can't be reached" : door.snapshot.phase === "failed" ? "Drowse could not check this device" : "Drowse can't run here") : name || (again === undefined ? "Choose a model" : "One moment"));
+  const title = $derived(step === "checking" ? "One moment" : step === "unable" ? (!navigator.onLine ? "You're offline" : door.snapshot.catalogError ? "The models can't be reached" : door.snapshot.phase === "failed" ? `${APP_NAME} could not check this device` : `${APP_NAME} can't run here`) : name || (again === undefined ? "Choose a model" : "One moment"));
   const line = $derived(
     chat && !["checking", "unable", "blocked", "stuck"].includes(step) ? `“${chat}” ${step === "here" || step === "opening" ? "opens with it." : "opens as soon as it's here."}`
     : step === "checking" || !(name || again === undefined) ? "Checking what this device can run."

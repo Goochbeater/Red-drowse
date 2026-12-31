@@ -21,6 +21,7 @@
   import { checkReadingData, readingData, readingDataMissing } from "../../lib/stores/readingData.svelte";
   import ReadingData from "../../lib/ui/ReadingData.svelte";
   import About from "../../lib/ui/About.svelte";
+  import { runsOnPhone } from "../../lib/phoneModel";
   import River from "../../lib/river/River.svelte";
   import type { Scene } from "../../lib/river/stage.svelte";
   import Beside from "../simple/Beside.svelte";
@@ -66,7 +67,9 @@
   const token = $derived<TokenScore | null>(tokens[at] ?? null);
   const raw = $derived(token ? replayIndex(token) : null);
   const key = $derived(node && raw !== null ? `${node}:${raw}` : null);
-  const tab = $derived(simpleUi.readingTab);
+  /** A phone's LiteRT-LM file gives a word's odds and nothing from inside: there is one way to read it. */
+  const sealed = $derived(runsOnPhone(sessionState.info?.device));
+  const tab = $derived(sealed ? "instead" : simpleUi.readingTab);
   /** The files a look inside goes through are still to fetch: the offer stands where the picture would. */
   const needs = $derived(readingDataMissing());
   onMount(() => void checkReadingData());
@@ -110,7 +113,7 @@
   const drawn = $derived(tab === "instead" ? (odds ? tab : null) : needs || blind || (tab === "attention" && (shallow || (heeds && !heard))) ? null : tab);
   $effect(() => { if (scene && drawn === null) scene.clear(); });
   $effect(() => {
-    if (!turn.nodeId || raw === null || genStatus.active || readingData.state === "unknown" || needs) return;
+    if (sealed || !turn.nodeId || raw === null || genStatus.active || readingData.state === "unknown" || needs) return;
     if (tab === "attention" && heeds) { void data.attend(turn.nodeId, raw, effectiveRawMode()); return; }
     // (Only the odds that were kept with the word are needed for "Instead"; the rest is read when it is asked for, or while someone looks.)
     if (tab !== "instead" || !token?.odds?.length) data.want(turn.nodeId, raw, effectiveRawMode(), token?.tokenId ?? null);
@@ -134,6 +137,7 @@
   const ABOUT = { instead: { topic: "logits", text: "About logits" }, layers: { topic: "layer", text: "About layers" }, neurons: { topic: "neuron", text: "About neurons" }, attention: { topic: "attention", text: "About attention" } } as const;
   /** One line on the smallest phone, too: nothing under it moves from one view to the next. */
   const said = $derived.by(() => {
+    if (sealed) return "How likely the model thought this word was.";
     if (tab === "attention" && shallow && !unfitted) return "The lens in use doesn't reach the attention.";
     if (blind) return "There is no lens for this model here yet.";
     if (tab === "layers" && lensless) return "There is no lens to read this model's layers with yet.";
@@ -155,13 +159,13 @@
       <div class="ends"><IconButton icon="left" label="The word before (←)" disabled={at === 0} onclick={() => step(-1)} /><IconButton icon="right" label="The word after (→)" disabled={at >= tokens.length - 1} onclick={() => step(1)} /><IconButton icon="close" label="Close (Esc)" onclick={closeWordReading} /></div>
     </div>
     <p>{said} <About {...ABOUT[tab]} small={place.narrow} /></p>
-    <div class="tabs" class:full={place.narrow}><Segmented label="Ways to read this word" options={TABS} value={tab} onchange={(value) => { simpleUi.readingTab = value; }} /></div>
+    {#if !sealed}<div class="tabs" class:full={place.narrow}><Segmented label="Ways to read this word" options={TABS} value={tab} onchange={(value) => { simpleUi.readingTab = value; }} /></div>{/if}
   {/snippet}
   {#snippet picture(w, h)}
     <River bind:scene {edge} />
     {#if tab === "instead" && odds}
       <!-- (Another place in the text is another picture; taking one of these words isn't.) -->
-      {#key choice}<div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} {wait} {onpick} {onwrite} {onover} /></div>{/key}
+      {#key choice}<div class="view" in:fadeIn={{ duration: 160 }}><Instead {w} {h} narrow={place.narrow} {scene} {before} list={odds.list} rest={odds.rest} whole={odds.whole} still={!turn.nodeId || token?.rawIndex == null} written={!sealed} only={sealed ? "The phone tells the odds of the word it wrote, not of others." : undefined} {wait} {onpick} {onwrite} {onover} /></div>{/key}
     {:else if tab !== "instead" && needs}
       <div class="view need" in:fadeIn={{ duration: 160 }}><ReadingData /></div>
     {:else if blind || (tab === "attention" && shallow)}

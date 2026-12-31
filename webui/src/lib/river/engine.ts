@@ -7,6 +7,7 @@
 // the courses, which are one row each of a small texture, and written down there once a frame (transform feedback). They
 // are drawn as light, with no upper end, and only then made into what a screen can show (`SEEN`).
 import { palette, STOPS } from "./colour";
+import { skinNow } from "../skinColours";
 import type { Glow } from "./shed";
 import { hardware } from "./context";
 import { BEATS, BED, BEDS, DEPTHS, DOWN, FEW, GOLD, HEAD, LANES, LIGHT, LIGHTS, MARK, MARKS, NONE, NOWHERE, PLACES, RINGS, SAMPLES, THERE, SEEN, SLAB, SLABS, STONES, THREAD, THREADS, UP, WHOLE } from "./shaders";
@@ -225,6 +226,7 @@ export class River {
   front = { at: 0, much: 0 };
   private rings: { x: number; y: number; much: number; age: number }[] = [];
   private dark = true;
+  private skin = skinNow();
   private pal: { stops: Float32Array; gray: [number, number, number] } = { stops: new Float32Array(6 * STOPS), gray: [0, 0, 0] };
   private size = { w: 1, h: 1, dpr: 1 };
   private fresh = true;
@@ -452,8 +454,10 @@ export class River {
   }
 
   night(dark: boolean): void {
-    if (dark === this.dark) return;
+    const skin = skinNow();
+    if (dark === this.dark && skin === this.skin) return;
     this.dark = dark;
+    this.skin = skin;
     this.paint();
     this.fresh = true;
   }

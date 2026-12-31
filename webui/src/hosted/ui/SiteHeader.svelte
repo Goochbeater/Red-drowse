@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { APP_NAME, WORDMARK } from "../../lib/appName";
+  import { inNativeApp } from "../../lib/nativeApp";
   import { ThemeButton } from "@stdlogits/logprob";
   import { theme } from "../../lib/theme";
   import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
@@ -24,7 +26,7 @@
 
 <header bind:clientWidth={w} class="page-header" class:home={current === "home"}>
   <!-- (The homepage says the name and offers the way in itself, large.) -->
-  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href="/" aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a></div>{/if}
+  {#if current !== "home"}<div class="page-leading"><a class="page-brand" href={inNativeApp() ? "/app" : "/"} aria-label="{APP_NAME} home" translate="no" onclick={inNativeApp() ? undefined : homeward}>{WORDMARK}</a></div>{/if}
   {#if siteNavigation}
     <nav aria-label="Primary navigation">
       {#each PAGES as { label, href, at } (at)}<a {href} aria-current={current === at ? "page" : undefined}>{label}</a>{/each}
@@ -33,7 +35,7 @@
   <div class="header-end">
     <!-- (By the width of the window and not by script: on a phone it would be seen until the script is there.) -->
     <span class="wide"><ThemeButton {theme} /></span>
-    {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open drowse</a>{/if}
+    {#if siteNavigation && current !== "home"}<a class="open-action" href="/app">Open {WORDMARK}</a>{/if}
     <HeaderMenu {groups} extra={phone ? extra : undefined} />
   </div>
 </header>

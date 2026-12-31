@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { APP_NAME } from "../../lib/appName";
   import { tips } from "@stdlogits/logprob";
   import SiteHeader from "./SiteHeader.svelte";
   import PageFooter from "./PageFooter.svelte";
@@ -8,7 +9,7 @@
   // Not found: one of the recorded replies a model gave when asked about a missing page, shown as
   // drowse shows a reply (each word selectable for its alternatives), then the two ways back.
   const message = recording.messages[nextMessage()];
-  $effect(() => { document.title = "Page not found · Drowse"; });
+  $effect(() => { document.title = `Page not found · ${APP_NAME}`; });
 </script>
 
 <a class="skip-link" href="#not-found-main">Skip to content</a>

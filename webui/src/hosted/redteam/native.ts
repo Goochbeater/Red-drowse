@@ -37,6 +37,8 @@ export interface Methods {
   "engine.unload": [Record<string, never>, EngineStatus];
   "chat.generate": [{ requestId: string; messages: { role: string; content: string }[]; temperature: number; topP: number; topK: number; seed?: number; maxTokens: number; think: boolean }, NativeReply];
   "chat.cancel": [{ requestId: string }, boolean];
+  /** The log-probability of each token of `reply`, said after `messages`; empty where `requestId` was cancelled. */
+  "chat.scoreReply": [{ requestId: string; messages: { role: string; content: string }[]; reply: string }, number[]];
   "chat.score": [{ prompt: string; completions: string[] }, { text: string; score: number; tokens: number }[]];
   "server.start": [{ port: number; lan: boolean }, ServerStatus];
   "server.stop": [Record<string, never>, ServerStatus];

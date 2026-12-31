@@ -120,6 +120,8 @@ try {
       import("../src/hosted/runtime/networkState"),
     ]);
     startHostedNetworkStateTracking();
+    // In the Android app, the runtime reaches the phone's LiteRT-LM through the page. (A browser has none.)
+    if ("drowseNative" in window) (await import("../src/hosted/litert/phoneChannel")).serveAppEngine();
     component = HostedRoot;
     props = { controller };
   } else if (path === "/redteam") {

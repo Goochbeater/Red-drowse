@@ -194,6 +194,8 @@ export interface HostedRuntimeWorkerDependencies {
   activationSpool?: ActivationSpool;
   storageEstimator?: () => Promise<RuntimeCapabilities["storage"]>;
   modelBackend?: BrowserModelBackend;
+  /** A model the catalog does not list but the host can run (the Android app's LiteRT-LM files), or null. */
+  outsideModel?: (modelVariantId: string) => Promise<CatalogModel | null>;
   /** The runtime lock a load takes its prefill chunk from (the bundled lock by default, the one
    *  the bundled catalog was checked against). */
   runtimeLock?: CatalogRuntimeLock;
@@ -227,13 +229,14 @@ export class HostedRuntimeWorker {
   private readonly scope: WorkerScopeLike;
   private readonly capabilityChecker: CapabilityCheckerLike;
   private readonly contentStore: ContentAddressedStore;
-  private readonly catalog: CatalogDocument;
+  private catalog: CatalogDocument;
   private readonly runtimeLock: CatalogRuntimeLock;
   private readonly downloader: ArtifactDownloaderLike;
   private readonly artifactService: ArtifactServicePort;
   private readonly activationSpool: ActivationSpool;
   private readonly storageEstimator: () => Promise<RuntimeCapabilities["storage"]>;
   private readonly modelBackend: BrowserModelBackend;
+  private readonly outsideModel: NonNullable<HostedRuntimeWorkerDependencies["outsideModel"]>;
   private readonly sessionPersistence: SessionCoordinatorPersistencePort;
   private readonly sessionCoordinatorFactory: SessionCoordinatorFactory;
   private readonly clearRuntimeStorage: () => Promise<void>;
@@ -320,6 +323,7 @@ export class HostedRuntimeWorker {
     this.artifactService = dependencies.artifactService ?? new BrowserDrowseArchiveService();
     this.activationSpool = dependencies.activationSpool ?? new BrowserActivationSpool();
     this.modelBackend = dependencies.modelBackend ?? new UnavailableBrowserModelBackend();
+    this.outsideModel = dependencies.outsideModel ?? (async () => null);
     // Autosaves this version cannot open are stashed for the old-chats export, not deleted.
     this.sessionPersistence = dependencies.sessionPersistence ?? new BrowserSessionPersistence({
       store: new LegacyStashingSessionStateStore(),
@@ -1309,6 +1313,10 @@ export class HostedRuntimeWorker {
         409,
       );
     }
+    const outside = await this.outsideModel(modelVariantId);
+    if (outside) {
+      this.catalog = { ...this.catalog, models: [...this.catalog.models.filter(({ id }) => id !== outside.id), outside] };
+    }
     const load = async (again: boolean): Promise<void> => {
       const settled = deferredVoid();
       this.activeModelLoadSettled = settled.promise;
@@ -1557,6 +1565,11 @@ export class HostedRuntimeWorker {
         optionalPacks,
         activationSpool: this.activationSpool,
         onProgress: (event) => this.emitBackendRequestEvent(event, requestId),
+        onLateTreeMutation: (message) => {
+          if (backendEpoch !== this.backendEpoch || !this.backendLoaded) return;
+          this.event("tree_mutated", message, null);
+          void this.persistSession().catch(() => undefined);
+        },
         onDeviceLost: (failure) => {
           if (backendEpoch !== this.backendEpoch || deviceLossReported) return;
           deviceLossReported = true;

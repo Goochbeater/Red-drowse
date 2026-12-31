@@ -2,6 +2,7 @@
   // The chats on this device. One field to begin something new, with whichever model; under it what was talked about, by
   // day. A chat is opened by pressing it, named by pressing its name in its menu, and let go of with ten seconds to think
   // again. Where its model isn't here any more, pressing it fetches the model first, and the chat opens after.
+  import { APP_NAME } from "../../lib/appName";
   import { onDestroy, onMount, tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { Icon, Pane, expand, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
@@ -112,7 +113,7 @@
   });
   onMount(() => { void refresh(); return onConversationLibraryChanged(refresh); });
   onMount(() => { const timer = setInterval(() => { if (!document.hidden) now = Date.now(); }, 30_000); return () => clearInterval(timer); });
-  $effect(() => { document.title = opening !== null && !workbenchError ? "Opening · Drowse" : or("Chats · Drowse", "Saved · Drowse"); });
+  $effect(() => { document.title = opening !== null && !workbenchError ? `Opening · ${APP_NAME}` : or(`Chats · ${APP_NAME}`, `Saved · ${APP_NAME}`); });
 
   async function open(chat: SavedConversationSummary): Promise<void> {
     if (checking || opening) return;
@@ -210,7 +211,7 @@
     busy: () => opening !== null || changing !== null || importing || fetching,
     open: async (id) => {
       if (opening !== null || changing !== null || importing || fetching) throw new Error("Finish the current chat or model operation before opening another chat.");
-      if (checking) throw new Error("Drowse is still checking this device. Try again in a moment.");
+      if (checking) throw new Error(`${APP_NAME} is still checking this device. Try again in a moment.`);
       const chat = summarizeConversation(await conversationLibrary.get(id)), own = modelOf(chat);
       const ready = own?.setupComplete && own.fit !== "blocked" && snapshot.runtime.available;
       await open(chat);
@@ -242,7 +243,7 @@
       <div class="say" data-catch role="alert" in:fadeIn><span>{workbenchError}{#if workbenchNeedsReload}<small>{appRefreshSafetyMessage} {reloadInstructions()}</small>{/if}</span><button type="button" class="dw-button" disabled={workbenchReloading} onclick={onRetryWorkbench}>{workbenchReloading ? "Loading again" : workbenchNeedsReload ? "Load the page again" : "Try again"}</button></div>
     {/if}
     {#if snapshot.phase === "unsupported" || snapshot.phase === "failed"}
-      <div class="say" data-catch role="alert" in:fadeIn><span>{snapshot.phase === "failed" ? "Drowse could not check this device." : "This browser can't run a model."}<small>{snapshot.detail} {or("Your chats", "Your texts")} are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void checkAgain(controller)}>Check again</button></div>
+      <div class="say" data-catch role="alert" in:fadeIn><span>{snapshot.phase === "failed" ? `${APP_NAME} could not check this device.` : "This browser can't run a model."}<small>{snapshot.detail} {or("Your chats", "Your texts")} are here all the same.</small></span><button type="button" class="dw-quiet" onclick={() => void checkAgain(controller)}>Check again</button></div>
     {:else if model || checking}
       <Pane as="form" field radius="28px" pad="8px" class="new-chat" onsubmit={begin}>
         <textarea bind:this={field} bind:value={text} rows="1" placeholder={model ? writes ? "Start writing" : "Ask something new" : "Checking this device"} aria-label={writes ? "The beginning of a new text" : "The first message of a new chat"} disabled={!model || opening !== null} onkeydown={key}></textarea>

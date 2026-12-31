@@ -2,6 +2,7 @@
   // The models: the first page of a first visit, and where another model is fetched later. Whoever has none sees one that
   // suits the device, by itself on one screen; while it comes in they can write to it, and ask for a recorded reply to read
   // or for how the app is to look. All the models there are stand on a page of their own, where whoever has some begins.
+  import { APP_NAME, named } from "../../lib/appName";
   import { onMount, tick } from "svelte";
   import { Expander, Icon, expand, fadeIn, fadeOut, reducedMotion, tips } from "@stdlogits/logprob";
   import { registerModelPicker } from "../../lib/webmcp/lifecycle";
@@ -49,7 +50,7 @@
   // svelte-ignore state_referenced_locally (and one shell's)
   const door = new Door(controller, { first, wanted: query.get("model"), reopen: query.get("reopen") === "1", onopen: opened });
   onMount(() => { const stop = door.start(), off = registerModelPicker((id) => door.choose(id)); return () => { stop(); off(); }; });
-  $effect(() => { document.title = "Models · Drowse"; });
+  $effect(() => { document.title = `Models · ${APP_NAME}`; });
   /** A chat that is to be opened with the model, once it is here. */
   let chat = $state<string | null>(null);
   onMount(() => { const id = peekConversationOpen()?.id; if (id) void conversationLibrary.get(id).then(({ name }) => { chat = name; }).catch(() => {}); });
@@ -60,7 +61,7 @@
   const one = $derived(step === "checking" || step === "unable" || (model !== null && (first || !model.setupComplete || door.moving || step === "stuck")));
   const failed = $derived(door.snapshot.phase === "unsupported" || door.snapshot.phase === "failed");
   // (A first visit has to fetch what runs the models. What failed says nothing of that.)
-  const guidance = $derived(step === "unable" && !navigator.onLine ? "Drowse needs the internet for its first visit. After that it opens without it." : door.snapshot.catalogError ?? (failed && door.snapshot.detail !== APP_FILES_MISSING ? `${door.snapshot.detail} ${recoveryGuidance(door.runtimeClass, door.apple)}` : door.snapshot.detail));
+  const guidance = $derived(named(step === "unable" && !navigator.onLine ? `${APP_NAME} needs the internet for its first visit. After that it opens without it.` : door.snapshot.catalogError ?? (failed && door.snapshot.detail !== APP_FILES_MISSING ? `${door.snapshot.detail} ${recoveryGuidance(door.runtimeClass, door.apple)}` : door.snapshot.detail)));
 
   /** All of them are being looked through. The address says so, so that the browser's own way back leads out of it. */
   const ALL = "#all";
@@ -165,7 +166,7 @@
             <div class="facts">
               {#if door.snapshot.storage}
                 <div class="fact"><span><b>Room</b><small>{door.snapshot.storage.availableBytes == null ? "This browser doesn't say how much there is." : `${formatBytes(door.snapshot.storage.availableBytes)} free for models and chats`}</small></span></div>
-                <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats when it runs low on room. Keep a backup of your chats." : asks ? "The browser may clear models and chats when it runs low on room." : "The browser may clear models and chats when it runs low on room, so keep a backup of your chats." : "Protected. The browser won't clear it by itself."}{door.apple && door.loose ? " Adding Drowse to the Home Screen of an iPhone or iPad helps. Chats and models don't move there, so back up first." : ""}</small></span>
+                <div class="fact"><span><b>Storage</b><small>{door.loose ? door.refused ? "The browser said no for now. It may clear models and chats when it runs low on room. Keep a backup of your chats." : asks ? "The browser may clear models and chats when it runs low on room." : "The browser may clear models and chats when it runs low on room, so keep a backup of your chats." : "Protected. The browser won't clear it by itself."}{door.apple && door.loose ? " Adding the app to the Home Screen of an iPhone or iPad helps. Chats and models don't move there, so back up first." : ""}</small></span>
                   {#if door.loose && asks && !door.refused}<button type="button" class="dw-quiet" disabled={door.busy} onclick={() => void door.protect()}>Protect it</button>{/if}</div>
               {/if}
               {@render checks(true)}

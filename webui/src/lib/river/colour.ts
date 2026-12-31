@@ -1,6 +1,8 @@
-// The ramp as the water draws it. Colour is depth (Logprob): violet at the first layer, cyan at the last, and brass to
-// pale gold for a second kind of unit. On paper the lights are drawn a little fuller than the interface's own ramp, which
+// The ramp as the water draws it. Colour is depth (Logprob), from the first layer's to the last's, and another pair for a
+// second kind of unit; which colours those are is the scheme's (lib/skinColours.ts). On paper the lights are drawn a little fuller than the interface's own ramp, which
 // is darkened there for text and marks; mixing toward black ink would only muddy them.
+
+import { ramps } from "../skinColours";
 
 export type Rgb = readonly [number, number, number];
 
@@ -32,10 +34,6 @@ function rgb([L, C, h]: readonly [number, number, number]): Rgb {
   ];
 }
 
-const ENDS = {
-  dark: { first: ["#a08bff", "#4fd8f5"], second: ["#d7a447", "#ecd564"], grey: "#8a93a6" },
-  light: { first: ["#7a63f5", "#00aacd"], second: ["#c08c14", "#c9ab22"], grey: "#8b93a5" },
-} as const;
 
 /** How many stops of each ramp the shader is given. */
 export const STOPS = 24;
@@ -51,7 +49,7 @@ function between(ends: readonly [string, string] | readonly string[], u: number)
 
 /** The ramp's colour at a depth from 0 (the first layer) to 1 (the last). */
 export function ramp(depth: number, dark: boolean, second = false): Rgb {
-  const ends = ENDS[dark ? "dark" : "light"];
+  const ends = ramps(dark);
   return between(second ? ends.second : ends.first, clamp(depth));
 }
 
@@ -67,5 +65,5 @@ export function palette(dark: boolean): { stops: Float32Array; grey: Rgb } {
     stops.set(ramp(i / (STOPS - 1), dark), 3 * i);
     stops.set(ramp(i / (STOPS - 1), dark, true), 3 * (STOPS + i));
   }
-  return { stops, grey: rgb(oklch(ENDS[dark ? "dark" : "light"].grey)) };
+  return { stops, grey: rgb(oklch(ramps(dark).grey)) };
 }

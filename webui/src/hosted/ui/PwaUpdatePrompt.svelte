@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { named } from "../../lib/appName";
   import { inNativeApp } from "../../lib/nativeApp";
   import { MorphText } from "@stdlogits/logprob";
   import { onDestroy, onMount } from "svelte";
@@ -298,14 +299,14 @@
     >
       <div class="says">
         {#if updateAvailable}
-          <strong>A Drowse update is ready.</strong>
+          <strong>{named("A Drowse update is ready.")}</strong>
           {#if confirmingPause && downloadActive}
             <span>Updating pauses your download. Files already downloaded are kept. You can go on after the update.</span>
           {:else}
             <span>Your installed models and conversations will stay on this device.</span>
           {/if}
         {:else if passive}
-          <strong>Drowse is ready offline.</strong>
+          <strong>{named("Drowse is ready offline.")}</strong>
           <span>A model that is on this device opens and answers without a connection.</span>
         {:else}
           <strong>Offline app setup failed.</strong>

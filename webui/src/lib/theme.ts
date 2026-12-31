@@ -1,6 +1,7 @@
 import { createTheme, type Choice } from "@stdlogits/logprob";
 import { migrateLegacyStorageItem } from "./brandMigration";
 import { look } from "./look.svelte";
+import { skin } from "./skin.svelte";
 
 // Drowse opens dark, whatever the system has, until someone turns it light. theme-preflight.js (served from
 // the package, see vite.config.ts) does the same before first paint, under the same key.
@@ -19,6 +20,7 @@ function keepStill(): void {
 /** Carries a choice stored under the earlier brand names over; and starts how the pictures are drawn. */
 export function startTheme(): () => void {
   look.start();
+  skin.start();
   keepStill();
   try {
     migrateLegacyStorageItem(window.localStorage, THEME_STORAGE_KEY);

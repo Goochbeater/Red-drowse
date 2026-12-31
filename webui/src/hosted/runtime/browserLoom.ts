@@ -296,6 +296,22 @@ export class BrowserLoomRuntime<P extends LoomSteeringProgram = LoomSteeringProg
     return { session: clone(this.session), tree: clone(this.tree) };
   }
 
+  /** A reply's odds that arrive after it, from an engine that reads them back once the reply is written: one
+   *  log-probability for each of its token rows. Null where the node has gone, or its rows are no longer those. */
+  annotateTokens(nodeId: string, logprobs: readonly number[]): WSTreeMutatedEvent | null {
+    const node = this.tree.nodes.find((candidate) => candidate.id === nodeId);
+    if (!node?.tokens || node.tokens.length === 0 || node.tokens.length !== logprobs.length) return null;
+    const next = clone(node);
+    next.tokens!.forEach((row, index) => {
+      row.logprob = logprobs[index]!;
+      row.perplexity = Math.exp(-logprobs[index]!);
+    });
+    const mean = logprobs.reduce((sum, logprob) => sum + logprob, 0) / logprobs.length;
+    next.mean_logprob = mean;
+    next.mean_surprise = -mean;
+    return this.updatedMutation("finalize_assistant", this.replaceGeneratedNode(next)) as WSTreeMutatedEvent;
+  }
+
   refreshInstrumentSession(): void {
     this.syncInstrumentSession();
   }

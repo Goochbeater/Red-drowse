@@ -32,6 +32,7 @@ import {
 type FirstRunPack = HostedModelOption["firstRunPacks"][number];
 import { userFacingError } from "../src/lib/runtime/userFacingError";
 import { neuronsWanted, wantNeurons } from "../src/lib/neuronFiles";
+import type { PhoneModels } from "../src/hosted/litert/phoneModels";
 
 const releaseBuild = typeof __DROWSE_HOSTED_RELEASE__ !== "undefined" &&
   __DROWSE_HOSTED_RELEASE__;
@@ -167,6 +168,8 @@ interface PendingBusyTakeover {
 
 export interface HostedShellControllerOptions {
   runtimeFactory?: typeof createHostedRuntime;
+  /** The Android app's LiteRT-LM files. Absent: taken from the app's bridge, where there is one. */
+  phoneModels?: () => Promise<PhoneModels>;
 }
 
 export function createShellController(
@@ -190,6 +193,17 @@ export function createShellController(
   const listeners = new Set<(next: HostedShellSnapshot) => void>();
   let disposed = false;
   let pendingTakeover: PendingBusyTakeover | null = null;
+  // (Loaded only in the app: a browser has no phone to ask.)
+  const openPhone = options.phoneModels ??
+    ("drowseNative" in globalThis ? () => import("../src/hosted/litert/phoneModels").then((kit) => kit.appPhoneModels()) : null);
+  let phoneLoaded: Promise<PhoneModels> | null = null;
+  let stopPhone = () => {};
+  const phoneModels = (): Promise<PhoneModels> => phoneLoaded ??= openPhone!().then((phone) => {
+    stopPhone = phone.subscribe(() => void refreshPhoneModels());
+    return phone;
+  });
+  /** The variant a phone file is being fetched for. */
+  let phoneFetching: string | null = null;
 
   const publish = (next: HostedShellSnapshot) => {
     if (disposed) return;
@@ -238,6 +252,17 @@ export function createShellController(
     usageBytes: storage.usageBytes ?? undefined,
     persisted,
   });
+
+  /** The phone's files as they stand, in among the catalog's models. */
+  const refreshPhoneModels = async () => {
+    if (!openPhone) return;
+    try {
+      const models = await (await phoneModels()).merge(snapshot.models);
+      publish({ ...snapshot, models });
+    } catch (error) {
+      console.warn("The phone's models could not be listed", error);
+    }
+  };
 
   /** The additions somebody has turned off here. */
   const declined = new Set<string>();
@@ -328,7 +353,7 @@ export function createShellController(
       ...snapshot,
       selectedModelVariantId: state.selectedModelVariantId ?? undefined,
       models: snapshot.models.map((model) =>
-        refreshModelInstallState(model, state)
+        model.onPhone ? model : refreshModelInstallState(model, state)
       ),
       runtime: {
         available,
@@ -355,8 +380,39 @@ export function createShellController(
     }
   });
 
+  async function downloadOnPhone(model: HostedModelOption, token: string | undefined): Promise<void> {
+    if (model.setupComplete) return;
+    phoneFetching = model.id;
+    const say = (phase: HostedShellSnapshot["download"]["phase"], extra: Partial<HostedShellSnapshot["download"]> = {}) => {
+      const { available, reason, persistenceDenied } = snapshot.download;
+      publish({ ...snapshot, download: { available, reason, persistenceDenied, phase, modelVariantId: model.id, ...extra } });
+    };
+    say("downloading");
+    try {
+      await (await phoneModels()).download(model.id, token, (progress) => say("downloading", { progress }));
+      await refreshPhoneModels();
+      say("installed", { reason: "The model is on the phone and checked." });
+    } catch (error) {
+      const stopped = error instanceof DOMException && error.name === "AbortError";
+      await refreshPhoneModels();
+      say(stopped ? "paused" : "failed", { reason: stopped ? "The download was stopped." : errorMessage(error) });
+      if (!stopped) throw error;
+    } finally {
+      phoneFetching = null;
+    }
+  }
+
   return {
     current: () => snapshot,
+    ...(openPhone
+      ? {
+          async importPhoneModel() {
+            const id = await (await phoneModels()).import();
+            await refreshPhoneModels();
+            return id;
+          },
+        }
+      : {}),
     subscribe(listener) {
       listeners.add(listener);
       listener(snapshot);
@@ -466,6 +522,18 @@ export function createShellController(
               ...lockedDownload,
               reason: catalogError,
             };
+          }
+        }
+        if (openPhone && capabilities.supported) {
+          try {
+            recommendedModels = await (await phoneModels()).merge(recommendedModels);
+            // The phone's files need no graphics limits of the browser's.
+            if (recommendedModels.some((model) => model.onPhone) && !download.available && capabilities.operations.download.available && catalogError === undefined) {
+              download = { available: true, phase: "idle", reason: "Downloads are ready." };
+              catalogDetail = "Choose a model to continue.";
+            }
+          } catch (error) {
+            console.warn("The phone's models could not be listed", error);
           }
         }
         const runtimeAvailability = runtimeStateFromCapabilities(capabilities);
@@ -624,6 +692,7 @@ export function createShellController(
     },
     async download(modelVariantId, options = {}) {
       const model = snapshot.models.find((candidate) => candidate.id === modelVariantId);
+      if (model?.onPhone) return downloadOnPhone(model, options.token);
       if (!snapshot.download.available || !model || model.fit === "blocked") {
         throw new Error(model?.setupIssue ?? snapshot.download.reason);
       }
@@ -839,6 +908,7 @@ export function createShellController(
       return persisted;
     },
     async cancelDownload() {
+      if (phoneFetching !== null) return (await phoneModels()).cancel(phoneFetching);
       if (snapshot.download.phase !== "downloading") return;
       downloadCancellationRequested = true;
       publish({
@@ -922,7 +992,13 @@ export function createShellController(
       if (["requesting_persistence", "downloading", "cancelling"].includes(snapshot.download.phase) || snapshot.runtime.phase === "loading") {
         throw new Error("Wait for the current model operation to finish before deleting a model.");
       }
-      await runtime.deleteModel(modelVariantId);
+      if (snapshot.models.find((model) => model.id === modelVariantId)?.onPhone) {
+        if (snapshot.runtime.modelVariantId === modelVariantId && snapshot.runtime.phase === "ready") await runtime.unload();
+        await (await phoneModels()).remove(modelVariantId);
+        await refreshPhoneModels();
+      } else {
+        await runtime.deleteModel(modelVariantId);
+      }
       publish({
         ...snapshot,
         download: {
@@ -1038,6 +1114,7 @@ export function createShellController(
         pending.resolveCompletion();
       }
       disposed = true;
+      stopPhone();
       unsubscribeRuntime();
       listeners.clear();
       void runtimeBundle.dispose();

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Drowse's closed eye (webui/public-hosted/favicon.svg), in red, inside the adaptive icon's safe zone. -->
+<!-- Drowse's closed eye (webui/public-hosted/favicon.svg), in the colour out of space, inside the adaptive icon's safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -13,8 +13,8 @@
             android:strokeLineCap="round">
             <aapt:attr name="android:strokeColor">
                 <gradient android:startX="8.32" android:endX="55.68" android:startY="0" android:endY="0" android:type="linear">
-                    <item android:offset="0" android:color="#ff5c8a" />
-                    <item android:offset="1" android:color="#ffb04a" />
+                    <item android:offset="0" android:color="#ff33c8" />
+                    <item android:offset="1" android:color="#a55cff" />
                 </gradient>
             </aapt:attr>
         </path>
@@ -24,8 +24,8 @@
             android:strokeLineCap="round">
             <aapt:attr name="android:strokeColor">
                 <gradient android:startX="5.36" android:endX="58.64" android:startY="0" android:endY="0" android:type="linear">
-                    <item android:offset="0" android:color="#ff5c8a" />
-                    <item android:offset="1" android:color="#ffb04a" />
+                    <item android:offset="0" android:color="#ff33c8" />
+                    <item android:offset="1" android:color="#a55cff" />
                 </gradient>
             </aapt:attr>
         </path>

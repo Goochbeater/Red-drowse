@@ -10,7 +10,8 @@ const NAMES: Record<string, string> = {
 const LEFT_OUT = /^(it|instruct|chat|hf|deduped|web|fixture|mlc|q\d\w*|f16|bf16|int4|int8|4bit|8bit|awq|gptq|gguf|bnb|btga|bgdn)$/i;
 
 export function modelName(id: string | null | undefined): string {
-  const last = (id ?? "").split("/").at(-1)?.trim() ?? "";
+  // (A phone's LiteRT-LM file is named as the model is, and one of one's own as its file is.)
+  const last = (id ?? "").split("/").at(-1)?.trim().replace(/^litert-(file:)?/, "").replace(/\.litertlm$/i, "") ?? "";
   if (!last) return "No model";
   const words = last.replace(/qwen[-_ ]?3[._]5/i, "qwen35").replace(/qwen[-_ ]?3[._]6/i, "qwen36").replace(/qwen[-_ ]?2[._]5/i, "qwen25").split(/[-_ ]+/).filter((word, i) => word && (i === 0 || !LEFT_OUT.test(word)));
   const out = words.map((word, i) => {

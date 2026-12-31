@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { APP_NAME } from "../lib/appName";
   import { Expander, IconButton, MorphText } from "@stdlogits/logprob";
   import Loading from "../lib/ui/Loading.svelte";
   import ResetSettings from "../lib/ui/ResetSettings.svelte";
@@ -541,7 +542,7 @@
       <div class="disclosure-stack">
         <section class="subsection danger-zone" data-catch>
           <h3>Clear local data</h3>
-          <p>Remove every Drowse model, tool, conversation, response control, and preference stored by this site.</p>
+          <p>Remove every {APP_NAME} model, tool, conversation, response control, and preference stored by this site.</p>
           {#if confirmClear}
             <div class="actions">
               <button type="button" class="danger" disabled={busy !== null} onclick={() => void clearAll()}><MorphText text={busy === "clear" ? "Clearing…" : "Clear all local data"} /></button>
@@ -572,7 +573,7 @@
     </Expander>
 
     <footer class="product-footer" aria-label="About Drowse">
-      <div class="product-identity"><span class="wordmark" translate="no">Drowse</span><span class="version">v 0.1</span></div>
+      <div class="product-identity"><span class="wordmark" translate="no">{APP_NAME}</span><span class="version">v 0.1</span></div>
       <nav aria-label="Project links">
         <span>GNU AGPL v3 or later</span>
         <span aria-hidden="true">·</span>

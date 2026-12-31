@@ -3,6 +3,7 @@
  * code and keys read in the text face, with tabular numbers. */
 @import "./cursors.css";
 @import "./drowse.css";
+@import "./skins.css";
 
 body {
   color: var(--ink2);

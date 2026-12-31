@@ -49,6 +49,8 @@ export interface HostedModelOption {
   partialBytes?: number;
   /** Latest decode speed measured on this device for this exact setup. */
   measuredTokensPerSecond?: number;
+  /** A LiteRT-LM file of the Android app's, which the phone runs itself. */
+  onPhone?: { gated: boolean; repo?: string; about?: string; imported: boolean };
 }
 
 export interface HostedShellSnapshot {
@@ -103,8 +105,10 @@ export interface HostedShellController {
   check(): Promise<void>;
   download(
     modelVariantId: string,
-    options?: { explicitUnsafeOverride?: boolean },
+    options?: { explicitUnsafeOverride?: boolean; /** A Hugging Face read token, for a phone model that asks for one. */ token?: string },
   ): Promise<void>;
+  /** A `.litertlm` file of one's own. Present only in the Android app. */
+  importPhoneModel?(): Promise<string | null>;
   retryPersistence(): Promise<boolean>;
   setOptionalPackSelected(
     modelVariantId: string,

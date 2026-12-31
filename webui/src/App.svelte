@@ -5,6 +5,8 @@
   // with, and Model is the model's facts: rooms beside it, as routes (#/lens, #/artifacts/lenses).
   // On a narrow screen the rooms are a row of their own under the header, which scrolls sideways.
   // Tools that are neither a room nor a selection open as a dialog over the page.
+  import { APP_NAME, WORDMARK } from "./lib/appName";
+  import SkinPicker from "./lib/ui/SkinPicker.svelte";
   import { onMount, tick } from "svelte";
   import { Icon, IconButton, Segmented, ThemeButton, fadeIn, fadeOut, rise, tips } from "@stdlogits/logprob";
   import { theme } from "./lib/theme";
@@ -525,7 +527,7 @@
 
 {#if bootStatus === "failed"}
   <main class="boot" role="alert">
-    <span class="dw-mark">drowse</span>
+    <span class="dw-mark">{WORDMARK}</span>
     <h1 class="dw-title">{runtimeClient.mode === "http" ? "The server isn't answering" : "The runtime isn't available"}</h1>
     <p>{bootError}</p>
     <p class="meta">Retry the local model or return to device setup.</p>
@@ -544,6 +546,8 @@
     {/if}
     <span>Theme</span>
     <ThemeButton {theme} />
+    <span>Colours</span>
+    <SkinPicker />
   {/snippet}
   <div class="shell" class:phone class:is-simple={isSimple} class:loomed={phone && !isSimple && route.room === "workbench" && workbenchUi.page === "loom"} use:tips style:--top-h={`${topHeight}px`}>
     <a class="skip" href="#main">Skip to the workbench</a>
@@ -551,7 +555,7 @@
     <header class="dw-top" class:simple={isSimple} inert={dialogOpen || paletteState.open || returningHome}>
       {#if isSimple}
         <div class="start">
-          <button type="button" class="dw-mark mark" aria-label={chatOr("drowse: the chat", "drowse: the text")} onclick={clickMark}>drowse</button>
+          <button type="button" class="dw-mark mark" aria-label={chatOr(`${WORDMARK}: the chat`, `${WORDMARK}: the text`)} onclick={clickMark}>{WORDMARK}</button>
           <button type="button" class="quiet" data-catch aria-label={chatOr("Chats", "Saved")} aria-expanded={simpleUi.chatsOpen} onclick={() => { simpleUi.chatsOpen = !simpleUi.chatsOpen; }}>{#if effectiveRawMode()}<PageIcon size={17} />{:else}<Icon name="chat" size={17} />{/if}<span>{chatOr("Chats", "Saved")}</span></button>
           {#if !phone && activeChatTitle}
             <div class="chat-name"><ChatName name={activeChatTitle} /></div>
@@ -564,7 +568,7 @@
           <HeaderMenu bind:this={headerMenu} groups={simpleGroups} extra={phone ? viewExtra : undefined} lead />
         </div>
       {:else}
-        <button type="button" class="dw-mark mark" onclick={clickMark}>drowse</button>
+        <button type="button" class="dw-mark mark" onclick={clickMark}>{WORDMARK}</button>
         {#if lying}
           <nav class="rooms lying" aria-label="Rooms">
             <Segmented label="Rooms" options={shownRooms().map(room => ({ value: room.value, label: room.label }))} value={route.room} onchange={pickRoom} />
@@ -609,7 +613,7 @@
 
     <main id="main" class="rooms-host" class:waiting={bootStatus !== "ready"} inert={dialogOpen || paletteState.open || bootStatus !== "ready"} aria-busy={bootStatus === "loading"}>
       {#if isSimple}
-        <h1 class="sr-only">Drowse Simple</h1>
+        <h1 class="sr-only">{APP_NAME} Simple</h1>
         <div class="room">
           <SimpleWorkbench {onhome} {onmodels} top={topHeight} />
         </div>

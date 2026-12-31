@@ -1,12 +1,14 @@
 <script lang="ts">
   // The header of the way in, laid out as the app's own: the mark, the two places there are (chats and models), and at the
   // end the view, the theme and a menu. Going on into the app, nothing in it moves.
+  import { APP_NAME, WORDMARK } from "../../lib/appName";
   import { Segmented, ThemeButton } from "@stdlogits/logprob";
   import { theme } from "../../lib/theme";
   import HeaderMenu, { type MenuGroup } from "../../lib/ui/HeaderMenu.svelte";
   import type { HostedShellController } from "../../lib/shell";
   import { homeward } from "./name";
   import SettingsOver from "./SettingsOver.svelte";
+  import SkinPicker from "../../lib/ui/SkinPicker.svelte";
   import { APP_MODES, view } from "./door.svelte";
   import { inNativeApp } from "../../lib/nativeApp";
 
@@ -17,15 +19,16 @@
   const red = $derived(current === "red" || inNativeApp());
   // (These pages have no footer: what has to be said on every page of Drowse, whose it is and where its source is, stands here.)
   const source = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : "https://github.com/stdlogits/drowse.ai";
-  const groups: MenuGroup[] = [{ items: [{ label: "Settings", run: () => { settings = true; } }] }, { items: [{ label: "About Drowse", run: () => homeward() }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }, { label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
+  const groups: MenuGroup[] = [{ items: [{ label: "Settings", run: () => { settings = true; } }] }, { items: [{ label: "About Drowse", run: () => (inNativeApp() ? location.assign("/") : homeward()) }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }, { label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
   /** A plain click goes there in the page; any other opens the link as the browser would. */
   function go(event: MouseEvent, run?: () => void): void { if (!run || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); run(); }
 </script>
 
-{#snippet extra()}<span>View</span><Segmented label="View" options={APP_MODES} value={view.mode} onchange={view.set} /><span>Theme</span><ThemeButton {theme} />{/snippet}
+{#snippet extra()}<span>View</span><Segmented label="View" options={APP_MODES} value={view.mode} onchange={view.set} /><span>Theme</span><ThemeButton {theme} /><span>Colours</span><SkinPicker />{/snippet}
 
 <header bind:clientWidth={w} class="dw-top door-top">
-  <a class="dw-mark" href="/" aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a>
+  <!-- (In the Android app the name leads to its own front, the door, and not to the site's.) -->
+  <a class="dw-mark" href={inNativeApp() ? "/app" : "/"} aria-label="{APP_NAME} home" translate="no" onclick={inNativeApp() ? undefined : homeward}>{WORDMARK}</a>
   {#if places}
     <nav aria-label="Primary navigation" class:three={red}>
       <a href="/app" aria-current={current === "chats" ? "page" : undefined} onclick={(event) => go(event, onChats)}>{texts ? "Saved" : "Chats"}</a>

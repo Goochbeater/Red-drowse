@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { APP_NAME } from "../../lib/appName";
   import { onDestroy, onMount, tick, type Component } from "svelte";
   import { IN, OUT, fadeIn, fadeOut, rise, startViewTransition } from "@stdlogits/logprob";
   import { keptMode } from "../../lib/appMode";
@@ -108,8 +109,8 @@
   $effect(() => {
     // The shell's views name themselves; the workbench is the app, as the dashboard's own
     // index.html titles it (in the site's casing).
-    if (route === "resolving") document.title = "Opening workspace · Drowse";
-    else if (route === "workbench") document.title = "Drowse";
+    if (route === "resolving") document.title = `Opening workspace · ${APP_NAME}`;
+    else if (route === "workbench") document.title = APP_NAME;
   });
 
   /** A page comes up a little, and goes at once; over the app it takes its time, for the app is what is seen through it. */
@@ -710,7 +711,7 @@
           out:fadeOut
         >
           {#if runtimeRecovery}
-            <h1 id="runtime-dialog-title">Reload Drowse to recover</h1>
+            <h1 id="runtime-dialog-title">Reload {APP_NAME} to recover</h1>
             <div id="runtime-dialog-description">
               <p>{runtimeRecovery}</p>
               <p>Your model and your saved chat stay on this device.</p>
@@ -721,7 +722,7 @@
                 type="button"
                 class="dw-button"
                 onclick={() => reloadToOnboarding()}
-              >Reload Drowse</button>
+              >Reload {APP_NAME}</button>
             </div>
           {:else if takeoverPhase === "requested"}
             <h1 id="runtime-dialog-title">{takeoverForDownload ? "Another tab wants to take over this download" : "Another tab wants to use the GPU"}</h1>
@@ -748,7 +749,7 @@
             <h1 id="runtime-dialog-title">Moving the model to the other tab</h1>
             <div id="runtime-dialog-description" role="status" aria-live="polite">
               <p>{takeoverReason}</p>
-              <p>Drowse stops the current task and unloads the model here. Then it goes back to setup.</p>
+              <p>{APP_NAME} stops the current task and unloads the model here. Then it goes back to setup.</p>
             </div>
           {/if}
         </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   // What Drowse keeps in this browser: each model, the neurons that came with it, how much room there is, and the way to
   // take any of it off the device. In the app it reads the runtime that is open; at the door, the shell's.
+  import { APP_NAME, named } from "../../lib/appName";
   import { onMount } from "svelte";
   import { MorphText, expand } from "@stdlogits/logprob";
   import { getHostedController } from "../../lib/runtime/registry";
@@ -50,8 +51,8 @@
     if (id === open) await forgetReadingData();
   }, "The neurons could not be removed. Try again.");
   const bring = (id: string) => { wantNeurons(id, true); onwanted?.(id, true); wanted = { ...wanted, [id]: true }; if (id === open) void fetchReadingData(); };
-  const remove = (id: string) => run(`model:${id}`, () => controller!.deleteModel(id), "The model could not be removed. Close other Drowse tabs and try again.");
-  const clear = () => run("everything", () => deleteAllConversations(() => controller!.clearAll()), "Not everything could be removed. Close other Drowse tabs and try again.");
+  const remove = (id: string) => run(`model:${id}`, () => controller!.deleteModel(id), named("The model could not be removed. Close other Drowse tabs and try again."));
+  const clear = () => run("everything", () => deleteAllConversations(() => controller!.clearAll()), named("Not everything could be removed. Close other Drowse tabs and try again."));
   const protect = () => run("protect", async () => { refused = !(await controller!.requestPersistence()); }, "The browser did not answer. Try again.");
 </script>
 
@@ -96,7 +97,7 @@
     {/if}
     {#if kept?.length}
       <div class="row"><span class="what"><b>Everything</b><small>Models, chats and settings</small></span>{#if asked !== "everything"}<button type="button" class="dw-quiet" disabled={busy !== null} onclick={() => { asked = "everything"; }}>Remove all</button>{/if}</div>
-      {#if asked === "everything"}<div class="ask" transition:expand><p>This deletes every model, chat and setting Drowse has in this browser. It can't be undone.</p><div class="pair"><button type="button" class="dw-button" disabled={busy !== null} onclick={() => void clear()}><MorphText text={busy === "everything" ? "Removing" : "Remove all"} /></button><button type="button" class="dw-quiet" disabled={busy !== null} onclick={() => { asked = null; }}>Keep it</button></div></div>{/if}
+      {#if asked === "everything"}<div class="ask" transition:expand><p>This deletes every model, chat and setting {APP_NAME} has in this browser. It can't be undone.</p><div class="pair"><button type="button" class="dw-button" disabled={busy !== null} onclick={() => void clear()}><MorphText text={busy === "everything" ? "Removing" : "Remove all"} /></button><button type="button" class="dw-quiet" disabled={busy !== null} onclick={() => { asked = null; }}>Keep it</button></div></div>{/if}
     {/if}
   </section>
 {/if}

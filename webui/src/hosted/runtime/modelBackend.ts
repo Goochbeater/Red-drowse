@@ -11,6 +11,7 @@ import type {
   WSGenerateRequest,
   WSServerMessage,
   WSSubmitRequest,
+  WSTreeMutatedEvent,
 } from "../../lib/types";
 import type { ActivationSpool } from "../fitting/activationSpool";
 import type { GpuAdapterLike } from "./capabilities";
@@ -48,6 +49,9 @@ export interface BrowserModelLoadRequest {
   activationSpool: ActivationSpool;
   signal: AbortSignal;
   onProgress?: (event: RuntimeProgressEvent) => void;
+  /** A change to the conversation that comes after the reply it belongs to (LiteRT-LM reads a reply's odds back once
+   *  it is written). */
+  onLateTreeMutation?: (message: WSTreeMutatedEvent) => void;
   onDeviceLost(failure: {
     code: string;
     message: string;
