@@ -127,6 +127,14 @@ try {
   await assert.rejects(first, /No model is loaded/);
   assert.deepEqual(heard, [3]);
   assert.equal(nativeBridge({}), null);
+
+  // A phone's graphics processor is given a long prompt in small pieces; a desktop's as the lock says.
+  const { prefillChunkFor } = await server.ssrLoadModule("/src/lib/handheld.ts");
+  assert.equal(prefillChunkFor(2048, false), 2048);
+  assert.equal(prefillChunkFor(2048, true), 128);
+  assert.equal(prefillChunkFor(64, true), 64);
+  assert.equal(prefillChunkFor(null, true), 128);
+  assert.equal(prefillChunkFor(null, false), null);
 } finally {
   await server.close();
 }

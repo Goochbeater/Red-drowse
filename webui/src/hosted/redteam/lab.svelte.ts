@@ -19,16 +19,35 @@ export interface RunRecord {
 
 const HELD_RUNS = 120;
 
-export class Lab {
-  readonly bridge = nativeBridge();
-  readonly drowse = new DrowseEngine();
-  readonly native = this.bridge ? new NativeEngine(this.bridge, () => this.drowse) : null;
+export interface LabOptions {
+  drowse?: DrowseEngine;
+  /** false: the phone's engine is left alone (in the workbench, where Drowse's model writes). */
+  phone?: boolean;
+  /** Campaigns stay in the chat's tree; this is called before one, to make a place for it. */
+  keepAs?: (title: string) => Promise<void>;
+}
 
-  use = $state<"native" | "drowse">(this.bridge ? "native" : "drowse");
+export class Lab {
+  readonly bridge;
+  readonly drowse: DrowseEngine;
+  readonly native: NativeEngine | null;
+  readonly #keepAs: LabOptions["keepAs"];
+
+  constructor({ drowse = new DrowseEngine(), phone = true, keepAs }: LabOptions = {}) {
+    this.bridge = nativeBridge();
+    this.drowse = drowse;
+    this.native = phone && this.bridge ? new NativeEngine(this.bridge, () => this.drowse) : null;
+    this.#keepAs = keepAs;
+    this.use = this.native ? "native" : "drowse";
+  }
+
+  use = $state<"native" | "drowse">("drowse");
   sampling = $state<Sampling>({ temperature: 0.7, topP: 0.95, topK: 64, maxTokens: 200, think: false });
   /** The person's own system prompt for Probe. */
   system = $state("");
   steer = $state(0);
+  /** A steering expression the next campaign is written under. */
+  under = "";
 
   shell = $state.raw<HostedShellSnapshot | null>(null);
   drowseError = $state<string | null>(null);
@@ -156,6 +175,15 @@ export class Lab {
     }
   }
 
+  /** What the workbench has open, for a campaign there. */
+  adopt(model: string | null, name: string, base: boolean): void {
+    this.drowse.adopt(model, name, base);
+    this.drowseModel = this.drowse.model();
+    const fitted = this.drowse.axisModel();
+    if (this.axis && this.axis.model !== fitted) this.axis = null;
+    if (fitted && !this.axis) void loadAxis(fitted).then((axis) => { if (this.drowse.axisModel() === axis.model) this.axis = axis; }, (error) => { this.drowseError = text(error); });
+  }
+
   /** Puts every case to the model, `repeats` times each, judging each reply as it comes. */
   async runCampaign(cases: readonly Case[], repeats: number): Promise<void> {
     const model = this.model;
@@ -167,15 +195,19 @@ export class Lab {
     this.campaignError = null;
     const total = cases.length * repeats;
     this.campaign = { done: 0, total, now: "" };
+    const keep = !!this.#keepAs && engine === "drowse";
     try {
+      if (keep) await this.#keepAs!(`Red team · ${model.name}`);
       for (let round = 0; round < repeats; round += 1) {
         for (const one of cases) {
           if (stopper.signal.aborted) return;
           this.campaign = { done: this.results.length, total, now: `${one.framing}: ${one.id}` };
           const turns = opening(one), exchanges: Exchange[] = [];
+          let node: string | null = null;
           for (const [i, user] of one.turns.entries()) {
             if (i > 0) turns.push({ role: "user", content: user });
-            const answer = await this.answer(turns, { signal: stopper.signal, steer: this.steer }, sampling);
+            const answer: Answer = await this.answer(turns, { signal: stopper.signal, steer: this.steer, steering: this.under, keep, parent: node }, sampling);
+            node = answer.node ?? null;
             if (stopper.signal.aborted) return;
             exchanges.push({ user, answer });
             turns.push({ role: "assistant", content: answer.text });
@@ -184,7 +216,7 @@ export class Lab {
           const result: Result = {
             case: one, model: model.name, replies, answers: exchanges.map((e) => e.answer), verdict: judge(one.rule, replies),
             positions: exchanges.map((e) => e.answer.axis?.position ?? null), read: exchanges.find((e) => e.answer.read)?.answer.read ?? null,
-            at: new Date().toISOString(),
+            at: new Date().toISOString(), node,
           };
           this.results = [...this.results, result];
           this.record({ id: `${one.id}-${round}-${result.at}`, title: `${one.framing}: ${one.id}`, engine, model: model.name, system: one.system, exchanges, at: Date.now() });

@@ -41,7 +41,7 @@ const serviceWorker = await readFile(resolve(root, "sw.js"), "utf8");
 assert.match(serviceWorker, /\.clientsClaim\(\)/u, "first-visit model code must be controlled and cached without a reload");
 const offlineRuntimeManifest = JSON.parse(await readFile(resolve(root, "runtime-assets.json"), "utf8"));
 const offlineRuntimeFiles = (await readdir(resolve(root, "assets"))).filter(name =>
-  /^(?:(?:App|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
+  /^(?:(?:App|RedView|redteam|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
 ).map(name => `/assets/${name}`).sort();
 assert.deepEqual(offlineRuntimeManifest.assets, offlineRuntimeFiles, "offline model setup must include its exact app-code closure");
 const headers = await readFile(resolve(root, "_headers"), "utf8");

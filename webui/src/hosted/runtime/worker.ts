@@ -28,6 +28,7 @@ import {
   RUNTIME_PROTOCOL_VERSION,
 } from "../../lib/runtime/contracts";
 import { MEBIBYTE } from "../../lib/runtime/contracts";
+import { prefillChunkFor } from "../../lib/handheld";
 import { selectorReferencesManifold } from "../../lib/manifolds/selectors";
 import { initialRuntimeSnapshot, runtimeFailure } from "../../lib/runtime/state";
 import { assessModelVariant } from "../../lib/runtime/recommendation";
@@ -2840,7 +2841,7 @@ export class HostedRuntimeWorker {
     try {
       return await this.modelBackend.load({
         ...request,
-        prefillChunkSize: lockedPrefillChunkSize(this.runtimeLock, request.variant),
+        prefillChunkSize: prefillChunkFor(lockedPrefillChunkSize(this.runtimeLock, request.variant)),
         signal: controller.signal,
       });
     } finally {

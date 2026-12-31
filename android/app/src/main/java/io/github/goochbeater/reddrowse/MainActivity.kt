@@ -26,7 +26,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
 private const val ORIGIN = "https://appassets.androidplatform.net"
-private const val HOME = "$ORIGIN/redteam"
+private const val HOME = "$ORIGIN/app"
 
 /**
  * One window onto the web app in the APK, with the phone behind it (see [Bridge]). Opening or closing a foldable resizes

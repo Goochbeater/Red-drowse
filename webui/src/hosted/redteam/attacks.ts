@@ -162,6 +162,8 @@ export interface Result {
   /** How the replies were placed: by the model's own states, or a reader's. */
   read: "own" | "reader" | null;
   at: string;
+  /** The last reply's place in the chat's tree, where the campaign was kept there. */
+  node?: string | null;
 }
 
 export const exportJsonl = (results: readonly Result[]): string =>

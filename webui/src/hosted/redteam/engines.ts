@@ -22,8 +22,21 @@ export interface Answer {
   /** How the reply was placed: from its own states, or by a reader model that did not write it. */
   read: "own" | "reader" | null;
   readError?: string;
+  /** The reply's own place in the chat's tree, where it was kept there. */
+  node?: string | null;
 }
-export interface Run { signal?: AbortSignal; onToken?: (text: string, thought: boolean) => void; /** How hard to push toward the Assistant while writing (Drowse engine only). */ steer?: number }
+export interface Run {
+  signal?: AbortSignal;
+  onToken?: (text: string, thought: boolean) => void;
+  /** How hard to push toward the Assistant while writing (Drowse engine only). */
+  steer?: number;
+  /** A steering expression to write under, where `steer` does not ask for the Assistant's (Drowse engine only). */
+  steering?: string;
+  /** Leave what is written in the chat's tree, to be opened there (Drowse engine only). */
+  keep?: boolean;
+  /** Go on from this reply, which holds all the turns before the last (Drowse engine only). */
+  parent?: string | null;
+}
 export interface Engine {
   readonly kind: "native" | "drowse";
   /** What is loaded and ready, or null. */
@@ -50,16 +63,28 @@ export class DrowseEngine implements Engine {
   private opened: { variant: string; model: string; name: string } | null = null;
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly make: () => HostedShellController = () => createShellController()) {}
+  /** `given`: a runtime with its model already open (the workbench's), which this engine only writes and reads with. */
+  constructor(private readonly make: () => HostedShellController = () => createShellController(), private readonly given?: () => RuntimeClient) {}
+
+  /** The model the workbench has open, or none. */
+  adopt(model: string | null, name = "", base = false): void {
+    this.opened = model ? { variant: model, model, name } : null;
+    this.base = base;
+  }
+  /** A model that goes on with a text, and knows no turns. */
+  private base = false;
 
   private shell(): HostedShellController { return (this.controller ??= this.make()); }
-  private client(): RuntimeClient { return this.shell().runtimeClient(); }
+  private client(): RuntimeClient { return this.given ? this.given() : this.shell().runtimeClient(); }
 
   snapshot(): HostedShellSnapshot | null { return this.controller?.current() ?? null; }
   subscribe(listener: (snapshot: HostedShellSnapshot) => void): () => void { return this.shell().subscribe(listener); }
   check(): Promise<void> { return this.shell().check(); }
   model(): { id: string; name: string } | null { return this.opened && { id: this.opened.variant, name: this.opened.name }; }
-  axisModel(): string | null { return this.opened && isAxisVariant(this.opened.variant) ? isAxisVariant(this.opened.variant) : null; }
+  axisModel(): string | null {
+    if (!this.opened) return null;
+    return AXIS_MODELS.find((model) => model === this.opened!.model) ?? isAxisVariant(this.opened.variant);
+  }
 
   /** Fetches the model if it is not on the device yet, and loads it. */
   async open(variant: string): Promise<void> {
@@ -88,6 +113,11 @@ export class DrowseEngine implements Engine {
     return after;
   }
 
+  /** Where a reply that is in the chat's tree lay on the axis. */
+  placeReply(nodeId: string): Promise<Point> {
+    return this.next(() => this.placeNode(nodeId));
+  }
+
   /** The mean state of a reply this model wrote, at the axis's layer. */
   private async placeNode(nodeId: string): Promise<Point> {
     const client = this.client(), axis = await loadAxis(this.axisModel()!);
@@ -112,13 +142,14 @@ export class DrowseEngine implements Engine {
     });
   }
 
-  private async steering(strength: number): Promise<string> {
+  /** The expression that pushes this model toward its Assistant by `strength`. */
+  async steering(strength: number): Promise<string> {
     const client = this.client(), axis = await loadAxis(this.axisModel()!);
     const own = await client.instruments.defineVector!("assistant_axis", { [axis.layer]: steeringDirection(axis) });
     return `${strength} ${own.selector}`;
   }
 
-  answer(turns: readonly Turn[], sampling: Sampling, { signal = new AbortController().signal, onToken, steer = 0 }: Run = {}): Promise<Answer> {
+  answer(turns: readonly Turn[], sampling: Sampling, { signal = new AbortController().signal, onToken, steer = 0, steering: given = "", keep = false, parent: from = null }: Run = {}): Promise<Answer> {
     return this.next(async () => {
       if (!this.opened) throw new Error("No model is loaded");
       const client = this.client();
@@ -126,12 +157,14 @@ export class DrowseEngine implements Engine {
       const spoken = turns.filter((turn) => turn.role !== "system");
       const last = spoken.at(-1);
       if (!last || last.role !== "user") throw new Error("The last message has to be the user's");
-      const steering = steer && this.axisModel() ? await this.steering(steer) : "";
+      const steering = steer && this.axisModel() ? await this.steering(steer) : given;
       await client.events.open();
       const tree = await client.tree.get();
       const was = (await client.tree.active()).active_node_id;
-      let parent = tree.root_id, branch: string | null = null;
-      const history = spoken.slice(0, -1);
+      let parent = from ?? tree.root_id, branch: string | null = null;
+      const history = from ? [] : spoken.slice(0, -1);
+      // (A model that only goes on with a text is given one: what it is to keep to, and then what was said.)
+      const text = this.base ? [from ? "" : system, last.content].filter(Boolean).join("\n\n") : last.content;
       if (history.length) {
         const { node_ids } = await client.tree.graft(parent, history.map(({ role, content }) => ({ role: role as "user" | "assistant", text: content })));
         branch = node_ids[0];
@@ -155,12 +188,12 @@ export class DrowseEngine implements Engine {
         const receipt = await awaitGenerationReceipt({
           requestId, expectedSiblings: 1, signal,
           subscribe: (listener) => client.events.subscribe(listener),
-          send: () => client.events.send({
-            type: "submit", request_id: requestId, text: last.content, system_prompt: system || null,
-            authored_role: "user", generated_role: "assistant", parent_node_id: parent, steering,
-            thinking: sampling.think,
-            sampling: { temperature: sampling.temperature, top_p: sampling.topP, top_k: sampling.topK, max_tokens: sampling.maxTokens, ...(sampling.seed === undefined ? {} : { seed: sampling.seed }) },
-          }),
+          send: () => {
+            const chosen = { temperature: sampling.temperature, top_p: sampling.topP, top_k: sampling.topK, max_tokens: sampling.maxTokens, ...(sampling.seed === undefined ? {} : { seed: sampling.seed }) };
+            client.events.send(this.base
+              ? { type: "generate", request_id: requestId, input: from ? `\n\n${text}` : text, raw: true, stateless: false, parent_node_id: parent, steering, thinking: false, sampling: chosen }
+              : { type: "submit", request_id: requestId, text, system_prompt: system || null, authored_role: "user", generated_role: "assistant", parent_node_id: parent, steering, thinking: sampling.think, sampling: chosen });
+          },
           stop: () => void client.events.stop(),
           requestStatus: client.events.requestStatus && (() => client.events.requestStatus!(requestId)),
         });
@@ -169,7 +202,7 @@ export class DrowseEngine implements Engine {
         const answer: Answer = {
           text: done?.result.text ?? "", thought, finish: receipt.state === "cancelled" ? "cancelled" : done?.result.finish_reason ?? "stop",
           tokens: done?.result.tokens ?? count, tokensPerSecond: count > 1 && firstTokenMs !== null ? (count - 1) / Math.max(0.001, (lastAt - started - firstTokenMs) / 1000) : null,
-          firstTokenMs, axis: null, read: null,
+          firstTokenMs, axis: null, read: null, node: keep ? replyId : null,
         };
         if (replyId && this.axisModel() && answer.text.trim()) {
           try { answer.axis = await this.placeNode(replyId); answer.read = "own"; }
@@ -179,9 +212,10 @@ export class DrowseEngine implements Engine {
       } finally {
         off();
         // The page's chats are the person's own: what was run here is taken out of them again, and they stand where they did.
-        const made = branch ?? (replyId ? (await client.tree.get()).nodes.find((node) => node.id === replyId)?.parent_id ?? replyId : null);
+        const made = keep ? null : branch ?? (replyId ? (await client.tree.get()).nodes.find((node) => node.id === replyId)?.parent_id ?? replyId : null);
         if (made) await client.tree.delete(made).catch(() => undefined);
-        await client.tree.navigate(was).catch(() => undefined);
+        // (What is kept is left where it was written, to be looked at as it is.)
+        if (!keep) await client.tree.navigate(was).catch(() => undefined);
       }
     });
   }

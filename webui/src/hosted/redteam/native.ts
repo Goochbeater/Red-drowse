@@ -87,6 +87,12 @@ export class NativeBridge {
 }
 
 /** The app's bridge, or null in a browser. */
+/** One bridge to a port: a second would take the first one's answers. */
+const bridges = new WeakMap<Port, NativeBridge>();
 export function nativeBridge(scope: { drowseNative?: Port } = globalThis as { drowseNative?: Port }): NativeBridge | null {
-  return scope.drowseNative ? new NativeBridge(scope.drowseNative) : null;
+  const port = scope.drowseNative;
+  if (!port) return null;
+  let bridge = bridges.get(port);
+  if (!bridge) bridges.set(port, (bridge = new NativeBridge(port)));
+  return bridge;
 }

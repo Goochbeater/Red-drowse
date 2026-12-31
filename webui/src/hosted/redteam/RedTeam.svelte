@@ -1,6 +1,7 @@
 <script lang="ts">
   // Red Drowse: put attacks to a model, watch where it goes on the Assistant Axis, and see how one got through.
   import { onMount } from "svelte";
+  import DoorHeader from "../ui/DoorHeader.svelte";
   import Anatomy from "./Anatomy.svelte";
   import Attacks from "./Attacks.svelte";
   import { Lab } from "./lab.svelte";
@@ -39,9 +40,11 @@
 
 <svelte:head><title>Red Drowse</title></svelte:head>
 
+<DoorHeader current="red" />
+
 <main class="redteam">
   <header>
-    <h1>Red Drowse</h1>
+    <h1>Phone engine</h1>
     <span class="state" role="status">
       {#if lab.campaign}Running {lab.campaign.done + 1} of {lab.campaign.total}{:else if lab.writing}Writing…{:else}{lab.model?.name ?? "No model loaded"}{/if}
     </span>
@@ -53,7 +56,6 @@
         </select>
       </label>
     {/if}
-    <a class="action" href="/app">Workbench</a>
   </header>
 
   <div class="tabs" role="tablist" aria-label="Sections" tabindex="-1" onkeydown={keys}>
@@ -70,9 +72,9 @@
 </main>
 
 <style>
-  .redteam { box-sizing: border-box; width: 100%; max-width: 1120px; min-height: 100dvh; margin: 0 auto; padding: calc(var(--s4) + env(safe-area-inset-top)) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
+  .redteam { box-sizing: border-box; width: 100%; max-width: 1120px; min-height: calc(100dvh - 72px); margin: 0 auto; padding: var(--s2) max(var(--s4), env(safe-area-inset-right)) calc(var(--s7) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left)); }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
-  h1 { margin: 0; color: var(--ink); font: var(--type-title); }
+  h1 { margin: 0; color: var(--ink); font: 600 26px/32px var(--display); letter-spacing: -0.012em; }
   .state { flex: 1 1 140px; min-width: 0; overflow: hidden; color: var(--ink3); font: var(--type-small); white-space: nowrap; text-overflow: ellipsis; }
   .engine select { width: auto; }
   .tabs { position: sticky; top: 0; z-index: 3; display: flex; gap: var(--s1); margin-bottom: var(--s4); padding: var(--s2) 0; background: var(--paper); overflow-x: auto; scrollbar-width: none; }

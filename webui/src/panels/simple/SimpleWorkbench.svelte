@@ -32,6 +32,7 @@
   import { keyboard } from "../../lib/writing/keyboard.svelte";
   import { unlit } from "../../lib/river/panes";
   import { pageIn, pageOut } from "../../lib/simple/pages";
+  import Waits from "../../lib/ui/Waits.svelte";
   import Steer from "./Steer.svelte";
   import Share from "./Share.svelte";
   import Chats from "./Chats.svelte";
@@ -253,7 +254,11 @@
 
   /** What stands over the field. (It goes with the field to a page that has none, and isn't folded away first.) */
   let stoodOver: Snippet | undefined;
-  const overField = $derived(viewMode.surface === "neurons" || viewMode.surface === "circuits" ? stoodOver : (stoodOver = loomed && !empty ? ways : undefined));
+  const overField = $derived(viewMode.surface === "neurons" || viewMode.surface === "circuits" || viewMode.surface === "red" ? stoodOver : (stoodOver = loomed && !empty ? ways : undefined));
+
+  /** The red-team view is fetched when it is first gone to: most visits never need it. */
+  let red = $state.raw<typeof import("../red/RedView.svelte") | null>(null), redMissing = $state(false);
+  $effect(() => { if (viewMode.surface === "red" && !red) void import("../red/RedView.svelte").then((found) => { red = found; redMissing = false; }, () => { redMissing = true; }); });
 
   /** In the loom: what the next message would go on from, said where that isn't the end of the way that is being read. */
   const goesOn = $derived.by(() => {
@@ -296,6 +301,10 @@
     <div class="layer" data-shines inert={covered} onoutrostart={unlit} in:pageIn out:pageOut><Circuits {place} ontry={() => void tryIt()} /></div>
   {:else if viewMode.surface === "neurons"}
     <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut><Explorer {place} ontry={() => void tryIt()} /></div>
+  {:else if viewMode.surface === "red"}
+    <div class="layer" inert={covered} in:fadeIn={{ delay: 90 }} out:fadeOut>
+      {#if red}<red.default {place} />{:else}<Waits what={redMissing ? "This view could not be fetched. Reload the page." : "Opening"} />{/if}
+    </div>
   {/if}
 
   {#if reading && simpleUi.reading && readTurn && read && (chat || loom)}

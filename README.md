@@ -297,7 +297,13 @@ the app's catalog pins, and each is checked against its digest before it is used
 
 ## Red Drowse
 
-This variant adds a red-team page at `/redteam` and an Android app around it.
+This variant adds red-team tools to the workbench, a page for the phone's own engine at `/redteam`, and an Android
+app around the whole.
+
+In the workbench, **Red** stands beside Text, Loom, Circuits and Neurons. A campaign there runs on the model that is
+open, in a chat of its own where every attempt stays as a branch, so that any of them opens in Text, Loom, Circuits
+or Neurons to see how it got through. It also reads the Assistant Axis over any chat and can steer the chat along it.
+On the phone engine page:
 
 - **Probe.** Talk to a model and see where each reply lies on the
   [Assistant Axis](https://arxiv.org/abs/2601.10387): 1 is where its default

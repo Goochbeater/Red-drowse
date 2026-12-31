@@ -301,7 +301,7 @@ const offlineRuntimeAssets: Plugin = {
   enforce: "post",
   generateBundle(_, bundle) {
     const assets = Object.keys(bundle).filter(name =>
-      /^assets\/(?:(?:App|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
+      /^assets\/(?:(?:App|RedView|redteam|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/u.test(name)
     ).sort();
     this.emitFile({
       type: "asset",
@@ -397,8 +397,8 @@ export default defineConfig({
           "icons/drowse-512.png", "icons/drowse-maskable-512.png",
           // Daughter's page and what it needs, which few visits ask for.
           "assets/{daughter,mind.worker,interpreter.worker,closer.worker}-*", "assets/song-*.woff2", "icons/daughter-*.png",
-          // The red-team page and its axis fits load when the page is opened.
-          "assets/RedTeam-*", "axis/**",
+          // The red-team page, the workbench's Red view and their axis fits load when they are opened.
+          "assets/{RedTeam,RedView,redteam}-*", "axis/**",
           "assets/App-*.css",
           "assets/App-*.js",
           "assets/browser.worker-*.js",

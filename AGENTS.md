@@ -45,7 +45,8 @@ renaming one breaks a link; `npm run test:metadata` catches it.
     alone (see `ARCHITECTURE.md`). `scripts/daughter/README.md` says how its data files are
     made; `npm run test:daughter` holds the engine to the model's own code and to OpenAI's page.
   - `src/hosted/redteam/` — the page at `/redteam` (Red Drowse): attack cases and their judging,
-    the Assistant Axis readings and charts, and the Android app's bridge. The axis fits it loads are
+    the Assistant Axis readings and charts, and the Android app's bridge. The workbench's Red view
+    (`src/panels/red/`) uses the same pieces on the model that is open. The axis fits it loads are
     `public-hosted/axis/*.json`, made by `browser-runtime/assistant_axis.py`.
   - `vite.hosted.config.ts` — the build; `vite.config.ts` — what ad-hoc Vite servers in
     `scripts/` load when they pass no config.

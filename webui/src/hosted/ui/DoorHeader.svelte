@@ -8,10 +8,13 @@
   import { homeward } from "./name";
   import SettingsOver from "./SettingsOver.svelte";
   import { APP_MODES, view } from "./door.svelte";
+  import { inNativeApp } from "../../lib/nativeApp";
 
-  let { controller = null, current = null, places = true, texts = false, onChats, onModels }: { /** Whose models Settings tells of. */ controller?: HostedShellController | null; current?: "chats" | "models" | null; /** There are chats and models to go between. */ places?: boolean; /** What is kept are texts, and no chats. */ texts?: boolean; onChats?: () => void; onModels?: () => void } = $props();
+  let { controller = null, current = null, places = true, texts = false, onChats, onModels }: { /** Whose models Settings tells of. */ controller?: HostedShellController | null; current?: "chats" | "models" | "red" | null; /** There are chats and models to go between. */ places?: boolean; /** What is kept are texts, and no chats. */ texts?: boolean; onChats?: () => void; onModels?: () => void } = $props();
   let w = $state(1280), settings = $state(false);
   const phone = $derived(w < 720);
+  // (The red-team page with the phone's own engine: in the Android app, and on that page wherever it is open.)
+  const red = $derived(current === "red" || inNativeApp());
   // (These pages have no footer: what has to be said on every page of Drowse, whose it is and where its source is, stands here.)
   const source = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : "https://github.com/stdlogits/drowse.ai";
   const groups: MenuGroup[] = [{ items: [{ label: "Settings", run: () => { settings = true; } }] }, { items: [{ label: "About Drowse", run: () => homeward() }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }, { label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
@@ -24,10 +27,14 @@
 <header bind:clientWidth={w} class="dw-top door-top">
   <a class="dw-mark" href="/" aria-label="Drowse home" translate="no" onclick={homeward}>drowse</a>
   {#if places}
-    <nav aria-label="Primary navigation">
+    <nav aria-label="Primary navigation" class:three={red}>
       <a href="/app" aria-current={current === "chats" ? "page" : undefined} onclick={(event) => go(event, onChats)}>{texts ? "Saved" : "Chats"}</a>
       <a href="/app?choose=1" aria-current={current === "models" ? "page" : undefined} onclick={(event) => go(event, onModels)}>Models</a>
+      {#if red}<a href="/redteam" aria-current={current === "red" ? "page" : undefined}>Red</a>{/if}
     </nav>
+  {:else if red}
+    <!-- The phone's own engine needs nothing from the page, so it stays in reach where Drowse's can't start, or hasn't yet. -->
+    <nav aria-label="Primary navigation"><a href="/redteam">Phone engine</a></nav>
   {:else}<span></span>{/if}
   <div class="end">
     {#if !phone}<div class="mode"><Segmented label="View" options={APP_MODES} value={view.mode} onchange={view.set} /></div><ThemeButton {theme} />{/if}
@@ -50,4 +57,5 @@
   @media (max-width: 720px), (max-height: 520px) { .door-top { height: 64px; padding: 10px max(clamp(12px, 4vw, 20px), var(--shore)); gap: 8px; } }
   @media (pointer: coarse) { nav a { position: relative; height: 38px; } nav a::after { content: ""; position: absolute; inset: -3px 0; } }
   @media (max-width: 360px) { nav a { padding: 0 14px; } }
+  @media (max-width: 480px) { nav.three a { padding: 0 10px; } }
 </style>

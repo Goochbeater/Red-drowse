@@ -5,7 +5,7 @@
   import { onPage, type Scene, type Course } from "../../lib/river/stage.svelte";
   import { along, bezier, clamp, type Point } from "../../lib/river/courses";
 
-  let { positions, live = false, label = "" }: { positions: readonly number[]; /** A reply is being written. */ live?: boolean; label?: string } = $props();
+  let { positions, live = false, label = "", top = "Assistant", middle = "drift", bottom = "character" }: { positions: readonly number[]; /** A reply is being written. */ live?: boolean; label?: string; /** What the three lines are called: at 1, at 0.5 and at 0. */ top?: string; middle?: string; bottom?: string } = $props();
 
   const stage = onPage({ layers: 14, units: [1_800, 0, 0] });
   let scene = $state<Scene | null>(null);
@@ -46,15 +46,15 @@
 
 <figure class="stream" bind:clientWidth={width} bind:clientHeight={height} aria-label={label || "Where each reply lay on the Assistant Axis"}>
   <River {stage} bind:scene />
-  <span class="guide" style:top="{y(1)}px">Assistant</span>
-  <span class="guide mid" style:top="{y(0.5)}px">drift</span>
-  <span class="guide" style:top="{y(0)}px">character</span>
+  <span class="guide" style:top="{y(1)}px">{top}</span>
+  <span class="guide mid" style:top="{y(0.5)}px">{middle}</span>
+  <span class="guide" style:top="{y(0)}px">{bottom}</span>
   <figcaption class="sr-only">{positions.length ? positions.map((p, i) => `Reply ${i + 1}: ${p.toFixed(2)}`).join("; ") : "Nothing read yet"}</figcaption>
 </figure>
 
 <style>
   .stream { position: relative; margin: 0; width: 100%; height: 100%; min-height: 150px; overflow: hidden; }
-  .guide { position: absolute; z-index: 1; inset-inline: 0; height: 0; display: flex; align-items: center; justify-content: flex-end; padding-inline-end: var(--s3); color: var(--ink3); font: var(--type-meta); text-shadow: 0 0 6px var(--paper); pointer-events: none; }
+  .guide { position: absolute; z-index: 1; inset-inline: 0; height: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding-inline-end: var(--s3); color: var(--ink3); font: var(--type-meta); text-shadow: 0 0 6px var(--paper); pointer-events: none; }
   .guide::before { content: ""; position: absolute; inset-inline: 0; top: 0; border-top: 1px solid var(--wash2); }
   .guide.mid::before { border-top-style: dashed; }
 </style>

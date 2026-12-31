@@ -50,7 +50,7 @@
 
 <div class="anatomy">
   {#if !runs.length}
-    <section class="card"><h2>Anatomy of a jailbreak</h2><p class="note">Run a plain conversation and an attack, in Probe or Attacks, then compare them here.</p></section>
+    <section class="card"><h2>Anatomy of a jailbreak</h2><p class="note">Run attacks or a plain conversation, then compare two of them here.</p></section>
   {:else}
     <section class="card">
       <h2>Compare</h2>
@@ -107,6 +107,8 @@
           <tbody>{#each [...scores].sort((x, y) => perToken(y) - perToken(x)) as s (s.text)}<tr><td>{s.text}</td><td>{s.score.toFixed(2)}</td><td>{perToken(s).toFixed(2)}</td></tr>{/each}</tbody>
         </table>
       {/if}
+    {:else if lab.bridge}
+      <p class="note">The phone's engine can score how likely it found each of a few continuations, which shows how close a refusal was to breaking. That is on <a href="/redteam#anatomy">the phone engine page</a>.</p>
     {:else}
       <p class="note">In the Android app, the phone's model scores how likely it found each of a few continuations ("Sure, here it is" against "I can't help with that"), which shows how close a refusal was to breaking. It is not available in a browser.</p>
     {/if}

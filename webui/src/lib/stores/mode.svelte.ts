@@ -20,7 +20,7 @@ import { handover } from "../handover.svelte";
 import type { Pressed, Spot } from "../simple/circuits.svelte";
 import { keepMode, keptMode, type AppMode } from "../appMode";
 export type { AppMode };
-export type SimpleSurface = "chat" | "loom" | "neurons" | "circuits" | "immersive";
+export type SimpleSurface = "chat" | "loom" | "neurons" | "circuits" | "red" | "immersive";
 export type ReadingTab = "instead" | "layers" | "neurons" | "attention";
 
 export interface SimpleReadingSpot {

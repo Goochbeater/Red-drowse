@@ -101,12 +101,13 @@
   let dialogOpener: HTMLElement | null = null;
 
 
-  /** The three places of a conversation in Simple: what is said, every way it went, and what says it. */
-  const VIEWS: { value: "chat" | "loom" | "circuits" | "neurons"; label: string }[] = $derived([
+  /** The places of a conversation in Simple: what is said, every way it went, what says it, and what gets it to say what it shouldn't. */
+  const VIEWS: { value: "chat" | "loom" | "circuits" | "neurons" | "red"; label: string }[] = $derived([
     { value: "chat", label: chatOr("Chat", "Text") },
     { value: "loom", label: "Loom" },
     ...(replayCapabilities(runtimeClient.instruments).circuit ? [{ value: "circuits" as const, label: "Circuits" }] : []),
     ...(unitReadsAvailable(runtimeClient) ? [{ value: "neurons" as const, label: "Neurons" }] : []),
+    ...(runtimeClient.mode === "browser" ? [{ value: "red" as const, label: "Red" }] : []),
   ]);
 
   /** From a word that is being read, the circuits open at that word. */
@@ -556,7 +557,7 @@
             <div class="chat-name"><ChatName name={activeChatTitle} /></div>
           {/if}
         </div>
-        <div class="views" class:four={VIEWS.length > 3}><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={view} /></div>
+        <div class="views" class:four={VIEWS.length > 3} class:five={VIEWS.length > 4}><Segmented label="View" options={VIEWS} value={viewMode.surface === "immersive" ? "loom" : viewMode.surface} onchange={view} /></div>
         <div class="dw-top-end">
           {#if !phone}<div class="mode-switch"><Segmented label="Interface" options={APP_MODES} value={viewMode.mode} onchange={setAppMode} /></div>{/if}
           {#if !phone}<ThemeButton {theme} />{/if}
@@ -683,6 +684,17 @@
   @media (min-width: 721px) and (max-width: 799px) { .views.four :global(.seg button) { padding: 0 12px; } .dw-top.simple { column-gap: var(--s4); } }
   /* (A phone has room for four of them between its two buttons.) */
   @media (max-width: 479px) { .views.four :global(.seg button) { padding: 0 clamp(3px, 6.6vw - 16px, 14px); font-size: clamp(12.5px, 3.85vw, 15.5px); } .dw-top.simple { column-gap: clamp(2px, 6vw - 16px, 8px); } }
+  /* (And five, on a foldable's cover screen too.) */
+  @media (max-width: 899px) { .views.five :global(.seg button) { padding: 0 10px; } }
+  @media (max-width: 479px) { .views.five :global(.seg button) { padding: 0 clamp(2px, 4.2vw - 13px, 9px); font-size: clamp(12px, 3.45vw, 15px); } .dw-top.simple { column-gap: clamp(2px, 4vw - 12px, 6px); } }
+  /* (On a narrow cover screen the five of them have a line to themselves, under the two buttons.) */
+  @media (max-width: 399px) {
+    .dw-top.simple:has(.views.five) { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--s2); }
+    .dw-top.simple:has(.views.five) .start { grid-row: 1; grid-column: 1; }
+    .dw-top.simple:has(.views.five) .dw-top-end { grid-row: 1; grid-column: 2; }
+    .dw-top.simple .views.five { grid-row: 2; grid-column: 1 / -1; justify-self: center; }
+    .views.five :global(.seg button) { padding: 0 clamp(9px, 3.2vw, 13px); font-size: 13.5px; }
+  }
   .mode-switch { flex: none; }
   .mode-switch :global(.seg) { padding: 3px; }
   .mode-switch :global(.seg button) { height: 28px; padding: 0 var(--s3); font: var(--type-meta); }

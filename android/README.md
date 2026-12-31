@@ -2,7 +2,11 @@
 
 A WebView shell around the built web app (`webui/dist-hosted`, packed into the APK) with a native engine beside it:
 [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM), the one Google AI Edge Gallery uses, on the phone's GPU or CPU.
-The page opens on `/redteam`.
+It opens on the Drowse workbench (`/app`): Saved and Models, and then Text, Loom, Circuits, Neurons and Red on the
+model that is open (those run on Drowse's own WebGPU engine, in the page). The **Red** tab of the home header is the phone
+engine page (`/redteam`): the LiteRT-LM models, speed, attacks on them and the API server. Where the phone's WebView has no WebGPU, the workbench says it
+can't run; the phone engine page does not need it and stays linked from the header (update Android System WebView for the
+workbench).
 
 ## Build
 
