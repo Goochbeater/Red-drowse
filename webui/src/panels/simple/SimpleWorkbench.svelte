@@ -93,9 +93,8 @@
     return () => { watch.disconnect(); removeEventListener("resize", sized); clearTimeout(over); };
   });
 
-  // The lights are the model's own neurons (until it is known which model it is they stay as they are); while it writes, its graphics card comes first.
+  // The lights are the model's own neurons (until it is known which model it is they stay as they are).
   $effect(() => { if (!sessionState.info) return; const { layers, units } = modelShape(sessionState.info.architecture); pictures.take({ layers, units }); });
-  $effect(() => { pictures.busy = genStatus.active; });
   // Once something new is written, the circuits are of that again, not of the word that was open in what came before.
   $effect(() => { if (genStatus.active) simpleUi.circuit = { node: null, thinking: false, at: null, pressed: null }; });
   // One of them at a time: whichever was asked for last.

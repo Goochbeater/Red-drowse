@@ -19,6 +19,7 @@
   import { ROOMS, goto, route, shownRooms, startRouting, type Room } from "./lib/stores/rooms.svelte";
   import { clearSelection, closeTermEditor, selection, termOpen } from "./lib/stores/selection.svelte";
   import { escapeAction } from "./lib/escapeKey";
+  import { pictures, threads } from "./lib/river/stage.svelte";
   import { workbenchUi } from "./lib/stores/workbench.svelte";
   import { paletteState, closePalette, openPalette } from "./lib/stores/palette.svelte";
   import { runtimeClient } from "./lib/runtime/client";
@@ -144,6 +145,8 @@
     if (bootStatus === "ready") return followViews();
   });
   // (Fetched once the app has come to rest, so that the menu's first Settings opens with everything in it.)
+  // While the model writes, its graphics card comes first: the lights slow down, whichever view is up.
+  $effect(() => { pictures.busy = threads.busy = genStatus.active; });
   $effect(() => { if (bootStatus !== "ready") return; const timer = setTimeout(() => void loadDrawer("settings").catch(() => {}), 2500); return () => clearTimeout(timer); });
   // The model's neurons go on coming beside the chat.
   $effect(() => { if (bootStatus === "ready" && webMcpModelId) void checkReadingData(); });

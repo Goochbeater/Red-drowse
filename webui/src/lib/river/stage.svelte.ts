@@ -9,6 +9,7 @@ import { River, through, type Built, type Course, type Field, type Mark, type Mo
 import { plain } from "./plain";
 import { places, type Given } from "./given";
 import { look } from "../look.svelte";
+import { guard } from "./guard";
 import { handheld } from "../handheld";
 import { night, onNight } from "../night";
 import { cssColor } from "../cssColor";
@@ -44,7 +45,9 @@ const PATIENCE = 75_000;
 /** What a device is given, best first: the share of the lights, and at most how many px of the canvas to one of the page's. (First it is drawn less finely, which is hardly seen. With fewer lights all of them have to be laid anew.) */
 const GRADES = [{ lights: 1, dpr: 2, rate: 60 }, { lights: 1, dpr: 1.5, rate: 60 }, { lights: 1, dpr: 1, rate: 60 }, { lights: 0.5, dpr: 1, rate: 40 }, { lights: 0.2, dpr: 1, rate: 30 }] as const;
 /** How many px a picture has at most, however large the window. (Each takes 25 bytes with all that is drawn on the way to it.) */
-const MOST = handheld() ? 3_000_000 : 11_000_000;
+const MOST = handheld() ? 2_200_000 : 11_000_000;
+/** How long a phone or tablet is let settle on a size before its canvas is made anew. (A foldable that is being opened, or a browser's bar that is going away, says a new size at every frame, and each new canvas is memory that is let go of late.) */
+const SETTLE = 200;
 
 const outward = (u: number) => 1 - (1 - u) ** 3;
 /** A leap: it goes a little past its place and comes back to it. */
@@ -314,10 +317,16 @@ export class Stage {
       // (A canvas is empty once its size has changed, and this comes just before the page is shown: it is drawn again at once.)
       if (!same && this.frame && !this.turn) this.atOnce(); else if (!same) this.bare = true;
     };
+    let settling = 0;
+    const resized = () => {
+      if (!handheld() || !this.river) return size();
+      clearTimeout(settling);
+      settling = window.setTimeout(size, SETTLE);
+    };
     const window_ = () => { this.window = [innerWidth, innerHeight]; this.sized = performance.now(); };
     const theme = () => { this.river?.night(night()); this.wake(scene); };
     const touch = () => { this.touched = performance.now(); this.wake(scene); };
-    const sized = new ResizeObserver(size), themed = onNight(theme), sight = new IntersectionObserver(([one]) => { this.hidden = !one.isIntersecting; if (this.hidden) { dim(this); this.dull(); } else this.wake(scene); }, { rootMargin: "40px 0px" });
+    const sized = new ResizeObserver(resized), themed = onNight(theme), sight = new IntersectionObserver(([one]) => { this.hidden = !one.isIntersecting; if (this.hidden) { dim(this); this.dull(); } else this.wake(scene); }, { rootMargin: "40px 0px" });
     sized.observe(scene.host);
     sight.observe(scene.host);
     // (Zooming a page changes how fine it is, and not always how large anything on it.)
@@ -330,6 +339,7 @@ export class Stage {
     addEventListener("resize", window_);
     this.stop = () => {
       removeEventListener("resize", window_);
+      clearTimeout(settling);
       sized.disconnect(); sight.disconnect(); themed(); fine?.removeEventListener("change", finer);
       for (const event of events) removeEventListener(event, touch, { capture: true });
       document.removeEventListener("visibilitychange", touch);
@@ -356,11 +366,12 @@ export class Stage {
     this.marked(scene);
   }
 
-  private get plain(): boolean { return this.always ? this.always === "lines" : look.plain; }
+  private get plain(): boolean { return look.safe || (this.always ? this.always === "lines" : look.plain); }
   private sheet(): HTMLCanvasElement {
     const canvas = document.createElement("canvas");
     Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", opacity: "var(--light, 1)" });
-    canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); if (this.canvas === canvas) this.again(); });
+    // (A page that is out of sight has its canvases taken as a matter of course. One that is being looked at has not.)
+    canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); if (this.canvas !== canvas) return; if (!document.hidden) guard.lost(); if (this.canvas === canvas) this.again(); });
     return canvas;
   }
   private start(canvas = this.sheet(), built?: Built): void {
@@ -386,7 +397,7 @@ export class Stage {
     this.river = null;
     if (scene) this.enter(scene, false);
   }
-  /** What was drawn with has been taken away, as a phone does with a page it has put to sleep: a new one, when someone looks. */
+  /** What was drawn with has been taken away, as a phone does with a page it has put to sleep: a new one, when someone looks. (Plain lines, where that keeps happening.) */
   private again(): void {
     const scene = this.top;
     this.dull();
@@ -454,7 +465,8 @@ export class Stage {
   /** What stands about this picture is told where there is light in it, so often a second, and more often while it changes. */
   private sheds(now: number, much: boolean): void {
     const { river, canvas } = this;
-    if (!river || !canvas || (!film.exact && (river.asking || now - this.told < (much ? 40 : 90)))) return;
+    const rest = handheld() ? 2 : 1;
+    if (!river || !canvas || (!film.exact && (river.asking || now - this.told < rest * (much ? 40 : 90)))) return;
     const bodies = standing(canvas);
     this.owed = false;
     this.told = now;
@@ -576,7 +588,7 @@ export class Stage {
     this.room = wanted.map((to, i) => (((i < 2 ? to <= was[i] : to >= was[i]) && now - this.passed > 900) || hard || Math.abs(to - was[i]) < 0.7 ? to : was[i] + (to - was[i]) * narrowing)) as [number, number, number, number];
     const closing = this.room.some((at, i) => at !== wanted[i]), glazing = this.glaze(scene, now, dt);
     const hurried = river.busy || this.slid || this.turn !== null || leaping || riding || sliding || closing || glazing || this.stale;
-    const every = this.busy ? 32 : hurried ? 1000 / GRADES[this.grade].rate - 4 : 28;
+    const every = this.busy ? (handheld() ? 48 : 32) : hurried ? 1000 / GRADES[this.grade].rate - 4 : 28;
     if (now - this.seen >= every) {
       if (hurried && now - this.seen < 200) this.weigh(now - this.seen);
       const at = this.follow(scene), from = this.corner;

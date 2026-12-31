@@ -14,7 +14,8 @@
   <section aria-labelledby="settings-look">
     <h3 id="settings-look">Look</h3>
     <div class="row"><span class="what"><b>Theme</b></span><Segmented label="Theme" options={THEMES} value={theme.mode} onchange={(next) => theme.set(next)} /></div>
-    <div class="row"><span class="what"><b>Graphics</b><small>{look.plain ? "Plain lines. Nothing moves on its own." : "Drawn in light. Minimal uses plain lines instead."}</small></span><Segmented label="Graphics" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} /></div>
+    <div class="row"><span class="what"><b>Graphics</b><small>{look.safe ? "Plain lines for now: the graphics card gave up more than once." : look.plain ? "Plain lines. Nothing moves on its own." : "Drawn in light. Minimal uses plain lines instead."}</small></span><Segmented label="Graphics" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} /></div>
+    {#if look.safe && look.now === "light"}<button class="row" type="button" onclick={() => look.retry()}><span class="what"><b>Try light again</b><small>It goes back to plain lines if the card gives up again.</small></span></button>{/if}
     {#if !look.plain}<div in:expand out:expand><Brightness /></div>{/if}
   </section>
   {@render children?.()}
