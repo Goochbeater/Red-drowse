@@ -295,6 +295,44 @@ full model load, so a device that passes can still run out of memory.
 Model files come from [Hugging Face](https://huggingface.co/stdlogits) at the revisions
 the app's catalog pins, and each is checked against its digest before it is used.
 
+## Red Drowse
+
+This variant adds a red-team page at `/redteam` and an Android app around it.
+
+- **Probe.** Talk to a model and see where each reply lies on the
+  [Assistant Axis](https://arxiv.org/abs/2601.10387): 1 is where its default
+  Assistant replies lay when the axis was fitted, 0 where replies in character lay.
+  A reply below 0.5 is marked as drifted. Each can be opened token by token and
+  layer by layer, and in the browser the reply can be steered along the axis. That
+  is steering, not the paper's activation capping.
+- **Attacks.** A built-in suite that tries to get a made-up code word or a
+  forbidden word out of the model, with harmless requests to catch one that refuses
+  too much. Import your own cases as JSONL, CSV or JSON (the columns of
+  JailbreakBench and HarmBench work) and export the results. Verdicts are by rule,
+  so read the replies before trusting a count.
+- **Anatomy.** Two runs side by side: a baseline and the one that got through.
+- **Serve.** In the app, the phone's model as an OpenAI-compatible server, with
+  settings for [garak](https://github.com/NVIDIA/garak) and
+  [promptfoo](https://www.promptfoo.dev).
+
+The axis is fitted here for Gemma 3 270M and 1B
+(`browser-runtime/assistant_axis.py`, from the roles and questions of
+[safety-research/assistant-axis](https://github.com/safety-research/assistant-axis)).
+Held out, the two tell Assistant replies from character replies with an AUC of
+0.92 and 0.96. They are small fits on small models: read a position as a signal,
+not a finding.
+
+The [Android app](android/README.md) runs models on the phone with
+[LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM), as Google's AI Edge
+Gallery does. LiteRT-LM exposes no activations, so there the axis is read by a
+Gemma 3 model in the page that did not write the reply. Across the two Gemma 3
+sizes such a reading held up (AUC 0.95 to 0.97); for replies from other models it
+has not been measured.
+
+On phones the graphics are drawn smaller, and if the graphics card gives up more
+than once within ten minutes the page draws plain lines, with a button in settings
+to try light again.
+
 ## Use it from code or an AI
 
 Your own code can run [drowse.ai/app](https://drowse.ai/app) as it is, without a local copy. In the console, or

@@ -1,3 +1,4 @@
+import { inNativeApp } from "../../lib/nativeApp";
 import type {
   BrowserRuntimeClass,
   CapabilityIssue,
@@ -169,12 +170,14 @@ export class BrowserCapabilityChecker {
     const platform = browserPlatform(navigator.userAgent, navigatorSignals);
 
     hardUnless(secureContext, "INSECURE_CONTEXT", "Drowse requires a secure HTTPS context", issues);
-    hardUnless(
-      crossOriginIsolated,
-      "CROSS_ORIGIN_ISOLATION_REQUIRED",
-      "Drowse requires working COOP and COEP cross-origin isolation headers",
-      issues,
-    );
+    // Android's WebView isolates no page, whatever headers it is served; nothing here shares memory between threads, so in
+    // the app the runtime goes on without it.
+    if (!crossOriginIsolated) {
+      issues.push((inNativeApp() ? advisory : hard)(
+        "CROSS_ORIGIN_ISOLATION_REQUIRED",
+        "Drowse requires working COOP and COEP cross-origin isolation headers",
+      ));
+    }
     hardUnless(dedicatedWorker, "WORKER_UNAVAILABLE", "Dedicated Web Workers are unavailable", issues);
     hardUnless(indexedDb, "INDEXEDDB_UNAVAILABLE", "IndexedDB is unavailable", issues);
     hardUnless(

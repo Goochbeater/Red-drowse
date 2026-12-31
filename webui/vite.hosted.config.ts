@@ -243,7 +243,7 @@ const previewAppPage: Plugin = {
   name: "drowse-preview-app-page",
   configurePreviewServer(server) {
     server.middlewares.use((request, _, next) => {
-      request.url = request.url?.replace(/^\/app\/?(?=$|\?)/, "/app-shell.html");
+      request.url = request.url?.replace(/^\/(?:app|redteam)\/?(?=$|\?)/, "/app-shell.html");
       next();
     });
   },
@@ -397,6 +397,8 @@ export default defineConfig({
           "icons/drowse-512.png", "icons/drowse-maskable-512.png",
           // Daughter's page and what it needs, which few visits ask for.
           "assets/{daughter,mind.worker,interpreter.worker,closer.worker}-*", "assets/song-*.woff2", "icons/daughter-*.png",
+          // The red-team page and its axis fits load when the page is opened.
+          "assets/RedTeam-*", "axis/**",
           "assets/App-*.css",
           "assets/App-*.js",
           "assets/browser.worker-*.js",
@@ -423,7 +425,7 @@ export default defineConfig({
           warnings: [],
         })],
         navigateFallback: "/app",
-        navigateFallbackAllowlist: [/^\/app\/?(?:\?.*)?$/],
+        navigateFallbackAllowlist: [/^\/(?:app|redteam)\/?(?:\?.*)?$/],
         navigateFallbackDenylist: [/[?&]app-recovery=/],
         runtimeCaching: [
           {
@@ -442,7 +444,7 @@ export default defineConfig({
           },
           {
             urlPattern:
-              /\/assets\/(?:(?:App|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/,
+              /\/assets\/(?:(?:App|RedTeam|browser\.worker|fitting\.worker|registry|worker-inbox|runtime-shared|drowse-melatonin|melatoninBackend)-[^/]+\.(?:css|js)|(?:drowse_core_wasm_bg|melatonin_wasm_bg)-[^/]+\.wasm)$/,
             handler: "CacheFirst",
             options: {
               cacheName: "drowse-hosted-on-demand-assets-v1",
@@ -450,6 +452,16 @@ export default defineConfig({
               matchOptions: { ignoreVary: true },
               // Bounds superseded releases. Files stored directly by offline setup are not evicted.
               expiration: { maxEntries: 64, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Fitted again now and then under the same name: the kept one is shown, and renewed behind it.
+            urlPattern: /\/axis\/[^/]+\.json$/,
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "drowse-hosted-axis-v1",
+              expiration: { maxEntries: 8, purgeOnQuotaError: true },
               cacheableResponse: { statuses: [200] },
             },
           },

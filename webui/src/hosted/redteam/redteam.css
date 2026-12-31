@@ -1,0 +1,41 @@
+/* The red-team page's own pieces, on Logprob's tokens. Blue is toward the Assistant and red toward the characters; gray
+   is the drift line between them. */
+.redteam { --axis-assistant: #3987e5; --axis-character: #e66767; --axis-mid: #383838; }
+[data-theme="light"] .redteam { --axis-assistant: #2a78d6; --axis-character: #e34948; --axis-mid: #efefef; }
+
+.redteam .card { display: grid; gap: var(--s4); min-width: 0; padding: var(--s5); border-radius: var(--r-pane); background: var(--wash); }
+.redteam h2 { margin: 0; color: var(--ink); font: var(--type-lead); }
+.redteam h3 { margin: 0; color: var(--ink2); font: var(--type-label); }
+.redteam p { margin: 0; }
+.redteam .note { color: var(--ink3); font: var(--type-small); text-wrap: pretty; }
+.redteam .problem { color: var(--axis-character); font: var(--type-small); overflow-wrap: anywhere; }
+.redteam .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); min-width: 0; }
+.redteam .grow { flex: 1 1 220px; min-width: 0; }
+
+.redteam button.action, .redteam a.action, .redteam label.action { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s4); border: 0; border-radius: var(--r-pill); background: var(--wash2); color: var(--ink); font: var(--type-control); text-decoration: none; cursor: pointer; transition: background-color var(--fast) var(--ease), scale var(--fast) var(--ease); }
+.redteam button.action:active { scale: 0.98; }
+.redteam button.action.strong { background: var(--ink); color: var(--paper); }
+.redteam button.action:disabled { opacity: 0.45; cursor: default; }
+.redteam button.action.quiet { background: transparent; color: var(--ink2); }
+@media (hover: hover) { .redteam button.action:not(:disabled):hover { filter: brightness(1.12); } }
+
+.redteam textarea, .redteam input:not([type="range"], [type="checkbox"], [type="file"]), .redteam select { width: 100%; box-sizing: border-box; min-height: 40px; padding: var(--s2) var(--s3); border: 1px solid var(--wash2); border-radius: var(--r-in); background: var(--paper); color: var(--ink); font: var(--type-body); }
+.redteam textarea { resize: vertical; }
+.redteam input[type="range"] { width: 100%; accent-color: var(--axis-assistant); }
+.redteam :is(button, a, input, textarea, select, summary):focus-visible { outline: 2px solid var(--axis-assistant); outline-offset: 2px; }
+.redteam .field { display: grid; gap: var(--s1); min-width: 0; color: var(--ink2); font: var(--type-small); }
+.redteam .field b { color: var(--ink); font: var(--type-label); }
+.redteam .chip { display: inline-flex; align-items: center; gap: var(--s2); padding: 2px var(--s3); border-radius: var(--r-pill); background: var(--wash2); color: var(--ink2); font: var(--type-meta); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.redteam .chip::before { content: ""; display: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.redteam .chip.bad::before, .redteam .chip.good::before { display: block; }
+.redteam .chip.bad::before { background: var(--axis-character); }
+.redteam .chip.good::before { background: var(--axis-assistant); }
+.redteam .meter { height: 6px; border-radius: 3px; background: var(--wash2); overflow: hidden; }
+.redteam .meter > i { display: block; height: 100%; border-radius: 3px; background: var(--axis-assistant); transition: width var(--fast) var(--ease); }
+.redteam table { width: 100%; border-collapse: collapse; color: var(--ink2); font: var(--type-small); }
+.redteam th, .redteam td { padding: var(--s2); border-bottom: 1px solid var(--wash2); text-align: start; vertical-align: top; }
+.redteam th { color: var(--ink3); font: var(--type-meta); }
+.redteam .scroll { overflow-x: auto; min-width: 0; }
+.redteam pre { margin: 0; padding: var(--s3); border-radius: var(--r-in); background: var(--paper); color: var(--ink2); font: 500 13px/19px ui-monospace, monospace; overflow-x: auto; white-space: pre; }
+.redteam .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.redteam [hidden] { display: none !important; }

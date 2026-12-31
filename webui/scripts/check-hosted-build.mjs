@@ -281,7 +281,8 @@ for (const pattern of [
   }
 }
 assert.ok(
-  (await stat(resolve(root, "assets", entryScript))).size < 10 * 1024,
+  // (Every route adds its own few lines to the entry; app code bundled into it would be many times this.)
+  (await stat(resolve(root, "assets", entryScript))).size < 11 * 1024,
   "the route entry eagerly bundles hosted application code",
 );
 assert.ok(

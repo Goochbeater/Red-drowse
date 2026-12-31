@@ -22,7 +22,7 @@ const { default: worker } = await import(`data:text/javascript;base64,${Buffer.f
 test("only the app routes rewrite to the shell; pages are real documents with canonical trailing-slash redirects", async () => {
   const redirects = await readFile(new URL("../public-hosted/_redirects", import.meta.url), "utf8");
   const rules = redirects.trim().split("\n").map(line => line.split(/\s+/));
-  assert.deepEqual(rules.slice(0, 2), [["/app", "/app-shell", "200"], ["/app/", "/app-shell", "200"]]);
+  assert.deepEqual(rules.slice(0, 4), ["/app", "/app/", "/redteam", "/redteam/"].map(path => [path, "/app-shell", "200"]));
   for (const [, target] of rules) assert.doesNotMatch(target, /\.html$/);
   assert.ok(!rules.some(([path]) => path.includes("*")), "unknown /app/* paths must remain real 404s");
   // Neuron Lens moved to its own site; its old addresses follow it there, query strings and all.
@@ -33,7 +33,7 @@ test("only the app routes rewrite to the shell; pages are real documents with ca
   // The link card's old address, which apps keep for a while, leads to the new card.
   const card = rules.filter(([path]) => path.startsWith("/social/"));
   assert.deepEqual(card, [["/social/drowse.png", "/social/drowse.jpg", "301"]]);
-  const slashRedirects = rules.slice(2).filter(rule => !moved.includes(rule) && !card.includes(rule));
+  const slashRedirects = rules.slice(4).filter(rule => !moved.includes(rule) && !card.includes(rule));
   assert.deepEqual(slashRedirects, sitemapPaths.filter(path => path !== "/").map(path => [`${path}/`, path, "301"]));
 });
 

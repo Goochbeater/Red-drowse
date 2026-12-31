@@ -1,5 +1,7 @@
 /app /app-shell 200
 /app/ /app-shell 200
+/redteam /app-shell 200
+/redteam/ /app-shell 200
 /privacy/ /privacy 301
 /about/ /about 301
 /credits/ /credits 301

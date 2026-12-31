@@ -44,11 +44,16 @@ renaming one breaks a link; `npm run test:metadata` catches it.
     the loom and the rest of its UI. It shares the theme with the site and otherwise stands
     alone (see `ARCHITECTURE.md`). `scripts/daughter/README.md` says how its data files are
     made; `npm run test:daughter` holds the engine to the model's own code and to OpenAI's page.
+  - `src/hosted/redteam/` — the page at `/redteam` (Red Drowse): attack cases and their judging,
+    the Assistant Axis readings and charts, and the Android app's bridge. The axis fits it loads are
+    `public-hosted/axis/*.json`, made by `browser-runtime/assistant_axis.py`.
   - `vite.hosted.config.ts` — the build; `vite.config.ts` — what ad-hoc Vite servers in
     `scripts/` load when they pass no config.
   - `scripts/` — unit tests, release and catalog tooling.
   - `e2e/` — Playwright specs against the hosted dev and preview servers.
   - `contact-worker/` — separate Cloudflare Worker with its own package.
+- `android/` — the app around the hosted build, with a native LiteRT-LM engine (`android/README.md`).
+  The APK packs `webui/dist-hosted`, so build the web app first.
 - `crates/` — drowse-core in Rust and its WebAssembly build (below).
 - `browser-runtime/` — the runtime lock and the catalog the app ships, the f16
   artifact converter, the q4 oracle (`mlc_q4_torch.py`), the lens fit and the pack

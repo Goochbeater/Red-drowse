@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inNativeApp } from "../../lib/nativeApp";
   import { MorphText } from "@stdlogits/logprob";
   import { onDestroy, onMount } from "svelte";
   import { registerUpdateActions } from "../../lib/webmcp/lifecycle";
@@ -168,6 +169,8 @@
   }
 
   function startUpdateMonitoring(): void {
+    // (The Android app is updated as an app; there is no worker to register.)
+    if (inNativeApp()) return;
     if (destroyed || registrationStarted) return;
     registrationStarted = true;
     stopWaitingForOnline();
