@@ -25,6 +25,8 @@ test("with less motion asked for, all of the homepage is there at once", async (
 
 test("the name goes home as one name", async ({ page }) => {
   await page.goto("/credits");
+  // (The name goes home in one piece only once the page's script has it; until then it is a link like any other.)
+  await page.waitForLoadState("networkidle");
   // (It is under way for less than a second, and a slow machine may look only when the page has gone: the page notes it itself.)
   await page.evaluate(() => {
     new MutationObserver((_, self) => {

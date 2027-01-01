@@ -501,6 +501,7 @@
         ...(hosted && onmodels ? [{ label: "Change model", disabled: returningHome, run: () => void returnHome("models") }] : []),
         ...(hosted && onhome ? [{ label: "Home", disabled: returningHome, run: () => void returnHome() }] : []),
         { label: chatOr("Download chat", "Download text"), disabled: loomTree.nodes.size <= 1 || genStatus.active, run: () => openDrawer("download_chat") },
+        ...(effectiveRawMode() ? [] : [{ label: "System prompt", run: () => openDrawer("system_prompt") }]),
         { label: "Settings", run: () => openDrawer("settings") },
         { label: "Help and shortcuts", run: () => openDrawer("help") },
         { label: "Feedback", run: () => openDrawer("feedback") },

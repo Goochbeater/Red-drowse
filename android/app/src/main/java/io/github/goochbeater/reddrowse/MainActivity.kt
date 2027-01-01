@@ -1,9 +1,12 @@
 package io.github.goochbeater.reddrowse
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.RenderProcessGoneDetail
@@ -40,6 +43,10 @@ class MainActivity : ComponentActivity(), Bridge.Host {
     private var chosen: ((Uri?) -> Unit)? = null
     private var saved: Pair<ByteArray, (Boolean) -> Unit>? = null
     private var pageChoice: ValueCallback<Array<Uri>>? = null
+    private var accessAsked: (() -> Unit)? = null
+
+    private val accessSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { accessAnswered() }
+    private val accessPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { accessAnswered() }
 
     private val pickModel = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         chosen?.invoke(uri)
@@ -150,6 +157,24 @@ class MainActivity : ComponentActivity(), Bridge.Host {
         saved?.second?.invoke(false)
         saved = bytes to done
         createDocument.launch(name)
+    }
+
+    private fun accessAnswered() {
+        accessAsked?.invoke()
+        accessAsked = null
+    }
+
+    override fun askFileAccess(done: () -> Unit) {
+        accessAnswered()
+        accessAsked = done
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val own = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", packageName, null))
+                runCatching { accessSettings.launch(own) }
+                    .recoverCatching { accessSettings.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+                    .getOrThrow()
+            } else accessPermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }.onFailure { accessAnswered() }
     }
 
     override fun keepScreenOn(on: Boolean) {

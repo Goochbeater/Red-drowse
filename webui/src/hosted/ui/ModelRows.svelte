@@ -33,7 +33,7 @@
   const watch = (row: Element) => { const eyes = new IntersectionObserver(([one]) => { seen = one.isIntersecting; }, { rootMargin: "-72px 0px -24px 0px", threshold: 0.7 }); eyes.observe(row); return () => { eyes.disconnect(); seen = null; }; };
 
   /** What to expect of it, in a line. */
-  const about = (model: HostedModelOption): string => model.onPhone ? model.onPhone.about ?? "A file of yours, run by the phone" : model.modelType === "base" ? makerOf(model.modelId) ?? "Goes on from what you write" : model.fit === "recommended" ? "Suits this device" : model.tier === "fastest" ? "The smallest. Quick but often wrong" : model.tier === "quality" ? "The best answers. Takes the most memory" : "Good answers for its size";
+  const about = (model: HostedModelOption): string => model.onPhone ? model.onPhone.about ?? (model.onPhone.found ? `Found in ${model.onPhone.found}` : "A file of yours, run by the phone") : model.modelType === "base" ? makerOf(model.modelId) ?? "Goes on from what you write" : model.fit === "recommended" ? "Suits this device" : model.tier === "fastest" ? "The smallest. Quick but often wrong" : model.tier === "quality" ? "The best answers. Takes the most memory" : "Good answers for its size";
   /** How fast it has been on this device. (It stands with what it is good for, or on a phone with how large it is.) */
   const pace = (model: HostedModelOption): string => model.measuredTokensPerSecond ? ` · ${Math.round(model.measuredTokensPerSecond * 0.75)} words a second` : "";
   const tools = $derived<Record<HostedModelOption["firstRunPacks"][number]["kind"], [name: string, tells: string]>>(technical ? {
@@ -41,7 +41,7 @@
   } : {
     jlens: ["Layers", "What each layer would have said"], slens: ["Early layers", "What the first layers have read"], units: ["Neurons", "Find and read them. Turn them up or off"], attention: ["Attention neurons", "What a word looks for and what it finds"], sae: ["Features", "Learned features to read and steer by"],
   });
-  const phoneFacts = (model: HostedModelOption): [string, string][] => [["Runs on", "The phone"], ["Reads at most", `${model.contextTokens.toLocaleString("en-US")} tokens`], ["File", model.size], ["Speed here", model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond)} tokens a second` : "Measured when it first loads"]];
+  const phoneFacts = (model: HostedModelOption): [string, string][] => [["Runs on", "The phone"], ["Reads at most", `${model.contextTokens.toLocaleString("en-US")} tokens`], ["File", model.size], ...(model.onPhone?.found ? [["Found in", model.onPhone.found] as [string, string]] : []), ["Speed here", model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond)} tokens a second` : "Measured when it first loads"]];
   /** What comes with it and is told by itself. (Lenses and neurons are one download: its neurons.) */
   const others = (model: HostedModelOption) => model.reading ? model.firstRunPacks.filter(({ kind }) => kind === "sae") : model.firstRunPacks;
   const facts = (model: HostedModelOption): [string, string][] => { const { layers, each } = shapeOf(model.modelId); return [["Layers", `${layers}`], ["Neurons", (layers * each).toLocaleString("en-US")], ["Reads at most", `${model.contextTokens.toLocaleString("en-US")} tokens`], ["Languages", model.language], ["Speed here", model.measuredTokensPerSecond ? `${Math.round(model.measuredTokensPerSecond)} tokens a second` : "Measured at its first reply"], ["Precision", /f16/.test(model.id) ? "16-bit" : "4-bit"]]; };
@@ -96,7 +96,7 @@
         {#if model.setupIssue}<p class="warn">{model.setupIssue}</p>{:else if model.toolNotice}<p>{model.toolNotice}</p>{/if}
         {#if model.license?.notice}<p class="fine">{model.license.notice}</p>{/if}
         <div class="foot">
-          {#if asked === "remove"}<span>Remove {model.name} from this {model.onPhone ? "phone" : "device"}? Its chats are kept.</span><button type="button" class="dw-button" disabled={door.loading} onclick={() => void door.remove(model.id)}>Remove</button><button type="button" class="dw-quiet" onclick={() => { door.asking = null; }}>Keep it</button>
+          {#if asked === "remove"}<span>{model.onPhone?.found ? `Take ${model.name} off the list? The file stays in ${model.onPhone.found}.` : `Remove ${model.name} from this ${model.onPhone ? "phone" : "device"}? Its chats are kept.`}</span><button type="button" class="dw-button" disabled={door.loading} onclick={() => void door.remove(model.id)}>Remove</button><button type="button" class="dw-quiet" onclick={() => { door.asking = null; }}>Keep it</button>
           {:else if asked === "discard"}<span>Throw away the {formatBytes(model.partialBytes ?? 0)} that have come?</span><button type="button" class="dw-button" disabled={door.loading} onclick={() => void door.discard(model.id)}>Throw away</button><button type="button" class="dw-quiet" onclick={() => { door.asking = null; }}>Keep them</button>
           {:else}
             {#if model.setupComplete}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => onopen(model.id, true)}>{model.modelType === "base" ? "New text" : "New chat"}</button><button type="button" class="dw-quiet" disabled={door.loading} onclick={() => { door.asking = { what: "remove", id: model.id }; }}>Remove it</button>
@@ -112,7 +112,12 @@
 {#if phone.length}
   <svelte:element this={`h${under}`} class="kind first">On the phone<span>LiteRT-LM, as Google's AI Edge Gallery runs models.{tooBig ? " Use these where a model is too big for the browser." : ""}</span></svelte:element>
   <ul class="models" aria-label="Phone models">{#each phone as model (model.id)}{@render row(model)}{/each}</ul>
-  {#if door.controller.importPhoneModel}<button type="button" class="dw-quiet import" disabled={door.loading} onclick={() => void door.import()}>Import a .litertlm file</button>{/if}
+  <div class="more">
+    {#if door.controller.searchPhoneModels}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.search()}>Find models on this phone</button>{/if}
+    {#if door.controller.importPhoneModel}<button type="button" class="dw-quiet" disabled={door.loading} onclick={() => void door.import()}>Import a .litertlm file</button>{/if}
+  </div>
+  {#if door.searched}<p class="hint" role="status">{door.searched}</p>{/if}
+  {#if door.controller.searchPhoneModels}<p class="hint">Downloads and your other folders are searched. AI Edge Gallery keeps its own copies private to itself, so no other app can see those.</p>{/if}
   <svelte:element this={`h${under}`} class="kind">In the browser<span>{APP_NAME}'s own engine. These open up: lenses, neurons and steering.</span></svelte:element>
 {/if}
 <ul class="models" aria-label="Chat models">{#each chat as model (model.id)}{@render row(model)}{/each}</ul>
@@ -186,7 +191,8 @@
   .gate a { color: var(--ink); }
   .paste { display: flex; gap: 8px; }
   .paste input { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border: 1px solid var(--wash2); border-radius: 20px; background: var(--paper); color: var(--ink); font: var(--type-small); }
-  .import { justify-self: start; margin-top: 8px; }
+  .more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .hint { margin: 8px 0 0; color: var(--ink3); font: var(--type-small); text-wrap: pretty; }
   /* (The table scrolls in its own box: the page never grows to it.) */
   .compare :global(:is(.expander, .expander > .body)) { grid-template-columns: minmax(0, 1fr); }
   .scroll { overflow-x: auto; padding: 6px 0; }

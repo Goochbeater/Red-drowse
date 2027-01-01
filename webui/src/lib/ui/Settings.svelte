@@ -5,6 +5,7 @@
   import Brightness from "./Brightness.svelte";
   import SkinPicker from "./SkinPicker.svelte";
   import { LOOKS, look } from "../look.svelte";
+  import { LOOM_WAYS, loomWay } from "../stores/loomWay.svelte";
   import { theme } from "../theme";
 
   let { children }: { children?: Snippet } = $props();
@@ -16,6 +17,7 @@
     <h3 id="settings-look">Look</h3>
     <div class="row"><span class="what"><b>Theme</b></span><Segmented label="Theme" options={THEMES} value={theme.mode} onchange={(next) => theme.set(next)} /></div>
     <div class="colours"><span class="what"><b>Colours</b></span><SkinPicker /></div>
+    <div class="row"><span class="what"><b>Loom</b><small>Which way its stream runs.</small></span><Segmented label="Loom" options={LOOM_WAYS} value={loomWay.now} onchange={(next) => loomWay.set(next)} /></div>
     <div class="row"><span class="what"><b>Graphics</b><small>{look.safe ? "Plain lines for now: the graphics card gave up more than once." : look.plain ? "Plain lines. Nothing moves on its own." : "Drawn in light. Minimal uses plain lines instead."}</small></span><Segmented label="Graphics" options={LOOKS} value={look.now} onchange={(next) => look.set(next)} /></div>
     {#if look.safe && look.now === "light"}<button class="row" type="button" onclick={() => look.retry()}><span class="what"><b>Try light again</b><small>It goes back to plain lines if the card gives up again.</small></span></button>{/if}
     {#if !look.plain}<div in:expand out:expand><Brightness /></div>{/if}

@@ -26,6 +26,8 @@ class Bridge(private val context: Context, private val host: Host) {
         fun pickModelFile(done: (Uri?) -> Unit)
         fun saveFile(name: String, mime: String, bytes: ByteArray, done: (Boolean) -> Unit)
         fun keepScreenOn(on: Boolean)
+        /** Asks the user to let the app read the phone's files; `done` comes when they are back from deciding. */
+        fun askFileAccess(done: () -> Unit)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -36,6 +38,11 @@ class Bridge(private val context: Context, private val host: Host) {
     private val speed = Speed(context) { event("engine.measure", JSONObject().put("step", it)) }
     val models = ModelStore(context, ::event)
     val server = ApiServer(llm, ::event)
+
+    init {
+        // Where the app may already look, it looks as it starts.
+        pool.execute { runCatching { if (models.canSearch()) models.search() } }
+    }
 
     fun event(name: String, data: JSONObject) = post(JSONObject().put("event", name).put("data", data))
 
@@ -62,6 +69,9 @@ class Bridge(private val context: Context, private val host: Host) {
                 "models.import" -> host.pickModelFile { uri ->
                     if (uri == null) answer(id, JSONObject.NULL) else background(id) { JSONObject().put("id", models.importFrom(uri)) }
                 }
+                "models.search" ->
+                    if (params.optBoolean("ask") && !models.canSearch()) host.askFileAccess { background(id) { models.search() } }
+                    else background(id) { models.search() }
                 "export.save" -> {
                     val bytes = if (params.has("base64")) Base64.decode(params.getString("base64"), Base64.DEFAULT) else params.getString("text").toByteArray()
                     host.saveFile(params.getString("name"), params.optString("mime", "application/octet-stream"), bytes) { saved -> answer(id, saved) }

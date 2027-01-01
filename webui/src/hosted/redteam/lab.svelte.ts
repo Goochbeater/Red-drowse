@@ -142,6 +142,9 @@ export class Lab {
   async remove(id: string): Promise<void> {
     await this.native_("Deleting", async () => { await this.bridge!.call("models.delete", { id }); this.status = await this.bridge!.call("engine.status"); await this.native!.refresh(); });
   }
+  async searchModels(): Promise<void> {
+    await this.native_("Searching the phone", async () => { await this.bridge!.call("models.search", { ask: true }); await this.refreshModels(); });
+  }
   async importModel(): Promise<void> {
     await this.native_("Importing", async () => { await this.bridge!.call("models.import"); await this.refreshModels(); });
   }

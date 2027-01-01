@@ -1,8 +1,12 @@
 package io.github.goochbeater.reddrowse
 
+import android.Manifest
 import android.app.DownloadManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
@@ -58,7 +62,8 @@ val CATALOG = listOf(
 
 /**
  * The models on this phone. Downloads are the system's own (they go on when the app is closed); what arrives is checked
- * against the file's SHA-256 before it is offered. A `.litertlm` file of one's own can be imported as well.
+ * against the file's SHA-256 before it is offered. A `.litertlm` file of one's own can be imported as well, and those
+ * that are on the phone already can be looked for and run where they lie.
  */
 class ModelStore(private val context: Context, private val tell: (String, JSONObject) -> Unit) {
     private val root = File(context.getExternalFilesDir(null) ?: context.filesDir, "models").apply { mkdirs() }
@@ -69,6 +74,7 @@ class ModelStore(private val context: Context, private val tell: (String, JSONOb
     private val worker = Executors.newSingleThreadExecutor()
     private val timer = Executors.newSingleThreadScheduledExecutor()
     private val verifying = ConcurrentHashMap.newKeySet<String>()
+    private val searched = context.getSharedPreferences("found", Context.MODE_PRIVATE)
 
     init {
         timer.scheduleWithFixedDelay({ runCatching { poll() } }, 500, 700, TimeUnit.MILLISECONDS)
@@ -76,8 +82,48 @@ class ModelStore(private val context: Context, private val tell: (String, JSONOb
 
     private fun fileOf(listing: Listing) = File(root, listing.file)
 
+    /** Whether the app may look through the phone's shared storage. */
+    fun canSearch(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Looks for `.litertlm` files in Download and every other folder of shared storage. What other apps keep to
+     * themselves (Android/data, where AI Edge Gallery puts its downloads) no app can read.
+     */
+    @Suppress("DEPRECATION")
+    fun search(): JSONObject {
+        if (!canSearch()) return JSONObject().put("access", false).put("found", 0)
+        val top = Environment.getExternalStorageDirectory()
+        val closed = setOf(File(top, "Android/data"), File(top, "Android/obb"))
+        val paths = top.walkTopDown().maxDepth(8)
+            .onEnter { it !in closed && !it.name.startsWith(".") }
+            .filter { it.name.endsWith(".litertlm", ignoreCase = true) && it.isFile && it.length() > 1_000_000 }
+            .map { it.absolutePath }.toSet()
+        searched.edit().putStringSet("paths", paths).apply()
+        tell("models.changed", JSONObject())
+        return JSONObject().put("access", true).put("found", paths.size)
+    }
+
+    private fun paths(): Set<String> = searched.getStringSet("paths", null).orEmpty()
+    /** What the last search found and is still there to be read. */
+    private fun found(): List<File> = paths().map(::File).filter { it.isFile && it.canRead() }.sortedBy { it.name }
+
+    /** A listed model's file: the app's own, or a copy of it that the search came across. */
+    private fun own(listing: Listing) = fileOf(listing).takeIf { it.isFile && it.length() == listing.size }
+    private fun elsewhere(listing: Listing) = found().firstOrNull { it.name == listing.file && it.length() == listing.size }
+    private fun folderOf(file: File) = file.parentFile?.name.orEmpty()
+
+    /** Takes a found file off the list. The file is the user's: it stays where it is. */
+    private fun unlist(path: String) = searched.edit().putStringSet("paths", paths() - path).apply()
+
     fun resolve(id: String): Pair<String, File>? {
-        CATALOG.firstOrNull { it.id == id }?.let { listing -> return listing.name to fileOf(listing) }
+        CATALOG.firstOrNull { it.id == id }?.let { listing -> return listing.name to (own(listing) ?: elsewhere(listing) ?: fileOf(listing)) }
+        if (id.startsWith("path:")) {
+            // Only what the search itself found can be named.
+            val file = found().firstOrNull { "path:${it.absolutePath}" == id } ?: return null
+            return file.nameWithoutExtension to file
+        }
         if (!id.startsWith("file:")) return null
         val file = File(imported, id.removePrefix("file:").substringAfterLast('/'))
         return if (file.isFile) file.nameWithoutExtension to file else null
@@ -85,13 +131,15 @@ class ModelStore(private val context: Context, private val tell: (String, JSONOb
 
     fun list(): JSONArray {
         val all = JSONArray()
+        val copies = mutableSetOf<File>()
         for (listing in CATALOG) {
-            val file = fileOf(listing)
+            val copy = if (own(listing) == null) elsewhere(listing)?.also { copies.add(it) } else null
             all.put(
                 JSONObject()
                     .put("id", listing.id).put("name", listing.name).put("repo", listing.repo).put("file", listing.file)
                     .put("size", listing.size).put("gated", listing.gated).put("license", listing.license)
-                    .put("about", listing.about).put("installed", file.isFile && file.length() == listing.size)
+                    .put("about", listing.about).put("installed", own(listing) != null || copy != null)
+                    .put("found", copy?.let(::folderOf) ?: JSONObject.NULL)
                     .put("downloading", progressOf(listing) ?: JSONObject.NULL)
             )
         }
@@ -100,6 +148,14 @@ class ModelStore(private val context: Context, private val tell: (String, JSONOb
                 JSONObject()
                     .put("id", "file:${file.name}").put("name", file.nameWithoutExtension).put("file", file.name)
                     .put("size", file.length()).put("installed", true).put("imported", true)
+            )
+        }
+        for (file in found()) {
+            if (file in copies) continue
+            all.put(
+                JSONObject()
+                    .put("id", "path:${file.absolutePath}").put("name", file.nameWithoutExtension).put("file", file.name)
+                    .put("size", file.length()).put("installed", true).put("found", folderOf(file))
             )
         }
         return all
@@ -264,7 +320,13 @@ class ModelStore(private val context: Context, private val tell: (String, JSONOb
 
     fun delete(id: String) {
         cancel(id)
-        resolve(id)?.second?.delete()
+        val listing = CATALOG.firstOrNull { it.id == id }
+        when {
+            id.startsWith("path:") -> unlist(id.removePrefix("path:"))
+            // The app's own copy goes; one the search found is only taken off the list.
+            listing != null -> fileOf(listing).takeIf { it.isFile }?.delete() ?: elsewhere(listing)?.let { unlist(it.absolutePath) }
+            else -> resolve(id)?.second?.delete()
+        }
         tell("models.changed", JSONObject())
     }
 

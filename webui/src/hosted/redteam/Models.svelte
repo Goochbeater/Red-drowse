@@ -88,14 +88,14 @@
           <li>
             <div class="row">
               <div class="grow">
-                <b>{model.name}</b> <span class="note">{gb(model.size)}{model.license ? ` · ${model.license}` : ""}{model.imported ? " · imported" : ""}</span>
+                <b>{model.name}</b> <span class="note">{gb(model.size)}{model.license ? ` · ${model.license}` : ""}{model.imported ? " · imported" : model.found ? ` · found in ${model.found}` : ""}</span>
                 {#if model.about}<p class="note">{model.about}</p>{/if}
               </div>
               {#if moving}
                 <button type="button" class="action" onclick={() => void lab.bridge!.call("models.cancel", { id: model.id }).then(() => lab.refreshModels())}>Cancel</button>
               {:else if model.installed}
                 <button type="button" class="action strong" onclick={() => void load(model.id)} disabled={busy || lab.status?.loaded?.id === model.id}>{lab.status?.loaded?.id === model.id ? "Loaded" : loading === model.id ? "Loading" : "Load"}</button>
-                <button type="button" class="action quiet" onclick={() => { if (confirm(`Delete ${model.name} from this phone?`)) void lab.remove(model.id); }} disabled={busy}>Delete</button>
+                <button type="button" class="action quiet" onclick={() => { if (confirm(model.found ? `Take ${model.name} off the list? The file stays in ${model.found}.` : `Delete ${model.name} from this phone?`)) void lab.remove(model.id); }} disabled={busy}>{model.found ? "Remove" : "Delete"}</button>
               {:else}
                 <button type="button" class="action strong" onclick={() => void download(model)} disabled={busy}>Download</button>
               {/if}
@@ -115,7 +115,7 @@
           </li>
         {/each}
       </ul>
-      <div class="row"><button type="button" class="action" onclick={() => void lab.importModel()} disabled={busy}>Import a .litertlm file</button></div>
+      <div class="row"><button type="button" class="action" onclick={() => void lab.searchModels()} disabled={busy}>Find models on this phone</button><button type="button" class="action" onclick={() => void lab.importModel()} disabled={busy}>Import a .litertlm file</button></div>
     </section>
   {:else}
     <section class="card">

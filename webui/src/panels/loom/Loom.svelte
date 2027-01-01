@@ -32,6 +32,7 @@
   import { formatSteeringSummary } from "../../lib/simple/wordReplace";
   import { percent } from "../../lib/simple/word";
   import { stripped, type Place } from "../../lib/simple/place";
+  import { loomRun } from "../../lib/stores/loomWay.svelte";
   import { Ball } from "../../lib/loom/ball";
   import { Camera, LEAST } from "../../lib/loom/camera";
   import { FULL, LINE, OFF, UNDER, bywayOf, byways, columnAt, headed, labels, lineAt, lineOf, partsOf, passages, piecesOf, place as placed, settled, streamOf, undecided, wordAt, type Bounds, type Byway, type Knot, type Label, type Line, type Passage, type Run, type Spot, type Word } from "../../lib/loom/delta";
@@ -72,7 +73,7 @@
   let pen: CanvasRenderingContext2D | null = null, face = $state(0);
   /** How wide a piece of text is in a passage's type. A new one once the fonts are in, so nothing measured before is kept. */
   const measure = $derived.by(() => { void face; pen ??= document.createElement("canvas").getContext("2d")!; const own = pen; own.font = `400 16px ${getComputedStyle(document.documentElement).getPropertyValue("--text") || "sans-serif"}`; return (text: string) => own.measureText(text).width; });
-  const run = $derived<Run>(place.narrow && place.h > place.w && !round ? "down" : "across");
+  const run = $derived<Run>(round ? "across" : loomRun(place));
   /** Down one column: how far from the window's edge it begins. */
   const COLUMN = 34, wide = $derived(run === "down" ? Math.min(520, place.w - 36 - COLUMN) : place.narrow ? Math.min(WIDE, place.w - 2 * 34) : WIDE);
   const margin = $derived(Math.max(18, (place.w - wide - COLUMN) / 2));

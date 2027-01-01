@@ -13,7 +13,7 @@ export function nativeOption(model: NativeModel): HostedModelOption {
     modelId: nativeVariantId(model.id),
     modelType: "chat",
     catalogAvailable: true,
-    onPhone: { gated: model.gated === true && !model.installed, repo: model.repo, about: model.about, imported: model.imported === true },
+    onPhone: { gated: model.gated === true && !model.installed, repo: model.repo, about: model.about, imported: model.imported === true, ...(model.found ? { found: model.found } : {}) },
     tier: "balanced",
     name: model.name,
     sourceUrl: model.repo ? `https://huggingface.co/${model.repo}` : "https://ai.google.dev/edge/litert-lm",
@@ -48,6 +48,8 @@ export interface PhoneModels {
   download(variantId: string, token: string | undefined, progress: (progress: DownloadProgress) => void): Promise<void>;
   cancel(variantId: string): Promise<void>;
   remove(variantId: string): Promise<void>;
+  /** Looks for files that are on the phone already, asking for the access to where there is none. */
+  search(): Promise<{ access: boolean; found: number }>;
   /** A file of one's own. Null where none was picked. */
   import(): Promise<string | null>;
 }
@@ -92,6 +94,7 @@ export function phoneModels(bridge: NativeBridge): PhoneModels {
     async remove(variantId) {
       await bridge.call("models.delete", { id: nativeModelId(variantId) });
     },
+    search: () => bridge.call("models.search", { ask: true }),
     async import() {
       const picked = await bridge.call("models.import");
       return picked ? nativeVariantId(picked.id) : null;

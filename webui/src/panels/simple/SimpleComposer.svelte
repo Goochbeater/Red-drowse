@@ -4,10 +4,11 @@
   import { tick, type Snippet } from "svelte";
   import { Icon, Pane, expand } from "@stdlogits/logprob";
   import { chips as chipsOf } from "../../lib/simple/recipe";
-  import { genStatus } from "../../lib/stores/chat.svelte";
+  import { effectiveRawMode, genStatus } from "../../lib/stores/chat.svelte";
   import { patchSessionDefaults, samplingState, setSampling } from "../../lib/stores/sampling.svelte";
   import { sessionState } from "../../lib/stores/session.svelte";
   import { runsOnPhone } from "../../lib/phoneModel";
+  import { openDrawer } from "../../lib/stores/drawers.svelte";
   import { steerRack } from "../../lib/stores/steering.svelte";
   import { simpleUi } from "../../lib/stores/mode.svelte";
   import { glazed, stir } from "../../lib/river/panes";
@@ -34,6 +35,9 @@
   const chips = $derived(chipsOf(steerRack.entries, steerRack.subspaceAlong, sessionState.info?.architecture ?? null));
   const steering = $derived(chips.length + (steerRack.readOnlyRecipe ? 1 : 0));
   const ready = $derived(value.trim().length > 0);
+  /** What the model is told before the chat; a model that only goes on with a text is told nothing. */
+  const told = $derived(Boolean(sessionState.info?.config.system_prompt?.trim()));
+  const tellable = $derived(Boolean(sessionState.info) && !effectiveRawMode());
 
   function fit(): void {
     if (!field) return;
@@ -84,6 +88,7 @@
   <textarea bind:this={field} bind:value rows="1" placeholder={ask ?? "Ask anything"} aria-label="Message" onkeydown={key} oninput={typed}></textarea>
   <div class="row">
     {#if !runsOnPhone(sessionState.info?.device)}<button type="button" class="tool" class:on={steering > 0} aria-expanded={simpleUi.steerOpen} onclick={steer}><Icon name="sliders" size={16} /><span>Steer</span>{#if steering}<b>{steering}</b>{/if}</button>{/if}
+    {#if tellable}<button type="button" class="tool" class:on={told} aria-label={told ? "System prompt, set" : "System prompt"} data-tip="What the model is told before the chat" onclick={() => openDrawer("system_prompt")}><Icon name="pencil" size={16} /><span>System</span></button>{/if}
     {#if thinks}<button type="button" class="tool" class:on={thinking} aria-pressed={thinking} data-tip={thinking ? undefined : "The model thinks before it answers"} onclick={think}><span>Think first</span></button>{/if}
     <button type="submit" class="send" class:stop={genStatus.active} disabled={!genStatus.active && !ready} aria-label={genStatus.active ? "Stop" : "Send"}>
       <span class:shown={!genStatus.active}><Icon name="arrowUp" size={18} /></span><span class:shown={genStatus.active}><Icon name="stop" size={16} /></span>

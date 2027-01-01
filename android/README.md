@@ -8,8 +8,17 @@ open. **Models** lists two kinds:
 - **On the phone**: LiteRT-LM files, run by the native engine. Chat, the loom, saved chats and the Red tools work on them,
   and after each reply its words are marked by how likely the model thought they were. LiteRT-LM exposes no activations,
   so Circuits, Neurons, steering, probes and the other words a model might have said are not there for them.
-- **In the browser**: models for Drowse's own WebGPU engine, in the page, with everything. A phone whose graphics driver
-  allows only small buffers (128 MB) can't take the larger of these, and the list says so.
+- **In the browser**: models for Drowse's own WebGPU engine, in the page, with everything. The website refuses a model
+  whose word table is larger than the graphics driver's biggest buffer; the app lets the engine split that table over
+  several, so a driver that allows only 128 MB can still take them.
+
+**Find models on this phone** (Models) searches Downloads and the other shared folders for `.litertlm` files, and lists
+them beside the app's own. It needs Android's "All files access", asked for the first time it is pressed (on Android 10,
+the storage permission). The app only reads such a file, and taking it off the list leaves it where it is. AI Edge
+Gallery keeps its downloads in its own private folder, which no other app can read whatever it is allowed.
+
+The **system prompt** is the System button under the message box; "Use it in every new chat" keeps it. The loom runs
+across on the unfolded screen and down on the folded one, and Settings has a choice of either.
 
 The **Red** tab of the home header is the phone engine page (`/redteam`): speed, attacks and the API server. Where the
 phone's WebView has no WebGPU, the workbench says it can't run; that page does not need it and stays linked from the
@@ -47,7 +56,8 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 ## What is native
 
 - **Models** (`ModelStore.kt`): a short list of `litert-community` files pinned to a commit, fetched by Android's own
-  download manager, checked against their SHA-256, or any `.litertlm` file you import. Gemma 3 270M is gated: accept its
+  download manager, checked against their SHA-256, any `.litertlm` file you import, or one found on the phone (one with
+  a listed model's name and size is taken for it, without a checksum). Gemma 3 270M is gated: accept its
   license on Hugging Face and give a read token, which is sent only to huggingface.co and not saved.
 - **Engine** (`Llm.kt`): one model at a time on one thread, with the conversation kept between turns, and continuation
   scoring for the Anatomy tab and for the marks on a reply's words.

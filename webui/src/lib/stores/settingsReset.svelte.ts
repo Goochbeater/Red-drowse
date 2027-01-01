@@ -7,6 +7,7 @@ import { refreshSession, sessionState } from "./session.svelte";
 import { restoreRack } from "./steering.svelte";
 import { detachProbe, probeRack } from "./probes.svelte";
 import { autoRegenState } from "./ab.svelte";
+import { keptPrompt } from "./keptPrompt";
 
 export const settingsResetState = $state({ busy: false });
 
@@ -25,7 +26,7 @@ export async function resetSettings(full = false): Promise<void> {
       top_p: config.top_p ?? 1,
       top_k: config.top_k,
       max_tokens: config.max_tokens ?? 1024,
-      system_prompt: config.system_prompt ?? "",
+      system_prompt: keptPrompt() ?? config.system_prompt ?? "",
       ...(original.thinking_is_optional ? { thinking: config.thinking ?? false } : {}),
     });
     Object.assign(samplingState, {

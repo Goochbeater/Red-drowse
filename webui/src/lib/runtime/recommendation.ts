@@ -11,6 +11,14 @@ import type {
 } from "./contracts";
 import { MEBIBYTE } from "./contracts";
 import { userFacingError } from "./userFacingError";
+import { inNativeApp } from "../nativeApp";
+
+// The catalog asks for a buffer as large as a model's word table. The engine splits that table over as many
+// buffers as it needs, and the app lets it: a GPU then has to give no more than WebGPU promises everywhere.
+const PROMISED_LIMITS: Readonly<Record<string, number>> = {
+  maxBufferSize: 256 * MEBIBYTE,
+  maxStorageBufferBindingSize: 128 * MEBIBYTE,
+};
 
 export function requiredStorageBytes(
   downloadBytes: number,
@@ -148,7 +156,8 @@ export function assessModelVariant(
     }
   }
 
-  for (const [name, minimum] of Object.entries(variant.requirements.limits)) {
+  for (const [name, listed] of Object.entries(variant.requirements.limits)) {
+    const minimum = inNativeApp() ? Math.min(listed, PROMISED_LIMITS[name] ?? listed) : listed;
     const actual = capabilities.webGpu.limits[name];
     if (actual === undefined || actual < minimum) {
       hardFailures.push(

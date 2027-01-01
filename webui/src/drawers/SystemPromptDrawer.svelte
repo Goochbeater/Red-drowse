@@ -3,6 +3,8 @@
   import { registerSystemPromptController } from "../lib/workspaceController";
   import { IconButton, MorphText } from "@stdlogits/logprob";
   import "./manifold/form.css";
+  import { inNativeApp } from "../lib/nativeApp";
+  import { keepPrompt, keptPrompt } from "../lib/stores/keptPrompt";
   // System-prompt drawer — edit the session's default system prompt.
   // Saves via PATCH /sessions/{id} (``patchSessionDefaults``); cancel
   // closes without writing.
@@ -16,6 +18,8 @@
   import { userFacingError } from "../lib/runtime/userFacingError";
 
   let value = $state(sessionState.info?.config.system_prompt ?? "");
+  const app = inNativeApp();
+  let keep = $state(keptPrompt() !== null);
   let busy = $state(false);
   let errorMsg: string | null = $state(null);
   onMount(() => registerSystemPromptController({
@@ -29,6 +33,7 @@
     errorMsg = null;
     try {
       await patchSessionDefaults({ system_prompt: value });
+      if (app) keepPrompt(keep ? value : null);
       closeDrawer();
     } catch (e) {
       if (e instanceof ApiError) {
@@ -64,6 +69,10 @@
     <span class="meta count"><MorphText text={`${value.length} char${value.length === 1 ? "" : "s"}`} /></span>
   </label>
 
+  {#if app}
+    <label class="keep"><input type="checkbox" bind:checked={keep} disabled={busy} /><span>Use it in every new chat</span></label>
+  {/if}
+
   {#if errorMsg}
     <p class="mf-error" role="alert">{errorMsg}</p>
   {/if}
@@ -84,4 +93,6 @@
   .field { display: grid; gap: var(--s2); min-width: 0; }
   textarea { width: 100%; min-height: 240px; padding: var(--s3) var(--s4); border-radius: var(--r-box); color: var(--ink); font: var(--type-body); resize: vertical; }
   .count { justify-self: end; }
+  .keep { display: flex; align-items: center; gap: var(--s3); min-height: 40px; color: var(--ink); font: var(--type-body); cursor: pointer; }
+  .keep input { width: 20px; height: 20px; margin: 0; accent-color: var(--tint); }
 </style>

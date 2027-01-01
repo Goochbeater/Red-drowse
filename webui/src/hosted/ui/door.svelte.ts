@@ -166,6 +166,20 @@ export class Door {
 
   /** A Hugging Face token for the next phone model that asks for one. It isn't kept. */
   token: string | undefined;
+  /** What the last search of the phone came to. */
+  searched = $state<string | null>(null);
+  /** `.litertlm` files that are on the phone already. */
+  async search(): Promise<void> {
+    if (this.busy || !this.controller.searchPhoneModels) return;
+    this.searched = null;
+    await this.working(async () => {
+      const { access, found } = await this.controller.searchPhoneModels!();
+      this.searched = !access ? "Without access to your files they can't be looked through. Import picks a single file."
+        : found ? `Found ${found} .litertlm ${found === 1 ? "file" : "files"}. ${found === 1 ? "It's" : "They're"} in the list above.`
+        : "No .litertlm files in your folders. Download one from huggingface.co/litert-community and look again.";
+    }, "The phone could not be searched.");
+  }
+
   /** A `.litertlm` file of one's own. */
   async import(): Promise<void> {
     if (this.busy || !this.controller.importPhoneModel) return;

@@ -51,6 +51,7 @@ import type {
   RuntimeCapabilities,
   ThinkingProfile,
 } from "../generationPlan";
+import { inNativeApp } from "../../../lib/nativeApp";
 
 
 /** The weight formats a melatonin variant names in its identity. */
@@ -293,7 +294,8 @@ export class MelatoninRuntime implements MelatoninGenerationEngine {
     // embedding itself under a small binding limit.
     const mlc = await isMlcRepository(source);
     const config = await source.readText(mlc ? "mlc-chat-config.json" : "config.json");
-    if (!mlc) assertAdapterLimits(context, config, options.weightDtype ?? "f16");
+    // The app leaves a larger embedding to the engine, which splits it over several buffers.
+    if (!mlc && !inNativeApp()) assertAdapterLimits(context, config, options.weightDtype ?? "f16");
     const tokenizerJson = await source.readText("tokenizer.json");
     const tokenizerConfig = await optional("tokenizer_config.json");
     const settings = tokenizerSettings(

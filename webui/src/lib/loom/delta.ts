@@ -148,8 +148,9 @@ export function passages(knots: ReadonlyMap<string, Knot>, kidsOf: (id: string) 
     for (const same of next.values()) {
       const lists = same.map(wordsOf), least = Math.min(...lists.map(({ length }) => length));
       let to = Math.min(from + 1, least);
-      // (What was thought and what was answered are two passages, alike or not.)
-      while (to < least && lists.every((words) => words[to].id !== null && words[to].id === lists[0][to].id && !words[to].thought === !lists[0][from].thought)) to += 1;
+      // (What was thought and what was answered are two passages, alike or not. An answer with no other beside it is one
+      // passage whether or not its words are numbered: a phone model's aren't.)
+      while (to < least && lists.every((words) => (lists.length === 1 || (words[to].id !== null && words[to].id === lists[0][to].id)) && !words[to].thought === !lists[0][from].thought)) to += 1;
       const own = passage(same[0].role, same.map(({ id }) => id), from, lists[0].slice(from, to), up, exact);
       own.ends = same.filter((_, i) => lists[i].length === to).map(({ id }) => id);
       own.on = same.some(({ id }) => way.has(id));

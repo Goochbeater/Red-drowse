@@ -50,7 +50,7 @@ export interface HostedModelOption {
   /** Latest decode speed measured on this device for this exact setup. */
   measuredTokensPerSecond?: number;
   /** A LiteRT-LM file of the Android app's, which the phone runs itself. */
-  onPhone?: { gated: boolean; repo?: string; about?: string; imported: boolean };
+  onPhone?: { gated: boolean; repo?: string; about?: string; imported: boolean; found?: string };
 }
 
 export interface HostedShellSnapshot {
@@ -109,6 +109,7 @@ export interface HostedShellController {
   ): Promise<void>;
   /** A `.litertlm` file of one's own. Present only in the Android app. */
   importPhoneModel?(): Promise<string | null>;
+  searchPhoneModels?(): Promise<{ access: boolean; found: number }>;
   retryPersistence(): Promise<boolean>;
   setOptionalPackSelected(
     modelVariantId: string,

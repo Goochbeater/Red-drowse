@@ -11,6 +11,8 @@
   import type HeroLight from "../landing/HeroLight.svelte";
   import type NightTop from "../landing/Top.svelte";
   import SiteHeader from "./SiteHeader.svelte";
+  import RedMethods from "./RedMethods.svelte";
+  import { inNativeApp } from "../../lib/nativeApp";
   import { WORDMARK } from "../../lib/appName";
   import PageFooter from "./PageFooter.svelte";
   import { MOST, shapeOf } from "./modelShapes";
@@ -246,6 +248,9 @@
       <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>{WORDMARK}</span><i bind:this={foot} aria-hidden="true"></i></h1>
       <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open {WORDMARK}</a>
     </section>
+
+    <!-- (Red Drowse's own: the app mounts this page anew, so the prerendered one need not hold it.) -->
+    {#if inNativeApp()}<div><RedMethods /></div>{/if}
 
     <section class="example" aria-labelledby="example-title">
       <div class="section-intro">

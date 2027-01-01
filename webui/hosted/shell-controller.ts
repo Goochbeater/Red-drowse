@@ -406,6 +406,11 @@ export function createShellController(
     current: () => snapshot,
     ...(openPhone
       ? {
+          async searchPhoneModels() {
+            const result = await (await phoneModels()).search();
+            await refreshPhoneModels();
+            return result;
+          },
           async importPhoneModel() {
             const id = await (await phoneModels()).import();
             await refreshPhoneModels();

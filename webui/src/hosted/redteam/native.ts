@@ -6,6 +6,8 @@ export interface DeviceInfo { manufacturer: string; model: string; soc: string; 
 export interface NativeModel {
   id: string; name: string; file: string; size: number; installed: boolean;
   repo?: string; gated?: boolean; license?: string; about?: string; imported?: boolean;
+  /** The folder of a file a search came across, which the app runs where it lies. */
+  found?: string | null;
   downloading?: { state: "downloading" | "waiting" | "verifying"; received: number; total: number } | null;
 }
 /** One way of running a model that was measured on this phone, or why it could not be. */
@@ -32,6 +34,8 @@ export interface Methods {
   "models.cancel": [{ id: string }, boolean];
   "models.delete": [{ id: string }, boolean];
   "models.import": [Record<string, never>, { id: string } | null];
+  /** Looks through the phone's folders for `.litertlm` files; `ask` asks for the access first where there is none. */
+  "models.search": [{ ask?: boolean }, { access: boolean; found: number }];
   "engine.status": [Record<string, never>, EngineStatus];
   "engine.load": [{ id: string; backend: "auto" | "gpu" | "cpu"; maxTokens: number; again?: boolean }, EngineStatus];
   "engine.unload": [Record<string, never>, EngineStatus];
