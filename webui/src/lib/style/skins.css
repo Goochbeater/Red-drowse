@@ -32,14 +32,14 @@
   --deep: #0c7238; --late: #576d00; --deep2: #08678a; --late2: #1b809f; --solid: #e3f1e6; --solid2: #cfe5d5;
 }
 
-/* The name, in the scheme's own light. */
-:root[data-skin] :is(.dw-mark, .page-brand) {
+/* The name in a header, in the scheme's own light. (The cover's stays ink: it flies from one to the other.) */
+:root[data-skin] :is(.dw-mark, .page-header .page-brand) {
   background: linear-gradient(90deg, var(--deep), var(--late));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 
 /* Glitch: the name's colours come apart now and then. */
-:root[data-skin="glitch"] :is(.dw-mark, .page-brand) {
+:root[data-skin="glitch"] :is(.dw-mark, .page-header .page-brand) {
   background: none; color: var(--ink);
   text-shadow: -1.5px 0 var(--deep), 1.5px 0 var(--deep2);
   animation: glitch 4.2s steps(1) infinite;
@@ -52,5 +52,5 @@
   94% { text-shadow: 6px 0 var(--deep), -3px 0 var(--deep2); translate: 1px 0; }
 }
 :root[data-skin="glitch"] h1, :root[data-skin="glitch"] h2 { text-shadow: -1px 0 color-mix(in oklab, var(--deep) 55%, transparent), 1px 0 color-mix(in oklab, var(--deep2) 55%, transparent); }
-@media (prefers-reduced-motion: reduce) { :root[data-skin="glitch"] :is(.dw-mark, .page-brand) { animation: none; } }
-:root[data-look="plain"][data-skin="glitch"] :is(.dw-mark, .page-brand, h1, h2) { animation: none; text-shadow: none; }
+@media (prefers-reduced-motion: reduce) { :root[data-skin="glitch"] :is(.dw-mark, .page-header .page-brand) { animation: none; } }
+:root[data-look="plain"][data-skin="glitch"] :is(.dw-mark, .page-header .page-brand, h1, h2) { animation: none; text-shadow: none; }

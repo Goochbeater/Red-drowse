@@ -19,7 +19,7 @@
   const red = $derived(current === "red" || inNativeApp());
   // (These pages have no footer: what has to be said on every page of Drowse, whose it is and where its source is, stands here.)
   const source = typeof __DROWSE_SOURCE_URL__ === "string" ? __DROWSE_SOURCE_URL__ : "https://github.com/stdlogits/drowse.ai";
-  const groups: MenuGroup[] = [{ items: [{ label: "Settings", run: () => { settings = true; } }] }, { items: [{ label: "About Drowse", run: () => (inNativeApp() ? location.assign("/") : homeward()) }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }, { label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
+  const groups: MenuGroup[] = [{ items: [{ label: "Settings", run: () => { settings = true; } }] }, { items: [{ label: "About Drowse", run: () => homeward() }, { label: "Credits", run: () => location.assign("/credits") }, { label: "Contact", run: () => location.assign("/contact") }, { label: "Privacy", run: () => location.assign("/privacy") }, { label: "Source code", run: () => location.assign(source) }] }];
   /** A plain click goes there in the page; any other opens the link as the browser would. */
   function go(event: MouseEvent, run?: () => void): void { if (!run || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); run(); }
 </script>
@@ -27,8 +27,7 @@
 {#snippet extra()}<span>View</span><Segmented label="View" options={APP_MODES} value={view.mode} onchange={view.set} /><span>Theme</span><ThemeButton {theme} /><span>Colours</span><SkinPicker />{/snippet}
 
 <header bind:clientWidth={w} class="dw-top door-top">
-  <!-- (In the Android app the name leads to its own front, the door, and not to the site's.) -->
-  <a class="dw-mark" href={inNativeApp() ? "/app" : "/"} aria-label="{APP_NAME} home" translate="no" onclick={inNativeApp() ? undefined : homeward}>{WORDMARK}</a>
+  <a class="dw-mark" href="/" aria-label="{APP_NAME} home" translate="no" onclick={homeward}>{WORDMARK}</a>
   {#if places}
     <nav aria-label="Primary navigation" class:three={red}>
       <a href="/app" aria-current={current === "chats" ? "page" : undefined} onclick={(event) => go(event, onChats)}>{texts ? "Saved" : "Chats"}</a>

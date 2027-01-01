@@ -11,6 +11,7 @@
   import type HeroLight from "../landing/HeroLight.svelte";
   import type NightTop from "../landing/Top.svelte";
   import SiteHeader from "./SiteHeader.svelte";
+  import { WORDMARK } from "../../lib/appName";
   import PageFooter from "./PageFooter.svelte";
   import { MOST, shapeOf } from "./modelShapes";
   import { view } from "./door.svelte";
@@ -242,8 +243,8 @@
   <main id="main" tabindex="-1">
     <section class="hero" bind:this={top} aria-labelledby="hero-title">
       {#if Top && top && name && foot && way}<Top host={top} {name} base={foot} button={way} onhand={(own) => { hand = own; }} />{/if}
-      <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>drowse</span><i bind:this={foot} aria-hidden="true"></i></h1>
-      <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open drowse</a>
+      <h1 id="hero-title"><!-- svelte-ignore a11y_no_static_element_interactions --><!-- svelte-ignore a11y_click_events_have_key_events --><span class="page-brand" bind:this={name} translate="no" onclick={knock} onpointerup={knock}>{WORDMARK}</span><i bind:this={foot} aria-hidden="true"></i></h1>
+      <a class="primary-action" href="/app" bind:this={way} onclick={press} onpointerenter={near} onpointerdown={near} onfocus={near}>Open {WORDMARK}</a>
     </section>
 
     <section class="example" aria-labelledby="example-title">
@@ -360,7 +361,7 @@
     <section class="closing" aria-label="Open the app">
       <Later early={4600} waits load={() => import("../landing/Rest.svelte")} props={{}} />
       <div class="closing-action" use:comes>
-        <a class="primary-action" href="/app">Open drowse</a>
+        <a class="primary-action" href="/app">Open {WORDMARK}</a>
         <p>You choose a model inside.</p>
       </div>
     </section>

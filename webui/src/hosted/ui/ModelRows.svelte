@@ -66,7 +66,7 @@
       <span class="does">
         {#if model.setupComplete}<button type="button" class="dw-button" disabled={door.loading} onclick={() => onopen(model.id, false)}>Open</button>
         {:else if own}<button type="button" class="dw-quiet" disabled={down.phase !== "downloading"} onclick={() => door.pause()}>{model.onPhone ? "Stop" : "Pause"}</button>
-        {:else if model.fit === "blocked" || model.catalogAvailable === false}<span class="not">Too big for this browser</span>
+        {:else if model.fit === "blocked" || model.catalogAvailable === false}<span class="not">Incompatible with device</span>
         {:else}<button type="button" class="dw-quiet get" disabled={door.loading || short > 0 || !down.available} onclick={(event) => fetch(model, event.currentTarget)}>{(model.partialBytes || model.installed) && !model.onPhone ? "Go on" : "Download"}</button>{/if}
       </span>
       <button type="button" class="turn" tabindex="-1" aria-hidden="true" onclick={() => { opened = wide ? null : model.id; }}><Icon name="down" size={18} /></button>

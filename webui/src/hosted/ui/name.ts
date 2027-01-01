@@ -4,6 +4,7 @@
 // name takes over where it arrives.
 import { reducedMotion } from "@stdlogits/logprob";
 import { drop } from "../../lib/ink/field";
+import { WORDMARK } from "../../lib/appName";
 
 /** The outlines of its letters (Wix Madefor Display, semibold, 1000 to the em) and where each begins in the word. */
 const LETTERS: readonly [x: number, outline: string][] = [
@@ -14,8 +15,15 @@ const LETTERS: readonly [x: number, outline: string][] = [
   [2430.6, "M24.8 -75.6L90 -146.4Q124.2 -111 170.6 -90.8Q217 -70.6 268.4 -70.6Q319.6 -70.6 350.9 -90.5Q382.2 -110.4 382.2 -140.8Q382.2 -169.4 354.7 -184.5Q327.2 -199.6 257.4 -209.4Q147 -225 97.7 -259.5Q48.4 -294 48.4 -354.6Q48.4 -402.8 76 -438.9Q103.6 -475 152 -495.1Q200.4 -515.2 262.2 -515.2Q333.8 -515.2 389.6 -491.2Q445.4 -467.2 485.8 -426.4L420.6 -355.2Q390.2 -389 350.2 -408.8Q310.2 -428.6 262.6 -428.6Q216 -428.6 186.8 -410.2Q157.6 -391.8 157.6 -363Q157.6 -339.4 184.5 -326.7Q211.4 -314 277.6 -304.8Q388.4 -288.8 440.1 -252.3Q491.8 -215.8 491.8 -148.4Q491.8 -99.2 462.9 -61.9Q434 -24.6 382.8 -4.3Q331.6 16 264.4 16Q190.8 16 129.9 -8.7Q69 -33.4 24.8 -75.6Z"],
   [2954.2, "M490 -151.2L554 -81.4Q515.4 -35.8 457.4 -9.9Q399.4 16 328 16Q244 16 179.5 -18Q115 -52 78.6 -111.8Q42.2 -171.6 42.2 -249.2Q42.2 -327.2 77.1 -387.2Q112 -447.2 172.8 -481.2Q233.6 -515.2 309.8 -515.2Q383.8 -515.2 441.1 -481.7Q498.4 -448.2 531.2 -389.6Q564 -331 564 -253.8L564 -247.8L452.8 -247.8L452.8 -258.6Q452.8 -309 434.5 -346.3Q416.2 -383.6 384.1 -404.5Q352 -425.4 309.4 -425.4Q264.2 -425.4 229.8 -403.8Q195.4 -382.2 176 -343.4Q156.6 -304.6 156.6 -251.4Q156.6 -197 179.2 -157Q201.8 -117 241.5 -95.6Q281.2 -74.2 333 -74.2Q427.8 -74.2 490 -151.2ZM564 -214.4L119.8 -214.4L119.8 -290.2L547.6 -290.2L564 -253.4Z"],
 ];
-/** Where it stands: the left end of the word, the foot of its letters, their size in px, and their spacing in em. */
-export interface Place { x: number; base: number; size: number; spacing: number }
+/** The Android app's name, "red drowse", in the same letters: a space is a letter with nothing to draw. */
+const RED: readonly (readonly [x: number, outline: string])[] = [
+  ...([[0, 1], [366, 5], [973, 0]] as const).map(([x, i]) => [x, LETTERS[i][1]] as const),
+  [1618, ""],
+  ...LETTERS.map(([x, outline]) => [1813 + x, outline] as const),
+];
+const lettersOf = (word: string): typeof RED => (word === "red drowse" ? RED : LETTERS);
+/** Where it stands: the left end of the word, the foot of its letters, their size in px, their spacing in em, and which name. */
+export interface Place { x: number; base: number; size: number; spacing: number; word: string }
 
 /** Where a page has it; `scale`: how much larger than it is set it is seen at the moment, under a press. */
 export function placeOf(el: Element, scale = 1): Place | null {
@@ -25,12 +33,12 @@ export function placeOf(el: Element, scale = 1): Place | null {
   const spacing = Number.parseFloat(own.letterSpacing) || 0;
   const base = box.top + drop({ font: `${own.fontWeight} ${own.fontSize} ${own.fontFamily}`, spacing, size }) * scale;
   // (Letters stand on whole pixels of the screen, where nothing moves them.)
-  return { x: box.left, base: scale === 1 ? Math.round(base * dpr) / dpr : base, size: size * scale, spacing: spacing / size };
+  return { x: box.left, base: scale === 1 ? Math.round(base * dpr) / dpr : base, size: size * scale, spacing: spacing / size, word: el.textContent!.trim() };
 }
 /** Points all over its letters where it stands, about `apart` px from one another. */
-export function strewn({ x, base, size, spacing }: Place, apart: number, random: () => number): [x: number, y: number][] {
+export function strewn({ x, base, size, spacing, word }: Place, apart: number, random: () => number): [x: number, y: number][] {
   const s = size / 1000, pen = document.createElement("canvas").getContext("2d")!, out: [number, number][] = [];
-  LETTERS.forEach(([at, outline], i) => {
+  lettersOf(word).forEach(([at, outline], i) => {
     const letter = new Path2D(outline), left = x + at * s + i * spacing * size;
     for (let u = 0; u < 700 * s; u += apart) for (let v = -760 * s; v < 20 * s; v += apart) {
       const [px, py] = [u + (random() - 0.5) * apart, v + (random() - 0.5) * apart];
@@ -42,18 +50,23 @@ export function strewn({ x, base, size, spacing }: Place, apart: number, random:
 /** So far from one to the other: it grows or shrinks by the same share all the time, straight toward where it is going. */
 export function between(a: Place, b: Place, u: number): Place {
   const k = b.size / a.size, s = k ** u, v = Math.abs(1 - k) < 1e-4 ? u : (1 - s) / (1 - k), mix = (from: number, to: number) => from + (to - from) * v;
-  return { x: mix(a.x, b.x), base: mix(a.base, b.base), size: a.size * s, spacing: mix(a.spacing, b.spacing) };
+  return { x: mix(a.x, b.x), base: mix(a.base, b.base), size: a.size * s, spacing: mix(a.spacing, b.spacing), word: a.word };
 }
 /** Soft at both ends, and longer about arriving than about leaving. */
 export const soft = (u: number): number => { const x = Math.max(0, Math.min(1, u)) ** 0.8; return x * x * x * (x * (6 * x - 15) + 10); };
 
 export class Name {
   readonly el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  private readonly paths = LETTERS.map(([, outline]) => { const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.setAttribute("d", outline); this.el.append(path); return path; });
+  private readonly paths: SVGPathElement[] = [];
   constructor() { this.el.classList.add("name-on-its-way"); this.el.setAttribute("aria-hidden", "true"); document.body.append(this.el); }
-  stand({ x, base, size, spacing }: Place): void {
-    const s = size / 1000;
-    this.paths.forEach((path, i) => path.setAttribute("transform", `translate(${x + LETTERS[i][0] * s + i * spacing * size} ${base}) scale(${s})`));
+  stand({ x, base, size, spacing, word }: Place): void {
+    const s = size / 1000, letters = lettersOf(word);
+    while (this.paths.length < letters.length) { const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); this.paths.push(path); this.el.append(path); }
+    this.paths.forEach((path, i) => {
+      const [at, outline] = letters[i] ?? [0, ""];
+      path.setAttribute("d", outline);
+      path.setAttribute("transform", `translate(${x + at * s + i * spacing * size} ${base}) scale(${s})`);
+    });
   }
   gone(): void { this.el.remove(); }
 }
@@ -67,7 +80,7 @@ function home(): Place | null {
   // (The homepage scrolls. Where the bar for that takes room, the page is so much narrower.)
   const taken = bar.offsetWidth - bar.clientWidth - (innerWidth - document.documentElement.clientWidth);
   bar.remove();
-  line.className = "name-at-home"; word.textContent = "drowse"; line.append(word);
+  line.className = "name-at-home"; word.textContent = WORDMARK; line.append(word);
   line.style.cssText = `position:fixed;inset:var(--home-name-top) ${taken}px auto 0;visibility:hidden;text-align:center;white-space:nowrap`;
   document.body.append(line);
   const place = placeOf(word);
